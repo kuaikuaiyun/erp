@@ -14,6 +14,7 @@ use App\Portals\Operation\AdvertisingReportSpreadsheetService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -39,9 +40,10 @@ class FashionAdvertisingReportBulkImportService
     }
 
     /** @param Collection<int, AdminUser> $operators
+     *  @param array{code:string,name:string,route:string,path:string,departments:list<string>,store_projects:list<string>} $project
      *  @return array{imported_count:int,report_count:int,overwritten_count:int}
      */
-    public function import(UploadedFile $file, Collection $operators, AdminUser $reviewer): array
+    public function import(UploadedFile $file, Collection $operators, AdminUser $reviewer, array $project): array
     {
         $rows = $this->spreadsheets->read($file);
         $configurations = [];
@@ -59,7 +61,7 @@ class FashionAdvertisingReportBulkImportService
                     ], true);
                 })->values();
                 if ($matches->count() !== 1) {
-                    $reason = $matches->isEmpty() ? '不存在、不在当前管理范围内或没有绑定服装店铺' : '存在同名人员，请填写模板参考页中的完整名称';
+                    $reason = $matches->isEmpty() ? '不存在、不在当前管理范围内或没有绑定当前项目店铺' : '存在同名人员，请填写模板参考页中的完整名称';
                     throw new \InvalidArgumentException("第 {$row['row']} 行的运营人员「{$row['operator_name']}」{$reason}。");
                 }
 
@@ -83,8 +85,12 @@ class FashionAdvertisingReportBulkImportService
                 if ($this->normalize((string) $matchedAgency['media']) === 'applovin') {
                     $accountKey = AppLovinSpendScreenshot::accountKey($operatorId, $row['agency_name'], (string) $matchedAgency['media'], $row['account_name'], $row['account_number']);
                     $storeId = (int) (AppLovinAccountStoreBinding::query()->where('account_key', $accountKey)->value('assistant_domain_store_id') ?? 0);
-                    $store = AssistantDomainStore::query()->whereKey($storeId)->where('owner_user_id', $operatorId)->first();
-                    if (! $store) throw new \InvalidArgumentException("第 {$row['row']} 行的 AppLovin 账号尚未绑定该运营的店铺域名，请先完成绑定后再导入。");
+                    $store = AssistantDomainStore::query()
+                        ->whereKey($storeId)
+                        ->where('owner_user_id', $operatorId)
+                        ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($project))
+                        ->first();
+                    if (! $store) throw new \InvalidArgumentException("第 {$row['row']} 行的 AppLovin 账号尚未绑定该运营在当前项目下的店铺域名，请先完成绑定后再导入。");
                     $storeDomain = (string) $store->domain;
                 }
 
@@ -113,12 +119,13 @@ class FashionAdvertisingReportBulkImportService
 
             $oldScreenshotPaths = collect();
             $overwrittenCount = 0;
-            (new FashionAdvertisingReport)->getConnection()->transaction(function () use ($groups, $configurations, $reviewer, $oldScreenshotPaths, &$overwrittenCount): void {
+            (new FashionAdvertisingReport)->getConnection()->transaction(function () use ($groups, $configurations, $reviewer, $project, $oldScreenshotPaths, &$overwrittenCount): void {
                 foreach ($groups as $group) {
                     $operator = $configurations[$group['operator_id']]['operator'];
-                    [$orders, $revenue] = $this->performance((int) $group['operator_id'], $group['report_date']);
+                    [$orders, $revenue] = $this->performance((int) $group['operator_id'], $group['report_date'], $project);
                     $spend = round((float) collect($group['ads'])->sum('actual_spend_usd'), 2);
                     $report = FashionAdvertisingReport::withTrashed()
+                        ->where('project_code', $project['code'])
                         ->whereDate('report_date', $group['report_date'])
                         ->where('submitter_id', $group['operator_id'])
                         ->lockForUpdate()->first();
@@ -132,6 +139,7 @@ class FashionAdvertisingReportBulkImportService
                         $report = new FashionAdvertisingReport();
                     }
                     $report->fill([
+                        'project_code' => $project['code'],
                         'report_date' => $group['report_date'], 'submitter_id' => $group['operator_id'],
                         'submitter_name' => (string) ($operator->name ?: $operator->username),
                         'total_revenue_usd' => $revenue, 'total_order_count' => $orders,
@@ -159,11 +167,15 @@ class FashionAdvertisingReportBulkImportService
         return $this->spreadsheets->exportFashionResponse($reports);
     }
 
-    /** @return array{0:int,1:float} */
-    private function performance(int $operatorId, string $date): array
+    /** @param array{code:string,name:string,route:string,path:string,departments:list<string>,store_projects:list<string>} $project
+     *  @return array{0:int,1:float}
+     */
+    private function performance(int $operatorId, string $date, array $project): array
     {
         $storeIds = AssistantDomainStore::query()->where('owner_user_id', $operatorId)
-            ->whereRaw("LOWER(TRIM(site_builder)) IN ('xshoppy','xshopy','shopline')")->pluck('id');
+            ->whereRaw("LOWER(TRIM(site_builder)) IN ('xshoppy','xshopy','shopline')")
+            ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($project))
+            ->pluck('id');
         $from = CarbonImmutable::parse($date.' 00:00:00', '-08:00')->utc();
         $to = CarbonImmutable::parse($date.' 23:59:59', '-08:00')->utc();
         $metrics = FashionLogisticsOrder::query()->whereIn('assistant_domain_store_id', $storeIds)
