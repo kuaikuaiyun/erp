@@ -7,6 +7,50 @@ use PHPUnit\Framework\TestCase;
 
 class ShopifyProductContentRewriterTest extends TestCase
 {
+    public function test_script_loader_is_not_treated_as_an_image(): void
+    {
+        $media = (new ShopifyProductContentRewriter)->mediaSources(<<<'HTML'
+            <iframe id="details"></iframe>
+            <script src="https://cdn.shopify.com/s/files/1/source/files/product-details-loader.js?v=1"></script>
+            <img src="https://cdn.shopify.com/s/files/1/source/files/product-detail.jpg?v=1">
+            HTML);
+
+        $this->assertSame([
+            'https://cdn.shopify.com/s/files/1/source/files/product-detail.jpg?v=1',
+        ], $media['images']);
+        $this->assertSame([], $media['videos']);
+    }
+
+    public function test_script_loader_sources_are_extracted_separately(): void
+    {
+        $rewriter = new ShopifyProductContentRewriter;
+        $scripts = $rewriter->scriptSources(<<<'HTML'
+            <script src="https://cdn.shopify.com/s/files/1/source/files/first-loader.js?v=1"></script>
+            <script src="//cdn.shopify.com/s/files/1/source/files/second-loader.js?v=2"></script>
+            <script>console.log('inline');</script>
+            HTML);
+
+        $this->assertSame([
+            'https://cdn.shopify.com/s/files/1/source/files/first-loader.js?v=1',
+            'https://cdn.shopify.com/s/files/1/source/files/second-loader.js?v=2',
+        ], $scripts);
+    }
+
+    public function test_script_loader_url_is_rewritten_to_the_target_shop_file(): void
+    {
+        $source = 'https://cdn.shopify.com/s/files/1/old-shop/files/product-details-loader.js?v=1';
+        $target = 'https://cdn.shopify.com/s/files/1/new-shop/files/ai-product-loader.js?v=2';
+
+        $rewritten = (new ShopifyProductContentRewriter)->rewrite(
+            '<div id="details"></div><script src="'.$source.'"></script>',
+            'https://new-shop.example/products/product',
+            [$source => $target],
+        );
+
+        $this->assertStringContainsString('src="'.$target.'"', $rewritten);
+        $this->assertStringNotContainsString('/old-shop/', $rewritten);
+    }
+
     public function test_it_extracts_embedded_images_and_videos(): void
     {
         $media = (new ShopifyProductContentRewriter)->mediaSources(<<<'HTML'

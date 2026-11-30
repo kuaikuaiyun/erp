@@ -18,6 +18,24 @@ class ShopifyProductContentRewriter
         'data-video-src',
     ];
 
+    /** @return list<string> */
+    public function scriptSources(string $html): array
+    {
+        $document = $this->document($html);
+        if ($document === null) {
+            return [];
+        }
+
+        $scripts = [];
+        foreach ((new DOMXPath($document))->query('//script[@src]') ?: [] as $node) {
+            if ($node instanceof DOMElement) {
+                $this->appendHttpUrl($scripts, $node->getAttribute('src'));
+            }
+        }
+
+        return array_values(array_unique($scripts));
+    }
+
     /** @return array{images:list<string>,videos:list<string>} */
     public function mediaSources(string $html): array
     {
@@ -37,6 +55,15 @@ class ShopifyProductContentRewriter
             $tag = strtolower($node->tagName);
             foreach (self::MEDIA_URL_ATTRIBUTES as $attribute) {
                 if (! $node->hasAttribute($attribute)) {
+                    continue;
+                }
+                // A product description can load a JavaScript detail-page
+                // bundle through <script src="...">. It is an executable
+                // dependency, not an image. Treating every `src` attribute as
+                // an image makes the publisher download JavaScript and try to
+                // decode it as JPEG, which then produces a false "description
+                // media was not fully copied" failure.
+                if ($tag === 'script' && $attribute === 'src') {
                     continue;
                 }
                 $isVideo = $attribute !== 'poster' && ($tag === 'video'

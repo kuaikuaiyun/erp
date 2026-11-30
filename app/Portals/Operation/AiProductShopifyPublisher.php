@@ -227,6 +227,12 @@ GRAPHQL;
                 $url => $this->copyRemoteVideoToShopifyFiles($store, $actor, $url, $title),
             ])
             ->all();
+        $scriptUrlMap = $this->copyDescriptionScriptsToShopifyFiles(
+            $store,
+            $actor,
+            $this->contentRewriter->scriptSources($descriptionHtml),
+            $title,
+        );
         $allMedia = $allImages
             ->filter(fn (array $file): bool => isset($imageProxyUrls[(string) $file['originalSource']]))
             ->values()
@@ -350,6 +356,7 @@ GRAPHQL;
             $descriptionHtml,
             $allMedia,
             $videoUrlMap,
+            $scriptUrlMap,
         );
 
         return [
@@ -363,6 +370,7 @@ GRAPHQL;
     /**
      * @param  Collection<int,array<string,mixed>>  $mediaFiles
      * @param  array<string,string>  $videoUrlMap
+     * @param  array<string,string>  $scriptUrlMap
      * @return array<string,mixed>
      */
     private function rewritePublishedDescription(
@@ -373,6 +381,7 @@ GRAPHQL;
         string $descriptionHtml,
         Collection $mediaFiles,
         array $videoUrlMap,
+        array $scriptUrlMap,
     ): array {
         // Always query the product again after productSet. The mutation only
         // returns its first media page and can omit newly appended files on an
@@ -393,7 +402,10 @@ GRAPHQL;
         // Shopify may need more than 15 seconds to finalize staged images.
         // Wait up to 30 seconds so the description can be rewritten with the
         // current shop's final CDN URLs instead of retaining CSV source URLs.
-        for ($attempt = 0; $attempt < 60 && $this->hasProcessingImages($nodes); $attempt++) {
+        for ($attempt = 0; $attempt < 60 && (
+            $this->hasProcessingImages($nodes)
+            || $this->hasUnresolvedDescriptionImages($nodes, $mediaFiles)
+        ); $attempt++) {
             usleep(500000);
             $nodes = $this->productMedia($store, $actor, $productId);
         }
@@ -424,6 +436,9 @@ GRAPHQL;
             $marker = (string) ($node['alt'] ?? '');
             $source = $filesByMarker->get($marker);
             if (! is_array($source)) {
+                $source = $this->descriptionImageSourceFromCdnUrl($mediaFiles, (string) data_get($node, 'image.url'));
+            }
+            if (! is_array($source)) {
                 continue;
             }
             if (($node['status'] ?? null) === 'READY') {
@@ -441,7 +456,7 @@ GRAPHQL;
         $rewrittenHtml = $this->contentRewriter->rewrite(
             $descriptionHtml,
             $this->storefrontProductUrl($store, $handle),
-            [...$urlMap, ...$videoUrlMap],
+            [...$urlMap, ...$videoUrlMap, ...$scriptUrlMap],
         );
         $originalMedia = $this->contentRewriter->mediaSources($descriptionHtml);
         $rewrittenMedia = $this->contentRewriter->mediaSources($rewrittenHtml);
@@ -452,6 +467,15 @@ GRAPHQL;
         if ($remainingSourceUrls !== []) {
             throw new RuntimeException(
                 '商品已创建，但描述媒体未能全部复制到当前店铺：'.Str::limit($remainingSourceUrls[0], 180),
+            );
+        }
+        $remainingScriptUrls = array_values(array_intersect(
+            $this->contentRewriter->scriptSources($descriptionHtml),
+            $this->contentRewriter->scriptSources($rewrittenHtml),
+        ));
+        if ($remainingScriptUrls !== []) {
+            throw new RuntimeException(
+                '商品已创建，但描述加载器未能复制到当前店铺：'.Str::limit($remainingScriptUrls[0], 180),
             );
         }
         $mutation = <<<'GRAPHQL'
@@ -575,6 +599,70 @@ GRAPHQL;
             && ($node['mediaContentType'] ?? null) === 'IMAGE'
             && blank(data_get($node, 'image.url'))
             && ($node['status'] ?? null) !== 'FAILED');
+    }
+
+    /**
+     * Shopify can briefly return a complete product without returning the newly
+     * attached media nodes. Wait for every staged description image to become
+     * queryable instead of treating that eventual-consistency window as a
+     * permanent copy failure.
+     *
+     * @param  list<array<string,mixed>>  $nodes
+     * @param  Collection<int,array<string,mixed>>  $mediaFiles
+     */
+    private function hasUnresolvedDescriptionImages(array $nodes, Collection $mediaFiles): bool
+    {
+        $resolvedSources = collect($nodes)
+            ->filter(fn ($node): bool => is_array($node)
+                && ($node['status'] ?? null) === 'READY'
+                && filled(data_get($node, 'image.url')))
+            ->map(function (array $node) use ($mediaFiles): ?string {
+                $marker = (string) ($node['alt'] ?? '');
+                $source = $mediaFiles->first(
+                    fn (array $file): bool => (string) ($file['alt'] ?? '') === $marker,
+                );
+                if (! is_array($source)) {
+                    $source = $this->descriptionImageSourceFromCdnUrl(
+                        $mediaFiles,
+                        (string) data_get($node, 'image.url'),
+                    );
+                }
+
+                return is_array($source) ? (string) ($source['_source_url'] ?? '') : null;
+            })
+            ->filter()
+            ->unique()
+            ->all();
+
+        return $mediaFiles
+            ->pluck('_source_url')
+            ->filter()
+            ->unique()
+            ->diff($resolvedSources)
+            ->isNotEmpty();
+    }
+
+    /**
+     * Shopify normally preserves the temporary marker in `alt`, but some
+     * existing products lose that value while media is being reconciled. The
+     * staged filename contains a deterministic SHA-1 of the source URL, so the
+     * final CDN filename gives us a safe secondary match without relying on
+     * media order.
+     *
+     * @param  Collection<int,array<string,mixed>>  $mediaFiles
+     * @return array<string,mixed>|null
+     */
+    private function descriptionImageSourceFromCdnUrl(Collection $mediaFiles, string $cdnUrl): ?array
+    {
+        if ($cdnUrl === '') {
+            return null;
+        }
+
+        return $mediaFiles->first(function (array $file) use ($cdnUrl): bool {
+            $sourceUrl = (string) ($file['_source_url'] ?? '');
+
+            return $sourceUrl !== '' && str_contains($cdnUrl, sha1($sourceUrl));
+        });
     }
 
     private function storefrontProductUrl(AssistantDomainStore $store, string $handle): string
@@ -798,6 +886,256 @@ GRAPHQL;
         }
 
         return 'https://'.$host.'/'.ltrim($relativeUrl, '/');
+    }
+
+    /**
+     * Copy external description loaders and every Shopify CDN dependency they
+     * reference into the target shop. Rewriting only the `/s/files/1/.../`
+     * account segment is unsafe because the file does not exist in that shop;
+     * each byte payload must be uploaded before its URL can be replaced.
+     *
+     * @param  list<string>  $scriptUrls
+     * @return array<string,string>
+     */
+    private function copyDescriptionScriptsToShopifyFiles(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        array $scriptUrls,
+        string $title,
+    ): array {
+        if ($scriptUrls === []) {
+            return [];
+        }
+
+        if (! $this->grantedScopes($store, $actor)->contains('write_files')) {
+            throw new RuntimeException(
+                '商品描述包含外部详情加载器，复制到当前店铺需要 Shopify 应用的 write_files 权限。请更新该店铺的应用授权后重试。',
+            );
+        }
+
+        $scriptMap = [];
+        $assetMap = [];
+        foreach (array_values(array_unique($scriptUrls)) as $scriptUrl) {
+            $scriptBody = $this->downloadRemoteAsset($scriptUrl, 15 * 1024 * 1024);
+            $assetUrls = $this->shopifyCdnUrlsFromText($scriptBody);
+            foreach ($assetUrls as $assetUrl) {
+                if (! isset($assetMap[$assetUrl])) {
+                    $assetMap[$assetUrl] = $this->copyRemoteAssetToShopifyFiles(
+                        $store,
+                        $actor,
+                        $assetUrl,
+                        $title,
+                    );
+                }
+            }
+
+            $rewrittenScript = $this->replaceMappedAssetUrls($scriptBody, $assetMap);
+            $scriptFilename = 'ai-product-loader-'.sha1($rewrittenScript).'.js';
+            $scriptMap[$scriptUrl] = $this->copyBytesToShopifyFiles(
+                $store,
+                $actor,
+                $scriptFilename,
+                'application/javascript',
+                $rewrittenScript,
+                Str::limit($title.' - detail loader', 512, ''),
+            );
+        }
+
+        return $scriptMap;
+    }
+
+    private function copyRemoteAssetToShopifyFiles(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        string $sourceUrl,
+        string $title,
+    ): string {
+        $path = (string) parse_url($sourceUrl, PHP_URL_PATH);
+        $extension = strtolower((string) pathinfo($path, PATHINFO_EXTENSION));
+        $extension = preg_replace('/[^a-z0-9]+/', '', $extension) ?: 'bin';
+        $filename = 'ai-product-asset-'.sha1($sourceUrl).'.'.$extension;
+
+        return $this->copyBytesToShopifyFiles(
+            $store,
+            $actor,
+            $filename,
+            $this->assetMimeType($extension),
+            $this->downloadRemoteAsset($sourceUrl, 100 * 1024 * 1024),
+            Str::limit($title.' - description asset', 512, ''),
+        );
+    }
+
+    private function copyBytesToShopifyFiles(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        string $filename,
+        string $mimeType,
+        string $body,
+        string $alt,
+    ): string {
+        $existingUrl = $this->existingGenericFileUrl($store, $actor, $filename);
+        if ($existingUrl !== null) {
+            return $existingUrl;
+        }
+
+        $stagedSource = $this->stageShopifyFile($store, $actor, $filename, $mimeType, $body);
+        $mutation = <<<'GRAPHQL'
+mutation CopyAiProductDescriptionAsset($files: [FileCreateInput!]!) {
+  fileCreate(files: $files) {
+    files {
+      id
+      fileStatus
+      fileErrors { message }
+      ... on GenericFile { url }
+    }
+    userErrors { field message }
+  }
+}
+GRAPHQL;
+        $response = $this->shopify->graphqlForStore($store, $actor, $mutation, ['files' => [[
+            'alt' => $alt,
+            'contentType' => 'FILE',
+            'originalSource' => $stagedSource,
+        ]]]);
+        $errors = Arr::get($response, 'data.fileCreate.userErrors', []);
+        if ($errors !== []) {
+            throw new RuntimeException('描述资源复制到 Shopify 文件库失败：'.$this->errorMessage($errors));
+        }
+        $file = Arr::get($response, 'data.fileCreate.files.0');
+        if (! is_array($file) || blank($file['id'] ?? null)) {
+            throw new RuntimeException('Shopify 未返回已复制的描述资源文件。');
+        }
+
+        for ($attempt = 0; $attempt < 60; $attempt++) {
+            $url = (string) ($file['url'] ?? '');
+            if ($url !== '') {
+                return $url;
+            }
+            if (($file['fileStatus'] ?? null) === 'FAILED') {
+                $fileErrors = collect($file['fileErrors'] ?? [])->pluck('message')->filter()->implode('；');
+                throw new RuntimeException('Shopify 处理描述资源失败'.($fileErrors !== '' ? '：'.$fileErrors : '。'));
+            }
+
+            usleep(500000);
+            $file = $this->genericFile($store, $actor, (string) $file['id']);
+        }
+
+        throw new RuntimeException('描述资源已提交到 Shopify 文件库，但等待处理超时，请稍后重试。');
+    }
+
+    private function existingGenericFileUrl(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        string $filename,
+    ): ?string {
+        $query = <<<'GRAPHQL'
+query ExistingAiProductDescriptionAsset($query: String!) {
+  files(first: 20, query: $query) {
+    nodes {
+      id
+      fileStatus
+      ... on GenericFile { url }
+    }
+  }
+}
+GRAPHQL;
+        try {
+            $response = $this->shopify->graphqlForStore($store, $actor, $query, [
+                'query' => 'filename:"'.str_replace('"', '\\"', $filename).'"',
+            ]);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $files = collect(Arr::get($response, 'data.files.nodes', []))
+            ->filter(fn ($file): bool => is_array($file));
+        $readyUrl = $files
+            ->first(fn (array $file): bool => ($file['fileStatus'] ?? null) === 'READY' && filled($file['url'] ?? null));
+        if (is_array($readyUrl)) {
+            return (string) $readyUrl['url'];
+        }
+
+        $processing = $files->first(fn (array $file): bool => filled($file['id'] ?? null)
+            && ($file['fileStatus'] ?? null) !== 'FAILED');
+        if (! is_array($processing)) {
+            return null;
+        }
+        for ($attempt = 0; $attempt < 20; $attempt++) {
+            usleep(500000);
+            $processing = $this->genericFile($store, $actor, (string) $processing['id']);
+            if (filled($processing['url'] ?? null)) {
+                return (string) $processing['url'];
+            }
+            if (($processing['fileStatus'] ?? null) === 'FAILED') {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<string> */
+    private function shopifyCdnUrlsFromText(string $value): array
+    {
+        $decoded = str_replace('\\/', '/', html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        preg_match_all('~https?://cdn\.shopify\.com/s/files/[^\s<>"\'\\\\]+~i', $decoded, $matches);
+
+        return collect($matches[0] ?? [])
+            ->map(fn (string $url): string => rtrim($url, "),;]}"))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /** @param array<string,string> $urlMap */
+    private function replaceMappedAssetUrls(string $value, array $urlMap): string
+    {
+        foreach ($urlMap as $source => $target) {
+            $value = str_replace([$source, str_replace('/', '\\/', $source)], $target, $value);
+        }
+
+        return $value;
+    }
+
+    private function downloadRemoteAsset(string $sourceUrl, int $maximumBytes): string
+    {
+        $response = Http::withHeaders([
+            'Accept' => '*/*',
+            'User-Agent' => 'Mozilla/5.0 (compatible; ERP-Shopify-Asset-Migration/1.0)',
+        ])->connectTimeout(10)->timeout(240)->retry(2, 500)->get($sourceUrl);
+        if (! $response->successful()) {
+            throw new RuntimeException('描述资源下载失败（HTTP '.$response->status().'）：'.Str::limit($sourceUrl, 180));
+        }
+
+        $body = $response->body();
+        if ($body === '' || strlen($body) > $maximumBytes) {
+            throw new RuntimeException('描述资源为空或超过允许大小：'.Str::limit($sourceUrl, 180));
+        }
+
+        return $body;
+    }
+
+    private function assetMimeType(string $extension): string
+    {
+        return match ($extension) {
+            'js' => 'application/javascript',
+            'css' => 'text/css',
+            'woff' => 'font/woff',
+            'woff2' => 'font/woff2',
+            'ttf' => 'font/ttf',
+            'otf' => 'font/otf',
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            'avif' => 'image/avif',
+            'svg' => 'image/svg+xml',
+            'mp4', 'm4v' => 'video/mp4',
+            'webm' => 'video/webm',
+            'mov' => 'video/quicktime',
+            default => 'application/octet-stream',
+        };
     }
 
     private function copyRemoteVideoToShopifyFiles(
