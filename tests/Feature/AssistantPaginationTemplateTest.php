@@ -24,7 +24,11 @@ class AssistantPaginationTemplateTest extends TestCase
 
         $this->assertStringContainsString('data-assistant-page-size', $html);
         $this->assertStringContainsString('data-page-name="page"', $html);
+        $this->assertStringContainsString('data-assistant-page-jump', $html);
+        $this->assertStringContainsString('data-assistant-page-jump-button', $html);
+        $this->assertStringNotContainsString('<form class="assistant-ad-pagination-jump"', $html);
         $this->assertStringNotContainsString('onchange=', $html);
+        $this->assertStringNotContainsString('onclick=', $html);
         $this->assertStringNotContainsString('url.searchParams.delete("page")', $html);
     }
 }
