@@ -350,7 +350,6 @@ GRAPHQL;
             $descriptionHtml,
             $allMedia,
             $videoUrlMap,
-            (array) data_get($shopifyProduct, 'media.nodes', []),
         );
 
         return [
@@ -364,7 +363,6 @@ GRAPHQL;
     /**
      * @param  Collection<int,array<string,mixed>>  $mediaFiles
      * @param  array<string,string>  $videoUrlMap
-     * @param  list<array<string,mixed>>  $initialNodes
      * @return array<string,mixed>
      */
     private function rewritePublishedDescription(
@@ -375,9 +373,11 @@ GRAPHQL;
         string $descriptionHtml,
         Collection $mediaFiles,
         array $videoUrlMap,
-        array $initialNodes,
     ): array {
-        $nodes = $initialNodes;
+        // Always query the product again after productSet. The mutation only
+        // returns its first media page and can omit newly appended files on an
+        // existing product that has been published multiple times.
+        $nodes = $this->productMedia($store, $actor, $productId);
         $failedMediaIds = collect($nodes)
             ->filter(fn ($node): bool => is_array($node)
                 && ($node['status'] ?? null) === 'FAILED'
@@ -533,9 +533,9 @@ GRAPHQL;
     private function productMedia(AssistantDomainStore $store, AdminUser $actor, string $productId): array
     {
         $query = <<<'GRAPHQL'
-query AiProductMediaForContentRewrite($id: ID!) {
+query AiProductMediaForContentRewrite($id: ID!, $after: String) {
   product(id: $id) {
-    media(first: 100) {
+    media(first: 100, after: $after) {
       nodes {
         id
         alt
@@ -544,16 +544,28 @@ query AiProductMediaForContentRewrite($id: ID!) {
         ... on MediaImage { image { url } }
         ... on Video { sources { url mimeType format } }
       }
+      pageInfo { hasNextPage endCursor }
     }
   }
 }
 GRAPHQL;
+        $nodes = [];
+        $after = null;
+        for ($page = 0; $page < 10; $page++) {
+            $response = $this->shopify->graphqlForStore($store, $actor, $query, [
+                'id' => $productId,
+                'after' => $after,
+            ]);
+            $connection = (array) data_get($response, 'data.product.media', []);
+            $nodes = [...$nodes, ...(array) ($connection['nodes'] ?? [])];
+            $pageInfo = (array) ($connection['pageInfo'] ?? []);
+            if (! ($pageInfo['hasNextPage'] ?? false) || blank($pageInfo['endCursor'] ?? null)) {
+                break;
+            }
+            $after = (string) $pageInfo['endCursor'];
+        }
 
-        return (array) data_get(
-            $this->shopify->graphqlForStore($store, $actor, $query, ['id' => $productId]),
-            'data.product.media.nodes',
-            [],
-        );
+        return $nodes;
     }
 
     /** @param list<array<string,mixed>> $nodes */
