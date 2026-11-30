@@ -28,6 +28,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -939,6 +941,52 @@ class OperationAiProductLibraryController extends Controller
 
         return Storage::disk($disk)->response($path, (string) ($file['original_name'] ?? basename($path)), [
             'Cache-Control' => 'private, max-age=7200',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function shopifyRemoteImage(Request $request, string $filename): Response
+    {
+        abort_unless($request->hasValidSignature(), 403);
+        $source = trim((string) $request->query('source'));
+        $scheme = strtolower((string) parse_url($source, PHP_URL_SCHEME));
+        $host = (string) parse_url($source, PHP_URL_HOST);
+        abort_unless(in_array($scheme, ['http', 'https'], true) && $host !== '', 404);
+
+        try {
+            $upstream = Http::connectTimeout(5)->timeout(60)->retry(2, 250)->get($source);
+        } catch (Throwable) {
+            abort(502, 'Unable to download the source image.');
+        }
+        abort_unless($upstream->successful(), 502);
+
+        $body = $upstream->body();
+        abort_if($body === '' || strlen($body) > 30 * 1024 * 1024, 422);
+        $mime = (string) ((new \finfo(FILEINFO_MIME_TYPE))->buffer($body) ?: '');
+        $extension = match (strtolower($mime)) {
+            'image/jpeg', 'image/jpg' => 'jpg',
+            'image/png' => 'png',
+            'image/gif' => 'gif',
+            'image/webp' => 'webp',
+            'image/avif' => 'avif',
+            default => null,
+        };
+        abort_if($extension === null, 422, 'The remote file is not a supported image.');
+
+        $expectedFilename = 'ai-product-'.sha1($source).'.'.$extension;
+        if ($filename !== $expectedFilename) {
+            return redirect(URL::temporarySignedRoute(
+                'operation.ai-product-library.shopify-remote-image',
+                now()->addHours(2),
+                ['filename' => $expectedFilename, 'source' => $source],
+            ));
+        }
+
+        return response($body, 200, [
+            'Content-Type' => $mime,
+            'Content-Length' => (string) strlen($body),
+            'Content-Disposition' => 'inline; filename="'.$expectedFilename.'"',
+            'Cache-Control' => 'public, max-age=7200',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }

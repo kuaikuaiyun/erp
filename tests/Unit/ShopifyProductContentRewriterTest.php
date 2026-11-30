@@ -48,4 +48,25 @@ HTML);
         $this->assertStringContainsString('src="https://cdn.shopify.com/files/demo.mp4"', $rewritten);
         $this->assertStringNotContainsString('old.example', $rewritten);
     }
+
+    public function test_it_rewrites_lazy_responsive_and_css_media_urls_and_old_store_links(): void
+    {
+        $rewritten = (new ShopifyProductContentRewriter)->rewrite(
+            '<a href="https://old.example/pages/contact">Contact</a><a href="https://old.example/">Home</a><img data-src="https://old.example/lazy.webp" srcset="https://old.example/small.jpg 320w, https://old.example/large.jpg 900w"><div style="background-image:url(\'https://old.example/bg.png\')"></div>',
+            'https://new.example/products/new-product',
+            [
+                'https://old.example/lazy.webp' => 'https://cdn.shopify.com/lazy.webp',
+                'https://old.example/small.jpg' => 'https://cdn.shopify.com/small.jpg',
+                'https://old.example/large.jpg' => 'https://cdn.shopify.com/large.jpg',
+                'https://old.example/bg.png' => 'https://cdn.shopify.com/bg.png',
+            ],
+        );
+
+        $this->assertSame(2, substr_count($rewritten, 'href="https://new.example/products/new-product"'));
+        $this->assertStringContainsString('data-src="https://cdn.shopify.com/lazy.webp"', $rewritten);
+        $this->assertStringContainsString('https://cdn.shopify.com/small.jpg 320w', $rewritten);
+        $this->assertStringContainsString('https://cdn.shopify.com/large.jpg 900w', $rewritten);
+        $this->assertStringContainsString('https://cdn.shopify.com/bg.png', $rewritten);
+        $this->assertStringNotContainsString('old.example', $rewritten);
+    }
 }

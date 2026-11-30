@@ -8,6 +8,16 @@ use DOMXPath;
 
 class ShopifyProductContentRewriter
 {
+    /** @var list<string> */
+    private const MEDIA_URL_ATTRIBUTES = [
+        'src',
+        'poster',
+        'data-src',
+        'data-original',
+        'data-lazy-src',
+        'data-video-src',
+    ];
+
     /** @return array{images:list<string>,videos:list<string>} */
     public function mediaSources(string $html): array
     {
@@ -20,26 +30,37 @@ class ShopifyProductContentRewriter
         $images = [];
         $videos = [];
 
-        foreach ($xpath->query('//*[@src or @poster]') ?: [] as $node) {
+        foreach ($xpath->query('//*[@src or @poster or @data-src or @data-original or @data-lazy-src or @data-video-src or @srcset or @data-srcset or @style]') ?: [] as $node) {
             if (! $node instanceof DOMElement) {
                 continue;
             }
-            if ($node->hasAttribute('poster')) {
-                $this->appendHttpUrl($images, $node->getAttribute('poster'));
-            }
-            if (! $node->hasAttribute('src')) {
-                continue;
-            }
-
             $tag = strtolower($node->tagName);
-            $isVideo = $tag === 'video'
-                || ($tag === 'source' && strtolower((string) $node->parentNode?->nodeName) === 'video');
-            $target = $isVideo ? $videos : $images;
-            $this->appendHttpUrl($target, $node->getAttribute('src'));
-            if ($isVideo) {
-                $videos = $target;
-            } else {
-                $images = $target;
+            foreach (self::MEDIA_URL_ATTRIBUTES as $attribute) {
+                if (! $node->hasAttribute($attribute)) {
+                    continue;
+                }
+                $isVideo = $tag === 'video'
+                    || ($tag === 'source' && strtolower((string) $node->parentNode?->nodeName) === 'video')
+                    || str_contains($attribute, 'video');
+                $target = $isVideo ? $videos : $images;
+                $this->appendHttpUrl($target, $node->getAttribute($attribute));
+                if ($isVideo) {
+                    $videos = $target;
+                } else {
+                    $images = $target;
+                }
+            }
+            foreach (['srcset', 'data-srcset'] as $attribute) {
+                if ($node->hasAttribute($attribute)) {
+                    foreach ($this->urlsFromSrcset($node->getAttribute($attribute)) as $url) {
+                        $this->appendHttpUrl($images, $url);
+                    }
+                }
+            }
+            if ($node->hasAttribute('style')) {
+                foreach ($this->urlsFromCss($node->getAttribute('style')) as $url) {
+                    $this->appendHttpUrl($images, $url);
+                }
             }
         }
 
@@ -65,17 +86,31 @@ class ShopifyProductContentRewriter
         }
 
         $xpath = new DOMXPath($document);
+        $sourceStoreHosts = [];
         foreach ($xpath->query('//a[@href]') ?: [] as $anchor) {
-            if ($anchor instanceof DOMElement && $this->isProductUrl($anchor->getAttribute('href'))) {
+            if (! $anchor instanceof DOMElement || ! $this->isStorefrontUrl($anchor->getAttribute('href'))) {
+                continue;
+            }
+            $host = $this->urlHost($anchor->getAttribute('href'));
+            if ($host !== '') {
+                $sourceStoreHosts[$host] = true;
+            }
+        }
+        foreach ($xpath->query('//a[@href]') ?: [] as $anchor) {
+            if (! $anchor instanceof DOMElement) {
+                continue;
+            }
+            $href = $anchor->getAttribute('href');
+            if ($this->isStorefrontUrl($href) || isset($sourceStoreHosts[$this->urlHost($href)])) {
                 $anchor->setAttribute('href', $targetProductUrl);
             }
         }
 
-        foreach ($xpath->query('//*[@src or @poster]') ?: [] as $node) {
+        foreach ($xpath->query('//*[@src or @poster or @data-src or @data-original or @data-lazy-src or @data-video-src or @srcset or @data-srcset or @style]') ?: [] as $node) {
             if (! $node instanceof DOMElement) {
                 continue;
             }
-            foreach (['src', 'poster'] as $attribute) {
+            foreach (self::MEDIA_URL_ATTRIBUTES as $attribute) {
                 if (! $node->hasAttribute($attribute)) {
                     continue;
                 }
@@ -83,6 +118,14 @@ class ShopifyProductContentRewriter
                 if (isset($mediaUrlMap[$source])) {
                     $node->setAttribute($attribute, $mediaUrlMap[$source]);
                 }
+            }
+            foreach (['srcset', 'data-srcset'] as $attribute) {
+                if ($node->hasAttribute($attribute)) {
+                    $node->setAttribute($attribute, $this->replaceMappedUrls($node->getAttribute($attribute), $mediaUrlMap));
+                }
+            }
+            if ($node->hasAttribute('style')) {
+                $node->setAttribute('style', $this->replaceMappedUrls($node->getAttribute('style'), $mediaUrlMap));
             }
         }
 
@@ -152,6 +195,19 @@ class ShopifyProductContentRewriter
         return $path !== '' && preg_match('~(?:^|/)products/[^/]+~i', $path) === 1;
     }
 
+    private function isStorefrontUrl(string $value): bool
+    {
+        if ($this->isProductUrl($value)) {
+            return true;
+        }
+        $url = $this->normalizedUrl($value);
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        $path = (string) parse_url($url, PHP_URL_PATH);
+
+        return $host !== ''
+            && preg_match('~(?:^/)(?:collections|pages|blogs|policies|cart|search)(?:/|$)~i', $path) === 1;
+    }
+
     /** @param array<string,bool> $urls */
     private function nodeUsesAnyUrl(DOMElement $node, array $urls): bool
     {
@@ -176,5 +232,38 @@ class ShopifyProductContentRewriter
         $url = html_entity_decode(trim($value), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         return str_starts_with($url, '//') ? 'https:'.$url : $url;
+    }
+
+    private function urlHost(string $value): string
+    {
+        return strtolower((string) parse_url($this->normalizedUrl($value), PHP_URL_HOST));
+    }
+
+    /** @return list<string> */
+    private function urlsFromSrcset(string $value): array
+    {
+        return collect(explode(',', $value))
+            ->map(fn (string $candidate): string => trim((string) preg_split('/\s+/', trim($candidate), 2)[0]))
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    /** @return list<string> */
+    private function urlsFromCss(string $value): array
+    {
+        preg_match_all('~url\(\s*[\'\"]?([^\'\")]+)~i', $value, $matches);
+
+        return array_values(array_filter(array_map('trim', $matches[1] ?? [])));
+    }
+
+    /** @param array<string,string> $urlMap */
+    private function replaceMappedUrls(string $value, array $urlMap): string
+    {
+        foreach ($urlMap as $source => $target) {
+            $value = str_replace([$source, htmlspecialchars($source, ENT_QUOTES | ENT_HTML5, 'UTF-8')], $target, $value);
+        }
+
+        return $value;
     }
 }

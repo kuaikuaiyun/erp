@@ -9,6 +9,8 @@ use App\Models\AssistantDomainStore;
 use App\Portals\Logistics\ShopifyOrderSyncService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -195,14 +197,17 @@ GRAPHQL;
             ->take(50)
             ->values();
 
+        $imageProxyUrls = $this->shopifyImageProxyUrls($allImages->pluck('originalSource'));
+
         $videoUrlMap = collect($embeddedMedia['videos'])
             ->mapWithKeys(fn (string $url): array => [
                 $url => $this->copyRemoteVideoToShopifyFiles($store, $actor, $url, $title),
             ])
             ->all();
-        $allMedia = $allImages->values()->map(function (array $file): array {
+        $allMedia = $allImages->values()->map(function (array $file) use ($imageProxyUrls): array {
             $sourceUrl = (string) $file['originalSource'];
             $displayAlt = (string) ($file['alt'] ?? '');
+            $file['originalSource'] = $imageProxyUrls[$sourceUrl] ?? $sourceUrl;
             $file['alt'] = 'erp-source-'.sha1($sourceUrl);
             $file['_source_url'] = $sourceUrl;
             $file['_display_alt'] = $displayAlt;
@@ -211,7 +216,7 @@ GRAPHQL;
         });
 
         $locationId = $this->primaryLocationId($store, $actor);
-        $variantInputs = $variants->map(function (array $variant, int $index) use ($locationId): array {
+        $variantInputs = $variants->map(function (array $variant, int $index) use ($locationId, $imageProxyUrls): array {
             $input = [
                 'sku' => trim((string) $variant['sku']),
                 'price' => number_format((float) ($variant['price'] ?? 0), 2, '.', ''),
@@ -229,8 +234,9 @@ GRAPHQL;
                     ])->values()->all(),
             ];
             if (filled($variant['image_url'] ?? null)) {
+                $variantImageUrl = trim((string) $variant['image_url']);
                 $input['file'] = [
-                    'originalSource' => trim((string) $variant['image_url']),
+                    'originalSource' => $imageProxyUrls[$variantImageUrl] ?? $variantImageUrl,
                     'alt' => Str::limit(collect($variant['options'] ?? [])->pluck('value')->filter()->implode(' / '), 512, ''),
                     'contentType' => 'IMAGE',
                 ];
@@ -345,6 +351,18 @@ GRAPHQL;
         array $initialNodes,
     ): array {
         $nodes = $initialNodes;
+        $failedMediaIds = collect($nodes)
+            ->filter(fn ($node): bool => is_array($node)
+                && ($node['status'] ?? null) === 'FAILED'
+                && filled($node['id'] ?? null))
+            ->pluck('id')
+            ->map(fn ($id): string => (string) $id)
+            ->values()
+            ->all();
+        if ($failedMediaIds !== []) {
+            $this->deleteFailedProductMedia($store, $actor, $productId, $failedMediaIds);
+            $nodes = $this->productMedia($store, $actor, $productId);
+        }
         for ($attempt = 0; $attempt < 6 && $this->hasProcessingImages($nodes); $attempt++) {
             usleep(250000);
             $nodes = $this->productMedia($store, $actor, $productId);
@@ -401,6 +419,34 @@ GRAPHQL;
         }
 
         return $response;
+    }
+
+    /** @param list<string> $mediaIds */
+    private function deleteFailedProductMedia(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        string $productId,
+        array $mediaIds,
+    ): void {
+        $mutation = <<<'GRAPHQL'
+mutation DeleteFailedAiProductMedia($productId: ID!, $mediaIds: [ID!]!) {
+  productDeleteMedia(productId: $productId, mediaIds: $mediaIds) {
+    deletedMediaIds
+    mediaUserErrors { field message }
+  }
+}
+GRAPHQL;
+
+        // A FAILED media node cannot be displayed or recovered. Removing only
+        // those nodes also clears Shopify's persistent "media upload failed"
+        // warning when a previous publish attempt used a malformed source file.
+        try {
+            $this->shopify->graphqlForStore($store, $actor, $mutation, [
+                'productId' => $productId,
+                'mediaIds' => $mediaIds,
+            ]);
+        } catch (\Throwable) {
+        }
     }
 
     /** @param list<array{id:string,alt:string}> $files */
@@ -477,6 +523,96 @@ GRAPHQL;
         }
 
         return 'https://'.$domain.'/products/'.rawurlencode($handle);
+    }
+
+    /**
+     * Shopify validates an imported image's real binary format against the
+     * filename extension. CSV sources frequently use misleading extensions,
+     * so route them through our signed proxy with a format-correct filename.
+     *
+     * @param  Collection<int,mixed>  $sourceUrls
+     * @return array<string,string>
+     */
+    private function shopifyImageProxyUrls(Collection $sourceUrls): array
+    {
+        $sources = $sourceUrls
+            ->map(fn ($url): string => trim((string) $url))
+            ->filter(fn (string $url): bool => filter_var($url, FILTER_VALIDATE_URL) !== false
+                && in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true))
+            ->unique()
+            ->values();
+        $contentTypes = $sources->mapWithKeys(function (string $sourceUrl): array {
+            $cached = Cache::get('shopify-image-content-type:'.sha1($sourceUrl));
+
+            return is_string($cached) && $cached !== '' ? [$sourceUrl => $cached] : [];
+        })->all();
+        $unresolvedSources = $sources->reject(fn (string $sourceUrl): bool => isset($contentTypes[$sourceUrl]));
+
+        foreach ($unresolvedSources->chunk(10) as $chunk) {
+            try {
+                $responses = Http::pool(function ($pool) use ($chunk): array {
+                    $requests = [];
+                    foreach ($chunk as $sourceUrl) {
+                        $requests[] = $pool->as(sha1($sourceUrl))
+                            ->connectTimeout(3)
+                            ->timeout(8)
+                            ->head($sourceUrl);
+                    }
+
+                    return $requests;
+                });
+                foreach ($chunk as $sourceUrl) {
+                    $response = $responses[sha1($sourceUrl)] ?? null;
+                    if ($response instanceof \Illuminate\Http\Client\Response && $response->successful()) {
+                        $contentTypes[$sourceUrl] = (string) $response->header('Content-Type');
+                        Cache::put(
+                            'shopify-image-content-type:'.sha1($sourceUrl),
+                            $contentTypes[$sourceUrl],
+                            now()->addDay(),
+                        );
+                    }
+                }
+            } catch (\Throwable) {
+                // The proxy performs a definitive binary MIME check when Shopify
+                // downloads the file, so an upstream HEAD failure is harmless.
+            }
+        }
+
+        return $sources->mapWithKeys(function (string $sourceUrl) use ($contentTypes): array {
+            $extension = $this->imageExtension(
+                (string) ($contentTypes[$sourceUrl] ?? ''),
+                (string) pathinfo((string) parse_url($sourceUrl, PHP_URL_PATH), PATHINFO_EXTENSION),
+            );
+            $filename = 'ai-product-'.sha1($sourceUrl).'.'.$extension;
+
+            return [$sourceUrl => URL::temporarySignedRoute(
+                'operation.ai-product-library.shopify-remote-image',
+                now()->addHours(6),
+                ['filename' => $filename, 'source' => $sourceUrl],
+            )];
+        })->all();
+    }
+
+    private function imageExtension(string $contentType, string $fallback = ''): string
+    {
+        $mime = strtolower(trim((string) strtok($contentType, ';')));
+        $fromMime = match ($mime) {
+            'image/jpeg', 'image/jpg' => 'jpg',
+            'image/png' => 'png',
+            'image/gif' => 'gif',
+            'image/webp' => 'webp',
+            'image/avif' => 'avif',
+            default => null,
+        };
+        if ($fromMime !== null) {
+            return $fromMime;
+        }
+
+        $fallback = strtolower(preg_replace('/[^a-z0-9]+/i', '', $fallback) ?: '');
+
+        return in_array($fallback, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'], true)
+            ? ($fallback === 'jpeg' ? 'jpg' : $fallback)
+            : 'jpg';
     }
 
     private function copyRemoteVideoToShopifyFiles(

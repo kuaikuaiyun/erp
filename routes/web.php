@@ -437,6 +437,7 @@ Route::post('/operation-report-reviews/{report}/reject', [OperationReportReviewC
 Route::delete('/operation-report-reviews/{report}', [OperationReportReviewController::class, 'destroy'])->whereNumber('report')->name('assistant.operation-report-reviews.destroy');
 Route::get('/operation/ai-product-library/{product}/publish', [OperationAiProductLibraryController::class, 'publishForm'])->name('operation.ai-product-library.publish.form');
 Route::post('/operation/ai-product-library/{product}/publish', [OperationAiProductLibraryController::class, 'publish'])->name('operation.ai-product-library.publish');
+Route::get('/operation/ai-product-library/shopify-remote-images/{filename}', [OperationAiProductLibraryController::class, 'shopifyRemoteImage'])->where('filename', '[A-Za-z0-9._-]+')->name('operation.ai-product-library.shopify-remote-image');
 Route::get('/operation/ai-product-library/{product}/shopify-images/{imageIndex}', [OperationAiProductLibraryController::class, 'shopifyImage'])->whereNumber('imageIndex')->name('operation.ai-product-library.shopify-image');
 Route::get('/operation/ai-product-library/{product}/detail', [OperationAiProductLibraryController::class, 'detail'])->name('operation.ai-product-library.detail');
 Route::get('/operation/ai-product-library/{product}/placement-evaluations', [OperationAiProductLibraryController::class, 'placementEvaluationForm'])->name('operation.ai-product-library.placement-evaluations.form');
