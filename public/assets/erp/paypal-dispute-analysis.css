@@ -40,12 +40,36 @@
 .pd-copy-button:hover, .pd-copy-button:focus { background: #dcebf6; color: #1f6c9f; outline: 0; }
 .pd-manual { color: #b16c18; font-weight: 800; }
 .pd-latest-note { line-height: 1.58; white-space: pre-wrap; }
-.pd-customer-messages { min-width: 0; }
-.pd-customer-message + .pd-customer-message { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #d4e0e9; }
-.pd-customer-message-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: #4c6f8a; font-size: 12px; line-height: 1.4; }
-.pd-customer-message-head b { color: #365875; font-size: 13px; }
-.pd-customer-message-head span { flex: 0 0 auto; color: #7b92a5; font-size: 11px; white-space: nowrap; }
-.pd-customer-message-content { margin-top: 5px; color: #526f8b; font-size: 13px; line-height: 1.58; white-space: pre-wrap; overflow-wrap: anywhere; }
+.paypal-dispute-table td.pd-customer-message-cell {
+    vertical-align: top !important;
+    text-align: left;
+}
+.pd-customer-messages { display: grid; gap: 6px; min-width: 0; }
+.pd-customer-message {
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid #d4e1ed;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, .7);
+}
+.pd-customer-message-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    color: #365875;
+    font-size: 12px;
+    line-height: 1.4;
+}
+.pd-customer-message-head time {
+    margin-left: auto;
+    color: #627993;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.pd-customer-message-content { margin-top: 4px; color: #384f68; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pd-customer-messages-empty { color: #6f8193; font-size: 12px; line-height: 1.5; }
 .pd-operation-history-link { display: block; margin: 4px 0 0; padding: 0; border: 0; background: transparent; color: #6b8298; font-size: 11px; line-height: 16px; text-align: left; }
 .pd-operation-history-link:hover, .pd-operation-history-link:focus { color: #2d77ad; text-decoration: underline; outline: 0; }
 .pd-history-modal-body { max-height: min(520px, calc(100vh - 220px)); overflow: auto; padding: 16px 18px; }

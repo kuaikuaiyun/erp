@@ -63,7 +63,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ $origin }}/css/frontend-list-template.css?v=20261123-19">
     <link rel="stylesheet" href="{{ $origin }}/assets/erp/logistics.css?v=20261109-1">
-    <link rel="stylesheet" href="{{ $origin }}/assets/erp/paypal-dispute-analysis.css?v=20261127-1">
+    <link rel="stylesheet" href="{{ $origin }}/assets/erp/paypal-dispute-analysis.css?v=20261130-1">
 @endpush
 
 @section('content')
@@ -168,12 +168,14 @@
                                         <div class="pd-customer-message">
                                             <div class="pd-customer-message-head">
                                                 <b>{{ $entry['is_note'] ? __('logistics.paypal_dispute_analysis.buyer_note') : __('logistics.paypal_dispute_analysis.buyer_message', ['number' => $loop->iteration]) }}</b>
-                                                <span>{{ $date($entry['time']) }}</span>
+                                                @if($entry['time'] !== null)
+                                                    <time datetime="{{ $entry['time']->toIso8601String() }}">{{ $date($entry['time']) }}</time>
+                                                @endif
                                             </div>
                                             <div class="pd-customer-message-content">{{ $entry['content'] }}</div>
                                         </div>
                                     @empty
-                                        <span class="text-muted">{{ __('logistics.paypal_dispute_analysis.no_buyer_messages') }}</span>
+                                        <span class="pd-customer-messages-empty">{{ __('logistics.paypal_dispute_analysis.no_buyer_messages') }}</span>
                                     @endforelse
                                 </div>
                             </td>
