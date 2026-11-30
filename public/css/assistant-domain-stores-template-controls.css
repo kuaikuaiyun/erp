@@ -233,31 +233,46 @@
     }
 }
 .assistant-domain-stores-list .assistant-domain-stores-table {
-    min-width: 3380px;
+    min-width: 3170px;
+}
+
+.assistant-domain-stores-list .assistant-domain-stores-table > thead > tr > th:not(.assistant-selection-column, .assistant-action-column),
+.assistant-domain-stores-list .assistant-domain-stores-table > tbody > tr.assistant-store-row > td:not(.assistant-record-selection-cell, .assistant-actions) {
+    padding-inline: 8px;
 }
 
 .assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="created_at"] {
-    width: 104px;
+    width: 90px;
 }
 
-.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="site_builder"],
-.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="domain_expires_at"],
+.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="site_builder"] {
+    width: 80px;
+}
+
+.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="domain_expires_at"] {
+    width: 98px;
+}
+
 .assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="domain_check_status"] {
-    width: 100px;
+    width: 78px;
 }
 
 .assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="shop_name"] {
-    width: 124px;
+    width: 96px;
 }
 
 .assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="domain"] {
-    width: 174px;
+    width: 136px;
 }
 
 .assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="email"] {
-    width: 176px;
+    width: 160px;
+}
+
+.assistant-domain-stores-list .assistant-domain-stores-table .assistant-boolean-column {
+    width: 70px;
 }
 
 .assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="team"] {
-    width: 111px;
+    width: 84px;
 }

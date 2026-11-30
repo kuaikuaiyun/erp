@@ -2,16 +2,16 @@
     'use strict';
 
     var minimumWidths = {
-        created_at: 92,
-        site_builder: 100,
-        shop_name: 120,
-        domain: 150,
-        domain_expires_at: 100,
-        domain_check_status: 96,
-        email: 150,
-        email_bound: 82,
-        email_purchased: 82,
-        team: 110,
+        created_at: 86,
+        site_builder: 74,
+        shop_name: 90,
+        domain: 120,
+        domain_expires_at: 96,
+        domain_check_status: 74,
+        email: 140,
+        email_bound: 70,
+        email_purchased: 70,
+        team: 78,
         project: 120,
         owner_user: 130,
         legacy_user_name: 130,
@@ -139,7 +139,7 @@
     window.ErpAssistantDomainStoreColumnResize = { initialize: initialize };
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initialize);
+        document.addEventListener('DOMContentLoaded', function () { initialize(); });
     } else {
         initialize();
     }
