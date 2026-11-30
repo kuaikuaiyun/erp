@@ -75,7 +75,6 @@ return [
             'authorized_departments_hint' => 'Members of selected Assistant secondary departments can view, edit, and delete this store. A secondary-department member automatically grants access to their own department when creating a record. Primary managers and system administrators can add or revoke access here. Leave all unchecked for primary-manager-only access.',
             'no_child_departments' => 'No Assistant secondary departments are available.',
             'shopify_config_guide' => 'Shopify App configuration',
-            'shopify_access_scopes_value' => 'read_orders,write_orders,write_draft_orders,read_products,write_products,read_customers,read_shipping,read_inventory,write_discounts,read_discounts,write_marketing_events,read_marketing_events,write_themes,read_themes,write_content,read_content,write_online_store_pages,read_online_store_pages,read_analytics,read_reports,read_price_rules,read_legal_policies,read_publications',
         ],
 
         'fields' => [

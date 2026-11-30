@@ -94,7 +94,6 @@ return [
             'authorized_departments_hint' => '勾选后，该助理二级部门的成员可以查看、编辑和删除该店铺；未勾选的部门不能访问。二级部门成员新增记录时，系统会自动授权给其所在部门；一级主管和系统管理员可在此增加或回收访问权限。全部取消后，仅一级主管和系统管理员可见。',
             'no_child_departments' => '当前没有可用的助理二级部门。',
             'shopify_config_guide' => 'Shopify App 配置教程',
-            'shopify_access_scopes_value' => 'read_orders,write_orders,write_draft_orders,read_products,write_products,read_customers,read_shipping,read_inventory,write_discounts,read_discounts,write_marketing_events,read_marketing_events,write_themes,read_themes,write_content,read_content,write_online_store_pages,read_online_store_pages,read_analytics,read_reports,read_price_rules,read_legal_policies,read_publications',
         ],
 
         'fields' => [

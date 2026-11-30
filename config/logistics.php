@@ -5,6 +5,8 @@ return [
         'api_version' => env('SHOPIFY_API_VERSION', '2026-01'),
         'sync_days' => (int) env('SHOPIFY_SYNC_DAYS', 60),
         'webhook_url' => env('SHOPIFY_WEBHOOK_URL', 'https://wuliu.digilabreview.com/shopify/webhooks/orders'),
+        'app_access_scopes' => trim((string) env('SHOPIFY_APP_ACCESS_SCOPES'))
+            ?: 'read_orders,write_orders,write_draft_orders,read_products,write_products,read_customers,read_shipping,read_inventory,write_discounts,read_discounts,write_marketing_events,read_marketing_events,write_themes,read_themes,write_content,read_content,write_online_store_pages,read_online_store_pages,read_analytics,read_reports,read_price_rules,read_legal_policies,read_publications',
     ],
     'tongtu' => [
         'app_key' => 'dc10c1ffab5e4b74b1a948c0aac49f12',

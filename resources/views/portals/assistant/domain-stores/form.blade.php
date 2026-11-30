@@ -26,7 +26,7 @@
         ? \App\Models\AssistantDomainStore::DOMAIN_CHECK_ABNORMAL
         : $domainCheckStoredStatus;
     $shopifyWebhookUrl = trim((string) config('logistics.shopify.webhook_url', ''));
-    $shopifyAccessScopes = $t('form.shopify_access_scopes_value');
+    $shopifyAccessScopes = config('logistics.shopify.app_access_scopes');
     $tagJavascriptTranslations = [
         'remove' => $t('javascript.remove'),
         'removeTag' => $t('javascript.remove_tag', ['name' => '__name__']),
