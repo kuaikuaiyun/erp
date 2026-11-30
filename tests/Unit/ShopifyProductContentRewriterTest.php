@@ -21,6 +21,28 @@ HTML);
         $this->assertSame(['https://source.example/demo.mp4'], $media['videos']);
     }
 
+    public function test_it_extracts_media_from_styles_custom_attributes_links_and_json(): void
+    {
+        $media = (new ShopifyProductContentRewriter)->mediaSources(<<<'HTML'
+<style>.hero{background-image:url("https://old-store.example/files/hero.webp?v=1")}</style>
+<div data-background-image="https://old-store.example/files/custom.png?v=2"></div>
+<a href="https://old-store.example/files/demo.mp4?v=3">Video</a>
+<script type="application/json">{"image":"https:\/\/old-store.example\/files\/json-image.jpg?v=4"}</script>
+<video poster="https://old-store.example/files/poster.jpg"><source src="https://old-store.example/files/player.webm"></video>
+HTML);
+
+        $this->assertEqualsCanonicalizing([
+            'https://old-store.example/files/hero.webp?v=1',
+            'https://old-store.example/files/custom.png?v=2',
+            'https://old-store.example/files/json-image.jpg?v=4',
+            'https://old-store.example/files/poster.jpg',
+        ], $media['images']);
+        $this->assertEqualsCanonicalizing([
+            'https://old-store.example/files/demo.mp4?v=3',
+            'https://old-store.example/files/player.webm',
+        ], $media['videos']);
+    }
+
     public function test_it_rewrites_product_and_cdn_urls_and_removes_migrated_video_embed(): void
     {
         $rewritten = (new ShopifyProductContentRewriter)->rewrite(
@@ -62,11 +84,43 @@ HTML);
             ],
         );
 
-        $this->assertSame(2, substr_count($rewritten, 'href="https://new.example/products/new-product"'));
+        $this->assertStringContainsString('href="https://new.example/pages/contact"', $rewritten);
+        $this->assertStringContainsString('href="https://new.example/"', $rewritten);
         $this->assertStringContainsString('data-src="https://cdn.shopify.com/lazy.webp"', $rewritten);
         $this->assertStringContainsString('https://cdn.shopify.com/small.jpg 320w', $rewritten);
         $this->assertStringContainsString('https://cdn.shopify.com/large.jpg 900w', $rewritten);
         $this->assertStringContainsString('https://cdn.shopify.com/bg.png', $rewritten);
         $this->assertStringNotContainsString('old.example', $rewritten);
+    }
+
+    public function test_it_preserves_store_paths_and_does_not_rewrite_external_links(): void
+    {
+        $rewritten = (new ShopifyProductContentRewriter)->rewrite(
+            '<a href="https://old-store.example/products/old-product?variant=1">Product</a><a href="https://old-store.example/collections/sale?sort=best#items">Sale</a><a href="https://www.youtube.com/watch?v=123">Video</a>',
+            'https://current-store.example/products/current-product',
+        );
+
+        $this->assertStringContainsString('href="https://current-store.example/products/current-product"', $rewritten);
+        $this->assertStringContainsString('href="https://current-store.example/collections/sale?sort=best#items"', $rewritten);
+        $this->assertStringContainsString('href="https://www.youtube.com/watch?v=123"', $rewritten);
+        $this->assertStringNotContainsString('old-store.example', $rewritten);
+    }
+
+    public function test_it_rewrites_media_urls_inside_styles_custom_attributes_and_json(): void
+    {
+        $rewritten = (new ShopifyProductContentRewriter)->rewrite(
+            '<style>.hero{background:url("https://old-store.example/files/hero.webp?v=1")}</style><div data-media="https://old-store.example/files/custom.png"></div><script>{"image":"https:\/\/old-store.example\/files\/json-image.jpg"}</script>',
+            'https://current-store.example/products/current-product',
+            [
+                'https://old-store.example/files/hero.webp?v=1' => 'https://cdn.shopify.com/s/files/1/current/hero.webp?v=11',
+                'https://old-store.example/files/custom.png' => 'https://cdn.shopify.com/s/files/1/current/custom.png?v=12',
+                'https://old-store.example/files/json-image.jpg' => 'https://cdn.shopify.com/s/files/1/current/json-image.jpg?v=13',
+            ],
+        );
+
+        $this->assertStringContainsString('https://cdn.shopify.com/s/files/1/current/hero.webp?v=11', $rewritten);
+        $this->assertStringContainsString('https://cdn.shopify.com/s/files/1/current/custom.png?v=12', $rewritten);
+        $this->assertStringContainsString('https://cdn.shopify.com/s/files/1/current/json-image.jpg?v=13', str_replace('\\/', '/', $rewritten));
+        $this->assertStringNotContainsString('old-store.example', $rewritten);
     }
 }

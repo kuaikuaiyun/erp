@@ -29,7 +29,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -932,14 +931,22 @@ class OperationAiProductLibraryController extends Controller
 
     public function shopifyImage(Request $request, AikaipinProduct $product, int $imageIndex): Response
     {
-        abort_unless($request->hasValidSignature(), 403);
+        abort_unless($request->hasValidSignature(false), 403);
         $file = $product->imageFiles()[$imageIndex] ?? null;
         abort_unless(is_array($file), 404);
         $disk = (string) ($file['disk'] ?? 'local');
         $path = (string) ($file['path'] ?? '');
         abort_unless($path !== '' && Storage::disk($disk)->exists($path), 404);
 
-        return Storage::disk($disk)->response($path, (string) ($file['original_name'] ?? basename($path)), [
+        $body = Storage::disk($disk)->get($path);
+        abort_if($body === '' || strlen($body) > 30 * 1024 * 1024, 422);
+        $jpeg = $this->normalizeShopifyImageToJpeg($body);
+        $filename = 'ai-product-'.$product->getKey().'-'.$imageIndex.'.jpg';
+
+        return response($jpeg, 200, [
+            'Content-Type' => 'image/jpeg',
+            'Content-Length' => (string) strlen($jpeg),
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
             'Cache-Control' => 'private, max-age=7200',
             'X-Content-Type-Options' => 'nosniff',
         ]);
@@ -947,7 +954,7 @@ class OperationAiProductLibraryController extends Controller
 
     public function shopifyRemoteImage(Request $request, string $filename): Response
     {
-        abort_unless($request->hasValidSignature(), 403);
+        abort_unless($request->hasValidSignature(false), 403);
         $source = trim((string) $request->query('source'));
         $scheme = strtolower((string) parse_url($source, PHP_URL_SCHEME));
         $host = (string) parse_url($source, PHP_URL_HOST);
@@ -962,33 +969,51 @@ class OperationAiProductLibraryController extends Controller
 
         $body = $upstream->body();
         abort_if($body === '' || strlen($body) > 30 * 1024 * 1024, 422);
-        $mime = (string) ((new \finfo(FILEINFO_MIME_TYPE))->buffer($body) ?: '');
-        $extension = match (strtolower($mime)) {
-            'image/jpeg', 'image/jpg' => 'jpg',
-            'image/png' => 'png',
-            'image/gif' => 'gif',
-            'image/webp' => 'webp',
-            'image/avif' => 'avif',
-            default => null,
-        };
-        abort_if($extension === null, 422, 'The remote file is not a supported image.');
+        $expectedFilename = 'ai-product-'.sha1($source).'.jpg';
+        abort_unless(hash_equals($expectedFilename, $filename), 404);
+        $jpeg = $this->normalizeShopifyImageToJpeg($body);
 
-        $expectedFilename = 'ai-product-'.sha1($source).'.'.$extension;
-        if ($filename !== $expectedFilename) {
-            return redirect(URL::temporarySignedRoute(
-                'operation.ai-product-library.shopify-remote-image',
-                now()->addHours(2),
-                ['filename' => $expectedFilename, 'source' => $source],
-            ));
-        }
-
-        return response($body, 200, [
-            'Content-Type' => $mime,
-            'Content-Length' => (string) strlen($body),
+        return response($jpeg, 200, [
+            'Content-Type' => 'image/jpeg',
+            'Content-Length' => (string) strlen($jpeg),
             'Content-Disposition' => 'inline; filename="'.$expectedFilename.'"',
             'Cache-Control' => 'public, max-age=7200',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    private function normalizeShopifyImageToJpeg(string $body): string
+    {
+        $mime = strtolower((string) ((new \finfo(FILEINFO_MIME_TYPE))->buffer($body) ?: ''));
+        abort_unless(in_array($mime, ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'image/avif'], true), 422, 'The remote file is not a supported image.');
+
+        $imageInfo = @getimagesizefromstring($body);
+        abort_unless(is_array($imageInfo), 422, 'The remote image cannot be decoded.');
+        $width = (int) ($imageInfo[0] ?? 0);
+        $height = (int) ($imageInfo[1] ?? 0);
+        abort_if($width < 1 || $height < 1 || ($width * $height) > 40_000_000, 422, 'The remote image dimensions are invalid.');
+
+        if (in_array($mime, ['image/jpeg', 'image/jpg'], true)) {
+            return $body;
+        }
+
+        $sourceImage = @imagecreatefromstring($body);
+        abort_unless($sourceImage instanceof \GdImage, 422, 'The remote image format is not supported by this server.');
+        $canvas = imagecreatetruecolor($width, $height);
+        abort_unless($canvas instanceof \GdImage, 500, 'Unable to prepare the Shopify image.');
+        $white = imagecolorallocate($canvas, 255, 255, 255);
+        imagefill($canvas, 0, 0, $white);
+        imagealphablending($canvas, true);
+        imagecopy($canvas, $sourceImage, 0, 0, 0, 0, $width, $height);
+
+        ob_start();
+        $written = imagejpeg($canvas, null, 92);
+        $jpeg = (string) ob_get_clean();
+        imagedestroy($canvas);
+        imagedestroy($sourceImage);
+        abort_unless($written && $jpeg !== '', 500, 'Unable to encode the Shopify image.');
+
+        return $jpeg;
     }
 
     public function downloadPackage(Request $request, AikaipinProduct $product): Response

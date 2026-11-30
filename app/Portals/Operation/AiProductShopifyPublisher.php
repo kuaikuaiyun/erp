@@ -9,8 +9,8 @@ use App\Models\AssistantDomainStore;
 use App\Portals\Logistics\ShopifyOrderSyncService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -54,15 +54,29 @@ class AiProductShopifyPublisher
             return $this->publishEnrichedProduct($product, $store, $actor, $title, $status, $shopifyData, $productPage);
         }
 
-        $media = collect(array_keys($product->imageFiles()))
+        $localImages = collect($product->imageFiles())
             ->take(10)
-            ->map(fn (int $index): array => [
+            ->map(function (array $file, int $index) use ($product): ?array {
+                $disk = (string) ($file['disk'] ?? 'local');
+                $path = (string) ($file['path'] ?? '');
+                if ($path === '' || ! Storage::disk($disk)->exists($path)) {
+                    return null;
+                }
+
+                return [
+                    'source' => 'local:'.$product->getKey().':'.$index,
+                    'filename' => 'ai-product-'.$product->getKey().'-'.$index.'.jpg',
+                    'body' => $this->normalizeImageToJpeg(Storage::disk($disk)->get($path)),
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
+        $stagedLocalImages = $this->uploadPreparedImagesToShopify($store, $actor, $localImages);
+        $media = collect($stagedLocalImages)
+            ->map(fn (string $stagedUrl): array => [
                 'mediaContentType' => 'IMAGE',
-                'originalSource' => URL::temporarySignedRoute(
-                    'operation.ai-product-library.shopify-image',
-                    now()->addHours(2),
-                    ['product' => $product, 'imageIndex' => $index],
-                ),
+                'originalSource' => $stagedUrl,
                 'alt' => $title,
             ])
             ->values()
@@ -176,7 +190,16 @@ GRAPHQL;
 
         $descriptionHtml = (string) ($data['description_html'] ?? '');
         $embeddedMedia = $this->contentRewriter->mediaSources($descriptionHtml);
-        $allImages = collect($data['images'] ?? [])
+        $descriptionImages = collect($embeddedMedia['images'])
+            ->map(fn (string $url): array => [
+                'originalSource' => $url,
+                'alt' => $title,
+                'contentType' => 'IMAGE',
+            ])
+            ->unique('originalSource')
+            ->take(50)
+            ->values();
+        $galleryImages = collect($data['images'] ?? [])
             ->filter(fn ($image): bool => is_array($image) && filled($image['url'] ?? null))
             ->map(fn (array $image): array => [
                 'originalSource' => trim((string) $image['url']),
@@ -188,26 +211,29 @@ GRAPHQL;
                 'alt' => Str::limit($title.' - '.collect($variant['options'] ?? [])->pluck('value')->filter()->implode(' / '), 512, ''),
                 'contentType' => 'IMAGE',
             ] : null)->filter())
-            ->concat(collect($embeddedMedia['images'])->map(fn (string $url): array => [
-                'originalSource' => $url,
-                'alt' => $title,
-                'contentType' => 'IMAGE',
-            ]))
             ->unique('originalSource')
-            ->take(50)
+            // Reserve media slots for all images used by the HTML description.
+            ->take(max(0, 50 - $descriptionImages->count()))
+            ->values();
+        $allImages = $galleryImages
+            ->concat($descriptionImages)
+            ->unique('originalSource')
             ->values();
 
-        $imageProxyUrls = $this->shopifyImageProxyUrls($allImages->pluck('originalSource'));
+        $imageProxyUrls = $this->stageShopifyImages($store, $actor, $allImages->pluck('originalSource'));
 
         $videoUrlMap = collect($embeddedMedia['videos'])
             ->mapWithKeys(fn (string $url): array => [
                 $url => $this->copyRemoteVideoToShopifyFiles($store, $actor, $url, $title),
             ])
             ->all();
-        $allMedia = $allImages->values()->map(function (array $file) use ($imageProxyUrls): array {
+        $allMedia = $allImages
+            ->filter(fn (array $file): bool => isset($imageProxyUrls[(string) $file['originalSource']]))
+            ->values()
+            ->map(function (array $file) use ($imageProxyUrls): array {
             $sourceUrl = (string) $file['originalSource'];
             $displayAlt = (string) ($file['alt'] ?? '');
-            $file['originalSource'] = $imageProxyUrls[$sourceUrl] ?? $sourceUrl;
+            $file['originalSource'] = $imageProxyUrls[$sourceUrl];
             $file['alt'] = 'erp-source-'.sha1($sourceUrl);
             $file['_source_url'] = $sourceUrl;
             $file['_display_alt'] = $displayAlt;
@@ -233,10 +259,11 @@ GRAPHQL;
                         'name' => trim((string) $option['value']),
                     ])->values()->all(),
             ];
-            if (filled($variant['image_url'] ?? null)) {
+            if (filled($variant['image_url'] ?? null)
+                && isset($imageProxyUrls[trim((string) $variant['image_url'])])) {
                 $variantImageUrl = trim((string) $variant['image_url']);
                 $input['file'] = [
-                    'originalSource' => $imageProxyUrls[$variantImageUrl] ?? $variantImageUrl,
+                    'originalSource' => $imageProxyUrls[$variantImageUrl],
                     'alt' => Str::limit(collect($variant['options'] ?? [])->pluck('value')->filter()->implode(' / '), 512, ''),
                     'contentType' => 'IMAGE',
                 ];
@@ -323,7 +350,6 @@ GRAPHQL;
             $descriptionHtml,
             $allMedia,
             $videoUrlMap,
-            (array) data_get($shopifyProduct, 'media.nodes', []),
         );
 
         return [
@@ -337,7 +363,6 @@ GRAPHQL;
     /**
      * @param  Collection<int,array<string,mixed>>  $mediaFiles
      * @param  array<string,string>  $videoUrlMap
-     * @param  list<array<string,mixed>>  $initialNodes
      * @return array<string,mixed>
      */
     private function rewritePublishedDescription(
@@ -348,9 +373,11 @@ GRAPHQL;
         string $descriptionHtml,
         Collection $mediaFiles,
         array $videoUrlMap,
-        array $initialNodes,
     ): array {
-        $nodes = $initialNodes;
+        // Always query the product again after productSet. The mutation only
+        // returns its first media page and can omit newly appended files on an
+        // existing product that has been published multiple times.
+        $nodes = $this->productMedia($store, $actor, $productId);
         $failedMediaIds = collect($nodes)
             ->filter(fn ($node): bool => is_array($node)
                 && ($node['status'] ?? null) === 'FAILED'
@@ -363,8 +390,27 @@ GRAPHQL;
             $this->deleteFailedProductMedia($store, $actor, $productId, $failedMediaIds);
             $nodes = $this->productMedia($store, $actor, $productId);
         }
-        for ($attempt = 0; $attempt < 6 && $this->hasProcessingImages($nodes); $attempt++) {
-            usleep(250000);
+        // Shopify may need more than 15 seconds to finalize staged images.
+        // Wait up to 30 seconds so the description can be rewritten with the
+        // current shop's final CDN URLs instead of retaining CSV source URLs.
+        for ($attempt = 0; $attempt < 60 && $this->hasProcessingImages($nodes); $attempt++) {
+            usleep(500000);
+            $nodes = $this->productMedia($store, $actor, $productId);
+        }
+
+        // Media processing is asynchronous even when productSet itself is
+        // synchronous. Remove any file that eventually fails so Shopify does
+        // not leave a permanent "media upload failed" warning on the product.
+        $failedMediaIds = collect($nodes)
+            ->filter(fn ($node): bool => is_array($node)
+                && ($node['status'] ?? null) === 'FAILED'
+                && filled($node['id'] ?? null))
+            ->pluck('id')
+            ->map(fn ($id): string => (string) $id)
+            ->values()
+            ->all();
+        if ($failedMediaIds !== []) {
+            $this->deleteFailedProductMedia($store, $actor, $productId, $failedMediaIds);
             $nodes = $this->productMedia($store, $actor, $productId);
         }
 
@@ -397,6 +443,17 @@ GRAPHQL;
             $this->storefrontProductUrl($store, $handle),
             [...$urlMap, ...$videoUrlMap],
         );
+        $originalMedia = $this->contentRewriter->mediaSources($descriptionHtml);
+        $rewrittenMedia = $this->contentRewriter->mediaSources($rewrittenHtml);
+        $remainingSourceUrls = array_values(array_intersect(
+            [...$originalMedia['images'], ...$originalMedia['videos']],
+            [...$rewrittenMedia['images'], ...$rewrittenMedia['videos']],
+        ));
+        if ($remainingSourceUrls !== []) {
+            throw new RuntimeException(
+                '商品已创建，但描述媒体未能全部复制到当前店铺：'.Str::limit($remainingSourceUrls[0], 180),
+            );
+        }
         $mutation = <<<'GRAPHQL'
 mutation RewriteAiProductContent($input: ProductSetInput!, $identifier: ProductSetIdentifiers) {
   productSet(input: $input, identifier: $identifier, synchronous: true) {
@@ -476,9 +533,9 @@ GRAPHQL;
     private function productMedia(AssistantDomainStore $store, AdminUser $actor, string $productId): array
     {
         $query = <<<'GRAPHQL'
-query AiProductMediaForContentRewrite($id: ID!) {
+query AiProductMediaForContentRewrite($id: ID!, $after: String) {
   product(id: $id) {
-    media(first: 100) {
+    media(first: 100, after: $after) {
       nodes {
         id
         alt
@@ -487,16 +544,28 @@ query AiProductMediaForContentRewrite($id: ID!) {
         ... on MediaImage { image { url } }
         ... on Video { sources { url mimeType format } }
       }
+      pageInfo { hasNextPage endCursor }
     }
   }
 }
 GRAPHQL;
+        $nodes = [];
+        $after = null;
+        for ($page = 0; $page < 10; $page++) {
+            $response = $this->shopify->graphqlForStore($store, $actor, $query, [
+                'id' => $productId,
+                'after' => $after,
+            ]);
+            $connection = (array) data_get($response, 'data.product.media', []);
+            $nodes = [...$nodes, ...(array) ($connection['nodes'] ?? [])];
+            $pageInfo = (array) ($connection['pageInfo'] ?? []);
+            if (! ($pageInfo['hasNextPage'] ?? false) || blank($pageInfo['endCursor'] ?? null)) {
+                break;
+            }
+            $after = (string) $pageInfo['endCursor'];
+        }
 
-        return (array) data_get(
-            $this->shopify->graphqlForStore($store, $actor, $query, ['id' => $productId]),
-            'data.product.media.nodes',
-            [],
-        );
+        return $nodes;
     }
 
     /** @param list<array<string,mixed>> $nodes */
@@ -526,93 +595,209 @@ GRAPHQL;
     }
 
     /**
-     * Shopify validates an imported image's real binary format against the
-     * filename extension. CSV sources frequently use misleading extensions,
-     * so route them through our signed proxy with a format-correct filename.
+     * Download and normalize source images on our server, then upload their
+     * bytes directly to Shopify's staged storage. Shopify therefore never has
+     * to fetch a signed ERP URL, which avoids WAF, redirect, signature and
+     * asynchronous source-expiry failures.
      *
      * @param  Collection<int,mixed>  $sourceUrls
      * @return array<string,string>
      */
-    private function shopifyImageProxyUrls(Collection $sourceUrls): array
-    {
+    private function stageShopifyImages(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        Collection $sourceUrls,
+    ): array {
         $sources = $sourceUrls
             ->map(fn ($url): string => trim((string) $url))
             ->filter(fn (string $url): bool => filter_var($url, FILTER_VALIDATE_URL) !== false
                 && in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true))
             ->unique()
             ->values();
-        $contentTypes = $sources->mapWithKeys(function (string $sourceUrl): array {
-            $cached = Cache::get('shopify-image-content-type:'.sha1($sourceUrl));
 
-            return is_string($cached) && $cached !== '' ? [$sourceUrl => $cached] : [];
-        })->all();
-        $unresolvedSources = $sources->reject(fn (string $sourceUrl): bool => isset($contentTypes[$sourceUrl]));
-
-        foreach ($unresolvedSources->chunk(10) as $chunk) {
-            try {
-                $responses = Http::pool(function ($pool) use ($chunk): array {
-                    $requests = [];
-                    foreach ($chunk as $sourceUrl) {
-                        $requests[] = $pool->as(sha1($sourceUrl))
-                            ->connectTimeout(3)
-                            ->timeout(8)
-                            ->head($sourceUrl);
-                    }
-
-                    return $requests;
-                });
-                foreach ($chunk as $sourceUrl) {
-                    $response = $responses[sha1($sourceUrl)] ?? null;
-                    if ($response instanceof \Illuminate\Http\Client\Response && $response->successful()) {
-                        $contentTypes[$sourceUrl] = (string) $response->header('Content-Type');
-                        Cache::put(
-                            'shopify-image-content-type:'.sha1($sourceUrl),
-                            $contentTypes[$sourceUrl],
-                            now()->addDay(),
-                        );
-                    }
+        $stagedUrls = [];
+        $downloadErrors = [];
+        foreach ($sources->chunk(10) as $sourceChunk) {
+            $images = [];
+            foreach ($sourceChunk as $sourceUrl) {
+                try {
+                    $images[] = [
+                        'source' => $sourceUrl,
+                        'filename' => 'ai-product-'.sha1($sourceUrl).'.jpg',
+                        'body' => $this->downloadShopifyImage($sourceUrl),
+                    ];
+                } catch (\Throwable $exception) {
+                    report($exception);
+                    $downloadErrors[] = $sourceUrl.'：'.$exception->getMessage();
                 }
-            } catch (\Throwable) {
-                // The proxy performs a definitive binary MIME check when Shopify
-                // downloads the file, so an upstream HEAD failure is harmless.
             }
+            if ($images === []) {
+                continue;
+            }
+
+            $stagedUrls = [
+                ...$stagedUrls,
+                ...$this->uploadPreparedImagesToShopify($store, $actor, $images),
+            ];
         }
 
-        return $sources->mapWithKeys(function (string $sourceUrl) use ($contentTypes): array {
-            $extension = $this->imageExtension(
-                (string) ($contentTypes[$sourceUrl] ?? ''),
-                (string) pathinfo((string) parse_url($sourceUrl, PHP_URL_PATH), PATHINFO_EXTENSION),
+        if ($sources->isNotEmpty() && $stagedUrls === []) {
+            throw new RuntimeException(
+                '商品图片均无法读取，未向 Shopify 提交无效媒体。'.
+                ($downloadErrors !== [] ? ' 首个错误：'.Str::limit($downloadErrors[0], 300) : ''),
             );
-            $filename = 'ai-product-'.sha1($sourceUrl).'.'.$extension;
+        }
 
-            return [$sourceUrl => URL::temporarySignedRoute(
-                'operation.ai-product-library.shopify-remote-image',
-                now()->addHours(6),
-                ['filename' => $filename, 'source' => $sourceUrl],
-            )];
-        })->all();
+        return $stagedUrls;
     }
 
-    private function imageExtension(string $contentType, string $fallback = ''): string
-    {
-        $mime = strtolower(trim((string) strtok($contentType, ';')));
-        $fromMime = match ($mime) {
-            'image/jpeg', 'image/jpg' => 'jpg',
-            'image/png' => 'png',
-            'image/gif' => 'gif',
-            'image/webp' => 'webp',
-            'image/avif' => 'avif',
-            default => null,
-        };
-        if ($fromMime !== null) {
-            return $fromMime;
+    /**
+     * @param  list<array{source:string,filename:string,body:string}>  $images
+     * @return array<string,string>
+     */
+    private function uploadPreparedImagesToShopify(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        array $images,
+    ): array {
+        if ($images === []) {
+            return [];
         }
 
-        $fallback = strtolower(preg_replace('/[^a-z0-9]+/i', '', $fallback) ?: '');
+        $mutation = <<<'GRAPHQL'
+mutation StageAiProductImages($input: [StagedUploadInput!]!) {
+  stagedUploadsCreate(input: $input) {
+    stagedTargets {
+      url
+      resourceUrl
+      parameters { name value }
+    }
+    userErrors { field message }
+  }
+}
+GRAPHQL;
+        $response = $this->shopify->graphqlForStore($store, $actor, $mutation, [
+            'input' => collect($images)->map(fn (array $image): array => [
+                'filename' => $image['filename'],
+                'mimeType' => 'image/jpeg',
+                'httpMethod' => 'POST',
+                'resource' => 'PRODUCT_IMAGE',
+            ])->all(),
+        ]);
+        $errors = Arr::get($response, 'data.stagedUploadsCreate.userErrors', []);
+        if ($errors !== []) {
+            throw new RuntimeException('Shopify 图片临时上传地址创建失败：'.$this->errorMessage($errors));
+        }
+        $targets = collect(Arr::get($response, 'data.stagedUploadsCreate.stagedTargets', []))->values();
+        if ($targets->count() !== count($images)) {
+            throw new RuntimeException('Shopify 返回的图片临时上传地址数量不完整，请稍后重试。');
+        }
 
-        return in_array($fallback, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'], true)
-            ? ($fallback === 'jpeg' ? 'jpg' : $fallback)
-            : 'jpg';
+        $stagedUrls = [];
+        foreach ($images as $index => $image) {
+            $target = (array) $targets->get($index);
+            $uploadUrl = (string) ($target['url'] ?? '');
+            $resourceUrl = (string) ($target['resourceUrl'] ?? '');
+            if ($uploadUrl === '' || $resourceUrl === '') {
+                throw new RuntimeException('Shopify 返回了无效的图片临时上传地址。');
+            }
+            $parameters = collect($target['parameters'] ?? [])
+                ->filter(fn ($parameter): bool => is_array($parameter) && filled($parameter['name'] ?? null))
+                ->mapWithKeys(fn (array $parameter): array => [
+                    (string) $parameter['name'] => (string) ($parameter['value'] ?? ''),
+                ])->all();
+            $upload = Http::connectTimeout(10)
+                ->timeout(120)
+                ->retry(2, 300)
+                ->attach('file', $image['body'], $image['filename'], ['Content-Type' => 'image/jpeg'])
+                ->post($uploadUrl, $parameters);
+            if (! $upload->successful()) {
+                throw new RuntimeException(
+                    '图片上传到 Shopify 临时存储失败（HTTP '.$upload->status().'）：'.Str::limit($upload->body(), 300),
+                );
+            }
+            $stagedUrls[$image['source']] = $resourceUrl;
+        }
+
+        return $stagedUrls;
+    }
+
+    private function downloadShopifyImage(string $sourceUrl): string
+    {
+        $response = Http::withHeaders([
+            'Accept' => 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+            'User-Agent' => 'Mozilla/5.0 (compatible; ERP-Shopify-Media/1.0)',
+        ])->connectTimeout(8)->timeout(60)->retry(2, 300)->get($sourceUrl);
+        if (! $response->successful()) {
+            throw new RuntimeException('源图片下载失败（HTTP '.$response->status().'）');
+        }
+
+        $body = $response->body();
+        if ($body === '' || strlen($body) > 30 * 1024 * 1024) {
+            throw new RuntimeException('源图片为空或超过 30MB');
+        }
+
+        return $this->normalizeImageToJpeg($body);
+    }
+
+    private function normalizeImageToJpeg(string $body): string
+    {
+        $mime = strtolower((string) ((new \finfo(FILEINFO_MIME_TYPE))->buffer($body) ?: ''));
+        if (! in_array($mime, ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'image/avif'], true)) {
+            throw new RuntimeException('源文件不是支持的图片格式（'.$mime.'）');
+        }
+        $imageInfo = @getimagesizefromstring($body);
+        $width = (int) ($imageInfo[0] ?? 0);
+        $height = (int) ($imageInfo[1] ?? 0);
+        if (! is_array($imageInfo) || $width < 1 || $height < 1 || ($width * $height) > 40_000_000) {
+            throw new RuntimeException('源图片无法解码或尺寸超过限制');
+        }
+        if (in_array($mime, ['image/jpeg', 'image/jpg'], true)) {
+            return $body;
+        }
+
+        $sourceImage = @imagecreatefromstring($body);
+        if (! $sourceImage instanceof \GdImage) {
+            throw new RuntimeException('服务器无法解码该图片格式');
+        }
+        $canvas = imagecreatetruecolor($width, $height);
+        if (! $canvas instanceof \GdImage) {
+            imagedestroy($sourceImage);
+            throw new RuntimeException('服务器无法创建图片画布');
+        }
+        $white = imagecolorallocate($canvas, 255, 255, 255);
+        imagefill($canvas, 0, 0, $white);
+        imagealphablending($canvas, true);
+        imagecopy($canvas, $sourceImage, 0, 0, 0, 0, $width, $height);
+        ob_start();
+        $written = imagejpeg($canvas, null, 92);
+        $jpeg = (string) ob_get_clean();
+        imagedestroy($canvas);
+        imagedestroy($sourceImage);
+        if (! $written || $jpeg === '') {
+            throw new RuntimeException('服务器无法把源图片转换为 JPEG');
+        }
+
+        return $jpeg;
+    }
+
+    /**
+     * Shopify downloads media asynchronously and must receive a URL that does
+     * not change scheme before signature validation. Sign only the relative
+     * path, then expose it on the current portal's HTTPS origin.
+     *
+     * @param  array<string,mixed>  $parameters
+     */
+    private function temporarySecureSignedRoute(string $name, \DateTimeInterface $expiration, array $parameters): string
+    {
+        $relativeUrl = URL::temporarySignedRoute($name, $expiration, $parameters, absolute: false);
+        $configuredHost = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
+        $host = app()->bound('request') ? request()->getHost() : $configuredHost;
+        if ($host === '') {
+            throw new RuntimeException('无法生成 Shopify 媒体访问地址：应用域名未配置。');
+        }
+
+        return 'https://'.$host.'/'.ltrim($relativeUrl, '/');
     }
 
     private function copyRemoteVideoToShopifyFiles(
@@ -627,12 +812,26 @@ GRAPHQL;
             throw new RuntimeException('CSV 商品详情中的视频地址不是有效的 HTTP/HTTPS 地址。');
         }
 
-        $extension = preg_replace(
+        $extension = strtolower((string) preg_replace(
             '/[^a-z0-9]+/i',
             '',
             pathinfo((string) ($parts['path'] ?? ''), PATHINFO_EXTENSION),
-        ) ?: 'mp4';
+        )) ?: 'mp4';
+        $mimeType = match ($extension) {
+            'webm' => 'video/webm',
+            'mov' => 'video/quicktime',
+            'm4v' => 'video/x-m4v',
+            'ogv', 'ogg' => 'video/ogg',
+            default => 'video/mp4',
+        };
         $filename = 'ai-product-'.Str::uuid().'.'.$extension;
+        $stagedSource = $this->stageShopifyFile(
+            $store,
+            $actor,
+            $filename,
+            $mimeType,
+            $this->downloadRemoteVideo($sourceUrl),
+        );
         $mutation = <<<'GRAPHQL'
 mutation CopyAiProductVideoToFiles($files: [FileCreateInput!]!) {
   fileCreate(files: $files) {
@@ -649,8 +848,9 @@ GRAPHQL;
         $response = $this->shopify->graphqlForStore($store, $actor, $mutation, ['files' => [[
             'alt' => Str::limit($title, 512, ''),
             'contentType' => 'FILE',
-            'filename' => $filename,
-            'originalSource' => $sourceUrl,
+            // Always create from bytes staged for the current shop. Passing
+            // the old CDN URL can cause Shopify to keep its /s/files/ path.
+            'originalSource' => $stagedSource,
         ]]]);
         $errors = Arr::get($response, 'data.fileCreate.userErrors', []);
         if ($errors !== []) {
@@ -676,6 +876,78 @@ GRAPHQL;
         }
 
         throw new RuntimeException('商品视频已提交到 Shopify 文件，但等待处理超时，请稍后重新上架。');
+    }
+
+    private function downloadRemoteVideo(string $sourceUrl): string
+    {
+        $response = Http::withHeaders([
+            'Accept' => 'video/*,application/octet-stream;q=0.8,*/*;q=0.5',
+            'User-Agent' => 'Mozilla/5.0 (compatible; ERP-Shopify-Media/1.0)',
+        ])->connectTimeout(10)->timeout(180)->retry(2, 500)->get($sourceUrl);
+        if (! $response->successful()) {
+            throw new RuntimeException('源视频下载失败（HTTP '.$response->status().'）');
+        }
+
+        $body = $response->body();
+        if ($body === '' || strlen($body) > 100 * 1024 * 1024) {
+            throw new RuntimeException('源视频为空或超过 100MB');
+        }
+
+        return $body;
+    }
+
+    private function stageShopifyFile(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        string $filename,
+        string $mimeType,
+        string $body,
+    ): string {
+        $mutation = <<<'GRAPHQL'
+mutation StageAiProductDescriptionFile($input: [StagedUploadInput!]!) {
+  stagedUploadsCreate(input: $input) {
+    stagedTargets {
+      url
+      resourceUrl
+      parameters { name value }
+    }
+    userErrors { field message }
+  }
+}
+GRAPHQL;
+        $response = $this->shopify->graphqlForStore($store, $actor, $mutation, ['input' => [[
+            'filename' => $filename,
+            'mimeType' => $mimeType,
+            'httpMethod' => 'POST',
+            'resource' => 'FILE',
+        ]]]);
+        $errors = Arr::get($response, 'data.stagedUploadsCreate.userErrors', []);
+        if ($errors !== []) {
+            throw new RuntimeException('Shopify 视频临时上传地址创建失败：'.$this->errorMessage($errors));
+        }
+        $target = (array) Arr::get($response, 'data.stagedUploadsCreate.stagedTargets.0', []);
+        $uploadUrl = (string) ($target['url'] ?? '');
+        $resourceUrl = (string) ($target['resourceUrl'] ?? '');
+        if ($uploadUrl === '' || $resourceUrl === '') {
+            throw new RuntimeException('Shopify 返回了无效的视频临时上传地址。');
+        }
+        $parameters = collect($target['parameters'] ?? [])
+            ->filter(fn ($parameter): bool => is_array($parameter) && filled($parameter['name'] ?? null))
+            ->mapWithKeys(fn (array $parameter): array => [
+                (string) $parameter['name'] => (string) ($parameter['value'] ?? ''),
+            ])->all();
+        $upload = Http::connectTimeout(10)
+            ->timeout(240)
+            ->retry(2, 500)
+            ->attach('file', $body, $filename, ['Content-Type' => $mimeType])
+            ->post($uploadUrl, $parameters);
+        if (! $upload->successful()) {
+            throw new RuntimeException(
+                '视频上传到 Shopify 临时存储失败（HTTP '.$upload->status().'）：'.Str::limit($upload->body(), 300),
+            );
+        }
+
+        return $resourceUrl;
     }
 
     /** @return array<string,mixed> */
