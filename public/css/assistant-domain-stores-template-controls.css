@@ -232,3 +232,32 @@
         justify-content: center;
     }
 }
+.assistant-domain-stores-list .assistant-domain-stores-table {
+    min-width: 3380px;
+}
+
+.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="created_at"] {
+    width: 104px;
+}
+
+.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="site_builder"],
+.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="domain_expires_at"],
+.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="domain_check_status"] {
+    width: 100px;
+}
+
+.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="shop_name"] {
+    width: 124px;
+}
+
+.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="domain"] {
+    width: 174px;
+}
+
+.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="email"] {
+    width: 176px;
+}
+
+.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="team"] {
+    width: 111px;
+}
