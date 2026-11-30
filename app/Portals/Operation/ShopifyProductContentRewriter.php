@@ -39,9 +39,9 @@ class ShopifyProductContentRewriter
                 if (! $node->hasAttribute($attribute)) {
                     continue;
                 }
-                $isVideo = $tag === 'video'
+                $isVideo = $attribute !== 'poster' && ($tag === 'video'
                     || ($tag === 'source' && strtolower((string) $node->parentNode?->nodeName) === 'video')
-                    || str_contains($attribute, 'video');
+                    || str_contains($attribute, 'video'));
                 $target = $isVideo ? $videos : $images;
                 $this->appendHttpUrl($target, $node->getAttribute($attribute));
                 if ($isVideo) {
@@ -61,6 +61,17 @@ class ShopifyProductContentRewriter
                 foreach ($this->urlsFromCss($node->getAttribute('style')) as $url) {
                     $this->appendHttpUrl($images, $url);
                 }
+            }
+        }
+
+        // CSV descriptions often keep Shopify CDN media in href/custom data
+        // attributes, <style> blocks or JSON escaped strings. Scan the full
+        // HTML as a fallback so every copied asset is included in the mapping.
+        foreach ($this->urlsFromText($html) as $url) {
+            if ($this->isVideoUrl($url)) {
+                $this->appendHttpUrl($videos, $url);
+            } elseif ($this->isImageUrl($url)) {
+                $this->appendHttpUrl($images, $url);
             }
         }
 
@@ -140,7 +151,9 @@ class ShopifyProductContentRewriter
             $video->parentNode?->removeChild($video);
         }
 
-        return $this->innerHtml($document);
+        // Also replace URLs inside <style>, scripts, JSON and custom attributes
+        // that aren't represented by the common DOM media attributes above.
+        return $this->replaceMappedUrls($this->innerHtml($document), $mediaUrlMap);
     }
 
     private function document(string $html): ?DOMDocument
@@ -278,11 +291,42 @@ class ShopifyProductContentRewriter
         return array_values(array_filter(array_map('trim', $matches[1] ?? [])));
     }
 
+    /** @return list<string> */
+    private function urlsFromText(string $value): array
+    {
+        $decoded = str_replace('\\/', '/', html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        preg_match_all('~(?:https?:)?//[^\s<>"\']+~i', $decoded, $matches);
+
+        return collect($matches[0] ?? [])
+            ->map(fn (string $url): string => rtrim($url, "\\t\\n\\r\\0\\x0B),;]}"))
+            ->filter()
+            ->map(fn (string $url): string => $this->normalizedUrl($url))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    private function isImageUrl(string $url): bool
+    {
+        return preg_match('~\.(?:jpe?g|png|gif|webp|avif|bmp|svg)(?:$|[?#])~i', $url) === 1;
+    }
+
+    private function isVideoUrl(string $url): bool
+    {
+        return preg_match('~\.(?:mp4|m4v|mov|webm|ogv|ogg)(?:$|[?#])~i', $url) === 1;
+    }
+
     /** @param array<string,string> $urlMap */
     private function replaceMappedUrls(string $value, array $urlMap): string
     {
         foreach ($urlMap as $source => $target) {
-            $value = str_replace([$source, htmlspecialchars($source, ENT_QUOTES | ENT_HTML5, 'UTF-8')], $target, $value);
+            $escapedSource = str_replace('/', '\\/', $source);
+            $value = str_replace([
+                $source,
+                htmlspecialchars($source, ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+                $escapedSource,
+                htmlspecialchars($escapedSource, ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+            ], $target, $value);
         }
 
         return $value;

@@ -381,7 +381,10 @@ GRAPHQL;
             $this->deleteFailedProductMedia($store, $actor, $productId, $failedMediaIds);
             $nodes = $this->productMedia($store, $actor, $productId);
         }
-        for ($attempt = 0; $attempt < 30 && $this->hasProcessingImages($nodes); $attempt++) {
+        // Shopify may need more than 15 seconds to finalize staged images.
+        // Wait up to 30 seconds so the description can be rewritten with the
+        // current shop's final CDN URLs instead of retaining CSV source URLs.
+        for ($attempt = 0; $attempt < 60 && $this->hasProcessingImages($nodes); $attempt++) {
             usleep(500000);
             $nodes = $this->productMedia($store, $actor, $productId);
         }
