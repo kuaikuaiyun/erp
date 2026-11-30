@@ -14,9 +14,16 @@
     $date = static fn ($value): string => $value ? $value->timezone('Asia/Shanghai')->format('Y-m-d H:i:s') : '';
     $flag = static fn ($value): string => $value === null ? __('logistics.paypal_dispute_analysis.unhandled') : ($value ? $yes : $no);
     $amount = static fn ($value, $currency): string => $value === null || $value === '' ? $notAvailable : number_format((float) $value, 2).' '.($currency ?: '');
-    $messageTime = static function ($value): string {
-        if (blank($value)) return '';
-        try { return \Illuminate\Support\Carbon::parse((string) $value)->timezone('Asia/Shanghai')->format('Y-m-d H:i:s'); } catch (\Throwable) { return (string) $value; }
+    $parseMessageTime = static function (mixed $value): ?\Carbon\CarbonImmutable {
+        if (!is_string($value) || blank($value)) {
+            return null;
+        }
+
+        try {
+            return \Carbon\CarbonImmutable::parse($value);
+        } catch (\Exception) {
+            return null;
+        }
     };
     $adjudicationTime = static function (mixed $adjudications): ?string {
         if (!is_array($adjudications) || !array_is_list($adjudications) || count($adjudications) !== 1) {
@@ -106,7 +113,27 @@
                             $rawPayload = json_decode((string) $dispute->raw_payload, true);
                             $isResolved = strtoupper((string) $dispute->status) === 'RESOLVED';
                             $resolvedTime = $isResolved ? $adjudicationTime($rawPayload['adjudications'] ?? null) : null;
-                            $buyerMessages = collect(is_array($rawPayload) ? ($rawPayload['messages'] ?? []) : [])->filter(fn ($message) => is_array($message) && strtoupper(trim((string) ($message['posted_by'] ?? ''))) === 'BUYER' && filled($message['content'] ?? null))->sortBy('time_posted')->values();
+                            $buyerMessages = collect($rawPayload['messages'] ?? [])
+                                ->filter(static fn ($message) => is_array($message)
+                                    && is_string($message['posted_by'] ?? null)
+                                    && strtoupper(trim($message['posted_by'])) === 'BUYER'
+                                    && is_string($message['content'] ?? null) && filled($message['content']))
+                                ->map(static fn (array $message) => [
+                                    'content' => $message['content'],
+                                    'time' => $parseMessageTime($message['time_posted'] ?? null),
+                                    'is_note' => false,
+                                ]);
+                            $buyerNotes = collect($rawPayload['evidences'] ?? [])
+                                ->filter(static fn ($evidence) => is_array($evidence)
+                                    && ($evidence['source'] ?? null) === 'SUBMITTED_BY_BUYER'
+                                    && is_string($evidence['notes'] ?? null) && filled($evidence['notes']))
+                                ->map(static fn (array $evidence) => [
+                                    'content' => $evidence['notes'],
+                                    'time' => $parseMessageTime($evidence['date'] ?? null),
+                                    'is_note' => true,
+                                ]);
+                            $buyerEntries = $buyerMessages->concat($buyerNotes)
+                                ->sortBy(static fn (array $entry) => $entry['time']?->format('U.u') ?? INF, SORT_NUMERIC);
                         @endphp
                         <tr data-logistics-handling-row="{{ $dispute->id }}" class="{{ $isResolved ? 'pd-dispute-resolved' : '' }}">
                             <td class="pd-dispute-select-cell"><input class="paypal-dispute-check" type="checkbox" value="{{ $dispute->id }}" aria-label="选择事件 {{ $dispute->dispute_id }}"></td>
@@ -135,7 +162,21 @@
                                     @endif
                                 </dd>
                             </dl></td>
-                            <td class="pd-customer-message-cell"><div class="pd-customer-messages">@forelse($buyerMessages as $message)<div class="pd-customer-message"><div class="pd-customer-message-head"><b>客户留言 {{ $loop->iteration }}</b><span>{{ $messageTime($message['time_posted'] ?? null) }}</span></div><div class="pd-customer-message-content">{{ $message['content'] }}</div></div>@empty<span class="text-muted">暂无客户留言</span>@endforelse</div></td>
+                            <td class="pd-customer-message-cell">
+                                <div class="pd-customer-messages">
+                                    @forelse($buyerEntries as $entry)
+                                        <div class="pd-customer-message">
+                                            <div class="pd-customer-message-head">
+                                                <b>{{ $entry['is_note'] ? __('logistics.paypal_dispute_analysis.buyer_note') : __('logistics.paypal_dispute_analysis.buyer_message', ['number' => $loop->iteration]) }}</b>
+                                                <span>{{ $date($entry['time']) }}</span>
+                                            </div>
+                                            <div class="pd-customer-message-content">{{ $entry['content'] }}</div>
+                                        </div>
+                                    @empty
+                                        <span class="text-muted">{{ __('logistics.paypal_dispute_analysis.no_buyer_messages') }}</span>
+                                    @endforelse
+                                </div>
+                            </td>
                             <td><dl class="pd-block">
                                 <dt>{{ $fields['dispute_amount'] }}</dt><dd>{{ $amount($dispute->original_amount ?? $dispute->dispute_amount_usd, $dispute->currency_code) }}</dd>
                                 <dt>{{ $fields['order_amount'] }}</dt><dd>{{ $amount($orderAmount, $orderCurrency) }}</dd>
