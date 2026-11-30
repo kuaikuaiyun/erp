@@ -9,8 +9,6 @@ use App\Models\AssistantDomainStore;
 use App\Portals\Logistics\ShopifyOrderSyncService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -58,7 +56,7 @@ class AiProductShopifyPublisher
             ->take(10)
             ->map(fn (int $index): array => [
                 'mediaContentType' => 'IMAGE',
-                'originalSource' => URL::temporarySignedRoute(
+                'originalSource' => $this->temporarySecureSignedRoute(
                     'operation.ai-product-library.shopify-image',
                     now()->addHours(2),
                     ['product' => $product, 'imageIndex' => $index],
@@ -526,9 +524,9 @@ GRAPHQL;
     }
 
     /**
-     * Shopify validates an imported image's real binary format against the
-     * filename extension. CSV sources frequently use misleading extensions,
-     * so route them through our signed proxy with a format-correct filename.
+     * Shopify validates an imported image's real binary format against its
+     * filename extension. Route all CSV sources through a signed HTTPS proxy
+     * that emits a normalized JPEG without a redirect.
      *
      * @param  Collection<int,mixed>  $sourceUrls
      * @return array<string,string>
@@ -541,51 +539,13 @@ GRAPHQL;
                 && in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true))
             ->unique()
             ->values();
-        $contentTypes = $sources->mapWithKeys(function (string $sourceUrl): array {
-            $cached = Cache::get('shopify-image-content-type:'.sha1($sourceUrl));
+        return $sources->mapWithKeys(function (string $sourceUrl): array {
+            // The proxy normalizes every supported source image to a real JPEG.
+            // Keeping the URL suffix and response bytes identical avoids Shopify
+            // rejecting media when an upstream CDN reports a misleading MIME type.
+            $filename = 'ai-product-'.sha1($sourceUrl).'.jpg';
 
-            return is_string($cached) && $cached !== '' ? [$sourceUrl => $cached] : [];
-        })->all();
-        $unresolvedSources = $sources->reject(fn (string $sourceUrl): bool => isset($contentTypes[$sourceUrl]));
-
-        foreach ($unresolvedSources->chunk(10) as $chunk) {
-            try {
-                $responses = Http::pool(function ($pool) use ($chunk): array {
-                    $requests = [];
-                    foreach ($chunk as $sourceUrl) {
-                        $requests[] = $pool->as(sha1($sourceUrl))
-                            ->connectTimeout(3)
-                            ->timeout(8)
-                            ->head($sourceUrl);
-                    }
-
-                    return $requests;
-                });
-                foreach ($chunk as $sourceUrl) {
-                    $response = $responses[sha1($sourceUrl)] ?? null;
-                    if ($response instanceof \Illuminate\Http\Client\Response && $response->successful()) {
-                        $contentTypes[$sourceUrl] = (string) $response->header('Content-Type');
-                        Cache::put(
-                            'shopify-image-content-type:'.sha1($sourceUrl),
-                            $contentTypes[$sourceUrl],
-                            now()->addDay(),
-                        );
-                    }
-                }
-            } catch (\Throwable) {
-                // The proxy performs a definitive binary MIME check when Shopify
-                // downloads the file, so an upstream HEAD failure is harmless.
-            }
-        }
-
-        return $sources->mapWithKeys(function (string $sourceUrl) use ($contentTypes): array {
-            $extension = $this->imageExtension(
-                (string) ($contentTypes[$sourceUrl] ?? ''),
-                (string) pathinfo((string) parse_url($sourceUrl, PHP_URL_PATH), PATHINFO_EXTENSION),
-            );
-            $filename = 'ai-product-'.sha1($sourceUrl).'.'.$extension;
-
-            return [$sourceUrl => URL::temporarySignedRoute(
+            return [$sourceUrl => $this->temporarySecureSignedRoute(
                 'operation.ai-product-library.shopify-remote-image',
                 now()->addHours(6),
                 ['filename' => $filename, 'source' => $sourceUrl],
@@ -593,26 +553,23 @@ GRAPHQL;
         })->all();
     }
 
-    private function imageExtension(string $contentType, string $fallback = ''): string
+    /**
+     * Shopify downloads media asynchronously and must receive a URL that does
+     * not change scheme before signature validation. Sign only the relative
+     * path, then expose it on the current portal's HTTPS origin.
+     *
+     * @param  array<string,mixed>  $parameters
+     */
+    private function temporarySecureSignedRoute(string $name, \DateTimeInterface $expiration, array $parameters): string
     {
-        $mime = strtolower(trim((string) strtok($contentType, ';')));
-        $fromMime = match ($mime) {
-            'image/jpeg', 'image/jpg' => 'jpg',
-            'image/png' => 'png',
-            'image/gif' => 'gif',
-            'image/webp' => 'webp',
-            'image/avif' => 'avif',
-            default => null,
-        };
-        if ($fromMime !== null) {
-            return $fromMime;
+        $relativeUrl = URL::temporarySignedRoute($name, $expiration, $parameters, absolute: false);
+        $configuredHost = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
+        $host = app()->bound('request') ? request()->getHost() : $configuredHost;
+        if ($host === '') {
+            throw new RuntimeException('无法生成 Shopify 媒体访问地址：应用域名未配置。');
         }
 
-        $fallback = strtolower(preg_replace('/[^a-z0-9]+/i', '', $fallback) ?: '');
-
-        return in_array($fallback, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'], true)
-            ? ($fallback === 'jpeg' ? 'jpg' : $fallback)
-            : 'jpg';
+        return 'https://'.$host.'/'.ltrim($relativeUrl, '/');
     }
 
     private function copyRemoteVideoToShopifyFiles(

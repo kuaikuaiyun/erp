@@ -62,11 +62,25 @@ HTML);
             ],
         );
 
-        $this->assertSame(2, substr_count($rewritten, 'href="https://new.example/products/new-product"'));
+        $this->assertStringContainsString('href="https://new.example/pages/contact"', $rewritten);
+        $this->assertStringContainsString('href="https://new.example/"', $rewritten);
         $this->assertStringContainsString('data-src="https://cdn.shopify.com/lazy.webp"', $rewritten);
         $this->assertStringContainsString('https://cdn.shopify.com/small.jpg 320w', $rewritten);
         $this->assertStringContainsString('https://cdn.shopify.com/large.jpg 900w', $rewritten);
         $this->assertStringContainsString('https://cdn.shopify.com/bg.png', $rewritten);
         $this->assertStringNotContainsString('old.example', $rewritten);
+    }
+
+    public function test_it_preserves_store_paths_and_does_not_rewrite_external_links(): void
+    {
+        $rewritten = (new ShopifyProductContentRewriter)->rewrite(
+            '<a href="https://old-store.example/products/old-product?variant=1">Product</a><a href="https://old-store.example/collections/sale?sort=best#items">Sale</a><a href="https://www.youtube.com/watch?v=123">Video</a>',
+            'https://current-store.example/products/current-product',
+        );
+
+        $this->assertStringContainsString('href="https://current-store.example/products/current-product"', $rewritten);
+        $this->assertStringContainsString('href="https://current-store.example/collections/sale?sort=best#items"', $rewritten);
+        $this->assertStringContainsString('href="https://www.youtube.com/watch?v=123"', $rewritten);
+        $this->assertStringNotContainsString('old-store.example', $rewritten);
     }
 }

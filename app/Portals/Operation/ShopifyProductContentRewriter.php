@@ -102,7 +102,7 @@ class ShopifyProductContentRewriter
             }
             $href = $anchor->getAttribute('href');
             if ($this->isStorefrontUrl($href) || isset($sourceStoreHosts[$this->urlHost($href)])) {
-                $anchor->setAttribute('href', $targetProductUrl);
+                $anchor->setAttribute('href', $this->targetStoreUrl($href, $targetProductUrl));
             }
         }
 
@@ -206,6 +206,27 @@ class ShopifyProductContentRewriter
 
         return $host !== ''
             && preg_match('~(?:^/)(?:collections|pages|blogs|policies|cart|search)(?:/|$)~i', $path) === 1;
+    }
+
+    private function targetStoreUrl(string $sourceUrl, string $targetProductUrl): string
+    {
+        if ($this->isProductUrl($sourceUrl)) {
+            return $targetProductUrl;
+        }
+
+        $target = parse_url($this->normalizedUrl($targetProductUrl));
+        if (! is_array($target) || empty($target['host'])) {
+            return $targetProductUrl;
+        }
+
+        $source = parse_url($this->normalizedUrl($sourceUrl));
+        $path = is_array($source) ? (string) ($source['path'] ?? '/') : '/';
+        $path = $path === '' ? '/' : '/'.ltrim($path, '/');
+        $query = is_array($source) && filled($source['query'] ?? null) ? '?'.$source['query'] : '';
+        $fragment = is_array($source) && filled($source['fragment'] ?? null) ? '#'.$source['fragment'] : '';
+        $port = filled($target['port'] ?? null) ? ':'.$target['port'] : '';
+
+        return strtolower((string) ($target['scheme'] ?? 'https')).'://'.$target['host'].$port.$path.$query.$fragment;
     }
 
     /** @param array<string,bool> $urls */
