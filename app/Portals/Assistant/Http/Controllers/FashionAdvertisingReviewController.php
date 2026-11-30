@@ -41,21 +41,32 @@ class FashionAdvertisingReviewController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
 
-        return $this->bulkImporter->templateResponse($this->importableOperators($context['user']));
+        $project = $this->reviewProject($request);
+
+        return $this->bulkImporter->templateResponse($this->importableOperators($context['user'], $project));
     }
 
     public function import(Request $request): RedirectResponse|JsonResponse
     {
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
-        $request->validate(['import_file' => ['required', 'file', 'max:102400']], [
+        $request->validate([
+            'project_code' => ['required', Rule::in(array_keys(OperationProjectCatalog::all()))],
+            'import_file' => ['required', 'file', 'max:102400'],
+        ], [
             'import_file.required' => '请选择需要导入的 Excel 文件。',
             'import_file.uploaded' => '文件上传失败，文件可能超过服务器允许的大小。',
             'import_file.file' => '上传的内容不是有效文件。',
             'import_file.max' => '导入文件不能超过 100MB。',
         ]);
+        $project = $this->reviewProject($request);
         try {
-            $result = $this->bulkImporter->import($request->file('import_file'), $this->importableOperators($context['user']), $context['user']);
+            $result = $this->bulkImporter->import(
+                $request->file('import_file'),
+                $this->importableOperators($context['user'], $project),
+                $context['user'],
+                $project,
+            );
         } catch (\InvalidArgumentException $exception) {
             throw ValidationException::withMessages(['import_file' => $exception->getMessage()]);
         }
@@ -63,10 +74,10 @@ class FashionAdvertisingReviewController extends Controller
         if ($result['overwritten_count'] > 0) $message .= '，覆盖 '.$result['overwritten_count'].' 份原记录';
         $message .= '。';
         if ($request->expectsJson()) {
-            return response()->json($result + ['ok' => true, 'message' => $message, 'redirect_url' => route('assistant.fashion-advertising-reviews.index')]);
+            return response()->json($result + ['ok' => true, 'message' => $message, 'redirect_url' => route('assistant.fashion-advertising-reviews.index', ['project_code' => $project['code']])]);
         }
 
-        return redirect()->route('assistant.fashion-advertising-reviews.index')->with('success', $message);
+        return redirect()->route('assistant.fashion-advertising-reviews.index', ['project_code' => $project['code']])->with('success', $message);
     }
 
     public function export(Request $request): Response
@@ -464,10 +475,12 @@ class FashionAdvertisingReviewController extends Controller
         return OperationProjectCatalog::get(array_key_exists($code, OperationProjectCatalog::all()) ? $code : 'fuzhuang');
     }
 
-    private function importableOperators(AdminUser $user)
+    /** @param array{code:string,name:string,route:string,path:string,departments:list<string>,store_projects:list<string>} $project */
+    private function importableOperators(AdminUser $user, array $project)
     {
         $ownerIds = AssistantDomainStore::query()->whereNotNull('owner_user_id')
             ->whereRaw("LOWER(TRIM(site_builder)) IN ('xshoppy','xshopy','shopline')")
+            ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($project))
             ->distinct()->pluck('owner_user_id');
         $query = AdminUser::query()->whereIn('id', $ownerIds);
         if (! $user->isAdministrator()) {
