@@ -34,9 +34,9 @@
         <span class="assistant-ad-pagination-button is-disabled" aria-disabled="true">下一页</span>
     @endif
     @if($paginationLastPage > 1)
-        <div class="assistant-ad-pagination-jump">
-            <label>跳至 <input type="number" min="1" max="{{ $paginationLastPage }}" step="1" placeholder="页码" aria-label="页码"></label>
-            <button type="button" data-page-name="{{ $paginationPageName }}" onclick="var input=this.parentNode.querySelector('input');if(!input.reportValidity())return;var url=new URL(window.location.href);url.searchParams.set(this.dataset.pageName,input.value);window.location.href=url.toString()">跳转</button>
+        <div class="assistant-ad-pagination-jump" data-assistant-page-jump data-page-name="{{ $paginationPageName }}">
+            <label>跳至 <input type="number" min="1" max="{{ $paginationLastPage }}" step="1" required placeholder="页码" aria-label="页码"></label>
+            <button type="button" data-assistant-page-jump-button>跳转</button>
         </div>
     @endif
 </nav>
@@ -53,6 +53,37 @@ document.addEventListener('change', function (event) {
     url.searchParams.set('per_page', selector.value);
     url.searchParams.delete(selector.dataset.pageName || 'page');
     window.location.assign(url.toString());
+});
+
+function assistantJumpToPage(container) {
+    var input = container.querySelector('input[type="number"]');
+    if (!input || !input.reportValidity()) return;
+
+    var page = parseInt(input.value, 10);
+    var lastPage = parseInt(input.max, 10);
+    if (!Number.isFinite(page)) return;
+    page = Math.max(1, Math.min(page, Number.isFinite(lastPage) ? lastPage : page));
+
+    var url = new URL(window.location.href);
+    url.searchParams.set(container.dataset.pageName || 'page', String(page));
+    window.location.assign(url.toString());
+}
+
+document.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('[data-assistant-page-jump-button]');
+    if (!button) return;
+
+    var container = button.closest('[data-assistant-page-jump]');
+    if (container) assistantJumpToPage(container);
+});
+
+document.addEventListener('keydown', function (event) {
+    var input = event.target.closest && event.target.closest('[data-assistant-page-jump] input[type="number"]');
+    if (!input || event.key !== 'Enter') return;
+
+    event.preventDefault();
+    var container = input.closest('[data-assistant-page-jump]');
+    if (container) assistantJumpToPage(container);
 });
 </script>
 @endpush

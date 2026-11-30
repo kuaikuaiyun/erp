@@ -46,6 +46,7 @@
     @if ($lastPage > 1)
         <form method="get" action="{{ route('assistant.domain-stores.index') }}" class="assistant-page-jump-form" data-loading="region" data-loading-target=".assistant-domain-stores-list">
             @foreach ($filters as $filterName => $filterValue)
+                @continue($filterName === 'page')
                 @if (is_array($filterValue))
                     @foreach ($filterValue as $item)
                         <input type="hidden" name="{{ $filterName }}[]" value="{{ $item }}">
