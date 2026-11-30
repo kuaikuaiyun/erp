@@ -334,6 +334,7 @@ class OperationReportDashboardController extends Controller
                     })
                     ->values();
                 $dailySummary = [
+                    'daily_first_subscription_orders' => (int) $dateRows->sum('first_subscription_orders'),
                     'daily_first_total_orders' => (int) $dateRows->sum('first_total_orders'),
                     'daily_first_total_revenue' => $reportFirstRevenue,
                     'daily_first_average_order_value' => (int) $dateRows->sum('first_total_orders') > 0
