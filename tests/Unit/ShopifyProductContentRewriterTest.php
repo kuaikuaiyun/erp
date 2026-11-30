@@ -35,4 +35,17 @@ HTML);
         $this->assertStringNotContainsString('old.example', $rewritten);
         $this->assertStringNotContainsString('<video', $rewritten);
     }
+
+    public function test_it_keeps_video_embed_when_rewritten_to_a_shopify_file_url(): void
+    {
+        $rewritten = (new ShopifyProductContentRewriter)->rewrite(
+            '<video controls><source src="https://old.example/demo.mp4"></video>',
+            'https://new.example/products/new-product',
+            ['https://old.example/demo.mp4' => 'https://cdn.shopify.com/files/demo.mp4'],
+        );
+
+        $this->assertStringContainsString('<video controls>', $rewritten);
+        $this->assertStringContainsString('src="https://cdn.shopify.com/files/demo.mp4"', $rewritten);
+        $this->assertStringNotContainsString('old.example', $rewritten);
+    }
 }

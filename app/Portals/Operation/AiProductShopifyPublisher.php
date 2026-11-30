@@ -9,7 +9,6 @@ use App\Models\AssistantDomainStore;
 use App\Portals\Logistics\ShopifyOrderSyncService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -196,17 +195,13 @@ GRAPHQL;
             ->take(50)
             ->values();
 
-        $stagedVideos = collect($embeddedMedia['videos'])
-            ->take(max(0, 50 - $allImages->count()))
-            ->map(fn (string $url): array => [
-                'source_url' => $url,
-                'originalSource' => $this->stageRemoteVideo($store, $actor, $url),
-                'alt' => $title,
-                'contentType' => 'VIDEO',
+        $videoUrlMap = collect($embeddedMedia['videos'])
+            ->mapWithKeys(fn (string $url): array => [
+                $url => $this->copyRemoteVideoToShopifyFiles($store, $actor, $url, $title),
             ])
-            ->values();
-        $allMedia = $allImages->concat($stagedVideos)->values()->map(function (array $file): array {
-            $sourceUrl = (string) ($file['source_url'] ?? $file['originalSource']);
+            ->all();
+        $allMedia = $allImages->values()->map(function (array $file): array {
+            $sourceUrl = (string) $file['originalSource'];
             $displayAlt = (string) ($file['alt'] ?? '');
             $file['alt'] = 'erp-source-'.sha1($sourceUrl);
             $file['_source_url'] = $sourceUrl;
@@ -321,7 +316,7 @@ GRAPHQL;
             (string) ($shopifyProduct['handle'] ?? $handle),
             $descriptionHtml,
             $allMedia,
-            $stagedVideos->pluck('source_url')->all(),
+            $videoUrlMap,
             (array) data_get($shopifyProduct, 'media.nodes', []),
         );
 
@@ -335,7 +330,7 @@ GRAPHQL;
 
     /**
      * @param  Collection<int,array<string,mixed>>  $mediaFiles
-     * @param  list<string>  $migratedVideoUrls
+     * @param  array<string,string>  $videoUrlMap
      * @param  list<array<string,mixed>>  $initialNodes
      * @return array<string,mixed>
      */
@@ -346,7 +341,7 @@ GRAPHQL;
         string $handle,
         string $descriptionHtml,
         Collection $mediaFiles,
-        array $migratedVideoUrls,
+        array $videoUrlMap,
         array $initialNodes,
     ): array {
         $nodes = $initialNodes;
@@ -364,12 +359,14 @@ GRAPHQL;
             }
             $marker = (string) ($node['alt'] ?? '');
             $source = $filesByMarker->get($marker);
-            $restoredFiles[] = [
-                'id' => (string) $node['id'],
-                'alt' => is_array($source) ? (string) ($source['_display_alt'] ?? '') : $marker,
-            ];
             if (! is_array($source)) {
                 continue;
+            }
+            if (($node['status'] ?? null) === 'READY') {
+                $restoredFiles[] = [
+                    'id' => (string) $node['id'],
+                    'alt' => (string) ($source['_display_alt'] ?? ''),
+                ];
             }
             $cdnUrl = (string) (data_get($node, 'image.url') ?: data_get($node, 'sources.0.url'));
             if ($cdnUrl !== '') {
@@ -380,8 +377,7 @@ GRAPHQL;
         $rewrittenHtml = $this->contentRewriter->rewrite(
             $descriptionHtml,
             $this->storefrontProductUrl($store, $handle),
-            $urlMap,
-            $migratedVideoUrls,
+            [...$urlMap, ...$videoUrlMap],
         );
         $mutation = <<<'GRAPHQL'
 mutation RewriteAiProductContent($input: ProductSetInput!, $identifier: ProductSetIdentifiers) {
@@ -393,17 +389,41 @@ mutation RewriteAiProductContent($input: ProductSetInput!, $identifier: ProductS
 GRAPHQL;
         $response = $this->shopify->graphqlForStore($store, $actor, $mutation, [
             'identifier' => ['id' => $productId],
-            'input' => array_filter([
-                'descriptionHtml' => $rewrittenHtml,
-                'files' => $restoredFiles === [] ? null : $restoredFiles,
-            ], fn ($value): bool => $value !== null),
+            'input' => ['descriptionHtml' => $rewrittenHtml],
         ]);
         $errors = Arr::get($response, 'data.productSet.userErrors', []);
         if ($errors !== []) {
             throw new RuntimeException('商品已创建，但店铺素材地址替换失败：'.$this->errorMessage($errors));
         }
 
+        if ($restoredFiles !== []) {
+            $this->restoreReadyMediaAltText($store, $actor, $restoredFiles);
+        }
+
         return $response;
+    }
+
+    /** @param list<array{id:string,alt:string}> $files */
+    private function restoreReadyMediaAltText(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        array $files,
+    ): void {
+        $mutation = <<<'GRAPHQL'
+mutation RestoreAiProductMediaAltText($files: [FileUpdateInput!]!) {
+  fileUpdate(files: $files) {
+    files { id alt fileStatus }
+    userErrors { field message }
+  }
+}
+GRAPHQL;
+
+        // Alt text restoration is best-effort and must never turn a successful
+        // product publish into a failure. Only READY files are sent here.
+        try {
+            $this->shopify->graphqlForStore($store, $actor, $mutation, ['files' => $files]);
+        } catch (\Throwable) {
+        }
     }
 
     /** @return list<array<string,mixed>> */
@@ -459,107 +479,90 @@ GRAPHQL;
         return 'https://'.$domain.'/products/'.rawurlencode($handle);
     }
 
-    private function stageRemoteVideo(AssistantDomainStore $store, AdminUser $actor, string $sourceUrl): string
-    {
-        $this->assertPublicRemoteUrl($sourceUrl);
-        $temporaryPath = tempnam(sys_get_temp_dir(), 'shopify-video-');
-        if ($temporaryPath === false) {
-            throw new RuntimeException('无法创建视频迁移临时文件。');
+    private function copyRemoteVideoToShopifyFiles(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        string $sourceUrl,
+        string $title,
+    ): string {
+        $parts = parse_url($sourceUrl);
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        if (! in_array($scheme, ['http', 'https'], true) || blank($parts['host'] ?? null)) {
+            throw new RuntimeException('CSV 商品详情中的视频地址不是有效的 HTTP/HTTPS 地址。');
         }
 
-        try {
-            $download = Http::connectTimeout(15)->timeout(180)->withOptions(['sink' => $temporaryPath])->get($sourceUrl);
-            if (! $download->successful()) {
-                throw new RuntimeException('无法下载 CSV 商品详情中的视频：HTTP '.$download->status());
-            }
-            $size = (int) filesize($temporaryPath);
-            if ($size < 1 || $size > 300 * 1024 * 1024) {
-                throw new RuntimeException('CSV 商品详情视频为空或超过 300MB，无法迁移到 Shopify。');
-            }
-            $mimeType = (string) (mime_content_type($temporaryPath) ?: $download->header('Content-Type') ?: 'video/mp4');
-            $mimeType = trim(explode(';', $mimeType)[0]);
-            if (! str_starts_with($mimeType, 'video/')) {
-                throw new RuntimeException('CSV 商品详情中的视频地址未返回有效视频文件。');
-            }
-            $extension = pathinfo((string) parse_url($sourceUrl, PHP_URL_PATH), PATHINFO_EXTENSION)
-                ?: (strtolower(substr($mimeType, 6)) ?: 'mp4');
-            $extension = preg_replace('/[^a-z0-9]+/i', '', $extension) ?: 'mp4';
-            $filename = 'ai-product-'.Str::uuid().'.'.$extension;
-
-            $mutation = <<<'GRAPHQL'
-mutation StageAiProductVideo($input: [StagedUploadInput!]!) {
-  stagedUploadsCreate(input: $input) {
-    stagedTargets { url resourceUrl parameters { name value } }
+        $extension = preg_replace(
+            '/[^a-z0-9]+/i',
+            '',
+            pathinfo((string) ($parts['path'] ?? ''), PATHINFO_EXTENSION),
+        ) ?: 'mp4';
+        $filename = 'ai-product-'.Str::uuid().'.'.$extension;
+        $mutation = <<<'GRAPHQL'
+mutation CopyAiProductVideoToFiles($files: [FileCreateInput!]!) {
+  fileCreate(files: $files) {
+    files {
+      id
+      fileStatus
+      fileErrors { message }
+      ... on GenericFile { url }
+    }
     userErrors { field message }
   }
 }
 GRAPHQL;
-            $stage = $this->shopify->graphqlForStore($store, $actor, $mutation, ['input' => [[
-                'filename' => $filename,
-                'mimeType' => $mimeType,
-                'fileSize' => (string) $size,
-                'resource' => 'VIDEO',
-                'httpMethod' => 'POST',
-            ]]]);
-            $errors = Arr::get($stage, 'data.stagedUploadsCreate.userErrors', []);
-            if ($errors !== []) {
-                throw new RuntimeException('Shopify 视频暂存失败：'.$this->errorMessage($errors));
-            }
-            $target = Arr::get($stage, 'data.stagedUploadsCreate.stagedTargets.0');
-            if (! is_array($target) || blank($target['url'] ?? null) || blank($target['resourceUrl'] ?? null)) {
-                throw new RuntimeException('Shopify 未返回视频上传地址。');
-            }
-
-            $request = Http::connectTimeout(15)->timeout(180);
-            foreach ((array) ($target['parameters'] ?? []) as $parameter) {
-                if (is_array($parameter) && filled($parameter['name'] ?? null)) {
-                    $request = $request->attach((string) $parameter['name'], (string) ($parameter['value'] ?? ''));
-                }
-            }
-            $stream = fopen($temporaryPath, 'rb');
-            if ($stream === false) {
-                throw new RuntimeException('无法读取待上传的视频临时文件。');
-            }
-            try {
-                $upload = $request->attach('file', $stream, $filename)->post((string) $target['url']);
-            } finally {
-                fclose($stream);
-            }
-            if (! $upload->successful()) {
-                throw new RuntimeException('视频上传 Shopify 失败：HTTP '.$upload->status());
-            }
-
-            return (string) $target['resourceUrl'];
-        } finally {
-            @unlink($temporaryPath);
+        $response = $this->shopify->graphqlForStore($store, $actor, $mutation, ['files' => [[
+            'alt' => Str::limit($title, 512, ''),
+            'contentType' => 'FILE',
+            'filename' => $filename,
+            'originalSource' => $sourceUrl,
+        ]]]);
+        $errors = Arr::get($response, 'data.fileCreate.userErrors', []);
+        if ($errors !== []) {
+            throw new RuntimeException('商品视频复制到 Shopify 文件失败：'.$this->errorMessage($errors));
         }
+        $file = Arr::get($response, 'data.fileCreate.files.0');
+        if (! is_array($file) || blank($file['id'] ?? null)) {
+            throw new RuntimeException('Shopify 未返回已复制的视频文件。');
+        }
+
+        for ($attempt = 0; $attempt < 12; $attempt++) {
+            $url = (string) ($file['url'] ?? '');
+            if ($url !== '') {
+                return $url;
+            }
+            if (($file['fileStatus'] ?? null) === 'FAILED') {
+                $fileErrors = collect($file['fileErrors'] ?? [])->pluck('message')->filter()->implode('；');
+                throw new RuntimeException('Shopify 处理商品视频文件失败'.($fileErrors !== '' ? '：'.$fileErrors : '。'));
+            }
+
+            usleep(500000);
+            $file = $this->genericFile($store, $actor, (string) $file['id']);
+        }
+
+        throw new RuntimeException('商品视频已提交到 Shopify 文件，但等待处理超时，请稍后重新上架。');
     }
 
-    private function assertPublicRemoteUrl(string $sourceUrl): void
+    /** @return array<string,mixed> */
+    private function genericFile(AssistantDomainStore $store, AdminUser $actor, string $fileId): array
     {
-        $parts = parse_url($sourceUrl);
-        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
-        $host = strtolower(rtrim((string) ($parts['host'] ?? ''), '.'));
-        if (! in_array($scheme, ['http', 'https'], true) || $host === '') {
-            throw new RuntimeException('CSV 商品详情中的视频地址不是有效的 HTTP/HTTPS 地址。');
-        }
-        if ($host === 'localhost' || str_ends_with($host, '.localhost')) {
-            throw new RuntimeException('CSV 商品详情中的视频地址不能指向本机或内网。');
-        }
+        $query = <<<'GRAPHQL'
+query AiProductGenericVideoFile($id: ID!) {
+  node(id: $id) {
+    ... on GenericFile {
+      id
+      fileStatus
+      fileErrors { message }
+      url
+    }
+  }
+}
+GRAPHQL;
 
-        $addresses = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel($host) ?: []);
-        if ($addresses === []) {
-            throw new RuntimeException('无法解析 CSV 商品详情中的视频服务器地址。');
-        }
-        foreach ($addresses as $address) {
-            if (filter_var(
-                $address,
-                FILTER_VALIDATE_IP,
-                FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
-            ) === false) {
-                throw new RuntimeException('CSV 商品详情中的视频地址不能指向本机或内网。');
-            }
-        }
+        return (array) data_get(
+            $this->shopify->graphqlForStore($store, $actor, $query, ['id' => $fileId]),
+            'data.node',
+            [],
+        );
     }
 
     private function primaryLocationId(AssistantDomainStore $store, AdminUser $actor): ?string
