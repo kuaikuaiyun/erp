@@ -41,7 +41,7 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics.css?v=20261104-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics-order-detail.css?v=20261018-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261123-19">
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/shopify-orders-list.css?v=6">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/shopify-orders-list.css?v=7">
 @endpush
 
 @section('content')

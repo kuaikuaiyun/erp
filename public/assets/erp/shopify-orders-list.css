@@ -127,6 +127,18 @@
     margin-left: 6px;
 }
 
+.shopify-orders-list .logistics-sale-product-detail-code,
+.shopify-orders-list .logistics-sale-product-detail-skus,
+.shopify-orders-list .logistics-sale-product-detail-metrics,
+.shopify-orders-list .logistics-sale-product-detail-name {
+    line-height: 16px;
+}
+
+.shopify-orders-list .logistics-sale-product-detail-skus {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+}
+
 .shopify-orders-list .logistics-store-information-value,
 .shopify-orders-list .logistics-payment-information-value,
 .shopify-orders-list .logistics-sale-product-detail-sku > span {
