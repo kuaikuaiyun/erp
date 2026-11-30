@@ -16,6 +16,8 @@ use RuntimeException;
 
 class ShoplineOrderSyncService
 {
+    public const SYNC_ALREADY_RUNNING = 'Shopline sync is already running.';
+
     private const PLATFORM = 'shopline';
 
     private const API_VERSION = 'v20261201';
@@ -64,7 +66,7 @@ class ShoplineOrderSyncService
     {
         $lock = Cache::lock('fashion-logistics:shopline-sync', 86400);
         if (! $lock->get()) {
-            return ['stores' => 0, 'success' => 0, 'failed' => 0, 'created' => 0, 'updated' => 0, 'errors' => ['Shopline sync is already running.']];
+            return ['stores' => 0, 'success' => 0, 'failed' => 0, 'created' => 0, 'updated' => 0, 'errors' => [self::SYNC_ALREADY_RUNNING]];
         }
 
         try {

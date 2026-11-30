@@ -3,6 +3,7 @@
     $operationRoute = ($operationProject['route'] ?? 'fashion').'.stores';
     $usesBaokuanStoreTemplate = in_array($operationProject['code'] ?? null, ['baokuan-general', 'danbao-general', 'fuzhuang', 'baokuan-fashion'], true);
     $storeCopy = 'store_management.baokuan_list.';
+    $syncCopy = fn ($key) => __('store_management.order_sync.'.$key, [], 'zh-CN');
 @endphp
 @section('page_title', $usesBaokuanStoreTemplate ? __('store_management.page_title') : '店铺列表')
 @push('styles')
@@ -25,7 +26,7 @@
 </style>
 @if($usesBaokuanStoreTemplate)
     <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
-    <link rel="stylesheet" href="{{ asset('css/baokuan-general-stores.css') }}?v=20261126-1">
+    <link rel="stylesheet" href="{{ asset('css/baokuan-general-stores.css') }}?v=20261130-1">
 @endif
 @endpush
 @section('content')
@@ -106,11 +107,18 @@
 <div class="box fashion-store-box"><div class="box-header with-border"><h3 class="box-title">绑定店铺 <small>共 {{ $stores->total() }} 个</small></h3><div class="box-tools pull-right"><button type="button" class="btn btn-default btn-sm tutorial-button" data-toggle="modal" data-target="#credentialGuideModal"><i class="fa fa-book"></i> 密钥填写教程</button></div></div><div class="table-responsive">
 @endif
 @if($usesBaokuanStoreTemplate)
-<table class="fashion-store-table baokuan-store-table">
+<table class="fashion-store-table baokuan-store-table" data-store-order-sync
+    data-csrf="{{ csrf_token() }}"
+    data-refresh="{{ $syncCopy('refresh') }}"
+    data-queued="{{ $syncCopy('queued') }}"
+    data-retry="{{ $syncCopy('retry') }}"
+    data-forbidden="{{ $syncCopy('forbidden') }}"
+    data-status-unavailable="{{ $syncCopy('status_unavailable') }}">
     <thead><tr>
         @foreach(['store', 'builder', 'operator', 'department', 'store_status', 'credential_status', 'credential'] as $column)
             <th scope="col" class="baokuan-store-col-{{ $column }}">{{ __($storeCopy.$column) }}</th>
         @endforeach
+        <th scope="col" class="baokuan-store-col-actions">{{ $syncCopy('actions') }}</th>
     </tr></thead><tbody>
 @else
 <table class="table table-bordered table-hover fashion-store-table"><thead><tr><th>店铺名称 / 域名</th><th>建站系统</th><th>运营人员</th><th>运营部门</th><th>店铺状态</th><th>配置状态</th><th style="min-width:460px">API 配置</th></tr></thead><tbody>
@@ -171,7 +179,25 @@
  @elseif($isShopline)<form class="credential-form" method="post" action="{{ route($operationRoute.'.credentials.update',$store) }}">@csrf @method('PATCH')<div class="credential-field"><label>后台 API 访问令牌</label><textarea class="form-control input-sm" name="shopline_app_token" required autocomplete="new-password" placeholder="粘贴 Shopline 访问令牌"></textarea></div><button class="btn btn-primary btn-sm credential-save" onclick="return confirm('确认保存该 Shopline 店铺的后台 API 访问令牌？保存后不能再次编辑。')"><i class="fa fa-save"></i> 保存</button></form>
  @elseif($isNbcFamily)<form class="credential-form" method="post" action="{{ route($operationRoute.'.credentials.update',$store) }}">@csrf @method('PATCH')<div class="credential-field"><label>{{ $builderLabel }} API Token</label><textarea class="form-control input-sm" name="{{ $nbcFamilyField }}" required autocomplete="new-password" placeholder="粘贴 {{ $builderLabel }} API Token"></textarea></div><button class="btn btn-primary btn-sm credential-save" onclick="return confirm('确认保存该 {{ $builderLabel }} 店铺的 API Token？保存后不能再次编辑。')"><i class="fa fa-save"></i> 保存</button></form>
  @else<form class="credential-form" method="post" action="{{ route($operationRoute.'.credentials.update',$store) }}">@csrf @method('PATCH')<div class="credential-field"><label>API 密钥</label><input class="form-control input-sm" type="password" name="xshoppy_api_key" required autocomplete="new-password" placeholder="填写 API 密钥"></div><div class="credential-field"><label>密码</label><input class="form-control input-sm" type="password" name="xshoppy_password" required autocomplete="new-password" placeholder="填写密码"></div><button class="btn btn-primary btn-sm credential-save" onclick="return confirm('确认保存？保存后不能再次编辑。')"><i class="fa fa-save"></i> 保存</button></form>@endif
- </td></tr>
+ </td>
+ @if($usesBaokuanStoreTemplate)
+    <td class="baokuan-store-sync">
+        @if($supportsCredentials)
+            @php($sync = $orderSyncStatuses[$store->id])
+            <button type="button" class="flt-btn" data-store-sync-button
+                data-start-url="{{ route($operationRoute.'.order-sync.start', $store) }}"
+                data-status-url="{{ route($operationRoute.'.order-sync.status', $store) }}"
+                data-active="{{ (int) $sync['active'] }}" @disabled($sync['active'])>
+                {{ $sync['active'] ? $sync['message'] : $syncCopy('refresh') }}
+            </button>
+            <span class="baokuan-store-sync-message" data-store-sync-message role="status"
+                data-status="{{ $sync['status'] }}">{{ $sync['active'] ? '' : $sync['message'] }}</span>
+        @else
+            <span class="text-muted">{{ $syncCopy('unsupported') }}</span>
+        @endif
+    </td>
+ @endif
+ </tr>
 @empty
     @unless($usesBaokuanStoreTemplate)<tr><td colspan="7" class="text-center text-muted" style="padding:45px">暂无符合筛选条件的店铺</td></tr>@endunless
 @endforelse
@@ -229,6 +255,7 @@
 @push('scripts')
 @if($usesBaokuanStoreTemplate)
     <script src="{{ asset('js/baokuan-general-list-controls.js') }}?v=20261126-1" defer></script>
+    <script src="{{ asset('js/fashion-store-order-sync.js') }}?v=20261130-1" defer></script>
 @endif
 <script>
 (function(){

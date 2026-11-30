@@ -29,6 +29,22 @@ return [
         'configured' => '已配置',
         'unconfigured' => '未配置',
     ],
+    'order_sync' => [
+        'actions' => '操作',
+        'refresh' => '手动刷新',
+        'queued' => '等待同步…',
+        'running' => '同步中…',
+        'success' => '同步完成，新增 :created 单，更新 :updated 单。',
+        'unsupported' => '暂不支持',
+        'busy' => '当前建站系统正在同步订单，请稍等后再试。',
+        'credentials' => '店铺未配置 API 凭据，请配置后重试。',
+        'store_address' => '店铺地址或平台店铺标识未配置，请检查后重试。',
+        'inactive' => '该店铺不在使用中，请检查店铺状态后重试。',
+        'unavailable' => '店铺已不可用，请刷新页面后重试。',
+        'forbidden' => '当前账号无权同步此店铺，请确认权限后重试。',
+        'retry' => '订单同步失败，请稍后重试。',
+        'status_unavailable' => '暂时无法获取同步结果，请稍后重试。',
+    ],
     'credential_guide' => [
         'shopyy_nbc' => [
             'tab' => 'shopyy/nbc',

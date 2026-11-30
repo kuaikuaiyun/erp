@@ -7,6 +7,7 @@ use App\Models\FashionLogisticsOrder;
 use App\Models\FashionLogisticsSyncState;
 use Carbon\Carbon;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -102,6 +103,20 @@ class XShoppyOrderSyncService
     public function syncStore(AssistantDomainStore $store, int $initialDays = 60, bool $full = false, bool $allHistory = false): array
     {
         $this->assertStore($store);
+        $lock = Cache::lock('fashion-logistics:xshoppy-sync:'.$store->getKey(), 86400);
+        if (!$lock->get()) {
+            throw new RuntimeException(__('store_management.order_sync.busy'));
+        }
+
+        try {
+            return $this->syncLocked($store, $initialDays, $full, $allHistory);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function syncLocked(AssistantDomainStore $store, int $initialDays, bool $full, bool $allHistory): array
+    {
         $state = FashionLogisticsSyncState::query()->firstOrCreate(['assistant_domain_store_id' => $store->getKey()]);
         $state->forceFill(['status' => 'syncing', 'last_started_at' => now(), 'last_error' => null])->save();
         $historyStart = Carbon::create(2000, 1, 1, 0, 0, 0, 'UTC');

@@ -30,6 +30,15 @@ return [
     */
 
     'connections' => [
+        'fashion_orders' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'fashion-orders',
+            'retry_after' => \App\Portals\Fashion\ManualStoreOrderSync::TIMEOUT + 60,
+            'after_commit' => false,
+        ],
+
         'finance_orders' => [
             'driver' => 'database',
             'connection' => env('DB_QUEUE_CONNECTION'),

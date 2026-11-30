@@ -106,6 +106,10 @@ Schedule::command('fashion-logistics:sync-nbc-orders')
     ->withoutOverlapping(1440)
     ->runInBackground();
 
+Schedule::command('queue:work fashion_orders --queue=fashion-orders --stop-when-empty --max-jobs=1 --sleep=0')
+    ->everyMinute()
+    ->runInBackground();
+
 // The existing VPS push endpoint remains available. This pull job is opt-in
 // and must be enabled explicitly through LOGISTICS_PAYPAL_RELAY_SYNC_ENABLED.
 Schedule::command('logistics:paypal-relay:sync')

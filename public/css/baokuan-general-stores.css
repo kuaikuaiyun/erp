@@ -29,7 +29,7 @@
 
 .baokuan-stores.flt .baokuan-store-table {
     width: 100%;
-    min-width: 1220px;
+    min-width: 1380px;
 }
 
 .baokuan-stores.flt .baokuan-store-table thead th {
@@ -47,20 +47,18 @@
 .baokuan-stores.flt .baokuan-store-table thead .baokuan-store-col-store_status,
 .baokuan-stores.flt .baokuan-store-table thead .baokuan-store-col-credential_status { width: 96px; }
 .baokuan-stores.flt .baokuan-store-table thead .baokuan-store-col-credential { width: 470px; }
+.baokuan-stores.flt .baokuan-store-table thead .baokuan-store-col-actions { width: 160px; }
 
 .baokuan-stores .baokuan-store-scroll tbody tr:hover { box-shadow: none; }
-.baokuan-stores .baokuan-store-scroll thead th:last-child,
-.baokuan-stores .baokuan-store-scroll tbody td:last-child {
-    right: auto;
-    box-shadow: none;
-    border-left: 0;
+.baokuan-store-sync-message:not(:empty) {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.5;
     white-space: normal;
 }
-
-.baokuan-stores .baokuan-store-scroll tbody td:last-child {
-    position: static;
-    background: transparent;
-}
+.baokuan-store-sync-message[data-status="failed"] { color: #a94c40; }
+.baokuan-store-sync-message[data-status="success"] { color: #277351; }
 
 .baokuan-stores .baokuan-store-scroll.is-empty table { display: none; }
 .baokuan-store-departments { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }

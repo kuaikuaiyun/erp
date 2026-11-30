@@ -2,6 +2,7 @@
 
 namespace App\Admin\Controllers\Organization;
 
+use App\Admin\Grid\GridLabelList;
 use App\Http\Controllers\Controller;
 use App\Admin\Grid\Displayers\OrganizationActions;
 use App\Models\AdminUser;
@@ -331,11 +332,7 @@ class AccountController extends Controller
 
     public static function accountLabels(array $labels,string $title): string
     {
-        if (!$labels) return '<span class="text-muted">'.e(__('dingtalk.labels.none')).'</span>';
-        $html='<span class="erp-account-tags" data-account-tags="'.e(json_encode($labels,JSON_UNESCAPED_UNICODE)).'" data-tag-title="'.e($title).'">';
-        foreach (array_slice($labels,0,2) as $label) $html.='<button type="button" class="erp-account-tag" title="'.e($label).'">'.e($label).'</button>';
-        if (count($labels)>2) $html.='<button type="button" class="erp-account-more">＋'.(count($labels)-2).'</button>';
-        return $html.'</span>';
+        return GridLabelList::render($labels, $title, __('dingtalk.labels.none'));
     }
     private function dingtalkModals(): string
     {

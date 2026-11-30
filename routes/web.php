@@ -82,6 +82,8 @@ Route::get('/fashion/applovin-performance-reports', [FashionAppLovinPerformanceR
 Route::get('/fashion/performance-report', [PerformanceReportController::class, 'index'])->name('fashion.performance-report.index');
 Route::get('/fashion/performance-report/orders', [PerformanceReportController::class, 'orders'])->name('fashion.performance-report.orders');
 Route::get('/fashion/stores', [FashionStoreController::class, 'index'])->name('fashion.stores.index');
+Route::post('/fashion/stores/{store}/order-sync', [FashionStoreController::class, 'startOrderSync'])->whereNumber('store')->name('fashion.stores.order-sync.start');
+Route::get('/fashion/stores/{store}/order-sync', [FashionStoreController::class, 'orderSyncStatus'])->whereNumber('store')->name('fashion.stores.order-sync.status');
 Route::patch('/fashion/stores/{store}/xshoppy-credentials', [FashionStoreController::class, 'updateCredentials'])->whereNumber('store')->name('fashion.stores.credentials.update');
 Route::get('/fashion-logistics/orders', [FashionOrderController::class, 'index'])->name('fashion-logistics.orders.index');
 Route::get('/fashion-logistics/orders/test-api/{store}', [FashionOrderController::class, 'testApi'])->whereNumber('store')->name('fashion-logistics.orders.test-api');
@@ -110,6 +112,8 @@ foreach (OperationProjectCatalog::all() as $operationPortalCode => $operationPro
         Route::get('/performance-report', [PerformanceReportController::class, 'index'])->defaults('operation_project', $operationPortalCode)->name('performance-report.index');
         Route::get('/performance-report/orders', [PerformanceReportController::class, 'orders'])->defaults('operation_project', $operationPortalCode)->name('performance-report.orders');
         Route::get('/stores', [FashionStoreController::class, 'index'])->defaults('operation_project', $operationPortalCode)->name('stores.index');
+        Route::post('/stores/{store}/order-sync', [FashionStoreController::class, 'startOrderSync'])->defaults('operation_project', $operationPortalCode)->whereNumber('store')->name('stores.order-sync.start');
+        Route::get('/stores/{store}/order-sync', [FashionStoreController::class, 'orderSyncStatus'])->defaults('operation_project', $operationPortalCode)->whereNumber('store')->name('stores.order-sync.status');
         Route::patch('/stores/{store}/xshoppy-credentials', [FashionStoreController::class, 'updateCredentials'])->defaults('operation_project', $operationPortalCode)->whereNumber('store')->name('stores.credentials.update');
     });
 }

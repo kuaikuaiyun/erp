@@ -7,6 +7,7 @@ use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
 use App\Models\Department;
 use App\Portal\Http\Controllers\PortalEntryController;
+use App\Portals\Fashion\ManualStoreOrderSync;
 use App\Portals\Fashion\OperationProjectCatalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +22,7 @@ class StoreController extends Controller
 
     public function __construct(private readonly PortalEntryController $portalEntries) {}
 
-    public function index(Request $request): Response|View
+    public function index(Request $request, ManualStoreOrderSync $orderSync): Response|View
     {
         $context = $this->context($request);
         if ($context instanceof Response) {
@@ -88,6 +89,7 @@ class StoreController extends Controller
         return view('portals.fashion.stores.index', [
             ...$context,
             'stores' => $stores,
+            'orderSyncStatuses' => $orderSync->statuses($stores),
             'storeOptions' => $storeOptions,
             'platformOptions' => $platformOptions,
             'operators' => $user->isAdministrator() ? $storeOperators : collect(),
@@ -96,6 +98,28 @@ class StoreController extends Controller
             'filters' => [...$validated, 'per_page' => (int) ($validated['per_page'] ?? 20)],
             'operationProject' => $this->project,
         ]);
+    }
+
+    public function startOrderSync(Request $request, AssistantDomainStore $store, ManualStoreOrderSync $orderSync): Response
+    {
+        $context = $this->context($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+        abort_unless($this->accessibleStores($context['user'])->whereKey($store->getKey())->exists(), 403);
+
+        return response()->json($orderSync->start($store))->header('Cache-Control', 'no-store');
+    }
+
+    public function orderSyncStatus(Request $request, AssistantDomainStore $store, ManualStoreOrderSync $orderSync): Response
+    {
+        $context = $this->context($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+        abort_unless($this->accessibleStores($context['user'])->whereKey($store->getKey())->exists(), 403);
+
+        return response()->json($orderSync->status((int) $store->getKey()))->header('Cache-Control', 'no-store');
     }
 
     public function updateCredentials(Request $request, AssistantDomainStore $store): RedirectResponse
