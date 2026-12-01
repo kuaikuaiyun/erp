@@ -124,6 +124,31 @@ class AssistantStoreOwnershipDepartmentScopeTest extends TestCase
         $this->assertSame(123, (int) \App\Models\AssistantDepartmentOperationScope::first()->last_operator_id);
     }
 
+    public function test_boss_can_see_every_department_present_in_the_binding_list(): void
+    {
+        Schema::create('assistant_dept_operation_scopes', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('assistant_department_id');
+            $table->unsignedBigInteger('operation_department_id');
+            $table->unsignedBigInteger('last_operator_id')->nullable();
+            $table->timestamps();
+        });
+        $this->department(50, 'Bound root', 'bound-root');
+        $this->department(51, 'Bound child', 'bound-child', 50);
+        $this->department(60, 'Unbound department', 'unbound-department');
+        \App\Models\AssistantDepartmentOperationScope::query()->create([
+            'assistant_department_id' => 5,
+            'operation_department_id' => 50,
+        ]);
+        $boss = new \App\Models\AdminUser();
+        $boss->username = 'KKY_BOSS';
+
+        $this->assertSame(
+            [50, 51],
+            app(AssistantStoreOwnerService::class)->visibleOperationDepartmentIds($boss),
+        );
+    }
+
     private function department(int $id, string $name, string $slug, ?int $parentId = null): void
     {
         $department = new Department([

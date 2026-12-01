@@ -4,6 +4,7 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AssistantAdvertisingAgency;
+use App\Models\Department;
 use App\Models\OperationReport;
 use App\Models\FashionAdvertisingReport;
 use App\Portal\Http\Controllers\PortalEntryController;
@@ -34,9 +35,12 @@ class AdvertisingSpendAnalysisController extends Controller
         $this->authorization->assertAssistantPortal($context['portal']);
         abort_unless($this->authorization->isAssistantDepartmentMember($context['user']), 403);
 
+        $visibleDepartmentIds = $this->assistantStoreOwners->visibleOperationDepartmentIds($context['user']);
         $validated = $request->validate([
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
+            'department_ids' => ['nullable', 'array'],
+            'department_ids.*' => ['integer', 'distinct', Rule::in($visibleDepartmentIds)],
             'agency' => ['nullable', 'string', 'max:100'],
             'media' => ['nullable', 'string', 'max:100'],
             'project' => ['nullable', Rule::in(['shopify', ...array_keys(OperationProjectCatalog::all())])],
@@ -48,13 +52,24 @@ class AdvertisingSpendAnalysisController extends Controller
         abort_if($dateFrom > $dateTo, 422, '开始日期不能晚于结束日期。');
 
         $selectedProject = (string) ($validated['project'] ?? '');
-        $visibleDepartmentIds = $this->assistantStoreOwners->visibleOperationDepartmentIds($context['user']);
+        $selectedDepartmentIds = collect($validated['department_ids'] ?? [])
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->values();
+        $queryDepartmentIds = $selectedDepartmentIds->isNotEmpty()
+            ? $selectedDepartmentIds->all()
+            : $visibleDepartmentIds;
+        $departmentOptions = Department::business()
+            ->whereIn('id', $visibleDepartmentIds)
+            ->orderBy('sort')
+            ->orderBy('name')
+            ->get(['id', 'name', 'parent_id']);
         $reports = OperationReport::query()
             ->where('status', OperationReport::STATUS_APPROVED)
-            ->whereIn('operation_department_id', $visibleDepartmentIds)
+            ->whereIn('operation_department_id', $queryDepartmentIds)
             ->whereBetween('report_date', [$dateFrom, $dateTo])
             ->get(['id', 'report_date', 'advertising_rows']);
-        $assistantDepartmentIds = collect($visibleDepartmentIds)
+        $assistantDepartmentIds = collect($queryDepartmentIds)
             ->flatMap(fn ($departmentId) => $this->assistantStoreOwners
                 ->assistantDepartmentIdsForOperationDepartment((int) $departmentId))
             ->map(fn ($id) => (int) $id)->unique()->values();
@@ -93,7 +108,7 @@ class AdvertisingSpendAnalysisController extends Controller
             ->where('status', FashionAdvertisingReport::STATUS_APPROVED)
             ->whereIn('project_code', array_keys(OperationProjectCatalog::all()))
             ->whereBetween('report_date', [$dateFrom, $dateTo])
-            ->whereHas('submitter.departments', fn ($query) => $query->whereIn('admin_roles.id', $visibleDepartmentIds))
+            ->whereHas('submitter.departments', fn ($query) => $query->whereIn('admin_roles.id', $queryDepartmentIds))
             ->with('adSpendEntries')->get();
         $fashionRows = $fashionReports->flatMap(function (FashionAdvertisingReport $report) use ($agencies): array {
             return $report->adSpendEntries->map(function ($entry) use ($report, $agencies): array {
@@ -191,6 +206,8 @@ class AdvertisingSpendAnalysisController extends Controller
             'selectedMedia' => $selectedMedia,
             'selectedProject' => $selectedProject,
             'projectOptions' => $projectOptions,
+            'departmentOptions' => $departmentOptions,
+            'selectedDepartmentIds' => $selectedDepartmentIds->all(),
             'agencyRows' => $agencyRows,
             'mediaRows' => $mediaRows,
             'detailRows' => $detailRows,

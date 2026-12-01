@@ -191,6 +191,16 @@ class AssistantStoreOwnerService
             return $this->operationDepartments()->pluck('id')->map(static fn ($id): int => (int) $id)->all();
         }
 
+        // BOSS is not tied to one assistant department. Its reporting scope is
+        // the complete set of operation departments present in the configured
+        // assistant/operation bindings (including their child departments).
+        if (strcasecmp((string) $assistantUser->username, 'kky_boss') === 0) {
+            return $this->boundBusinessDepartments()
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+        }
+
         $assistantRootId = Department::business()->where('slug', AssistantPortalAuthorizationService::EDITOR_DEPARTMENT_CODE)->value('id');
         if ($assistantRootId === null) return [];
 
