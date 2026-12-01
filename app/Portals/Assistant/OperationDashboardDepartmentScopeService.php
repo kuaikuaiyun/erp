@@ -40,9 +40,27 @@ class OperationDashboardDepartmentScopeService
             ->pluck('department_id')->map(fn ($id): int => (int) $id)->all();
     }
 
-    public function configurableUsers(string $keyword = ''): Collection
+    /** @param list<int> $departmentIds */
+    public function configurableUsers(string $keyword = '', int|string|null $companyId = null, array $departmentIds = []): Collection
     {
         return AdminUser::query()->where('status', AdminUser::STATUS_ACTIVE)
+            ->when($companyId === 'unassigned', fn ($query) => $query->whereNull('company_id'))
+            ->when(is_int($companyId) && $companyId > 0, fn ($query) => $query->where('company_id', $companyId))
+            ->when($departmentIds !== [], function ($query) use ($departmentIds): void {
+                $scopeTable = (new OperationDashboardDepartmentScope())->getTable();
+                $userTable = (new AdminUser())->getTable();
+                $roleTable = config('admin.database.roles_table', 'admin_roles');
+
+                $query->where(function ($departmentMatch) use ($departmentIds, $scopeTable, $userTable, $roleTable): void {
+                    $departmentMatch
+                        ->whereHas('departments', fn ($departments) => $departments->whereIn($roleTable.'.id', $departmentIds))
+                        ->orWhereExists(function ($scopes) use ($departmentIds, $scopeTable, $userTable): void {
+                            $scopes->selectRaw('1')->from($scopeTable)
+                                ->whereColumn($scopeTable.'.user_id', $userTable.'.id')
+                                ->whereIn($scopeTable.'.department_id', $departmentIds);
+                        });
+                });
+            })
             ->when($keyword !== '', function ($query) use ($keyword): void {
                 $query->where(function ($search) use ($keyword): void {
                     $search->where('username', 'like', '%'.$keyword.'%')

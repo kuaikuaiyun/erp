@@ -5,6 +5,7 @@ namespace App\Portals\Assistant\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\Department;
+use App\Models\DingTalkCompany;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\OperationDashboardDepartmentScopeService;
 use Illuminate\Http\RedirectResponse;
@@ -28,17 +29,35 @@ class OperationDashboardDepartmentScopeController extends Controller
         abort_unless($this->scopes->canManage($context['user']), 403);
 
         $keyword = trim((string) $request->query('account_keyword', ''));
+        $companyFilter = trim((string) $request->query('company_id', ''));
+        abort_unless($companyFilter === '' || $companyFilter === 'unassigned' || ctype_digit($companyFilter), 422);
+        $companyId = ctype_digit($companyFilter) && (int) $companyFilter > 0 ? (int) $companyFilter : $companyFilter;
+        $departments = $this->orderDepartmentsByHierarchy(
+            Department::business()->whereIn('id', $this->scopes->allDepartmentIds())
+                ->get(['id', 'parent_id', 'name', 'sort'])
+        );
+        $departmentFilterRaw = trim((string) $request->query('account_department_id', ''));
+        abort_unless($departmentFilterRaw === '' || ctype_digit($departmentFilterRaw), 422);
+        $departmentFilter = (int) $departmentFilterRaw;
+        abort_unless($departmentFilter === 0 || $departments->contains(fn (Department $department): bool => (int) $department->getKey() === $departmentFilter), 422);
+        $departmentFilterIds = $departmentFilter > 0
+            ? $this->departmentAndDescendantIds($departments, $departmentFilter)
+            : [];
         $canManage = $this->scopes->canManage($context['user']);
-        $users = $canManage ? $this->scopes->configurableUsers($keyword) : collect([$context['user']]);
+        $users = $canManage ? $this->scopes->configurableUsers($keyword, $companyId, $departmentFilterIds) : collect([$context['user']]);
         $selectedUserId = $canManage
             ? (int) ($request->query('user_id') ?: ($users->first()?->getKey() ?? 0))
             : (int) $context['user']->getKey();
         abort_if($selectedUserId > 0 && ! $users->contains(fn (AdminUser $user): bool => (int) $user->getKey() === $selectedUserId), 403);
 
-        $departments = $this->orderDepartmentsByHierarchy(
-            Department::business()->whereIn('id', $this->scopes->allDepartmentIds())
-                ->get(['id', 'parent_id', 'name', 'sort'])
-        );
+        $activeUserCompanyIds = AdminUser::query()->where('status', AdminUser::STATUS_ACTIVE)
+            ->where('username', '!=', 'kky_boss')
+            ->whereNotNull('company_id')->distinct()->pluck('company_id');
+        $companies = DingTalkCompany::withTrashed()->whereIn('id', $activeUserCompanyIds)
+            ->orderBy('name')->get(['id', 'name']);
+        $hasUnassignedCompanyUsers = AdminUser::query()->where('status', AdminUser::STATUS_ACTIVE)
+            ->where('username', '!=', 'kky_boss')
+            ->whereNull('company_id')->exists();
 
         return view('portals.operation-dashboard.department-scopes.index', [
             'portal' => $context['portal']->loadMissing('menus'),
@@ -46,6 +65,10 @@ class OperationDashboardDepartmentScopeController extends Controller
             'canManage' => $canManage,
             'users' => $users,
             'keyword' => $keyword,
+            'companies' => $companies,
+            'companyFilter' => $companyFilter,
+            'departmentFilter' => $departmentFilter,
+            'hasUnassignedCompanyUsers' => $hasUnassignedCompanyUsers,
             'selectedUserId' => $selectedUserId,
             'selectedDepartmentIds' => $selectedUserId > 0 ? $this->scopes->selectedDepartmentIds($selectedUserId) : [],
             'departments' => $departments,
@@ -124,5 +147,25 @@ class OperationDashboardDepartmentScopeController extends Controller
         }
 
         return $ordered;
+    }
+
+    /** @return list<int> */
+    private function departmentAndDescendantIds(Collection $departments, int $departmentId): array
+    {
+        $children = $departments->groupBy(fn (Department $department): int => (int) ($department->parent_id ?? 0));
+        $ids = [];
+        $pending = [$departmentId];
+
+        while ($pending !== []) {
+            $currentId = (int) array_pop($pending);
+            if (in_array($currentId, $ids, true)) continue;
+
+            $ids[] = $currentId;
+            foreach ($children->get($currentId, collect()) as $child) {
+                $pending[] = (int) $child->getKey();
+            }
+        }
+
+        return $ids;
     }
 }

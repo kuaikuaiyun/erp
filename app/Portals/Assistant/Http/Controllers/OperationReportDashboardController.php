@@ -399,7 +399,13 @@ class OperationReportDashboardController extends Controller
             }
         }
         $dailySourceRows = collect($rows);
-        $rows = $this->aggregateRangeRows($rows, $dateFrom, $dateTo);
+        // The operation portal is a daily performance report. A multi-day filter
+        // must keep one report group per operator and date instead of folding the
+        // whole selected range into a single operator total. Assistant/dashboard
+        // views retain their existing range aggregation behaviour.
+        $rows = $isOperationPortal
+            ? $this->aggregateDailyRows($rows)
+            : $this->aggregateRangeRows($rows, $dateFrom, $dateTo);
         $rows = array_map(function (array $row): array {
             $row['daily_first_roi_class'] = $this->roiClass($row['daily_first_roi'] ?? null);
             $row['daily_media_roi_classes'] = array_map(fn ($roi): string => $this->roiClass($roi), $row['daily_media_rois'] ?? []);
@@ -429,8 +435,17 @@ class OperationReportDashboardController extends Controller
                 }
             }
 
-            return [$a['operation_department_name'], $a['operator_name'], $a['shop_domain']]
-                <=> [$b['operation_department_name'], $b['operator_name'], $b['shop_domain']];
+            $operatorComparison = [$a['operation_department_name'], $a['operator_name']]
+                <=> [$b['operation_department_name'], $b['operator_name']];
+            if ($operatorComparison !== 0) {
+                return $operatorComparison;
+            }
+            $dateComparison = strcmp((string) ($b['date'] ?? ''), (string) ($a['date'] ?? ''));
+            if ($dateComparison !== 0) {
+                return $dateComparison;
+            }
+
+            return (string) ($a['shop_domain'] ?? '') <=> (string) ($b['shop_domain'] ?? '');
         });
 
         $approvedAdSpend = (float) $allReports->where('status', OperationReport::STATUS_APPROVED)->sum('actual_ad_spend');
@@ -924,6 +939,25 @@ class OperationReportDashboardController extends Controller
                 ->sortBy('shop_domain', SORT_NATURAL | SORT_FLAG_CASE)
                 ->values();
         })->values()->all();
+    }
+
+    /**
+     * Keep operation-portal report rows separated by calendar date while still
+     * consolidating each operator's media/store metrics within that date.
+     *
+     * @param list<array<string,mixed>> $rows
+     * @return list<array<string,mixed>>
+     */
+    private function aggregateDailyRows(array $rows): array
+    {
+        return collect($rows)
+            ->groupBy(fn (array $row): string => (string) ($row['date'] ?? ''))
+            ->sortKeysDesc()
+            ->flatMap(function (Collection $dailyRows, string $date): array {
+                return $this->aggregateRangeRows($dailyRows->values()->all(), $date, $date);
+            })
+            ->values()
+            ->all();
     }
 
     private function roiClass(?float $roi): string
