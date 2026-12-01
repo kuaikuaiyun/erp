@@ -82,8 +82,7 @@ $(function(){
 @unless($isPersonalMode)
 @php
     $imageReportTitle = $reportProjectLabel.'运营报表';
-    $imageSourceTitle = $fashionReportIndexRoute === 'operation-dashboard.fashion-operation-reports.index' ? '业绩看板' : '助理系统';
-    $imageTitle = $imageSourceTitle.' · '.$imageReportTitle.'（列表）';
+    $imageTitle = $imageReportTitle;
     $imageFilename = $imageReportTitle.'_列表_'.$filters['date_from'].'_'.$filters['date_to'].'.png';
     $imageTeamMode = ($filters['display_mode'] ?? 'performance') === 'team';
     $imageRows = $rows->map(function (array $row, int $index) use ($imageTeamMode, $teamBands): array {
