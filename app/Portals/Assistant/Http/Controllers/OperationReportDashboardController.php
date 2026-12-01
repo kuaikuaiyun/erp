@@ -13,6 +13,7 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\OperationDashboardDepartmentScopeService;
+use App\Portals\Assistant\OperationReportDashboardExportService;
 use App\Portals\Operation\OperationReportMetricsService;
 use App\Services\DepartmentAuthorizationService;
 use Carbon\Carbon;
@@ -39,6 +40,7 @@ class OperationReportDashboardController extends Controller
         private readonly OperationReportMetricsService $metrics,
         private readonly OperationDashboardDepartmentScopeService $dashboardScopes,
         private readonly DepartmentAuthorizationService $departmentAuthorization,
+        private readonly OperationReportDashboardExportService $reportExporter,
     ) {}
 
     public function index(Request $request): Response|View
@@ -63,16 +65,19 @@ class OperationReportDashboardController extends Controller
             'display_mode' => ['nullable', Rule::in(['personal', 'performance', 'team'])],
             'personal_range' => ['nullable', Rule::in(['7', '14', 'custom'])],
             'profit_coefficient' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
+            'export_mode' => ['nullable', Rule::in(['summary', 'detail'])],
+            'download_token' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9_-]+$/'],
         ]);
         $isDashboard = $this->isDashboard($context);
         $isOperationPortal = $this->isOperationPortal($context);
+        $isExport = $request->routeIs('assistant.operation-reports.export');
 
         // The Shopify subscription report performs several comparatively expensive
         // order/advertising aggregations. Return every portal's chrome immediately
         // and load the complete report in the background so menu navigation is
         // not blocked by those calculations. The background request still runs
         // this exact action, preserving all existing filters and calculations.
-        if (! $request->boolean('_report_async')) {
+        if (! $request->boolean('_report_async') && ! $isExport) {
             $asyncQuery = array_merge($request->query(), ['_report_async' => 1]);
             $reportRoute = $isDashboard
                 ? 'operation-dashboard.operation-reports.index'
@@ -507,6 +512,17 @@ class OperationReportDashboardController extends Controller
         $approvedAdSpend = (float) $allReports->where('status', OperationReport::STATUS_APPROVED)->sum('actual_ad_spend');
         $totals = $this->totals($rows, $approvedAdSpend);
         $totals['first_roi_class'] = $this->roiClass($totals['first_roi'] ?? null);
+        if ($isExport) {
+            abort_if($isDashboard || $isOperationPortal, 403);
+
+            return $this->reportExporter->response(
+                (string) ($validated['export_mode'] ?? 'summary'),
+                $rows,
+                $dateFrom,
+                $dateTo,
+                (string) ($validated['download_token'] ?? ''),
+            );
+        }
         $personalDates = $isPersonalMode
             ? collect(range(0, (int) Carbon::parse($dateFrom)->diffInDays(Carbon::parse($dateTo))))
                 ->map(fn (int $offset): string => Carbon::parse($dateFrom)->addDays($offset)->format('Y-m-d'))
@@ -614,7 +630,27 @@ class OperationReportDashboardController extends Controller
             'dashboardScopeUpdateUrl' => $canManageDashboardScope
                 ? route('operation-dashboard.operation-reports.department-scope.update')
                 : null,
+            'exportSummaryUrl' => ! $isDashboard && ! $isOperationPortal
+                ? route('assistant.operation-reports.export', array_merge($request->query(), ['export_mode' => 'summary']))
+                : null,
+            'exportDetailUrl' => ! $isDashboard && ! $isOperationPortal
+                ? route('assistant.operation-reports.export', array_merge($request->query(), ['export_mode' => 'detail']))
+                : null,
+            'exportProgressUrl' => ! $isDashboard && ! $isOperationPortal
+                ? route('assistant.operation-reports.export-progress')
+                : null,
         ]);
+    }
+
+    public function exportProgress(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'download_token' => ['required', 'string', 'max:80', 'regex:/^[A-Za-z0-9_-]+$/'],
+        ]);
+
+        return response()->json(
+            $this->reportExporter->progress((string) $validated['download_token'])
+        );
     }
 
     public function updateDepartmentScope(Request $request): RedirectResponse|Response

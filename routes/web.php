@@ -384,6 +384,8 @@ Route::delete('/operation/advertising-reports/{report}', [OperationReportControl
 Route::get('/operation/reports/{report}', [OperationReportController::class, 'show'])->whereNumber('report')->name('operation.reports.show');
 Route::post('/operation/reports/{report}/approve', [OperationReportController::class, 'approve'])->name('operation.reports.approve');
 Route::get('/assistant/operation-reports', [OperationReportDashboardController::class, 'index'])->name('assistant.operation-reports.index');
+Route::get('/assistant/operation-reports/export', [OperationReportDashboardController::class, 'index'])->name('assistant.operation-reports.export');
+Route::get('/assistant/operation-reports/export-progress', [OperationReportDashboardController::class, 'exportProgress'])->name('assistant.operation-reports.export-progress');
 Route::get('/assistant/operation-reports/order-details', [OperationReportDashboardController::class, 'orderDetails'])->name('assistant.operation-reports.order-details');
 Route::get('/operation-dashboard/operation-reports', [OperationReportDashboardController::class, 'index'])->name('operation-dashboard.operation-reports.index');
 Route::get('/operation-dashboard/operation-reports/order-details', [OperationReportDashboardController::class, 'orderDetails'])->name('operation-dashboard.operation-reports.order-details');

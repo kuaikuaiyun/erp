@@ -26,10 +26,11 @@ class StreamedXlsxWriter
         bool $streamDirectly = false,
         bool $protectSheet = false,
         int $compressionLevel = 6,
+        ?callable $onComplete = null,
     ): StreamedResponse {
         $headerFills = array_values(array_unique(array_filter(array_column($columns, 'headerFill'), fn ($color) => preg_match('/^[0-9A-F]{6}$/D', $color))));
 
-        return response()->streamDownload(function () use ($sheetName, $columns, $rows, $showGridlines, $plain, $fontName, $headerFills, $additionalSheets, $streamDirectly, $protectSheet, $compressionLevel): void {
+        return response()->streamDownload(function () use ($sheetName, $columns, $rows, $showGridlines, $plain, $fontName, $headerFills, $additionalSheets, $streamDirectly, $protectSheet, $compressionLevel, $onComplete): void {
             if (function_exists('set_time_limit')) {
                 @set_time_limit(0);
             }
@@ -37,6 +38,9 @@ class StreamedXlsxWriter
             $sheets = [[$sheetName, $columns, $rows], ...$additionalSheets];
             if ($streamDirectly) {
                 $this->streamWorkbook($sheets, $showGridlines, $plain, $fontName, $headerFills, $protectSheet, $compressionLevel);
+                if ($onComplete !== null) {
+                    $onComplete();
+                }
                 return;
             }
             $xlsxPath = tempnam(sys_get_temp_dir(), 'erp-xlsx-');
@@ -44,6 +48,7 @@ class StreamedXlsxWriter
                 throw new RuntimeException('无法创建 Excel 临时文件。');
             }
             $paths = [];
+            $completed = false;
             try {
                 foreach ($sheets as $index => [$name, $sheetColumns, $sheetRows]) {
                     $path = tempnam(sys_get_temp_dir(), 'erp-sheet-');
@@ -61,11 +66,15 @@ class StreamedXlsxWriter
                 }
                 fpassthru($handle);
                 fclose($handle);
+                $completed = true;
             } finally {
                 foreach ($paths as $path) {
                     @unlink($path);
                 }
                 @unlink($xlsxPath);
+                if ($completed && $onComplete !== null) {
+                    $onComplete();
+                }
             }
         }, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -147,7 +156,7 @@ class StreamedXlsxWriter
 
         $rowNumber = $headerRow + 1;
         foreach (($rows)() as $row) {
-            $kind = in_array(($row['kind'] ?? 'normal'), ['normal', 'parent', 'variant'], true)
+            $kind = in_array(($row['kind'] ?? 'normal'), ['normal', 'parent', 'variant', 'report'], true)
                 ? (string) ($row['kind'] ?? 'normal')
                 : 'normal';
             $attributes = ' r="'.$rowNumber.'"';
@@ -187,8 +196,9 @@ class StreamedXlsxWriter
                     $type,
                     (string) ($cell['align'] ?? 'left'),
                     (bool) ($cell['wrap'] ?? false),
+                    count($headerFills),
                 ));
-                if ($type === 'percentage') {
+                if ($type === 'percentage' && $kind !== 'report') {
                     $style = 21 + count($headerFills);
                 }
                 if ($protectSheet && ($cell['unlocked'] ?? false)) {
@@ -274,13 +284,27 @@ class StreamedXlsxWriter
         ];
     }
 
-    private function styleIndex(string $kind, string $type, string $align, bool $wrap): int
+    private function styleIndex(string $kind, string $type, string $align, bool $wrap, int $headerFillCount): int
     {
-        if ($type === 'decimal') {
+        if ($kind !== 'report' && $type === 'decimal') {
             return 16;
         }
-        if ($type === 'quantity') {
+        if ($kind !== 'report' && $type === 'quantity') {
             return 17;
+        }
+        if ($kind === 'report') {
+            $base = 22 + $headerFillCount;
+
+            return match (true) {
+                $type === 'money' || $type === 'number' => $base + 3,
+                $type === 'rate' => $base + 4,
+                $type === 'decimal' => $base + 5,
+                $type === 'quantity' => $base + 6,
+                $type === 'percentage' => $base + 7,
+                $wrap => $base + 2,
+                $align === 'center' => $base + 1,
+                default => $base,
+            };
         }
         if ($kind === 'parent') {
             return match (true) {
@@ -426,7 +450,7 @@ class StreamedXlsxWriter
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            .'<numFmts count="5"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00;[Red]-&quot;$&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="0.00&quot;%&quot;"/><numFmt numFmtId="166" formatCode="#,##0.00########"/><numFmt numFmtId="167" formatCode="#,##0.########"/><numFmt numFmtId="168" formatCode="yyyy/m/d hh:mm:ss"/></numFmts>'
+            .'<numFmts count="5"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00;[Red]-&quot;$&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="0.00&quot;%&quot;"/><numFmt numFmtId="166" formatCode="#,##0.00"/><numFmt numFmtId="167" formatCode="#,##0.########"/><numFmt numFmtId="168" formatCode="yyyy/m/d hh:mm:ss"/></numFmts>'
             .'<fonts count="4">'
             .'<font><sz val="11"/><name val="'.$this->xml($fontName).'"/><family val="2"/></font>'
             .'<font><b/><color rgb="FF2D4F73"/><sz val="11"/><name val="Calibri"/></font>'
@@ -437,22 +461,27 @@ class StreamedXlsxWriter
             .'<fill><patternFill patternType="solid"><fgColor rgb="FFEAF2F8"/><bgColor indexed="64"/></patternFill></fill>'
             .'<fill><patternFill patternType="solid"><fgColor rgb="FFF9FCFF"/><bgColor indexed="64"/></patternFill></fill>'
             .'<fill><patternFill patternType="solid"><fgColor rgb="FFFCFDFF"/><bgColor indexed="64"/></patternFill></fill>'.$extraFills.'</fills>'
-            .'<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'
-            .'<border><left/><right/><top style="thin"><color rgb="FFBDD8F1"/></top><bottom/><diagonal/></border></borders>'
+            .'<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>'
+            .'<border><left/><right/><top style="thin"><color rgb="FFBDD8F1"/></top><bottom/><diagonal/></border>'
+            .'<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders>'
             .'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            .'<cellXfs count="'.(22 + count($headerFills)).'">'
-            .$this->xf(0, 0, 0, 0, $alignLeft).$this->xf(0, 1, 2, 0, $alignCenter)
+            .'<cellXfs count="'.(30 + count($headerFills)).'">'
+            .$this->xf(0, 0, 0, 0, $alignLeft).$this->xf(0, 1, 2, 2, $alignCenter)
             .$this->xf(164, 0, 0, 0, $alignRight).$this->xf(165, 0, 0, 0, $alignRight)
             .$this->xf(0, 0, 0, 0, $alignWrap).$this->xf(0, 0, 0, 0, $alignCenter)
             .$this->xf(0, 2, 3, 1, $alignLeft).$this->xf(0, 2, 3, 1, $alignCenter)
             .$this->xf(164, 2, 3, 1, $alignRight).$this->xf(165, 2, 3, 1, $alignRight).$this->xf(0, 2, 3, 1, $alignWrap)
             .$this->xf(0, 3, 4, 0, $alignLeft).$this->xf(0, 3, 4, 0, $alignCenter)
             .$this->xf(164, 3, 4, 0, $alignRight).$this->xf(165, 3, 4, 0, $alignRight).$this->xf(0, 3, 4, 0, $alignWrap)
-            .$this->xf(166, 0, 0, 0, $alignRight).$this->xf(167, 0, 0, 0, $alignRight)
+            .$this->xf(166, 0, 0, 0, $alignRight).$this->xf(3, 0, 0, 0, $alignRight)
             .$this->xf(168, 0, 0, 0, $alignRight).$extraStyles
             .'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyProtection="1"><protection locked="0"/></xf>'
             .'<xf numFmtId="168" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyProtection="1"><protection locked="0"/></xf>'
             .$this->xf(10, 0, 0, 0, $alignRight)
+            .$this->xf(0, 0, 0, 2, $alignLeft).$this->xf(0, 0, 0, 2, $alignCenter)
+            .$this->xf(0, 0, 0, 2, $alignWrap).$this->xf(164, 0, 0, 2, $alignRight)
+            .$this->xf(165, 0, 0, 2, $alignRight).$this->xf(166, 0, 0, 2, $alignRight)
+            .$this->xf(3, 0, 0, 2, $alignRight).$this->xf(10, 0, 0, 2, $alignRight)
             .'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
             .'</styleSheet>';
     }

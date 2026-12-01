@@ -32,6 +32,7 @@
 .personal-trend-panel{margin-top:18px;padding:16px 18px;border:1px solid #d7e6f0;border-radius:10px;background:linear-gradient(180deg,#fafdff,#f3f8fc)}.personal-trend-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.personal-trend-header h4{margin:0;color:#173d5f;font-size:16px;font-weight:700}.personal-trend-legend{display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:#607789;font-size:12px}.personal-trend-legend span{display:inline-flex;align-items:center;gap:5px}.personal-trend-legend i{display:inline-block;width:18px;height:3px;border-radius:2px}.personal-trend-chart{width:100%;min-width:720px;height:300px}.personal-trend-chart svg{display:block;width:100%;height:100%;overflow:visible}.personal-trend-grid{stroke:#d9e5ed;stroke-width:1}.personal-trend-zero{stroke:#9db2c1;stroke-width:1.5;stroke-dasharray:5 4}.personal-trend-axis-label{fill:#758b9b;font-size:11px}.personal-trend-line{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.personal-trend-point{stroke:#fff;stroke-width:2}.personal-detail-table-wrap{overflow-x:auto}
 .operator-summary-primary .employment-resigned,.operator-summary-primary .team-position{margin:0}.assistant-operation-report-template{width:100%;max-width:none}.assistant-operation-report-template .assistant-report-box{width:100%!important;max-width:none!important}.assistant-operation-report-template .report-table-wrap{display:block;position:relative;width:100%!important;max-width:none!important;max-height:none!important;padding:0!important;overflow-x:auto!important;overflow-y:visible!important}.assistant-operation-report-template .report-table>thead{position:relative;z-index:6;will-change:transform}.assistant-operation-report-template .report-table>thead>tr>th{box-shadow:inset 0 -1px 0 #bfd4e2}.assistant-operation-report-template .report-table{width:100%!important;max-width:none!important;margin:0!important}.assistant-operation-report-template .personal-report-table,#assistant-report-table.details-collapsed{width:100%!important;min-width:100%!important}.assistant-operation-report-template .report-table>thead>tr>th:last-child,.assistant-operation-report-template .report-table>tbody>tr>td:last-child,.assistant-operation-report-template .report-table>tfoot>tr>td:last-child{border-right:0!important}.assistant-operation-report-template .report-table-wrap.report-image-render-source{max-height:none!important;overflow:visible!important}@media(max-width:1400px){.assistant-operation-report-template.subscription-performance-mode .report-kpis{grid-template-columns:repeat(3,minmax(130px,1fr))!important}}@media(max-width:800px){.assistant-operation-report-template.subscription-performance-mode .report-kpis{grid-template-columns:repeat(2,minmax(130px,1fr))!important}}@media(max-width:520px){.assistant-operation-report-template.subscription-performance-mode .report-kpis{grid-template-columns:1fr!important}}
 .assistant-operation-report-template{padding:12px 14px 24px!important}.assistant-operation-report-template .assistant-report-filter>.box-body{padding:15px 17px!important}.assistant-operation-report-template .report-template-filter{gap:12px 14px!important}.assistant-operation-report-template .report-template-filter label{margin-bottom:6px!important;font-size:12px!important;font-weight:600!important}.assistant-operation-report-template .report-template-filter .form-control{height:36px!important;border-radius:6px!important}.assistant-operation-report-template .report-filter-actions{margin-top:1px!important;padding-top:11px!important;border-top:1px dashed #dce8f0}.assistant-operation-report-template .report-filter-actions .btn{height:34px;padding:6px 13px;border-radius:5px}.assistant-operation-report-template .report-filter-actions .report-range{height:34px!important;font-size:12px}.assistant-operation-report-template .report-kpis{gap:10px!important;margin:12px 0 14px!important}.assistant-operation-report-template .report-kpi{min-height:76px!important;padding:11px 14px!important;border-radius:8px!important}.assistant-operation-report-template .report-kpi strong{margin-top:4px!important;font-size:20px!important}.assistant-operation-report-template .assistant-report-box>.box-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:0!important;padding:11px 14px!important;background:linear-gradient(180deg,#fbfdff,#f5f9fc)!important}.assistant-operation-report-template .assistant-report-box .box-title{margin:0 auto 0 0!important;font-size:15px!important;line-height:30px}.assistant-operation-report-template .assistant-report-box .detail-column-toggle,.assistant-operation-report-template .assistant-report-box .report-enlarge-button,.assistant-operation-report-template .assistant-report-box .report-image-download{float:none!important;margin:0!important;border-radius:5px!important}.assistant-operation-report-template .assistant-report-box .report-note{order:10;flex:0 0 100%;margin:0!important;padding:5px 8px!important;font-size:11px!important;line-height:18px}.assistant-operation-report-template .report-table{font-size:12px!important;font-variant-numeric:tabular-nums}.assistant-operation-report-template .report-table>thead>tr>th{height:42px;padding:8px 7px!important;font-size:12px!important;line-height:16px}.assistant-operation-report-template .report-table>tbody>tr>td{padding:9px 7px!important;line-height:1.45}.assistant-operation-report-template .report-table tbody tr{transition:background-color .15s ease}.assistant-operation-report-template .operator-summary-cell{min-width:180px!important;padding-left:12px!important}.assistant-operation-report-template .operator-summary-cell .operator-summary-name{font-size:13px!important}.assistant-operation-report-template .operator-summary-meta{gap:5px!important;margin-top:4px!important}.assistant-operation-report-template .department-badge{padding:2px 7px!important}.assistant-operation-report-template .daily-media-cell{width:330px!important;min-width:330px!important;max-width:360px!important}.assistant-operation-report-template .daily-media-list{min-width:0!important;gap:5px!important}.assistant-operation-report-template .daily-media-item{grid-template-columns:minmax(70px,1fr) 54px 104px 58px!important;gap:5px!important;padding:5px 7px!important}.assistant-operation-report-template .roi-tier{min-width:42px;padding:3px 7px}.assistant-operation-report-template .submission-badge{padding:3px 8px;font-size:11px}.assistant-operation-report-template .report-table-wrap{border-radius:0 0 9px 9px}.assistant-operation-report-template .report-table>tfoot>tr>td{padding:9px 7px!important}@media(max-width:1200px){.assistant-operation-report-template{padding:10px!important}.assistant-operation-report-template .assistant-report-box>.box-header{align-items:flex-start}.assistant-operation-report-template .assistant-report-box .box-title{flex:0 0 100%}.assistant-operation-report-template .report-template-filter{grid-template-columns:repeat(2,minmax(160px,1fr))!important}}@media(max-width:650px){.assistant-operation-report-template{padding:8px!important}.assistant-operation-report-template .report-template-filter{grid-template-columns:1fr!important}.assistant-operation-report-template .report-filter-actions{justify-content:flex-start!important}.assistant-operation-report-template .assistant-report-box .report-image-download span{display:none}}
+.report-excel-download{float:none!important;margin:0!important;border-radius:5px!important}.report-excel-download.is-exporting{pointer-events:none;opacity:.65}.excel-export-progress-overlay{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(13,35,52,.52);backdrop-filter:blur(2px)}.excel-export-progress-overlay[hidden]{display:none}.excel-export-progress-card{width:min(440px,calc(100vw - 36px));padding:24px 26px;border-radius:13px;background:#fff;box-shadow:0 18px 55px rgba(9,32,49,.3)}.excel-export-progress-title{display:flex;align-items:center;gap:10px;margin:0 0 8px;color:#173d5f;font-size:18px;font-weight:700}.excel-export-progress-title i{color:#1f93ca}.excel-export-progress-status{min-height:20px;margin-bottom:14px;color:#667f91;font-size:13px}.excel-export-progress-track{height:12px;overflow:hidden;border-radius:8px;background:#e8f0f5}.excel-export-progress-bar{width:0;height:100%;border-radius:8px;background:linear-gradient(90deg,#2595ca,#36b779);transition:width .35s ease}.excel-export-progress-meta{display:flex;justify-content:space-between;margin-top:8px;color:#79909f;font-size:12px}.excel-export-progress-tip{margin-top:15px;padding-top:12px;border-top:1px solid #edf2f5;color:#8294a1;font-size:12px;line-height:1.55}
 </style>
 <link rel="stylesheet" href="{{ asset('css/assistant-advertising-review-list.css') }}?v=20261124-2">
 <link rel="stylesheet" href="{{ asset('css/assistant-operation-report-template.css') }}?v=20261201-8">
@@ -84,7 +85,7 @@
     <div class="modal fade" id="subscriptionContinuousLossModal" tabindex="-1" role="dialog"><div class="modal-dialog" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-exclamation-triangle text-red"></i> 连续 7 天 / 14 天亏损人员</h4></div><div class="modal-body table-responsive"><table class="table table-bordered table-striped"><thead><tr><th>运营部门</th><th>人名</th><th>连续亏损</th><th>期间盈亏</th><th>操作</th></tr></thead><tbody>@foreach($personalRows as $personalIndex => $lossRow)@if($lossRow['continuous_loss'])<tr><td>{{ $lossRow['operation_department_name'] }}</td><td class="{{ $lossRow['continuous_loss_14'] ? 'continuous-loss-14-count' : 'continuous-loss-7-count' }}">{{ $lossRow['operator_name'] }}</td><td>{{ $lossRow['continuous_loss_14'] ? '14 天' : '7 天' }}</td><td class="text-right personal-profit-negative">${{ number_format($lossRow['profit'],2) }}</td><td class="text-center"><button type="button" class="btn btn-info btn-xs personal-detail-button" data-personal-index="{{ $personalIndex }}" data-dismiss-loss-modal="1"><i class="fa fa-eye"></i> 查看详情</button></td></tr>@endif @endforeach @if($continuousLossRows->isEmpty())<tr><td colspan="5" class="text-center text-muted">暂无连续亏损人员</td></tr>@endif</tbody></table></div></div></div></div>
     @else
     <div class="box assistant-report-box">
-        <div class="box-header with-border"><h3 class="box-title">营业额数据</h3><button type="button" class="btn btn-success btn-sm report-image-download" data-report-image-download="detail" data-date-from="{{ $dateFrom }}" data-date-to="{{ $dateTo }}" data-timezone="{{ $timezone }}"><i class="fa fa-download"></i><span>下载明细图片</span></button><button type="button" class="btn btn-info btn-sm report-image-download" data-report-image-download="list" data-date-from="{{ $dateFrom }}" data-date-to="{{ $dateTo }}" data-timezone="{{ $timezone }}"><i class="fa fa-download"></i><span>下载列表图片</span></button><button type="button" class="btn btn-primary btn-sm report-enlarge-button" data-toggle="modal" data-target="#assistantReportEnlargeModal"><i class="fa fa-expand"></i>放大查看</button><button type="button" class="btn btn-default btn-sm detail-column-toggle" data-table="assistant-report-table"><i class="fa fa-columns"></i><span>显示明细列</span></button><div class="report-note">订单业绩不受广告费是否提报影响，绑定运营部门的订单都会显示；广告费和 ROI 仅在审核通过后计入。　<b>ROI：</b><span class="roi-tier roi-excellent">＞1.6 优秀</span> <span class="roi-tier roi-good">1.3～1.6</span> <span class="roi-tier roi-warning">1.1～1.3</span> <span class="roi-tier roi-danger">＜1.1</span></div></div>
+        <div class="box-header with-border"><h3 class="box-title">营业额数据</h3>@if(!empty($exportSummaryUrl))<a class="btn btn-success btn-sm report-excel-download" href="{{ $exportSummaryUrl }}" data-export-label="列表数据"><i class="fa fa-file-excel-o"></i><span>导出列表数据</span></a><a class="btn btn-success btn-sm report-excel-download" href="{{ $exportDetailUrl }}" data-export-label="列表明细"><i class="fa fa-file-excel-o"></i><span>导出列表明细</span></a>@endif<button type="button" class="btn btn-success btn-sm report-image-download" data-report-image-download="detail" data-date-from="{{ $dateFrom }}" data-date-to="{{ $dateTo }}" data-timezone="{{ $timezone }}"><i class="fa fa-download"></i><span>下载明细图片</span></button><button type="button" class="btn btn-info btn-sm report-image-download" data-report-image-download="list" data-date-from="{{ $dateFrom }}" data-date-to="{{ $dateTo }}" data-timezone="{{ $timezone }}"><i class="fa fa-download"></i><span>下载列表图片</span></button><button type="button" class="btn btn-primary btn-sm report-enlarge-button" data-toggle="modal" data-target="#assistantReportEnlargeModal"><i class="fa fa-expand"></i>放大查看</button><button type="button" class="btn btn-default btn-sm detail-column-toggle" data-table="assistant-report-table"><i class="fa fa-columns"></i><span>显示明细列</span></button><div class="report-note">订单业绩不受广告费是否提报影响，绑定运营部门的订单都会显示；广告费和 ROI 仅在审核通过后计入。　<b>ROI：</b><span class="roi-tier roi-excellent">＞1.6 优秀</span> <span class="roi-tier roi-good">1.3～1.6</span> <span class="roi-tier roi-warning">1.1～1.3</span> <span class="roi-tier roi-danger">＜1.1</span></div></div>
         <div class="box-body no-padding report-table-wrap"><table class="table table-bordered table-hover report-table details-collapsed" id="assistant-report-table">
             <thead><tr><th data-report-column="date-range">统计范围</th><th data-report-column="operator-summary">人员信息</th><th class="detail-shop-column" data-report-column="shop">店铺域名</th><th data-report-column="ad-spend">广告费($)</th><th>首单订阅单量 <a class="report-sort-button {{ $sortBy === 'first_subscription_orders' ? 'active' : '' }}" href="{{ request()->fullUrlWithQuery(['sort_by' => 'first_subscription_orders', 'sort_direction' => $sortBy === 'first_subscription_orders' && $sortDirection === 'desc' ? 'asc' : 'desc']) }}" title="按首单订阅单量排序"><i class="fa {{ $sortBy === 'first_subscription_orders' && $sortDirection === 'asc' ? 'fa-sort-amount-asc' : 'fa-sort-amount-desc' }}"></i></a></th><th class="detail-metric-column">首单订阅营业额($)</th><th class="detail-metric-column">首单普通单量</th><th class="detail-metric-column">首单普通营业额($)</th><th class="detail-metric-column">首单合计单量</th><th class="detail-metric-column" data-report-column="first-total-revenue">首单合计营业额($)</th><th class="detail-metric-column">首单总采购费($)</th><th class="detail-metric-column">首单总运费($)</th><th class="detail-metric-column">首单交易退货费($)</th><th class="detail-metric-column">首单总成本($)</th><th class="detail-metric-column">续费单量</th><th class="detail-metric-column">续费营业额($)</th><th>首单总量 <a class="report-sort-button {{ $sortBy === 'first_total_orders' ? 'active' : '' }}" href="{{ request()->fullUrlWithQuery(['sort_by' => 'first_total_orders', 'sort_direction' => $sortBy === 'first_total_orders' && $sortDirection === 'desc' ? 'asc' : 'desc']) }}" title="按首单总量排序"><i class="fa {{ $sortBy === 'first_total_orders' && $sortDirection === 'asc' ? 'fa-sort-amount-asc' : 'fa-sort-amount-desc' }}"></i></a></th><th>首单订阅率</th><th>首单总营业额($)</th><th>首单客单价($)</th><th>首单总成本($)</th><th>首单总亏损率</th><th data-report-column="media-breakdown">媒体 / 单量 / 广告费 / ROI</th><th>首单总 ROI</th><th>续费单总单量</th><th>续费单总营业额($)</th><th data-report-column="submission-status">广告费提报</th></tr></thead>
             <tbody>@forelse($rows as $row)<tr class="report-band-{{ $reportBands[$loop->index] ?? 0 }} {{ ($reportRowspans[$loop->index] ?? 0) === 0 ? 'report-detail-row' : '' }}" data-image-ad-spend="{{ number_format((float) $row['report_actual_ad_spend'], 2, '.', '') }}" data-image-revenue="{{ number_format((float) $row['daily_first_total_revenue'], 2, '.', '') }}">
@@ -129,12 +130,98 @@
         <div class="modal-body" id="assistantOrderDetailBody"></div>
         <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">关闭</button></div>
     </div></div></div>
+    <div class="excel-export-progress-overlay" id="assistantExcelExportProgress" data-progress-url="{{ $exportProgressUrl ?? '' }}" hidden aria-live="polite" aria-busy="true">
+        <div class="excel-export-progress-card" role="status">
+            <div class="excel-export-progress-title"><i class="fa fa-file-excel-o"></i><span>正在导出 Excel</span></div>
+            <div class="excel-export-progress-status" data-export-progress-status>正在准备导出数据，请稍候…</div>
+            <div class="excel-export-progress-track"><div class="excel-export-progress-bar" data-export-progress-bar></div></div>
+            <div class="excel-export-progress-meta"><span data-export-progress-label>生成文件中</span><strong data-export-progress-percent>0%</strong></div>
+            <div class="excel-export-progress-tip">数据量较大时生成时间会相应增加，请不要关闭当前页面；文件生成后浏览器会自动开始下载。</div>
+        </div>
+    </div>
 </section>
 @endsection
 
 @push('scripts')
 <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261124-1"></script>
 <script>
+(function(){
+    var buttons=Array.prototype.slice.call(document.querySelectorAll('.report-excel-download'));
+    var overlay=document.getElementById('assistantExcelExportProgress');
+    if(!buttons.length||!overlay)return;
+    var bar=overlay.querySelector('[data-export-progress-bar]');
+    var percent=overlay.querySelector('[data-export-progress-percent]');
+    var status=overlay.querySelector('[data-export-progress-status]');
+    var label=overlay.querySelector('[data-export-progress-label]');
+    var progressUrl=overlay.getAttribute('data-progress-url')||'';
+    var active=false;
+
+    function setProgress(value){
+        value=Math.max(0,Math.min(100,Math.round(value)));
+        bar.style.width=value+'%';
+        percent.textContent=value+'%';
+    }
+    function toggleButtons(disabled){buttons.forEach(function(button){button.classList.toggle('is-exporting',disabled);button.setAttribute('aria-disabled',disabled?'true':'false');});}
+
+    buttons.forEach(function(button){button.addEventListener('click',function(event){
+        if(active)return;
+        event.preventDefault();
+        active=true;
+        toggleButtons(true);
+        setProgress(4);
+        status.textContent='正在生成'+(button.getAttribute('data-export-label')||'Excel')+'，请稍候…';
+        label.textContent='生成文件中';
+        overlay.hidden=false;
+
+        var token=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+        var url=new URL(button.href,window.location.href);
+        url.searchParams.set('download_token',token);
+        var frame=document.createElement('iframe');
+        frame.hidden=true;
+        frame.setAttribute('aria-hidden','true');
+        frame.src=url.toString();
+        document.body.appendChild(frame);
+
+        var current=4;
+        var progressTimer=window.setInterval(function(){
+            current=Math.min(90,current+(current<45?5:current<72?3:1));
+            setProgress(current);
+        },500);
+        var pollBusy=false;
+        var pollTimer=window.setInterval(function(){
+            if(!progressUrl||pollBusy)return;
+            pollBusy=true;
+            var checkUrl=new URL(progressUrl,window.location.href);
+            checkUrl.searchParams.set('download_token',token);
+            fetch(checkUrl.toString(),{
+                credentials:'same-origin',
+                cache:'no-store',
+                headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest'}
+            }).then(function(response){return response.ok?response.json():null;}).then(function(result){
+                if(!result||result.status!=='complete')return;
+            window.clearInterval(progressTimer);
+            window.clearInterval(pollTimer);
+            window.clearTimeout(timeoutTimer);
+            setProgress(100);
+            status.textContent='文件已生成并开始下载。';
+            label.textContent='导出完成';
+            window.setTimeout(function(){overlay.hidden=true;toggleButtons(false);active=false;},1200);
+            window.setTimeout(function(){frame.remove();},10*60*1000);
+            }).catch(function(){
+                // 网络短暂波动时继续轮询，不中断正在进行的文件下载。
+            }).finally(function(){pollBusy=false;});
+        },300);
+        var timeoutTimer=window.setTimeout(function(){
+            window.clearInterval(progressTimer);
+            window.clearInterval(pollTimer);
+            overlay.hidden=true;
+            toggleButtons(false);
+            active=false;
+            window.alert('导出处理时间较长，文件生成完成后仍会自动开始下载，请稍后查看浏览器下载记录。');
+            window.setTimeout(function(){frame.remove();},10*60*1000);
+        },5*60*1000);
+    });});
+})();
 (function(){var mode=document.getElementById('subscription-display-mode');if(!mode)return;var personal=document.querySelectorAll('.personal-mode-setting'),standard=document.querySelectorAll('.standard-mode-setting');function refresh(){var active=mode.value==='personal';personal.forEach(function(el){el.style.display=active?'':'none';});standard.forEach(function(el){el.style.display=active?'none':'';});}document.querySelectorAll('[data-dashboard-mode]').forEach(function(button){button.addEventListener('click',function(){var next=button.getAttribute('data-dashboard-mode');if(!next||next===mode.value)return;mode.value=next;if(next==='performance'){var range=mode.form.querySelector('[name="date_range"]');if(range)range.value='yesterday';}else{var personalRange=mode.form.querySelector('.personal-range-select');if(personalRange)personalRange.dispatchEvent(new Event('change'));}mode.form.submit();});});refresh();})();
 (function(){var select=document.querySelector('.personal-range-select');if(!select)return;select.addEventListener('change',function(){if(select.value==='custom')return;var end=new Date(select.getAttribute('data-range-end')+'T00:00:00'),days=Number(select.value)||7,start=new Date(end);start.setDate(start.getDate()-days+1);function value(date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}select.form.querySelector('[name="date_from"]').value=value(start);select.form.querySelector('[name="date_to"]').value=value(end);});})();
 (function($){
