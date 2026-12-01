@@ -10,6 +10,7 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Fashion\OperationProjectCatalog;
+use App\Portals\Logistics\StreamedXlsxWriter;
 use App\Portals\Operation\OperationReportMetricsService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ class AdvertisingSpendSummaryController extends Controller
         private readonly PortalEntryController $portalEntries,
         private readonly AssistantPortalAuthorizationService $authorization,
         private readonly AssistantStoreOwnerService $assistantStoreOwners,
+        private readonly StreamedXlsxWriter $xlsxWriter,
     ) {
     }
 
@@ -169,6 +171,9 @@ class AdvertisingSpendSummaryController extends Controller
 
             return true;
         })->values();
+        if ($request->boolean('export')) {
+            return $this->exportResponse($filteredRows, $dateFrom, $dateTo);
+        }
         $page = max(1, (int) $request->query('page', 1));
         $perPage = (int) ($validated['per_page'] ?? 20);
         $rows = new LengthAwarePaginator(
@@ -198,5 +203,43 @@ class AdvertisingSpendSummaryController extends Controller
                 'report_count' => $filteredRows->map(fn (array $row): string => $row['project'].'|'.$row['report_id'])->unique()->count(),
             ],
         ]);
+    }
+
+    private function exportResponse($rows, string $dateFrom, string $dateTo): Response
+    {
+        $columns = collect([
+            ['项目类型', 20], ['日期', 14], ['运营名称', 18], ['广告代理', 20], ['广告社媒', 16],
+            ['账户名称', 24], ['账户编号', 24], ['账面广告费($)', 18], ['结算系数', 14],
+            ['手续费($)', 16], ['实际广告费($)', 18],
+        ])->map(static fn (array $column): array => ['label' => $column[0], 'width' => $column[1]])->all();
+
+        return $this->xlsxWriter->response(
+            "advertising-spend-summary_{$dateFrom}_{$dateTo}.xlsx",
+            '广告费汇总',
+            $columns,
+            static function () use ($rows): iterable {
+                foreach ($rows as $row) {
+                    $values = [
+                        $row['project_label'], $row['date'], $row['operator_name'], $row['agency'], $row['media'],
+                        $row['account_name'], $row['account_number'], (float) $row['book_spend'],
+                        (float) $row['settlement_coefficient'], (float) $row['handling_fee'], (float) $row['actual_spend'],
+                    ];
+                    yield [
+                        'kind' => 'data',
+                        'height' => 22,
+                        'cells' => array_map(
+                            static fn (mixed $value): array => [
+                                'value' => $value,
+                                'type' => is_float($value) ? 'number' : 'string',
+                                'align' => is_float($value) ? 'right' : 'left',
+                            ],
+                            $values,
+                        ),
+                    ];
+                }
+            },
+            showGridlines: false,
+            fontName: 'Microsoft YaHei',
+        );
     }
 }
