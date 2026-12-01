@@ -836,6 +836,93 @@ GRAPHQL;
 
     private function downloadShopifyImage(string $sourceUrl): string
     {
+        $sourceUrl = html_entity_decode(trim($sourceUrl), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $candidates = collect([
+            $sourceUrl,
+            $this->shopifyCdnUrlWithoutVersion($sourceUrl),
+        ])->filter()->unique()->values();
+        $lastException = null;
+
+        // Some production hosts intermittently negotiate an unusable HTTP/2
+        // connection to Shopify's CDN. Prefer IPv4 + HTTP/1.1 and retry the
+        // canonical URL without the cache-version query before treating a
+        // perfectly valid source image as missing.
+        $curlOptions = [];
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            $curlOptions[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+        }
+        if (defined('CURLOPT_HTTP_VERSION') && defined('CURL_HTTP_VERSION_1_1')) {
+            $curlOptions[CURLOPT_HTTP_VERSION] = CURL_HTTP_VERSION_1_1;
+        }
+
+        foreach ($candidates as $candidate) {
+            for ($attempt = 0; $attempt < 3; $attempt++) {
+                try {
+                    $options = [
+                        'allow_redirects' => ['max' => 5, 'strict' => true, 'referer' => true],
+                    ];
+                    if ($curlOptions !== []) {
+                        $options['curl'] = $curlOptions;
+                    }
+                    $response = Http::withHeaders([
+                        // Prefer formats that GD can decode consistently on
+                        // every server. Shopify CDN otherwise may negotiate
+                        // AVIF/WebP even when the source filename is .jpg.
+                        'Accept' => 'image/jpeg,image/png,image/gif;q=0.9,*/*;q=0.5',
+                        'Accept-Encoding' => 'identity',
+                        'Referer' => 'https://cdn.shopify.com/',
+                        'User-Agent' => 'Mozilla/5.0 (compatible; ERP-Shopify-Media/1.0)',
+                    ])->withOptions($options)
+                        ->connectTimeout(15)
+                        ->timeout(90)
+                        ->get($candidate);
+                    if (! $response->successful()) {
+                        throw new RuntimeException('HTTP '.$response->status());
+                    }
+
+                    $body = $response->body();
+                    if ($body === '' || strlen($body) > 30 * 1024 * 1024) {
+                        throw new RuntimeException('源图片为空或超过 30MB');
+                    }
+
+                    return $this->normalizeImageToJpeg($body);
+                } catch (\Throwable $exception) {
+                    $lastException = $exception;
+                    if ($attempt < 2) {
+                        usleep(($attempt + 1) * 500000);
+                    }
+                }
+            }
+        }
+
+        // Keep the default transport as a final fallback. This also covers
+        // environments where cURL-specific options are unavailable.
+        try {
+            return $this->downloadShopifyImageLegacy($sourceUrl);
+        } catch (\Throwable $exception) {
+            $lastException = $exception;
+        }
+
+        throw new RuntimeException(
+            '源图片下载失败'.($lastException ? '：'.$lastException->getMessage() : ''),
+            previous: $lastException,
+        );
+    }
+
+    private function shopifyCdnUrlWithoutVersion(string $sourceUrl): ?string
+    {
+        $parts = parse_url($sourceUrl);
+        if (! is_array($parts)
+            || strtolower((string) ($parts['host'] ?? '')) !== 'cdn.shopify.com'
+            || ! str_starts_with((string) ($parts['path'] ?? ''), '/s/files/')) {
+            return null;
+        }
+
+        return 'https://cdn.shopify.com'.(string) $parts['path'];
+    }
+
+    private function downloadShopifyImageLegacy(string $sourceUrl): string
+    {
         $response = Http::withHeaders([
             'Accept' => 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
             'User-Agent' => 'Mozilla/5.0 (compatible; ERP-Shopify-Media/1.0)',
