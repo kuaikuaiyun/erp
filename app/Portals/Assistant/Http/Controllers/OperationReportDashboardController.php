@@ -65,24 +65,27 @@ class OperationReportDashboardController extends Controller
             'profit_coefficient' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
         ]);
         $isDashboard = $this->isDashboard($context);
+        $isOperationPortal = $this->isOperationPortal($context);
 
-        // The subscription dashboard performs several comparatively expensive
-        // order/advertising aggregations. Return the portal chrome immediately
+        // The Shopify subscription report performs several comparatively expensive
+        // order/advertising aggregations. Return every portal's chrome immediately
         // and load the complete report in the background so menu navigation is
         // not blocked by those calculations. The background request still runs
         // this exact action, preserving all existing filters and calculations.
-        if ($isDashboard && ! $request->boolean('_report_async')) {
+        if (! $request->boolean('_report_async')) {
             $asyncQuery = array_merge($request->query(), ['_report_async' => 1]);
+            $reportRoute = $isDashboard
+                ? 'operation-dashboard.operation-reports.index'
+                : ($isOperationPortal ? 'operation.reports.index' : 'assistant.operation-reports.index');
 
             return view('portals.assistant.operation-reports.lazy-loading', [
                 'portal' => $context['portal']->loadMissing('menus'),
                 'user' => $context['user'],
-                'reportLoadUrl' => route('operation-dashboard.operation-reports.index', $asyncQuery),
+                'reportLoadUrl' => route($reportRoute, $asyncQuery),
             ]);
         }
         $request->query->remove('_report_async');
 
-        $isOperationPortal = $this->isOperationPortal($context);
         $displayMode = $isOperationPortal
             ? 'performance'
             : (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));

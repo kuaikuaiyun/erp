@@ -240,6 +240,19 @@ class OperationReportController extends Controller
             'operator_user_id' => ['nullable', 'string', 'max:20'],
         ]);
 
+        if (! $request->boolean('_report_async')) {
+            return view('portals.operation.reports.weekly-lazy-loading', [
+                'portal' => $context['portal']->loadMissing('menus'),
+                'user' => $user,
+                'reportLoadUrl' => route('operation.weekly-reports.index', array_merge(
+                    $request->query->all(),
+                    ['_report_async' => 1],
+                )),
+            ]);
+        }
+
+        $request->query->remove('_report_async');
+
         $timezone = (string) ($validated['timezone'] ?? OperationReportMetricsService::REPORT_TIMEZONE);
         $now = Carbon::now($timezone);
         $requestedDateFrom = (string) ($validated['date_from'] ?? $now->copy()->startOfMonth()->format('Y-m-d'));

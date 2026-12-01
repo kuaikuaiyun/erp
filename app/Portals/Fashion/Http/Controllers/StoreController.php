@@ -134,10 +134,6 @@ class StoreController extends Controller
         if (in_array($siteBuilder, ['nbc', 'shopyy'], true)) {
             $tokenField = $siteBuilder === 'shopyy' ? 'shopyy_app_token' : 'nbc_app_token';
             $platformLabel = $siteBuilder === 'shopyy' ? 'ShopYY' : 'NBC';
-            $existingToken = $siteBuilder === 'shopyy'
-                ? ((string) ($store->shopyy_app_token ?: $store->nbc_app_token))
-                : (string) $store->nbc_app_token;
-            abort_if(filled($existingToken), 422, "该店铺的 {$platformLabel} API Token 已配置，不能再次编辑。");
             $data = $request->validate([$tokenField => ['required', 'string', 'max:65535']], [
                 "{$tokenField}.required" => "请填写 {$platformLabel} API Token。",
             ]);
@@ -146,7 +142,6 @@ class StoreController extends Controller
             return back()->with('success', "{$platformLabel} API Token 已配置。");
         }
         if ($siteBuilder === 'shopline') {
-            abort_if(filled($store->shopline_app_token), 422, '该店铺的 Shopline 后台 API 访问令牌已配置，不能再次编辑。');
             $data = $request->validate(['shopline_app_token' => ['required', 'string', 'max:65535']], [
                 'shopline_app_token.required' => '请填写 Shopline 后台 API 访问令牌。',
             ]);
@@ -154,25 +149,16 @@ class StoreController extends Controller
 
             return back()->with('success', 'Shopline 后台 API 访问令牌已配置。');
         }
-        abort_if(filled($store->xshoppy_api_key) && filled($store->xshoppy_password), 422, '该店铺的 XShoppy App API 密钥和密码已配置，不能再次编辑。');
         $data = $request->validate([
-            'xshoppy_api_key' => ['nullable', 'string', 'max:255'],
-            'xshoppy_password' => ['nullable', 'string', 'max:255'],
+            'xshoppy_api_key' => ['required', 'string', 'max:255'],
+            'xshoppy_password' => ['required', 'string', 'max:255'],
         ]);
-        $updates = [];
         $apiKey = trim((string) ($data['xshoppy_api_key'] ?? ''));
         $password = trim((string) ($data['xshoppy_password'] ?? ''));
-        abort_if(filled($store->xshoppy_api_key) && $apiKey !== '', 422, 'XShoppy App API 密钥已配置，不能覆盖修改。');
-        abort_if(filled($store->xshoppy_password) && $password !== '', 422, 'XShoppy App 密码已配置，不能覆盖修改。');
-        if (! filled($store->xshoppy_api_key) && $apiKey !== '') {
-            $updates['xshoppy_api_key'] = $apiKey;
-        }
-        if (! filled($store->xshoppy_password) && $password !== '') {
-            $updates['xshoppy_password'] = $password;
-        }
-        if ($updates !== []) {
-            $store->update($updates);
-        }
+        $store->update([
+            'xshoppy_api_key' => $apiKey,
+            'xshoppy_password' => $password,
+        ]);
 
         return back()->with('success', 'XShoppy App 应用信息已更新。');
     }

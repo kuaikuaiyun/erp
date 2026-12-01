@@ -88,6 +88,24 @@ class AppLovinPerformanceReportController extends Controller
             'sort_direction' => ['nullable', Rule::in(['asc', 'desc'])],
             'per_page' => ['nullable', 'integer', Rule::in([20, 50, 100])],
         ]);
+        $performanceRoute = $isDashboard
+            ? 'operation-dashboard.applovin-performance-reports.index'
+            : ($isOperationPortal
+                ? 'operation.applovin-performance-reports.index'
+                : 'assistant.applovin-performance-reports.index');
+
+        if (! $request->boolean('_report_async')) {
+            return view('portals.assistant.applovin-performance-reports.lazy-loading', [
+                'portal' => $context['portal']->loadMissing('menus'),
+                'user' => $context['user'],
+                'reportLoadUrl' => route($performanceRoute, array_merge(
+                    $request->query->all(),
+                    ['_report_async' => 1],
+                )),
+            ]);
+        }
+
+        $request->query->remove('_report_async');
         $timezone = (string) ($filters['timezone'] ?? OperationReportMetricsService::REPORT_TIMEZONE);
         $today = now($timezone)->startOfDay();
         $closedPeriodEnd = $today->copy()->subDays(2);
@@ -517,11 +535,7 @@ class AppLovinPerformanceReportController extends Controller
             'consumptionCustom' => $filters['consumption_custom'] ?? '',
             'consumptionCustomMax' => $filters['consumption_custom_max'] ?? '',
             'departmentOptions' => $this->storeOwners->operationDepartments()->whereIn('id', $visibleIds)->values(),
-            'performanceResetRoute' => $isDashboard
-                ? 'operation-dashboard.applovin-performance-reports.index'
-                : ($isOperationPortal
-                    ? 'operation.applovin-performance-reports.index'
-                    : 'assistant.applovin-performance-reports.index'),
+            'performanceResetRoute' => $performanceRoute,
         ]);
     }
 

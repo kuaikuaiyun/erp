@@ -55,6 +55,25 @@ class FashionAppLovinPerformanceReportController extends Controller
             abort_unless($this->authorization->isAssistantDepartmentMember($context['user']), 403);
         }
 
+        $performanceRoute = $isDashboard
+            ? 'operation-dashboard.fashion-applovin-performance-reports.index'
+            : ($isFashionPortal
+                ? 'fashion.applovin-performance-reports.index'
+                : 'assistant.fashion-applovin-performance-reports.index');
+
+        if (! $request->boolean('_report_async')) {
+            return view('portals.assistant.fashion-applovin-performance-reports.lazy-loading', [
+                'portal' => $context['portal']->loadMissing('menus'),
+                'user' => $context['user'],
+                'reportLoadUrl' => route($performanceRoute, array_merge(
+                    $request->query->all(),
+                    ['_report_async' => 1],
+                )),
+            ]);
+        }
+
+        $request->query->remove('_report_async');
+
         $canSeeAll = $context['user']->isAdministrator() || strcasecmp((string) $context['user']->username, 'kky_boss') === 0;
         $projectCode = 'fuzhuang';
         $projectDepartmentIds = OperationProjectCatalog::departmentIds($projectCode)
@@ -455,11 +474,7 @@ class FashionAppLovinPerformanceReportController extends Controller
             'selectedGiftStatus' => $filters['gift_status'] ?? '', 'selectedConsumptionRange' => $filters['consumption_range'] ?? '',
             'consumptionCustom' => $filters['consumption_custom'] ?? '', 'consumptionCustomMax' => $filters['consumption_custom_max'] ?? '',
             'selectedDepartmentIds' => $selectedDepartmentIds, 'departmentOptions' => $departments,
-            'performanceResetRoute' => $isDashboard
-                ? 'operation-dashboard.fashion-applovin-performance-reports.index'
-                : ($isFashionPortal
-                    ? 'fashion.applovin-performance-reports.index'
-                    : 'assistant.fashion-applovin-performance-reports.index'),
+            'performanceResetRoute' => $performanceRoute,
         ]);
     }
 
