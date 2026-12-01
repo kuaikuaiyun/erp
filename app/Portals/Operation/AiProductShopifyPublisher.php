@@ -399,10 +399,13 @@ GRAPHQL;
             $this->deleteFailedProductMedia($store, $actor, $productId, $failedMediaIds);
             $nodes = $this->productMedia($store, $actor, $productId);
         }
-        // Shopify may need more than 15 seconds to finalize staged images.
-        // Wait up to 30 seconds so the description can be rewritten with the
-        // current shop's final CDN URLs instead of retaining CSV source URLs.
-        for ($attempt = 0; $attempt < 60 && (
+        // A description can contain dozens of images. Shopify may need well
+        // over 30 seconds to finalize the last staged image even though the
+        // productSet mutation has already completed. Wait up to two minutes so
+        // a slow final image does not leave the description on the source shop.
+        // Wait until the current shop's final CDN URLs are all queryable before
+        // rewriting the description.
+        for ($attempt = 0; $attempt < 240 && (
             $this->hasProcessingImages($nodes)
             || $this->hasUnresolvedDescriptionImages($nodes, $mediaFiles)
         ); $attempt++) {
@@ -705,34 +708,55 @@ GRAPHQL;
 
         $stagedUrls = [];
         $downloadErrors = [];
-        foreach ($sources->chunk(10) as $sourceChunk) {
-            $images = [];
-            foreach ($sourceChunk as $sourceUrl) {
-                try {
-                    $images[] = [
-                        'source' => $sourceUrl,
-                        'filename' => 'ai-product-'.sha1($sourceUrl).'.jpg',
-                        'body' => $this->downloadShopifyImage($sourceUrl),
-                    ];
-                } catch (\Throwable $exception) {
-                    report($exception);
-                    $downloadErrors[] = $sourceUrl.'：'.$exception->getMessage();
-                }
+        // A single transient CDN timeout must not silently remove one image
+        // from a large description. Retry only the missing sources in another
+        // round, while preserving images already uploaded successfully.
+        for ($round = 0; $round < 3; $round++) {
+            $pendingSources = $sources
+                ->reject(fn (string $sourceUrl): bool => isset($stagedUrls[$sourceUrl]))
+                ->values();
+            if ($pendingSources->isEmpty()) {
+                break;
             }
-            if ($images === []) {
-                continue;
+            if ($round > 0) {
+                usleep($round * 500000);
             }
 
-            $stagedUrls = [
-                ...$stagedUrls,
-                ...$this->uploadPreparedImagesToShopify($store, $actor, $images),
-            ];
+            foreach ($pendingSources->chunk(10) as $sourceChunk) {
+                $images = [];
+                foreach ($sourceChunk as $sourceUrl) {
+                    try {
+                        $images[] = [
+                            'source' => $sourceUrl,
+                            'filename' => 'ai-product-'.sha1($sourceUrl).'.jpg',
+                            'body' => $this->downloadShopifyImage($sourceUrl),
+                        ];
+                        unset($downloadErrors[$sourceUrl]);
+                    } catch (\Throwable $exception) {
+                        report($exception);
+                        $downloadErrors[$sourceUrl] = $exception->getMessage();
+                    }
+                }
+                if ($images === []) {
+                    continue;
+                }
+
+                $stagedUrls = [
+                    ...$stagedUrls,
+                    ...$this->uploadPreparedImagesToShopify($store, $actor, $images),
+                ];
+            }
         }
 
-        if ($sources->isNotEmpty() && $stagedUrls === []) {
+        $missingSources = $sources
+            ->reject(fn (string $sourceUrl): bool => isset($stagedUrls[$sourceUrl]))
+            ->values();
+        if ($missingSources->isNotEmpty()) {
+            $firstMissing = (string) $missingSources->first();
             throw new RuntimeException(
-                '商品图片均无法读取，未向 Shopify 提交无效媒体。'.
-                ($downloadErrors !== [] ? ' 首个错误：'.Str::limit($downloadErrors[0], 300) : ''),
+                '商品描述中有 '.count($missingSources).' 张图片在多次重试后仍无法读取，未创建不完整商品。首张：'.
+                Str::limit($firstMissing, 180).
+                (isset($downloadErrors[$firstMissing]) ? '；原因：'.Str::limit($downloadErrors[$firstMissing], 180) : ''),
             );
         }
 
