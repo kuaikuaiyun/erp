@@ -204,7 +204,7 @@
 @push('scripts')
 <script src="{{ asset('vendor/laravel-admin/AdminLTE/plugins/select2/select2.full.min.js') }}"></script>
 @if($usesBaokuanTemplate)
-    <script src="{{ asset('js/baokuan-general-advertising-expenses.js') }}?v=20261126-8" defer></script>
+    <script src="{{ asset('js/baokuan-general-advertising-expenses.js') }}?v=20261201-1" defer></script>
 @endif
 <script>
 (function(){

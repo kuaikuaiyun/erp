@@ -13,6 +13,7 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Fashion\OperationProjectCatalog;
 use App\Services\AppLovinAccountStoreBindingService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -172,7 +173,7 @@ class AdvertisingExpenseController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $context = $this->context($request);
         if ($context instanceof Response) {
@@ -187,15 +188,30 @@ class AdvertisingExpenseController extends Controller
             ->where('submitter_id', $submitter->getKey())
             ->exists();
         if ($duplicate) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => '该日期已经填写过报表，可在下方记录中点击编辑。',
+                    'errors' => ['report_date' => ['该日期已经填写过报表，可在下方记录中点击编辑。']],
+                ], 422);
+            }
+
             return back()->withInput()->withErrors(['report_date' => '该日期已经填写过报表，可在下方记录中点击编辑。']);
         }
 
         $this->persist($request, $data, $submitter);
 
-        return redirect()->route(OperationProjectCatalog::route($this->project, 'advertising-expenses.index'))->with('success', '广告费用保存成功，营业额数据已由系统自动统计。');
+        $redirect = route(OperationProjectCatalog::route($this->project, 'advertising-expenses.index'));
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => '广告费用保存成功，营业额数据已由系统自动统计。',
+                'redirect' => $redirect,
+            ]);
+        }
+
+        return redirect($redirect)->with('success', '广告费用保存成功，营业额数据已由系统自动统计。');
     }
 
-    public function update(Request $request, FashionAdvertisingReport $report): RedirectResponse
+    public function update(Request $request, FashionAdvertisingReport $report): RedirectResponse|JsonResponse
     {
         $context = $this->context($request);
         if ($context instanceof Response) {
@@ -219,12 +235,27 @@ class AdvertisingExpenseController extends Controller
             ->where('submitter_id', $report->submitter_id)
             ->exists();
         if ($duplicate) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => '该日期已经存在另一份报表。',
+                    'errors' => ['report_date' => ['该日期已经存在另一份报表。']],
+                ], 422);
+            }
+
             return back()->withInput()->withErrors(['report_date' => '该日期已经存在另一份报表。']);
         }
 
         $this->persist($request, $data, $context['user'], $report);
 
-        return redirect()->route(OperationProjectCatalog::route($this->project, 'advertising-expenses.index'))->with('success', '报表修改成功。');
+        $redirect = route(OperationProjectCatalog::route($this->project, 'advertising-expenses.index'));
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => '报表修改成功。',
+                'redirect' => $redirect,
+            ]);
+        }
+
+        return redirect($redirect)->with('success', '报表修改成功。');
     }
 
     public function destroy(Request $request, FashionAdvertisingReport $report): RedirectResponse
@@ -352,7 +383,14 @@ class AdvertisingExpenseController extends Controller
 
     private function prepareRows(Request $request, array $rows, string $group, ?int $operatorId = null): array
     {
-        return collect($rows)->map(function (array $row, int|string $index) use ($request, $group, $operatorId): array {
+        $agencyRates = [];
+        if ($group === 'advertising' && $operatorId !== null) {
+            $operator = AdminUser::query()->findOrFail($operatorId);
+            $departmentIds = $this->assistantDepartmentIdsForUser($operator);
+            $agencyRates = $this->advertisingOptions($departmentIds)['agency_rates'];
+        }
+
+        return collect($rows)->map(function (array $row, int|string $index) use ($request, $group, $agencyRates): array {
             $path = Arr::get($row, 'existing_screenshot');
             if ((bool) Arr::get($row, 'remove_screenshot', false)) {
                 $path = null;
@@ -362,11 +400,8 @@ class AdvertisingExpenseController extends Controller
             }
             unset($row['screenshot'], $row['existing_screenshot'], $row['remove_screenshot']);
             if ($group === 'advertising') {
-                $configuredCoefficient = AssistantAdvertisingAgency::query()
-                    ->when($operatorId !== null, fn ($query) => $query->whereIn('assistant_department_id', $this->assistantDepartmentIdsForUser(AdminUser::query()->findOrFail($operatorId))))
-                    ->where('name', trim((string) ($row['agency'] ?? '')))
-                    ->whereHas('advertisingMedia', fn ($query) => $query->where('name', trim((string) ($row['media'] ?? ''))))
-                    ->value('settlement_coefficient');
+                $rateKey = mb_strtolower(trim((string) ($row['agency'] ?? '')).'|'.$this->canonicalAdvertisingMedia((string) ($row['media'] ?? '')));
+                $configuredCoefficient = $agencyRates[$rateKey] ?? null;
                 $coefficient = round((float) ($configuredCoefficient ?? $row['settlement_coefficient'] ?? 0), 4);
                 $bookSpend = round((float) ($row['book_spend_usd'] ?? 0), 2);
                 $row['settlement_coefficient'] = $coefficient;

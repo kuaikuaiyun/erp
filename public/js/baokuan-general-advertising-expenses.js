@@ -363,3 +363,158 @@
         for (const select of managed) $(select).select2('close');
     });
 })();
+
+(() => {
+    'use strict';
+
+    const form = document.getElementById('fashion-report-form');
+    if (!form || typeof window.fetch !== 'function' || typeof window.FormData !== 'function') return;
+
+    let submitting = false;
+    let errorBox = null;
+    const submitButtons = [...form.querySelectorAll('button[type="submit"], input[type="submit"]')];
+    const submitButtonState = submitButtons.map(button => ({
+        button,
+        disabled: button.disabled,
+        html: button.innerHTML,
+    }));
+
+    function getErrorBox() {
+        if (errorBox) return errorBox;
+
+        errorBox = document.createElement('div');
+        errorBox.className = 'alert alert-danger baokuan-ad-submit-error';
+        errorBox.hidden = true;
+        errorBox.setAttribute('role', 'alert');
+        const body = form.querySelector('.baokuan-ad-modal-body') || form;
+        body.prepend(errorBox);
+
+        return errorBox;
+    }
+
+    function showError(message) {
+        const box = getErrorBox();
+        box.textContent = message;
+        box.hidden = false;
+        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function clearError() {
+        const box = getErrorBox();
+        box.hidden = true;
+        box.textContent = '';
+    }
+
+    function loadImage(file) {
+        return new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(file);
+            const image = new Image();
+            image.onload = () => {
+                URL.revokeObjectURL(url);
+                resolve(image);
+            };
+            image.onerror = () => {
+                URL.revokeObjectURL(url);
+                reject(new Error('image_decode_failed'));
+            };
+            image.src = url;
+        });
+    }
+
+    function canvasBlob(canvas, type, quality) {
+        return new Promise(resolve => canvas.toBlob(resolve, type, quality));
+    }
+
+    async function compressScreenshot(file) {
+        if (!file || !file.type.startsWith('image/') || file.size <= 350 * 1024) return file;
+
+        try {
+            const image = await loadImage(file);
+            const maxSide = 1800;
+            const ratio = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+            const context = canvas.getContext('2d', { alpha: false });
+            context.fillStyle = '#fff';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+            let blob = await canvasBlob(canvas, 'image/webp', 0.82);
+            let extension = 'webp';
+            if (!blob) {
+                blob = await canvasBlob(canvas, 'image/jpeg', 0.82);
+                extension = 'jpg';
+            }
+            if (!blob || blob.size >= file.size) return file;
+
+            const base = file.name.replace(/\.[^.]+$/, '') || 'advertising-screenshot';
+            return new File([blob], base + '.' + extension, { type: blob.type, lastModified: file.lastModified });
+        } catch {
+            return file;
+        }
+    }
+
+    async function buildPayload() {
+        const payload = new FormData(form);
+        const fileInputs = [...form.querySelectorAll('input[type="file"][name$="[screenshot]"]')];
+
+        await Promise.all(fileInputs.map(async input => {
+            const file = input.files?.[0];
+            if (!file) return;
+            const compressed = await compressScreenshot(file);
+            payload.set(input.name, compressed, compressed.name);
+        }));
+
+        return payload;
+    }
+
+    function responseMessage(body, fallback) {
+        if (body?.errors && typeof body.errors === 'object') {
+            const messages = Object.values(body.errors).flat().filter(Boolean);
+            if (messages.length) return messages.join('；');
+        }
+
+        return body?.message || fallback;
+    }
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (submitting || !form.reportValidity()) return;
+
+        submitting = true;
+        clearError();
+        submitButtons.forEach(button => {
+            button.disabled = true;
+            if (button.tagName === 'BUTTON') button.innerHTML = '<i class="fa fa-spinner fa-spin"></i> 正在提交…';
+        });
+
+        try {
+            const payload = await buildPayload();
+            const response = await fetch(form.action, {
+                method: 'POST',
+                body: payload,
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+            const body = await response.json().catch(() => null);
+            if (!response.ok) {
+                throw new Error(responseMessage(body, '提交失败，请检查填写内容后重试。'));
+            }
+
+            window.location.assign(body?.redirect || window.location.href.split('?')[0]);
+        } catch (error) {
+            showError(error instanceof TypeError
+                ? '提交连接中断，数据尚未确认保存。页面已为你保留填写内容，请稍后重试。'
+                : (error.message || '提交失败，请稍后重试。'));
+            submitting = false;
+            submitButtonState.forEach(({ button, disabled, html }) => {
+                button.disabled = disabled;
+                if (button.tagName === 'BUTTON') button.innerHTML = html;
+            });
+        }
+    });
+})();

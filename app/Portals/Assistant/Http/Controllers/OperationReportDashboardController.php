@@ -124,6 +124,20 @@ class OperationReportDashboardController extends Controller
         abort_unless($selectedDepartmentIds->diff($visibleDepartmentIds)->isEmpty(), 403);
 
         $allReports = OperationReport::query()
+            // The dashboard never reads the submitted metric snapshot. Avoid
+            // hydrating that large JSON column (and unrelated audit columns)
+            // on every page load.
+            ->select([
+                'id',
+                'report_date',
+                'operator_user_id',
+                'operator_name',
+                'operation_department_id',
+                'operation_department_name',
+                'advertising_rows',
+                'actual_ad_spend',
+                'status',
+            ])
             ->whereIn('operation_department_id', $visibleDepartmentIds)
             ->when($selectedDepartmentIds->isNotEmpty(), fn ($query) => $query->whereIn('operation_department_id', $selectedDepartmentIds->all()))
             ->whereBetween('report_date', [$dateFrom, $dateTo])
@@ -158,9 +172,22 @@ class OperationReportDashboardController extends Controller
             $operators = $operators->where('id', $selectedOperatorId)->values();
         }
         $operatorIds = $operators->pluck('id')->map(fn ($id) => (int) $id)->values();
-        $operatorDepartments = $operators->mapWithKeys(fn (AdminUser $operator) => [
-            (int) $operator->getKey() => $this->assistantStoreOwners->operationDepartmentForUser($operator),
-        ]);
+        // Departments were eager-loaded with the operators above. Resolving the
+        // department through the service here used to execute the operation tree
+        // query plus a pivot query once for every operator.
+        $subscriptionDepartmentLookup = array_fill_keys(
+            collect($visibleDepartmentIds)->map(fn ($id): int => (int) $id)->all(),
+            true,
+        );
+        $operatorDepartments = $operators->mapWithKeys(function (AdminUser $operator) use ($subscriptionDepartmentLookup): array {
+            $candidateDepartments = $operator->departments
+                ->filter(fn (Department $department): bool => isset($subscriptionDepartmentLookup[(int) $department->getKey()]));
+            $department = $candidateDepartments
+                ->first(fn (Department $department): bool => (bool) ($department->pivot?->is_primary ?? false))
+                ?: $candidateDepartments->sortBy(fn (Department $department): int => (int) $department->getKey())->first();
+
+            return [(int) $operator->getKey() => $department];
+        });
         $operatorFallbackNameCounts = $operators->groupBy(function (AdminUser $operator) use ($operatorDepartments): string {
             $department = $operatorDepartments->get((int) $operator->getKey());
 
@@ -199,8 +226,17 @@ class OperationReportDashboardController extends Controller
         $cacheKey = 'assistant-operation-report:v5-shopify-source:'.$orderSourceVersion.':'.$timezone.':'.$dateFrom.':'.$dateTo.':'.sha1($operatorIds->implode(','));
         $calculatedByOperator = Cache::remember($cacheKey, now()->addMinutes(5), function () use ($operatorIds, $dateFrom, $dateTo, $timezone): array {
             $calculated = [];
-            // 分批读取，避免整月订单及商品明细一次载入导致 PHP 内存溢出。
-            foreach ($operatorIds->chunk(2) as $operatorIdBatch) {
+            // Short dashboard ranges can safely process more operators per
+            // batch. The previous fixed batch size of two repeated the same
+            // store/history/order queries dozens of times on a cold cache.
+            $rangeDays = Carbon::parse($dateFrom)->diffInDays(Carbon::parse($dateTo)) + 1;
+            $operatorBatchSize = match (true) {
+                $rangeDays <= 14 => 50,
+                $rangeDays <= 31 => 20,
+                $rangeDays <= 62 => 10,
+                default => 5,
+            };
+            foreach ($operatorIds->chunk($operatorBatchSize) as $operatorIdBatch) {
                 $calculated += $this->metrics->buildRangeForOperators(
                     $dateFrom,
                     $dateTo,
