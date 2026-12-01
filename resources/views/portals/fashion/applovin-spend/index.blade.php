@@ -5,14 +5,14 @@
 <style>
 .spend-box{border:0;border-radius:12px;box-shadow:0 5px 18px rgba(31,67,98,.09);overflow:hidden}.spend-high{color:#d9534f;font-weight:700}.gift-thumb{width:54px;height:40px;object-fit:cover;border:1px solid #d6e2ea;border-radius:6px;margin-right:7px;cursor:zoom-in}.pager-wrap{display:flex;justify-content:center;align-items:center;gap:5px;padding:14px}.pager-wrap a,.pager-wrap span{min-width:34px;height:34px;line-height:34px;text-align:center;border:1px solid #d8e4ec;border-radius:7px;background:#fff;color:#39769d;text-decoration:none}.pager-wrap .active{background:#3498db;border-color:#3498db;color:#fff;font-weight:700}.pager-wrap .disabled{color:#b6c1c9;background:#f6f8f9}.upload-drop{display:block;border:2px dashed #42a5e8;border-radius:10px;background:#eef8ff;padding:36px 20px;text-align:center;color:#7891a6;cursor:pointer}.upload-drop.drag{background:#dff2ff}.upload-drop>i{display:block;font-size:34px;color:#689bc0;margin-bottom:12px}.upload-drop input{display:none!important}.upload-paste-btn{border:0;border-radius:4px;background:#348dc1;color:#fff;padding:7px 14px;margin-top:10px}.upload-file-name{margin-top:10px;color:#337ab7}.upload-help{margin-top:10px;color:#778899}.gift-example-modal .modal-dialog{width:min(1100px,94vw)}.gift-example-image{display:block;width:100%;height:auto;border:1px solid #d8e4ec;border-radius:6px}.spend-range-inputs{display:flex;align-items:center;gap:6px}.spend-range-inputs input{width:118px}.spend-range-inputs span{color:#8294a2}
 </style>
-<link rel="stylesheet" href="{{ asset('css/assistant-applovin-list-template.css') }}?v=20261127-2">
+<link rel="stylesheet" href="{{ asset('css/assistant-applovin-list-template.css') }}?v=20261127-4">
 @endpush
 @section('content')
 <section class="content-header"><h1>AppLovin账号消耗 <small>汇总单包服装运营系统已提交的 AppLovin 广告费用</small></h1></section>
 <section class="content applovin-list-template applovin-spend-page">
 @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
-<div class="box spend-box"><div class="box-body"><form method="get" class="form-inline">
+<div class="box spend-box"><div class="box-body"><form method="get" class="form-inline applovin-spend-filter-bar">
     <div class="form-group"><label>运营部门&nbsp;</label><select class="form-control" name="department_id"><option value="">全部部门</option>@foreach($departments as $id => $name)<option value="{{ $id }}" @selected($departmentId===$id)>{{ $name }}</option>@endforeach</select></div>
     <div class="form-group"><label>运营人员&nbsp;</label><select class="form-control" name="operator_id"><option value="">全部人员</option>@foreach($operators as $id => $name)<option value="{{ $id }}" @selected($operatorId===$id)>{{ $name }}</option>@endforeach</select></div>
     <div class="form-group"><label>代理&nbsp;</label><select class="form-control" name="agency"><option value="">全部代理</option>@foreach($agencyOptions as $agencyOption)<option value="{{ $agencyOption }}" @selected($agency===$agencyOption)>{{ $agencyOption }}</option>@endforeach</select></div>
