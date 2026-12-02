@@ -4,7 +4,6 @@
     $lastPage = max(1, $paginator->lastPage());
 @endphp
 <nav class="flt-pagination operation-ai-template-pagination" aria-label="分页">
-    <span class="operation-ai-pagination-total">显示 {{ $paginator->firstItem() ?? 0 }}-{{ $paginator->lastItem() ?? 0 }} 条，共 {{ $paginator->total() }} 条</span>
     <form class="operation-ai-page-size" method="get" action="{{ request()->url() }}">
         @foreach($query as $key=>$value)@if(!in_array($key,['page','per_page'],true) && !is_array($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
         <label>每页显示 <select name="per_page" onchange="this.form.submit()">@foreach([15,30,50,100] as $size)<option value="{{ $size }}" @selected((int)request('per_page',15)===$size)>{{ $size }}</option>@endforeach</select> 条</label>
