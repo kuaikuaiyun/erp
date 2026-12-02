@@ -129,6 +129,11 @@ class AikaipinProduct extends Model
         return $this->hasMany(AikaipinPlacementEvaluation::class, 'product_id');
     }
 
+    public function placementTrackings(): HasMany
+    {
+        return $this->hasMany(AiProductPlacementTracking::class, 'aikaipin_product_id');
+    }
+
     public function productPages(): HasMany
     {
         return $this->hasMany(AikaipinProductPage::class, 'aikaipin_product_id')

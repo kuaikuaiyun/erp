@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\MonitorPaymentPerformance;
 use App\Http\Middleware\RedirectFinanceDomain;
+use App\Http\Controllers\AiProductPlacementTrackingController;
 use App\Portal\Http\Controllers\AbnormalOrderController;
 use App\Portal\Http\Controllers\InternalMessageController;
 use App\Portal\Http\Controllers\PortalEntryController;
@@ -243,7 +244,9 @@ Route::get('/operation/domain-stores', [OperationDomainStoreController::class, '
 Route::get('/operation/ai-product-library', [OperationAiProductLibraryController::class, 'index'])->name('operation.ai-product-library.index');
 Route::get('/operation/ai-product-library/{product}/push-members', [OperationAiProductLibraryController::class, 'pushMembers'])->whereNumber('product')->name('operation.ai-product-library.push-members');
 Route::post('/operation/ai-product-library/{product}/push-members', [OperationAiProductLibraryController::class, 'pushToMembers'])->whereNumber('product')->name('operation.ai-product-library.push-members.store');
-Route::get('/operation/ai-product-library/placement-evaluations', [OperationAiProductLibraryController::class, 'placementEvaluationsIndex'])->name('operation.ai-product-library.placement-evaluations.index');
+Route::get('/operation/ai-product-library/placement-evaluations', [AiProductPlacementTrackingController::class, 'operationIndex'])->name('operation.ai-product-library.placement-evaluations.index');
+Route::get('/operation/ai-product-library/placement-trackings/{tracking}', [AiProductPlacementTrackingController::class, 'showOperation'])->whereNumber('tracking')->name('operation.ai-product-library.placement-trackings.show');
+Route::put('/operation/ai-product-library/placement-trackings/{tracking}', [AiProductPlacementTrackingController::class, 'update'])->whereNumber('tracking')->name('operation.ai-product-library.placement-trackings.update');
 Route::get('/operation/ai-product-library/placement-evaluations/product-options', [OperationAiProductLibraryController::class, 'placementEvaluationProductOptions'])->name('operation.ai-product-library.placement-evaluations.product-options');
 Route::get('/operation/ai-product-library/placement-evaluations/products/{product}', [OperationAiProductLibraryController::class, 'placementEvaluationProductDetails'])->name('operation.ai-product-library.placement-evaluations.products.show');
 Route::post('/operation/ai-product-library/placement-evaluations', [OperationAiProductLibraryController::class, 'storeStandalonePlacementEvaluation'])->name('operation.ai-product-library.placement-evaluations.standalone.store');
@@ -615,7 +618,8 @@ Route::get('/selection-proposals/{proposal}', [ProductLibraryController::class, 
 Route::put('/selection-proposals/{proposal}', [ProductLibraryController::class, 'updateSelectionProposal'])->name('aikaipin.selection-proposals.update');
 Route::post('/selection-proposals/{proposal}/withdraw', [ProductLibraryController::class, 'withdrawSelectionProposal'])->name('aikaipin.selection-proposals.withdraw');
 Route::get('/selection-proposals/{proposal}/images/{image}', [ProductLibraryController::class, 'showSelectionProposalImage'])->name('aikaipin.selection-proposals.images.show');
-Route::get('/placement-evaluations', [ProductLibraryController::class, 'placementEvaluation'])->name('aikaipin.placement-evaluations.index');
+Route::get('/placement-evaluations', [AiProductPlacementTrackingController::class, 'aikaipinIndex'])->name('aikaipin.placement-evaluations.index');
+Route::get('/placement-trackings/{tracking}', [AiProductPlacementTrackingController::class, 'showAikaipin'])->whereNumber('tracking')->name('aikaipin.placement-trackings.show');
 Route::get('/placement-evaluations/product-options', [ProductLibraryController::class, 'placementEvaluationProductOptions'])->name('aikaipin.placement-evaluations.product-options');
 Route::get('/placement-evaluations/products/{product}', [ProductLibraryController::class, 'showProductPlacementEvaluations'])->name('aikaipin.placement-evaluations.products.show');
 Route::get('/placement-evaluations/{evaluation}/records/{record}/video', [ProductLibraryController::class, 'placementEvaluationRecordVideo'])->whereNumber('evaluation')->whereNumber('record')->name('aikaipin.placement-evaluations.records.video');
