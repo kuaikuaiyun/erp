@@ -105,7 +105,8 @@ class LogisticsOrder extends Model
         return $hasPayPal ? 'paypal' : null;
     }
 
-    public static function mediaSourceFromTags(mixed $tags): string
+    /** @param list<string>|null $sources */
+    public static function mediaSourceFromTags(mixed $tags, ?array $sources = null): string
     {
         $values = [];
         $append = function (mixed $value) use (&$append, &$values): void {
@@ -131,7 +132,7 @@ class LogisticsOrder extends Model
             $values,
         );
 
-        $sources = array_values(array_unique([
+        $sources ??= array_values(array_unique([
             ...array_values(self::MEDIA_SOURCES),
             ...AssistantAdvertisingMedia::enabledNames(),
         ]));

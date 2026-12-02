@@ -3,6 +3,7 @@
 namespace App\Portals\Operation;
 
 use App\Models\AdminUser;
+use App\Models\AssistantAdvertisingMedia;
 use App\Models\AssistantDomainStore;
 use App\Models\AssistantDomainStoreOwnerHistory;
 use App\Models\AssistantShopifyStoreOrder;
@@ -353,40 +354,79 @@ class OperationReportMetricsService
         $ownerTimelines = $attributeByStoreOwnerHistory
             ? $this->ownerAttribution->timelines($historyStoreIds)
             : collect();
-        $orders = LogisticsOrder::query()->with(['items', 'store'])
-            ->whereBetween('order_created_at', [$start, $end])
-            ->where(function ($query) use ($operatorUserIds, $operatorSearchValues, $historyStoreIds): void {
-                if ($historyStoreIds->isNotEmpty()) {
-                    $query->whereIn('assistant_domain_store_id', $historyStoreIds);
-                }
-                $method = $historyStoreIds->isNotEmpty() ? 'orWhere' : 'where';
-                $query->{$method}(function ($assigned) use ($operatorUserIds, $operatorSearchValues): void {
-                    $assigned->whereIn('assigned_owner_user_id', $operatorUserIds)
-                        ->orWhere(function ($legacy) use ($operatorUserIds, $operatorSearchValues): void {
-                            $legacy->whereNull('assigned_owner_user_id')
-                                ->where(function ($fallback) use ($operatorUserIds, $operatorSearchValues): void {
-                                    $fallback->whereHas('store', fn ($store) => $store->whereIn('owner_user_id', $operatorUserIds));
-                                    if ($operatorSearchValues !== []) {
-                                        $fallback->orWhereIn('operator_name', $operatorSearchValues);
-                                    }
+        $orderColumns = [
+            'id', 'assistant_domain_store_id', 'assigned_owner_user_id', 'operator_name',
+            'order_created_at', 'shopify_order_id', 'media_source', 'paid_amount_usd',
+            'subscription_type', 'store_name', 'source_shop_domain',
+        ];
+        if ($requireBothSubscriptionTags) {
+            $orderColumns[] = 'shopify_payload';
+        }
+        $orderQuery = static fn () => LogisticsOrder::query()
+            ->select($orderColumns)
+            ->with([
+                'items' => fn ($query) => $query->select([
+                    'id', 'logistics_order_id', 'tongtu_sku_mapping_id', 'shopify_sku',
+                    'tongtu_sku', 'tongtu_product_code', 'quantity', 'sale_weight_gram',
+                    'tongtu_goods_weight_gram',
+                ]),
+                'store' => fn ($query) => $query->select(['id', 'domain', 'owner_user_id']),
+            ])
+            ->whereBetween('order_created_at', [$start, $end]);
+        if ($historyStoreIds->isNotEmpty()) {
+            $orders = $orderQuery()
+                ->where(function ($query) use ($operatorUserIds, $operatorSearchValues, $historyStoreIds): void {
+                    $query->whereIn('assistant_domain_store_id', $historyStoreIds)
+                        ->orWhere(function ($assigned) use ($operatorUserIds, $operatorSearchValues): void {
+                            $assigned->whereIn('assigned_owner_user_id', $operatorUserIds)
+                                ->orWhere(function ($legacy) use ($operatorUserIds, $operatorSearchValues): void {
+                                    $legacy->whereNull('assigned_owner_user_id')
+                                        ->where(function ($fallback) use ($operatorUserIds, $operatorSearchValues): void {
+                                            $fallback->whereHas('store', fn ($store) => $store->whereIn('owner_user_id', $operatorUserIds));
+                                            if ($operatorSearchValues !== []) {
+                                                $fallback->orWhereIn('operator_name', $operatorSearchValues);
+                                            }
+                                        });
                                 });
                         });
-                });
-            })
-            ->orderBy('order_created_at')->get();
+                })
+                ->get();
+        } else {
+            // Keep the indexed owner lookup separate from legacy rows. The old
+            // top-level OR made MySQL scan a much larger part of long ranges.
+            $assignedOrders = $orderQuery()
+                ->whereIn('assigned_owner_user_id', $operatorUserIds)
+                ->get();
+            $legacyOrders = $orderQuery()
+                ->whereNull('assigned_owner_user_id')
+                ->where(function ($fallback) use ($operatorUserIds, $operatorSearchValues): void {
+                    $fallback->whereHas('store', fn ($store) => $store->whereIn('owner_user_id', $operatorUserIds));
+                    if ($operatorSearchValues !== []) {
+                        $fallback->orWhereIn('operator_name', $operatorSearchValues);
+                    }
+                })
+                ->get();
+            $orders = $assignedOrders->concat($legacyOrders)->unique('id')->values();
+        }
+        $orders = $orders->sortBy(fn (LogisticsOrder $order) => (string) $order->getRawOriginal('order_created_at'))->values();
         $operatorNames = $operatorUsers->mapWithKeys(
             fn (AdminUser $user) => [$user->getKey() => (string) ($user->name ?: $user->username ?: '未分配')]
         );
         $mappingIds = $orders->flatMap(fn ($order) => $order->items->pluck('tongtu_sku_mapping_id'))->filter()->unique();
         $skuValues = $orders->flatMap(fn ($order) => $order->items->flatMap(fn ($item) => [trim((string) $item->shopify_sku), trim((string) $item->tongtu_sku), trim((string) $item->tongtu_product_code)]))->filter()->unique()->values();
-        $mappingRows = LogisticsTongtuSkuMapping::query()->where(function ($query) use ($mappingIds, $skuValues): void {
-            if ($mappingIds->isNotEmpty()) {
-                $query->orWhereIn('id', $mappingIds);
-            }
-            if ($skuValues->isNotEmpty()) {
-                $query->orWhereIn('shopify_sku', $skuValues)->orWhereIn('tongtu_sku', $skuValues)->orWhereIn('tongtu_product_code', $skuValues);
-            }
-        })->get();
+        $mappingRows = LogisticsTongtuSkuMapping::query()
+            ->select([
+                'id', 'shopify_sku', 'tongtu_sku', 'tongtu_product_code',
+                'product_guide_cost_cny', 'goods_weight_gram',
+            ])
+            ->where(function ($query) use ($mappingIds, $skuValues): void {
+                if ($mappingIds->isNotEmpty()) {
+                    $query->orWhereIn('id', $mappingIds);
+                }
+                if ($skuValues->isNotEmpty()) {
+                    $query->orWhereIn('shopify_sku', $skuValues)->orWhereIn('tongtu_sku', $skuValues)->orWhereIn('tongtu_product_code', $skuValues);
+                }
+            })->get();
         $mappings = $mappingRows->keyBy('id');
         $mappingByValue = [];
         foreach ($mappingRows as $mapping) {
@@ -633,6 +673,11 @@ class OperationReportMetricsService
         $operatorLookup = array_fill_keys($operatorUserIds, true);
 
         $sourceOrders = AssistantShopifyStoreOrder::query()
+            ->select([
+                'id', 'assistant_domain_store_id', 'shopify_order_id', 'shopify_created_at',
+                'original_currency_code', 'original_total_price', 'subscription_category',
+                'shopify_tags',
+            ])
             ->whereIn('assistant_domain_store_id', $storeIds->all())
             ->where('shopify_created_at', '>=', $start)
             ->where('shopify_created_at', '<', $end->copy()->addSecond())
@@ -640,7 +685,13 @@ class OperationReportMetricsService
             ->whereIn('financial_status', AssistantShopifyStoreOrder::successfulFinancialStatuses())
             ->whereIn('subscription_category', AssistantShopifyStoreOrder::subscriptionCategories())
             ->orderBy('shopify_created_at')
+            ->toBase()
             ->get();
+        $mediaSources = array_values(array_unique([
+            ...array_values(LogisticsOrder::MEDIA_SOURCES),
+            ...AssistantAdvertisingMedia::enabledNames(),
+        ]));
+        $referenceRates = $this->referenceRates->rates();
 
         $logisticsMetricIndexesByOrder = [];
         foreach ($logisticsOrderMetrics as $index => $metric) {
@@ -665,7 +716,7 @@ class OperationReportMetricsService
                 $attribution = $this->ownerAttribution->resolve(
                     $ownerTimelines,
                     $storeId,
-                    $sourceOrder->getRawOriginal('shopify_created_at') ?: $sourceOrder->shopify_created_at,
+                    $sourceOrder->shopify_created_at,
                 );
                 $operatorId = $attribution['owner_user_id'] ?? $store->owner_user_id;
             }
@@ -675,11 +726,14 @@ class OperationReportMetricsService
             }
 
             $rowDate = Carbon::parse(
-                $sourceOrder->getRawOriginal('shopify_created_at'),
+                $sourceOrder->shopify_created_at,
                 'UTC',
             )->timezone($timezone)->format('Y-m-d');
             $domain = trim((string) ($store->domain ?: $store->shop_name)) ?: '未知店铺';
-            $media = LogisticsOrder::mediaSourceFromTags($sourceOrder->shopify_tags);
+            $tags = is_string($sourceOrder->shopify_tags)
+                ? json_decode($sourceOrder->shopify_tags, true)
+                : $sourceOrder->shopify_tags;
+            $media = LogisticsOrder::mediaSourceFromTags($tags, $mediaSources);
             $key = $rowDate."\x1F".$domain."\x1F".$media;
             $groups[$operatorId][$key] ??= $this->emptyRow(
                 $rowDate,
@@ -688,10 +742,10 @@ class OperationReportMetricsService
                 $media,
             );
             $row = &$groups[$operatorId][$key];
-            $amount = $this->referenceRates->convertToUsd(
-                $sourceOrder->original_currency_code,
-                $sourceOrder->original_total_price,
-            ) ?? 0.0;
+            $currency = strtoupper(trim((string) $sourceOrder->original_currency_code));
+            $amount = isset($referenceRates[$currency]) && is_numeric($sourceOrder->original_total_price)
+                ? (float) $sourceOrder->original_total_price * $referenceRates[$currency]
+                : 0.0;
 
             if ($sourceOrder->subscription_category === AssistantShopifyStoreOrder::SUBSCRIPTION_CATEGORY_SUBSCRIBED) {
                 $row['first_subscription_orders']++;

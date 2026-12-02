@@ -242,13 +242,20 @@ class OperationReportDashboardController extends Controller
                 $report->report_date->format('Y-m-d'),
                 $this->normalizeOperatorName((string) $report->operator_name),
             ]));
-        // Include both source-table versions so a newly synchronized Shopify or
-        // logistics order cannot leave this report on a stale five-minute cache.
+        // Version only the selected range. A new order outside a historical
+        // report used to invalidate every cached range and force an unnecessary
+        // full recalculation.
+        $sourceStart = Carbon::createFromFormat('Y-m-d H:i:s', $dateFrom.' 00:00:00', $timezone)->utc();
+        $sourceEnd = Carbon::createFromFormat('Y-m-d H:i:s', $dateTo.' 23:59:59', $timezone)->utc();
         $orderSourceVersion = implode('-', [
-            (int) AssistantShopifyStoreOrder::query()->max('id'),
-            (int) LogisticsOrder::query()->max('id'),
+            (int) AssistantShopifyStoreOrder::query()
+                ->whereBetween('shopify_created_at', [$sourceStart, $sourceEnd])
+                ->max('id'),
+            (int) LogisticsOrder::query()
+                ->whereBetween('order_created_at', [$sourceStart, $sourceEnd])
+                ->max('id'),
         ]);
-        $cacheKey = 'assistant-operation-report:v5-shopify-source:'.$orderSourceVersion.':'.$timezone.':'.$dateFrom.':'.$dateTo.':'.sha1($operatorIds->implode(','));
+        $cacheKey = 'assistant-operation-report:v6-range-source:'.$orderSourceVersion.':'.$timezone.':'.$dateFrom.':'.$dateTo.':'.sha1($operatorIds->implode(','));
         $calculatedByOperator = Cache::remember($cacheKey, now()->addMinutes(5), function () use ($operatorIds, $dateFrom, $dateTo, $timezone): array {
             $calculated = [];
             // Short dashboard ranges can safely process more operators per
@@ -257,9 +264,9 @@ class OperationReportDashboardController extends Controller
             $rangeDays = Carbon::parse($dateFrom)->diffInDays(Carbon::parse($dateTo)) + 1;
             $operatorBatchSize = match (true) {
                 $rangeDays <= 14 => 50,
-                $rangeDays <= 31 => 20,
-                $rangeDays <= 62 => 10,
-                default => 5,
+                $rangeDays <= 31 => 40,
+                $rangeDays <= 62 => 20,
+                default => 10,
             };
             foreach ($operatorIds->chunk($operatorBatchSize) as $operatorIdBatch) {
                 $calculated += $this->metrics->buildRangeForOperators(
@@ -275,6 +282,21 @@ class OperationReportDashboardController extends Controller
             return $calculated;
         });
 
+        $approvedReports = $allReports->where('status', OperationReport::STATUS_APPROVED);
+        $approvedReportDatesByOperator = $approvedReports
+            ->groupBy(fn (OperationReport $report): int => (int) $report->operator_user_id)
+            ->map(fn ($reports) => $reports
+                ->map(fn (OperationReport $report): string => $report->report_date->format('Y-m-d'))
+                ->unique()
+                ->values());
+        $approvedReportDatesByDepartmentName = $approvedReports
+            ->groupBy(fn (OperationReport $report): string => (int) $report->operation_department_id.'|'
+                .$this->normalizeOperatorName((string) $report->operator_name))
+            ->map(fn ($reports) => $reports
+                ->map(fn (OperationReport $report): string => $report->report_date->format('Y-m-d'))
+                ->unique()
+                ->values());
+
         $rows = [];
         foreach ($operators as $operator) {
             $calculatedRows = collect($calculatedByOperator[(int) $operator->getKey()]['rows'] ?? []);
@@ -283,21 +305,12 @@ class OperationReportDashboardController extends Controller
 
             // A report with approved advertising spend is itself a valid daily report row,
             // even when the operator did not place any orders on that date.
-            $approvedReportDates = $allReports
-                ->where('status', OperationReport::STATUS_APPROVED)
-                ->where('operator_user_id', (int) $operator->getKey())
-                ->map(fn (OperationReport $report) => $report->report_date->format('Y-m-d'));
+            $approvedReportDates = collect($approvedReportDatesByOperator->get((int) $operator->getKey(), []));
             if ($operationDepartment) {
                 $operatorNameKey = (int) $operationDepartment->getKey().'|'.$this->normalizeOperatorName((string) ($operator->name ?: $operator->username));
                 if ((int) $operatorFallbackNameCounts->get($operatorNameKey, 0) === 1) {
                     $approvedReportDates = $approvedReportDates->merge(
-                        $allReports
-                            ->where('status', OperationReport::STATUS_APPROVED)
-                            ->where('operation_department_id', (int) $operationDepartment->getKey())
-                            ->filter(fn (OperationReport $report) => $this->normalizeOperatorName((string) $report->operator_name)
-                                    === $this->normalizeOperatorName((string) ($operator->name ?: $operator->username))
-                            )
-                            ->map(fn (OperationReport $report) => $report->report_date->format('Y-m-d'))
+                        $approvedReportDatesByDepartmentName->get($operatorNameKey, collect())
                     );
                 }
             }
