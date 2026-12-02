@@ -1,7 +1,7 @@
 @extends('portal.layout')
 @section('page_title', __('asset_reminders.title'))
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/erp/asset-reminders.css') }}?v=20261121-1">
+<link rel="stylesheet" href="{{ asset('assets/erp/asset-reminders.css') }}?v=20261202-1">
 @endpush
 @section('content')
 <section class="content-header"><h1>{{ __('asset_reminders.title') }} <small>{{ __('asset_reminders.subtitle') }}</small></h1></section>
@@ -23,7 +23,31 @@
             @foreach(['department_id','type','group_id','trigger','enabled','last_error'] as $field)<th>{{ __('asset_reminders.fields.'.$field) }}</th>@endforeach<th>{{ __('asset_reminders.actions') }}</th>
         </tr></thead><tbody>
         @forelse($rows as $row)<tr>
-            <td>{{ implode(' / ', array_map(fn ($id) => $departments[$id] ?? $id, json_decode($row->department_ids ?? 'null', true) ?: [$row->department_id])) }}</td><td>{{ __('asset_reminders.types.'.$row->type) }}</td><td>{{ $groupNames[$row->group_id]??$row->group_id }}</td><td class="ar-trigger">
+            @php
+                $departmentIds = json_decode($row->department_ids ?? 'null', true) ?: [$row->department_id];
+                $departmentLabels = array_map(fn ($id) => $departments[$id] ?? $id, $departmentIds);
+                $remainingDepartments = array_slice($departmentLabels, 2);
+                $remainingCount = count($remainingDepartments);
+            @endphp
+            <td class="ar-rule-departments">
+                <div class="ar-rule-department-tags">
+                    @foreach(array_slice($departmentLabels, 0, 2) as $label)
+                        <span class="ar-rule-department-tag" title="{{ $label }}">{{ $label }}</span>
+                    @endforeach
+                    @if($remainingCount > 0)
+                        <button type="button" class="ar-rule-department-more" data-ar-departments-toggle
+                            aria-controls="ar-rule-departments-{{ $row->id }}" aria-expanded="false"
+                            aria-label="{{ __('asset_reminders.department_more_label', ['count' => $remainingCount]) }}">{{ __('asset_reminders.department_more_count', ['count' => $remainingCount]) }}</button>
+                    @endif
+                </div>
+                @if($remainingCount > 0)
+                    <ul class="ar-rule-department-extra" id="ar-rule-departments-{{ $row->id }}" hidden>
+                        @foreach($remainingDepartments as $label)
+                            <li>{{ $label }}</li>
+                        @endforeach
+                    </ul>
+                @endif
+            </td><td>{{ __('asset_reminders.types.'.$row->type) }}</td><td>{{ $groupNames[$row->group_id]??$row->group_id }}</td><td class="ar-trigger">
                 @if($row->type === 'submission')
                     <strong>{{ __('asset_reminders.instant_trigger') }}</strong>
                     <div>{{ implode(' / ', array_map(fn ($type) => __('asset_reminders.submission_types.'.$type), json_decode($row->submission_types ?? '[]', true))) }}</div>
@@ -79,5 +103,5 @@
 @push('scripts')
 @php($reminderConfig = ['calendarCompanies'=>$calendarNames,'defaultEntryUrl'=>\App\Portals\AssetManager\ReminderService::DEFAULT_ENTRY_URL,'base'=>url('/asset-manager/reminders'),'text'=>__('asset_reminders'),'departments'=>$departments,'companies'=>$companyNames,'groups'=>$groupNames])
 <script>window.AssetRemindersConfig=@json($reminderConfig);</script>
-<script src="{{ asset('assets/erp/asset-reminders.js') }}?v=20261121-1"></script>
+<script src="{{ asset('assets/erp/asset-reminders.js') }}?v=20261202-1"></script>
 @endpush

@@ -311,6 +311,13 @@
             if (options.companies.length) { company.value = options.companies[0].id; await load(); } else body.appendChild(node('p', t.no_company, 'ar-hint'));
         } catch (e) { if (seq === requestSeq) fail(e.message); }
     }
+    document.querySelectorAll('[data-ar-departments-toggle]').forEach(function (button) {
+        var list = document.getElementById(button.getAttribute('aria-controls'));
+        button.addEventListener('click', function () {
+            list.hidden = !list.hidden;
+            button.setAttribute('aria-expanded', String(!list.hidden));
+        });
+    });
     document.querySelectorAll('[data-ar-calendar]').forEach(function (button) { button.onclick = openCalendar; });
     document.querySelectorAll('[data-ar-guide]').forEach(function (button) {
         button.onclick = function () {

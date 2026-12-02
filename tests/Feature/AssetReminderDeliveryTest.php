@@ -31,7 +31,7 @@ class AssetReminderDeliveryTest extends TestCase
         $this->assertSame('2026-11-19', $run->data_date);
         $this->assertCount(2, json_decode($run->department_ids, true));
         Http::assertSentCount(1); // Local calendar: only the Webhook message.
-        Http::assertSent(fn ($r) => $r->url() === $this->groupValues()['webhook'] && $r['msgtype'] === 'markdown' && str_contains($r['markdown']['text'], '广告费未提交提醒'));
+        Http::assertSent(fn ($r) => $r->url() === $this->groupValues()['webhook'] && $r['msgtype'] === 'markdown' && str_contains($r['markdown']['text'], '广告费提报未填写提醒'));
         $this->assertNull($run->process_key); // Webhook has no delivery tracking key.
     }
 
@@ -42,7 +42,7 @@ class AssetReminderDeliveryTest extends TestCase
         $this->assertSame(0, app(ReminderService::class)->process(now('Asia/Shanghai')));
         Http::assertNotSent(fn ($r) => str_contains($r->url(), '/schedule/listbyusers'));
         $run = DB::table('asset_reminder_runs')->first();
-        $this->assertStringContainsString('本次未提交人数：1人', $run->message);
+        $this->assertStringContainsString('本次未填写：1 人', $run->message);
         $this->assertSame(0, DB::table('asset_reminder_days')->count());
     }
 

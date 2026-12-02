@@ -232,9 +232,11 @@ class AssetRemindersTest extends TestCase
         $rule = DB::table('asset_reminder_rules')->find($id);
         $summary = app(ReminderRecapService::class)->summary([$rule], $this->company, Carbon::parse('2026-11-18'), false);
         $this->assertSame(2, $summary['count']);
-        $this->get($this->remindersUrl.'?department_id='.$this->teamB->id)->assertOk()->assertViewHas('rows', fn ($rows) => $rows->total() === 1);
+        $this->get($this->remindersUrl.'?department_id='.$this->teamB->id)->assertOk()
+            ->assertViewHas('rows', fn ($rows) => $rows->total() === 1)
+            ->assertDontSee('data-ar-departments-toggle', false);
         $preview = $this->getJson($this->remindersUrl.'/rules/'.$id.'/preview')->assertOk();
-        $this->assertStringContainsString('广告费未提交提醒', $preview->json('message'));
+        $this->assertStringContainsString('广告费提报未填写提醒', $preview->json('message'));
         $this->postJson($this->remindersUrl.'/rules/'.$id.'/test', ['confirmed' => true])->assertOk();
         $this->assertCount(2, json_decode(DB::table('asset_reminder_runs')->first()->department_ids, true));
         $this->postJson($this->remindersUrl.'/rules', $this->ruleValues($group, ['department_id' => $this->teamB->id]))->assertUnprocessable();
@@ -245,6 +247,39 @@ class AssetRemindersTest extends TestCase
         $this->getJson($this->remindersUrl.'/rules/'.$id)->assertNotFound();
         $this->getJson($this->remindersUrl.'/runs?group_id='.$group)->assertOk()->assertJsonPath('total', 0);
         $this->putJson($this->remindersUrl.'/groups/'.$group, $this->groupValues(['version' => 1]))->assertForbidden();
+    }
+
+    public function test_rule_list_shows_two_department_labels_and_collapses_the_rest(): void
+    {
+        $fourth = \App\Models\Department::create(['name' => 'Team D', 'slug' => 'reminder-team-d']);
+        foreach ([$this->outside, $fourth] as $department) {
+            DB::table('asset_computer_department_bindings')->insert([
+                'source_department_id' => $this->hrSource->id,
+                'target_department_id' => $department->id,
+                'updated_by' => $this->hrActor->id,
+            ]);
+        }
+        $this->reminderRule($this->reminderGroup(), [
+            'department_ids' => [$this->teamA->id, $this->teamB->id, $this->outside->id, $fourth->id],
+        ]);
+
+        $response = $this->get($this->remindersUrl)->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $cell = $xpath->query('//td[@class="ar-rule-departments"]')->item(0);
+        $labels = iterator_to_array($xpath->query('.//span[@class="ar-rule-department-tag"]', $cell));
+        $this->assertSame(['Team A', 'Team B'], array_map(fn ($node) => $node->textContent, $labels));
+
+        $toggle = $xpath->query('.//button[@data-ar-departments-toggle]', $cell)->item(0);
+        $this->assertSame('+2', trim($toggle->textContent));
+        $this->assertSame('false', $toggle->getAttribute('aria-expanded'));
+        $list = $xpath->query('.//ul[@hidden]', $cell)->item(0);
+        $this->assertSame($list->getAttribute('id'), $toggle->getAttribute('aria-controls'));
+        $this->assertSame(['Outside', 'Team D'], array_map(
+            fn ($node) => $node->textContent,
+            iterator_to_array($xpath->query('./li', $list)),
+        ));
     }
 
     public function test_multi_department_validation_and_stop_are_atomic(): void

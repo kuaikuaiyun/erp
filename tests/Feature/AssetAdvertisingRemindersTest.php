@@ -74,7 +74,8 @@ class AssetAdvertisingRemindersTest extends TestCase
         $this->assertSame([$shared->id], array_column($summary['departments'][$this->teamB->id], 'id'));
         $this->assertArrayNotHasKey($this->outside->id, $summary['departments']);
         $message = app(ReminderService::class)->build([$rule], now('Asia/Shanghai'), 1, false, true)['text'];
-        $this->assertStringContainsString('本次未提交人数：2人（按账号去重）', $message);
+        $this->assertStringContainsString('本次未填写：2 人', $message);
+        $this->assertStringNotContainsString('按账号去重', $message);
         $this->assertStringContainsString('Team A（2人）', $message);
         $this->assertStringContainsString('Team B（1人）', $message);
         $this->report($shared, 'fuzhuang');
@@ -162,8 +163,10 @@ class AssetAdvertisingRemindersTest extends TestCase
         $this->report($this->hrMember($this->teamA), date: '2026-12-01');
 
         $message = $this->getJson($this->remindersUrl.'/rules/'.$rule->id.'/preview')->assertOk()->json('message');
-        $this->assertStringContainsString('应提交报表日期：2026年11月30日', $message);
-        $this->assertStringContainsString('本次未提交人数：1人', $message);
+        $this->assertStringContainsString('应填报日期：2026年11月30日', $message);
+        $this->assertStringContainsString('本次未填写：1 人', $message);
+        $this->assertStringContainsString('各部门未填写人员', $message);
+        $this->assertStringContainsString('[进入系统填报]', $message);
         $this->assertStringNotContainsString('本月当前仍未提交', $message);
         $this->assertStringNotContainsString('统计期间', $message);
         $this->assertSame(0, DB::table('asset_advertising_reminder_days')->count());
@@ -185,8 +188,8 @@ class AssetAdvertisingRemindersTest extends TestCase
         $this->postJson($this->remindersUrl.'/rules/'.$rule->id.'/test', ['confirmed' => true])->assertOk();
         Http::assertSentCount(2);
         $testRun = DB::table('asset_reminder_runs')->where('is_test', true)->first();
-        $this->assertStringContainsString('应提交报表日期：2026年11月18日', $testRun->message);
-        $this->assertStringContainsString('本次未提交人数：0人', $testRun->message);
+        $this->assertStringContainsString('应填报日期：2026年11月18日', $testRun->message);
+        $this->assertStringContainsString('本次未填写：0 人', $testRun->message);
     }
 
     public function test_same_day_effective_rule_runs_and_missing_report_source_fails_closed(): void

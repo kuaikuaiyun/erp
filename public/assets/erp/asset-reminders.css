@@ -24,6 +24,57 @@
 .ar-workspace .ar-table-wrap .table-responsive { margin-bottom: 0; }
 .ar-workspace .ar-table th,
 .ar-workspace .ar-table td { line-height: 1.6; }
+.ar-workspace .ar-rule-departments {
+    width: 360px;
+    min-width: 270px;
+    max-width: 360px;
+}
+.ar-workspace .ar-rule-department-tags {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.ar-workspace .ar-rule-department-tag,
+.ar-workspace .ar-rule-department-more {
+    padding: 3px 7px;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+.ar-workspace .ar-rule-department-tag {
+    min-width: 0;
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background: #eaf0f6;
+    color: #355971;
+}
+.ar-workspace .ar-rule-department-more {
+    flex: 0 0 auto;
+    border: 0;
+    background: #e2f2fd;
+    color: #2477a8;
+}
+.ar-workspace .ar-rule-department-more:hover,
+.ar-workspace .ar-rule-department-more[aria-expanded="true"] {
+    background: #d2eafa;
+}
+.ar-workspace .ar-rule-department-more:focus-visible {
+    outline: 2px solid #3c8dbc;
+    outline-offset: 2px;
+}
+.ar-workspace .ar-rule-department-extra {
+    max-height: 180px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    margin: 8px 0 0;
+    padding: 6px 10px 6px 26px;
+    border: 1px solid #dce6ef;
+    border-radius: 4px;
+    background: #f8fbfe;
+    font-size: 12px;
+}
 .ar-workspace .ar-actions { width: 230px; }
 .ar-workspace .ar-actions .btn { margin: 2px 4px 2px 0; }
 .ar-workspace .ar-pagination { min-height: 45px; }
