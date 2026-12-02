@@ -8,6 +8,7 @@ use App\Models\AssistantDomainStore;
 use App\Models\Department;
 use App\Models\FashionAdvertisingReport;
 use App\Models\FashionLogisticsOrder;
+use App\Models\LegacyOperationPerformance;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
@@ -15,6 +16,7 @@ use App\Portals\Assistant\OperationDashboardDepartmentScopeService;
 use App\Portals\Fashion\OperationProjectCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
@@ -34,7 +36,41 @@ class FashionOperationReportController extends Controller
         private readonly AssistantPortalAuthorizationService $authorization,
         private readonly AssistantStoreOwnerService $storeOwners,
         private readonly OperationDashboardDepartmentScopeService $dashboardScopes,
+        private readonly \App\Portals\Assistant\LegacyPerformanceExcelImporter $legacyImporter,
+        private readonly \App\Portals\Assistant\LegacyPerformanceExcelTemplate $legacyTemplate,
     ) {}
+
+    public function importLegacyPerformance(Request $request): RedirectResponse
+    {
+        $context = $this->portalEntries->portalContext($request);
+        if ($context instanceof Response) {
+            abort(403);
+        }
+        $this->authorization->assertAssistantPortal($context['portal']);
+        abort_unless($context['user']->isAdministrator(), 403, '只有管理员可以导入历史业绩。');
+        $validated = $request->validate([
+            'project_code' => ['required', Rule::in(['danbao-general'])],
+            'performance_excel' => ['required', 'file', 'mimes:xlsx,xls', 'max:51200'],
+        ]);
+
+        try {
+            $result = $this->legacyImporter->import($validated['performance_excel'], (int) $context['user']->getKey());
+        } catch (\RuntimeException $exception) {
+            return back()->withErrors(['performance_excel' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('assistant.fashion-operation-reports.index', ['project_code' => 'danbao-general'])
+            ->with('success', "历史业绩导入完成：读取 {$result['read']} 条，导入/更新 {$result['imported']} 条，跳过其他项目 {$result['skipped']} 条；未匹配当前账号 {$result['unmatched_users']} 人。");
+    }
+
+    public function legacyPerformanceTemplate(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $context = $this->portalEntries->portalContext($request);
+        if ($context instanceof Response) abort(403);
+        $this->authorization->assertAssistantPortal($context['portal']);
+        abort_unless($context['user']->isAdministrator(), 403);
+        return $this->legacyTemplate->download();
+    }
 
     public function index(Request $request): Response|View
     {
@@ -154,7 +190,13 @@ class FashionOperationReportController extends Controller
 
             return (int) ($nameUsers->get(mb_strtolower(trim((string) $store->user_name)))?->getKey() ?? 0);
         })->forget(0);
-        $operatorIds = $storesByOperator->keys()->map(fn ($id) => (int) $id)->values();
+        $legacyRows = LegacyOperationPerformance::query()
+            ->where('project_code', $projectCode)
+            ->whereBetween('work_date', [$dateFrom, $dateTo])
+            ->get(['admin_user_id', 'submitter_username', 'employee_name', 'department_name', 'work_date', 'sales_usd', 'orders', 'store_reference', 'team_name']);
+        $legacyMetrics = $legacyRows->whereNotNull('admin_user_id')
+            ->groupBy(fn (LegacyOperationPerformance $row): int => (int) $row->admin_user_id);
+        $operatorIds = $storesByOperator->keys()->merge($legacyMetrics->keys())->map(fn ($id) => (int) $id)->unique()->values();
         $operators = AdminUser::query()->with('departments')->whereIn('id', $operatorIds)
             ->whereHas('departments', fn ($departments) => $departments->whereIn('admin_roles.id', OperationProjectCatalog::departmentIds($projectCode)))
             ->when($excludeResigned, fn ($query) => $query->where(function ($employment) {
@@ -169,6 +211,11 @@ class FashionOperationReportController extends Controller
         // 避免 Eloquent Collection::only() 把子集合当模型调用 getKey()。
         $storesByOperator = $storesByOperator
             ->filter(fn ($operatorStores, $operatorId): bool => $operatorIds->contains((int) $operatorId));
+        foreach ($operatorIds as $operatorId) {
+            if (! $storesByOperator->has($operatorId)) {
+                $storesByOperator->put($operatorId, collect());
+            }
+        }
         $stores = $stores->filter(fn (AssistantDomainStore $store): bool => $storesByOperator->has((int) ($store->owner_user_id
             ?: ($nameUsers->get(mb_strtolower(trim((string) $store->user_name)))?->getKey() ?? 0))))->values();
         $departmentRows = Department::business()->get(['id', 'name', 'slug', 'parent_id', 'sort']);
@@ -211,27 +258,15 @@ class FashionOperationReportController extends Controller
             })
             ->whereNotNull('paid_at_utc')
             ->whereBetween('paid_at_utc', [$storageFrom, $storageTo]);
-        $personalOrderMetrics = collect();
-        if ($isPersonalMode) {
-            $timezoneMinutes = $this->timezoneOffsetMinutes($timezone);
-            $reportDateExpression = sprintf('DATE(DATE_ADD(paid_at_utc, INTERVAL %d MINUTE))', $timezoneMinutes - 480);
-            $personalOrderMetrics = (clone $ordersQuery)
-                ->selectRaw("assistant_domain_store_id, {$reportDateExpression} report_date, COUNT(*) order_count, COALESCE(SUM(total_amount),0) revenue")
-                ->groupBy('assistant_domain_store_id')
-                ->groupByRaw($reportDateExpression)
-                ->get()
-                ->keyBy(fn (FashionLogisticsOrder $order): string => (int) $order->assistant_domain_store_id.'|'.$order->report_date);
-            $orderMetrics = $personalOrderMetrics->groupBy('assistant_domain_store_id')->map(function ($metrics) {
-                return (object) [
-                    'order_count' => (int) $metrics->sum('order_count'),
-                    'revenue' => (float) $metrics->sum('revenue'),
-                ];
-            });
-        } else {
-            $orderMetrics = $ordersQuery
-                ->selectRaw('assistant_domain_store_id, COUNT(*) order_count, COALESCE(SUM(total_amount),0) revenue')
-                ->groupBy('assistant_domain_store_id')->get()->keyBy('assistant_domain_store_id');
-        }
+        $timezoneMinutes = $this->timezoneOffsetMinutes($timezone);
+        $reportDateExpression = sprintf('DATE(DATE_ADD(paid_at_utc, INTERVAL %d MINUTE))', $timezoneMinutes - 480);
+        $personalOrderMetrics = (clone $ordersQuery)
+            ->selectRaw("assistant_domain_store_id, {$reportDateExpression} report_date, COUNT(*) order_count, COALESCE(SUM(total_amount),0) revenue")
+            ->groupBy('assistant_domain_store_id')
+            ->groupByRaw($reportDateExpression)
+            ->get()
+            ->keyBy(fn (FashionLogisticsOrder $order): string => (int) $order->assistant_domain_store_id.'|'.$order->report_date);
+        $dailyMetricsByStore = $personalOrderMetrics->groupBy(fn (FashionLogisticsOrder $order): int => (int) $order->assistant_domain_store_id);
 
         $reports = FashionAdvertisingReport::query()
             ->where('project_code', $projectCode)
@@ -251,7 +286,7 @@ class FashionOperationReportController extends Controller
         $selectedDepartmentIds = $request->has('department_ids')
             ? collect($validated['department_ids'] ?? [])->map(fn ($id) => (int) $id)->intersect($fashionDepartmentIds)->unique()->values()->all()
             : [];
-        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($operators, $orderMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient): ?array {
+        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient): ?array {
             $operator = $operators->get($operatorId);
             if (! $operator) {
                 return null;
@@ -260,8 +295,11 @@ class FashionOperationReportController extends Controller
                 ?: $operator->departments->first(fn ($item) => $fashionDepartmentIds->contains((int) $item->id))
                 ?: $operator->departments->first(fn ($item) => (bool) ($item->pivot->is_primary ?? false))
                 ?: $operator->departments->first();
-            $storeRows = $operatorStores->map(function (AssistantDomainStore $store) use ($orderMetrics): array {
-                $metric = $orderMetrics->get($store->getKey());
+            $operatorLegacy = $legacyMetrics->get($operatorId, collect());
+            $legacyDates = $operatorLegacy->map(fn (LegacyOperationPerformance $row): string => $row->work_date->format('Y-m-d'))->unique();
+            $storeRows = $operatorStores->map(function (AssistantDomainStore $store) use ($dailyMetricsByStore, $legacyDates): array {
+                $metrics = $dailyMetricsByStore->get((int) $store->getKey(), collect())
+                    ->reject(fn (FashionLogisticsOrder $metric): bool => $legacyDates->contains((string) $metric->report_date));
 
                 $builder = mb_strtolower(trim((string) $store->site_builder));
 
@@ -273,8 +311,17 @@ class FashionOperationReportController extends Controller
                         'shopyy' => 'ShopYY',
                         default => (string) ($store->site_builder ?: '未填写'),
                     },
-                    'orders' => (int) ($metric->order_count ?? 0), 'revenue' => (float) ($metric->revenue ?? 0)];
+                    'orders' => (int) $metrics->sum('order_count'), 'revenue' => (float) $metrics->sum('revenue')];
             })->values();
+            if ($operatorLegacy->isNotEmpty()) {
+                $storeRows->push([
+                    'name' => '旧系统历史业绩',
+                    'domain' => $operatorLegacy->pluck('store_reference')->filter()->unique()->implode('；'),
+                    'site_builder' => '历史导入',
+                    'orders' => (int) $operatorLegacy->sum('orders'),
+                    'revenue' => round((float) $operatorLegacy->sum('sales_usd'), 2),
+                ]);
+            }
             $orderCount = (int) $storeRows->sum('orders');
             $revenue = round((float) $storeRows->sum('revenue'), 2);
             $operatorReports = $reports->get($operatorId, collect());
@@ -291,12 +338,13 @@ class FashionOperationReportController extends Controller
                 : ($operatorReports->contains('status', FashionAdvertisingReport::STATUS_PENDING) ? 'pending' : 'submitted');
             $hireDays = $operator->hired_at ? max(1, $operator->hired_at->diffInDays(CarbonImmutable::parse($dateTo)) + 1) : null;
             $position = (string) ($department?->pivot?->position ?: Department::POSITION_MEMBER);
-            $personalDays = $isPersonalMode ? $personalDates->map(function (string $date) use ($operatorStores, $operatorId, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $department): array {
+            $personalDays = $isPersonalMode ? $personalDates->map(function (string $date) use ($operatorStores, $operatorId, $personalOrderMetrics, $operatorLegacy, $reportsByOperatorDate, $profitCoefficient, $department): array {
                 $dayMetrics = $operatorStores->map(function (AssistantDomainStore $store) use ($personalOrderMetrics, $date) {
                     return $personalOrderMetrics->get((int) $store->getKey().'|'.$date);
                 })->filter();
-                $dayRevenue = round((float) $dayMetrics->sum('revenue'), 2);
-                $dayOrders = (int) $dayMetrics->sum('order_count');
+                $legacyDay = $operatorLegacy->filter(fn (LegacyOperationPerformance $row): bool => $row->work_date->format('Y-m-d') === $date);
+                $dayRevenue = round((float) $dayMetrics->sum('revenue') + (float) $legacyDay->sum('sales_usd'), 2);
+                $dayOrders = (int) $dayMetrics->sum('order_count') + (int) $legacyDay->sum('orders');
                 $dayReport = $reportsByOperatorDate->get($operatorId.'|'.$date);
                 $daySpend = $dayReport && in_array($dayReport->status, [FashionAdvertisingReport::STATUS_APPROVED, FashionAdvertisingReport::STATUS_REJECTED], true)
                     ? round((float) $dayReport->adSpendEntries->sum('actual_spend_usd'), 2)
@@ -323,6 +371,36 @@ class FashionOperationReportController extends Controller
                     default => '未提报',
                 }];
         })->filter()->values();
+
+        $unmatchedLegacyRows = $legacyRows->whereNull('admin_user_id')->groupBy('submitter_username')->map(function ($history) use ($isPersonalMode, $personalDates, $profitCoefficient, $departmentRows): array {
+            $first = $history->first();
+            $historicalDepartment = $departmentRows->first(fn (Department $department): bool => trim((string) $department->name) === trim((string) $first?->department_name));
+            $orders = (int) $history->sum('orders');
+            $revenue = round((float) $history->sum('sales_usd'), 2);
+            $personalDays = $isPersonalMode ? $personalDates->map(function (string $date) use ($history, $profitCoefficient): array {
+                $day = $history->filter(fn (LegacyOperationPerformance $row): bool => $row->work_date->format('Y-m-d') === $date);
+                $dayRevenue = round((float) $day->sum('sales_usd'), 2);
+                $dayOrders = (int) $day->sum('orders');
+                $profit = round($dayRevenue / $profitCoefficient, 2);
+                return ['date' => $date, 'order_count' => $dayOrders, 'revenue' => $dayRevenue, 'ad_spend' => 0.0,
+                    'roi' => null, 'roi_class' => '', 'profit' => $profit, 'profit_status' => $profit > 0 ? 'profit' : 'even'];
+            })->values() : collect();
+
+            return [
+                'department' => (string) ($first?->department_name ?: '历史部门'), 'department_id' => (int) ($historicalDepartment?->id ?? 0),
+                'operator' => (string) ($first?->employee_name ?: $first?->submitter_username ?: '历史账号'),
+                'is_resigned' => false, 'team_position' => Department::POSITION_MEMBER, 'team_rank' => 2,
+                'hired_at' => null, 'hire_days' => null,
+                'stores' => collect([['name' => '旧系统历史业绩',
+                    'domain' => $history->pluck('store_reference')->filter()->unique()->implode('；'),
+                    'site_builder' => '历史导入', 'orders' => $orders, 'revenue' => $revenue]]),
+                'order_count' => $orders, 'revenue' => $revenue, 'aov' => $orders > 0 ? $revenue / $orders : null,
+                'media' => collect(), 'ad_spend' => 0.0, 'roi' => null, 'roi_class' => '',
+                'personal_days' => $personalDays, 'submission_status' => 'not_submitted', 'submission_label' => '历史导入',
+            ];
+        })->when($visibleDepartmentIds !== null, fn ($rows) => $rows->filter(fn (array $row): bool => (int) $row['department_id'] > 0
+            && collect($visibleDepartmentIds)->contains((int) $row['department_id'])))->values();
+        $allRows = $allRows->concat($unmatchedLegacyRows)->values();
 
         $operatorOptions = $allRows->pluck('operator')->filter()->unique()->sort()->values();
 

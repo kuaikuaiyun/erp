@@ -9,6 +9,7 @@ use App\Models\FashionAdvertisingReport;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
+use App\Portals\Assistant\LegacyAdvertisingSpendRowsService;
 use App\Portals\Fashion\OperationProjectCatalog;
 use App\Portals\Logistics\StreamedXlsxWriter;
 use App\Portals\Operation\OperationReportMetricsService;
@@ -26,6 +27,7 @@ class AdvertisingSpendSummaryController extends Controller
         private readonly AssistantPortalAuthorizationService $authorization,
         private readonly AssistantStoreOwnerService $assistantStoreOwners,
         private readonly StreamedXlsxWriter $xlsxWriter,
+        private readonly LegacyAdvertisingSpendRowsService $legacySpendRows,
     ) {
     }
 
@@ -133,6 +135,7 @@ class AdvertisingSpendSummaryController extends Controller
                 ];
             })->all();
         })->values();
+        $legacyRows = $this->legacySpendRows->rows($dateFrom, $dateTo, $queryDepartmentIds, $fashionReports);
         $projectOptions = collect()
             ->when($reports->isNotEmpty(), fn ($options) => $options->put('shopify', 'Shopify订阅项目'))
             ->merge($fashionReports->pluck('project_code')->unique()->mapWithKeys(
@@ -140,7 +143,10 @@ class AdvertisingSpendSummaryController extends Controller
             ))
             ->sortBy(fn (string $label, string $code): int => (int) array_search($code, ['shopify', 'fuzhuang', 'danbao-general', 'baokuan-fashion', 'baokuan-general'], true))
             ->all();
-        $submittedRows = collect()->concat($shopifyRows)->concat($fashionRows)->values();
+        if ($legacyRows->isNotEmpty()) {
+            $projectOptions['danbao-general'] = OperationProjectCatalog::shortName('danbao-general').'项目';
+        }
+        $submittedRows = collect()->concat($shopifyRows)->concat($fashionRows)->concat($legacyRows)->values();
         $allRows = $submittedRows
             ->when($selectedProject !== '', fn ($rows) => $rows->where('project', $selectedProject))
             ->sortBy([
