@@ -327,19 +327,23 @@ class ReminderService
         $summary = null;
         if (in_array($rules[0]->type, ['recap', 'advertising'], true)) {
             $summary = $rules[0]->type === 'advertising'
-                ? app(ReminderAdvertisingService::class)->summary($rules, $date, $persist)
+                ? app(ReminderAdvertisingService::class)->summary($rules, $date)
                 : $this->recaps->summary($rules, $company, $date, $persist);
             $stats = array_diff_key($summary, ['departments' => true]);
-            foreach (['from', 'date'] as $key) { $stats[$key] = Carbon::parse($stats[$key])->format(__('asset_reminders.date_format', [], 'zh-CN')); }
+            foreach (array_intersect_key($stats, ['from' => true, 'date' => true]) as $key => $value) {
+                $stats[$key] = Carbon::parse($value)->format(__('asset_reminders.date_format', [], 'zh-CN'));
+            }
             $prefix = $rules[0]->type === 'advertising' ? 'advertising_' : '';
             $lines = [__('asset_reminders.message.'.$prefix.'stats', $stats, 'zh-CN'), __('asset_reminders.message.'.$prefix.'people', [], 'zh-CN')];
             $names = Department::whereIn('id', array_keys($summary['departments']))->pluck('name', 'id');
             foreach ($summary['departments'] as $id => $users) {
                 $lines[] = __('asset_reminders.message.department', ['department' => $this->safe($names[$id] ?? '#'.$id), 'count' => count($users), 'names' => implode('、', array_map(fn ($u) => $this->safe($u['name']), $users))], 'zh-CN');
             }
-            $lines[] = $summary['count'] === 0
-                ? __('asset_reminders.advertising_all_submitted', [], 'zh-CN')
-                : __('asset_reminders.message.'.$rules[0]->type.'_footer', [], 'zh-CN');
+            if ($summary['count'] === 0) {
+                $lines[] = __('asset_reminders.advertising_all_submitted', [], 'zh-CN');
+            } elseif ($rules[0]->type === 'recap') {
+                $lines[] = __('asset_reminders.message.recap_footer', [], 'zh-CN');
+            }
         } else {
             $lines = [__('asset_reminders.message.advertising_body', [], 'zh-CN')];
         }
@@ -461,11 +465,6 @@ class ReminderService
             try {
                 [, $company] = $this->runtime($rule);
                 $dayType = app(ReminderCalendarService::class)->dayType($rule, (int) $company->id, $now);
-                // Observe only configured sending days, even before today's first slot.
-                // Past rosters are never synthesized after deployment or downtime.
-                if (json_decode($rule->{$dayType.'_times'}, true) !== []) {
-                    app(ReminderAdvertisingService::class)->capture($rule, $now);
-                }
                 $times = json_decode($rule->{$dayType.'_times'}, true, 512, JSON_THROW_ON_ERROR);
                 $index = array_search($now->format('H:i'), $times, true);
                 if ($index !== false) {

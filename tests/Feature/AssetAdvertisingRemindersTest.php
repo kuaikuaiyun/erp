@@ -5,7 +5,6 @@ namespace Tests\Feature;
 require_once __DIR__.'/AssetRemindersTest.php';
 
 use App\Models\AdminUser;
-use App\Models\Department;
 use App\Portals\AssetManager\ReminderAdvertisingService;
 use App\Portals\AssetManager\ReminderService;
 use Illuminate\Support\Carbon;
@@ -18,7 +17,7 @@ class AssetAdvertisingRemindersTest extends TestCase
 {
     use AssetRemindersEnvironment;
 
-    private function report(AdminUser $owner, string $source = 'operation', string $date = '2026-11-19', array $extra = []): int
+    private function report(AdminUser $owner, string $source = 'operation', string $date = '2026-11-18', array $extra = []): int
     {
         $table = $source === 'operation' ? 'operation_reports' : 'fashion_advertising_reports';
         $key = $source === 'operation' ? 'operator_user_id' : 'submitter_id';
@@ -27,9 +26,9 @@ class AssetAdvertisingRemindersTest extends TestCase
         return DB::table($table)->insertGetId(array_replace($values, $extra));
     }
 
-    private function summary(object $rule, bool $persist = false): array
+    private function summary(object $rule): array
     {
-        return app(ReminderAdvertisingService::class)->summary([$rule], now('Asia/Shanghai'), $persist);
+        return app(ReminderAdvertisingService::class)->summary([$rule], now('Asia/Shanghai'));
     }
 
     public function test_any_of_five_systems_completes_member_and_all_statuses_count(): void
@@ -43,7 +42,7 @@ class AssetAdvertisingRemindersTest extends TestCase
         $summary = $this->summary($rule);
         $this->assertSame(1, $summary['count']);
         $this->assertSame([$missing->id], array_column($summary['departments'][$this->teamA->id], 'id'));
-        $this->assertSame(1, $summary['monthly_count']);
+        $this->assertSame('2026-11-18', $summary['date']);
         Http::assertNothingSent();
     }
 
@@ -53,12 +52,12 @@ class AssetAdvertisingRemindersTest extends TestCase
         $a = $this->reminderRule($group); $b = $this->reminderRule($group, ['department_id' => $this->teamB->id]);
         $member = $this->hrMember($this->teamA); $member->roles()->attach($this->teamB->id, ['position' => 'member']);
         $service = app(ReminderAdvertisingService::class);
-        $summary = $service->summary([$b, $a], now('Asia/Shanghai'), true);
-        $this->assertSame(1, $summary['count']); $this->assertSame(1, $summary['monthly_count']); $this->assertSame(1, $summary['monthly_people']);
+        $summary = $service->summary([$b, $a], now('Asia/Shanghai'));
+        $this->assertSame(1, $summary['count']);
         $this->assertSame([$this->teamA->id, $this->teamB->id], array_keys($summary['departments']));
         foreach ($summary['departments'] as $members) $this->assertSame([$member->id], array_column($members, 'id'));
         $this->report($member); $this->report($member, 'fuzhuang');
-        $completed = $service->summary([$a, $b], now('Asia/Shanghai'), false);
+        $completed = $service->summary([$a, $b], now('Asia/Shanghai'));
         $this->assertSame(0, $completed['count']); $this->assertSame([], $completed['departments']);
     }
 
@@ -69,8 +68,8 @@ class AssetAdvertisingRemindersTest extends TestCase
         $shared->roles()->attach($this->teamB->id, ['position' => 'member']);
         $shared->roles()->attach($this->outside->id, ['position' => 'member']);
         $single = $this->hrMember($this->teamA);
-        $summary = $this->summary($rule, true);
-        $this->assertSame(2, $summary['count']); $this->assertSame(2, $summary['monthly_count']); $this->assertSame(2, $summary['monthly_people']);
+        $summary = $this->summary($rule);
+        $this->assertSame(2, $summary['count']);
         $this->assertSame([$shared->id, $single->id], array_column($summary['departments'][$this->teamA->id], 'id'));
         $this->assertSame([$shared->id], array_column($summary['departments'][$this->teamB->id], 'id'));
         $this->assertArrayNotHasKey($this->outside->id, $summary['departments']);
@@ -80,22 +79,24 @@ class AssetAdvertisingRemindersTest extends TestCase
         $this->assertStringContainsString('Team B（1人）', $message);
         $this->report($shared, 'fuzhuang');
         $completed = $this->summary($rule);
-        $this->assertSame(1, $completed['count']); $this->assertSame(1, $completed['monthly_count']);
+        $this->assertSame(1, $completed['count']);
         $this->assertArrayNotHasKey($this->teamB->id, $completed['departments']);
         $this->assertSame([$single->id], array_column($completed['departments'][$this->teamA->id], 'id'));
     }
 
-    public function test_department_display_change_preserves_legacy_snapshots_and_unique_monthly_person_dates(): void
+    public function test_scheduled_reminder_runs_without_the_monthly_roster_table(): void
     {
-        $rule = $this->reminderRule($this->reminderGroup(), ['department_ids' => [$this->teamA->id, $this->teamB->id]]);
-        $shared = $this->hrMember($this->teamA); $shared->roles()->attach($this->teamB->id, ['position' => 'member']);
-        $this->summary($rule, true);
-        $before = DB::table('asset_advertising_reminder_days')->where('data_date', '2026-11-19')->value('snapshot');
-        $this->travelTo(Carbon::parse('2026-11-20 10:00', 'Asia/Shanghai'));
-        $summary = $this->summary($rule, true);
-        $this->assertSame(1, $summary['count']); $this->assertSame(2, $summary['monthly_count']); $this->assertSame(1, $summary['monthly_people']);
-        $this->assertCount(2, $summary['departments']);
-        $this->assertSame($before, DB::table('asset_advertising_reminder_days')->where('data_date', '2026-11-19')->value('snapshot'));
+        $this->reminderRule($this->reminderGroup());
+        $this->hrMember($this->teamA);
+        Schema::drop('asset_advertising_reminder_days');
+
+        $this->assertSame(0, app(ReminderService::class)->process(now('Asia/Shanghai')));
+        $run = DB::table('asset_reminder_runs')->first();
+        $this->assertSame('accepted', $run->status);
+        $this->assertSame('2026-11-19', $run->data_date);
+        $this->assertSame('2026-11-18', json_decode($run->snapshot, true)['date']);
+        $this->assertStringNotContainsString('本月当前仍未提交', $run->message);
+        $this->assertStringNotContainsString('统计期间', $run->message);
     }
 
     public function test_only_active_employed_selected_members_are_expected_without_order_requirements(): void
@@ -104,8 +105,8 @@ class AssetAdvertisingRemindersTest extends TestCase
         $eligible = $this->hrMember($this->teamA);
         $disabled = $this->hrMember($this->teamA); $disabled->forceFill(['status' => 0])->save();
         $resigned = $this->hrMember($this->teamA); $resigned->forceFill(['employment_status' => 'resigned'])->save();
-        $future = $this->hrMember($this->teamA); $future->forceFill(['hired_at' => '2026-11-20'])->save();
-        $departed = $this->hrMember($this->teamA); $departed->forceFill(['resigned_at' => '2026-11-19'])->save();
+        $newHire = $this->hrMember($this->teamA); $newHire->forceFill(['hired_at' => '2026-11-19'])->save();
+        $departed = $this->hrMember($this->teamA); $departed->forceFill(['resigned_at' => '2026-11-18'])->save();
         $this->hrMember($this->outside);
         $queries = []; DB::listen(function ($query) use (&$queries) { $queries[] = $query->sql; });
         $summary = $this->summary($rule);
@@ -130,7 +131,8 @@ class AssetAdvertisingRemindersTest extends TestCase
         $a = $this->hrMember($this->teamA); $b = $this->hrMember($this->teamA);
         // A clicked submit on B's behalf; only B has completed.
         $this->report($b, extra: ['submitted_by' => $a->id]);
-        $this->report($a, date: '2026-11-18');
+        $this->report($a, date: '2026-11-17');
+        $this->report($a, date: '2026-11-19');
         $deleted = $this->report($a, 'fuzhuang', extra: ['deleted_at' => now('UTC')]);
         $this->report($a, 'not-a-supported-system');
         $this->assertSame([$a->id], array_column($this->summary($rule)['departments'][$this->teamA->id], 'id'));
@@ -138,54 +140,40 @@ class AssetAdvertisingRemindersTest extends TestCase
         $this->assertSame(0, $this->summary($rule)['count']);
     }
 
-    public function test_monthly_counts_only_observed_days_and_late_submission_removes_missing_person_date(): void
+    public function test_current_department_and_account_changes_are_reflected_on_the_next_check(): void
     {
         $rule = $this->reminderRule($this->reminderGroup());
-        // Simulate an existing rule created before this feature was deployed.
-        DB::table('asset_reminder_rules')->where('id', $rule->id)->update(['starts_on' => '2026-11-01']);
-        $rule->starts_on = '2026-11-01';
-        $person = $this->hrMember($this->teamA);
-        $first = $this->summary($rule, true);
-        $this->assertSame('2026-11-19', $first['from']); $this->assertSame(1, $first['monthly_count']);
-        $this->travelTo(Carbon::parse('2026-11-20 10:00', 'Asia/Shanghai'));
-        $this->assertSame(2, $this->summary($rule, true)['monthly_count']);
-        $this->report($person, 'danbao-general', '2026-11-19');
-        $summary = $this->summary($rule);
-        $this->assertSame(1, $summary['monthly_count']); $this->assertSame(1, $summary['count']);
-        $this->report($person, 'operation', '2026-11-20');
-        $this->assertSame(0, $this->summary($rule)['monthly_count']);
-    }
+        $member = $this->hrMember($this->teamA);
+        $other = $this->hrMember($this->teamB);
+        $this->assertSame([$member->id], array_column($this->summary($rule)['departments'][$this->teamA->id], 'id'));
+        $member->forceFill(['status' => 0])->save();
+        $this->assertSame(0, $this->summary($rule)['count']);
 
-    public function test_today_roster_refreshes_but_new_members_do_not_rewrite_past_and_scope_removal_is_respected(): void
-    {
-        $rule = $this->reminderRule($this->reminderGroup());
-        $first = $this->hrMember($this->teamA); $this->summary($rule, true);
-        $this->travelTo(Carbon::parse('2026-11-20 10:00', 'Asia/Shanghai'));
-        $new = $this->hrMember($this->teamA); $summary = $this->summary($rule, true);
-        $this->assertSame(2, $summary['count']); $this->assertSame(3, $summary['monthly_count']);
-        $old = DB::table('asset_advertising_reminder_days')->where('data_date', '2026-11-19')->value('snapshot');
-        $this->assertSame([$first->id], array_column(json_decode($old, true), 'id'));
-        $new->forceFill(['status' => 0])->save();
-        $this->assertSame(1, $this->summary($rule, true)['count']);
         $rule->department_id = $this->teamB->id; $rule->department_ids = json_encode([$this->teamB->id]);
-        $this->assertSame(0, $this->summary($rule)['monthly_count']);
+        $this->assertSame([$other->id], array_column($this->summary($rule)['departments'][$this->teamB->id], 'id'));
     }
 
-    public function test_preview_uses_today_in_china_and_does_not_write_rosters_or_send_messages(): void
+    public function test_preview_checks_yesterday_in_china_across_month_boundary(): void
     {
-        $rule = $this->reminderRule($this->reminderGroup()); $person = $this->hrMember($this->teamA);
-        $this->travelTo(Carbon::parse('2026-11-19 16:05', 'UTC')); // November 20, 00:05 in China.
-        $this->report($person, date: '2026-11-19');
-        $response = $this->getJson($this->remindersUrl.'/rules/'.$rule->id.'/preview')->assertOk();
-        $this->assertStringContainsString('2026年11月20日', $response->json('message'));
-        $this->assertStringContainsString('本次未提交人数：1人', $response->json('message'));
+        $rule = $this->reminderRule($this->reminderGroup());
+        $person = $this->hrMember($this->teamA);
+        $this->travelTo(Carbon::parse('2026-11-30 16:05', 'UTC')); // December 1, 00:05 in China.
+        $this->report($person, date: '2026-11-30');
+        $this->report($this->hrMember($this->teamA), date: '2026-12-01');
+
+        $message = $this->getJson($this->remindersUrl.'/rules/'.$rule->id.'/preview')->assertOk()->json('message');
+        $this->assertStringContainsString('应提交报表日期：2026年11月30日', $message);
+        $this->assertStringContainsString('本次未提交人数：1人', $message);
+        $this->assertStringNotContainsString('本月当前仍未提交', $message);
+        $this->assertStringNotContainsString('统计期间', $message);
         $this->assertSame(0, DB::table('asset_advertising_reminder_days')->count());
         $this->assertSame(0, DB::table('asset_reminder_runs')->count()); Http::assertNothingSent();
     }
 
     public function test_every_round_rechecks_and_zero_missing_skips_real_send_but_explicit_test_is_allowed(): void
     {
-        $rule = $this->reminderRule($this->reminderGroup()); $person = $this->hrMember($this->teamA);
+        $rule = $this->reminderRule($this->reminderGroup(), ['starts_on' => '2026-11-19']);
+        $person = $this->hrMember($this->teamA);
         $service = app(ReminderService::class);
         $this->assertSame(0, $service->process(now('Asia/Shanghai')));
         $this->assertSame('accepted', DB::table('asset_reminder_runs')->first()->status);
@@ -196,6 +184,9 @@ class AssetAdvertisingRemindersTest extends TestCase
         $this->assertSame(0, $service->process(now('Asia/Shanghai'))); Http::assertSentCount(1);
         $this->postJson($this->remindersUrl.'/rules/'.$rule->id.'/test', ['confirmed' => true])->assertOk();
         Http::assertSentCount(2);
+        $testRun = DB::table('asset_reminder_runs')->where('is_test', true)->first();
+        $this->assertStringContainsString('应提交报表日期：2026年11月18日', $testRun->message);
+        $this->assertStringContainsString('本次未提交人数：0人', $testRun->message);
     }
 
     public function test_same_day_effective_rule_runs_and_missing_report_source_fails_closed(): void
@@ -230,12 +221,4 @@ class AssetAdvertisingRemindersTest extends TestCase
         $this->assertSame(0, DB::table('asset_advertising_reminder_days')->count());
     }
 
-    public function test_unchanged_mysql_formatted_roster_does_not_cause_minutely_writes(): void
-    {
-        $rule = $this->reminderRule($this->reminderGroup()); $this->hrMember($this->teamA);
-        $service = app(ReminderAdvertisingService::class); $roster = $service->capture($rule, now('Asia/Shanghai'));
-        DB::table('asset_advertising_reminder_days')->update(['snapshot' => json_encode($roster, JSON_PRETTY_PRINT), 'synced_at' => '2026-11-19 01:00:00']);
-        $service->capture($rule, now('Asia/Shanghai'));
-        $this->assertSame('2026-11-19 01:00:00', DB::table('asset_advertising_reminder_days')->value('synced_at'));
-    }
 }
