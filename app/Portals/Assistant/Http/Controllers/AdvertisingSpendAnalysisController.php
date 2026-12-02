@@ -234,22 +234,22 @@ class AdvertisingSpendAnalysisController extends Controller
             $columns,
             static function () use ($rows, $totalSpend): iterable {
                 foreach ($rows as $row) {
-                    $values = [
-                        $row['project_label'], $row['date'], $row['agency'], $row['media'],
-                        (float) $row['book_spend'], (float) $row['actual_spend'],
-                        $totalSpend > 0 ? (float) $row['actual_spend'] / $totalSpend : 0.0,
-                    ];
                     yield [
-                        'kind' => 'data',
+                        'kind' => 'report',
                         'height' => 22,
-                        'cells' => array_map(
-                            static fn (mixed $value): array => [
-                                'value' => $value,
-                                'type' => is_float($value) ? 'number' : 'string',
-                                'align' => is_float($value) ? 'right' : 'left',
+                        'cells' => [
+                            ['value' => $row['project_label'], 'type' => 'string'],
+                            ['value' => $row['date'], 'type' => 'string', 'align' => 'center'],
+                            ['value' => $row['agency'], 'type' => 'string'],
+                            ['value' => $row['media'], 'type' => 'string'],
+                            ['value' => (float) $row['book_spend'], 'type' => 'money', 'align' => 'right'],
+                            ['value' => (float) $row['actual_spend'], 'type' => 'money', 'align' => 'right'],
+                            [
+                                'value' => $totalSpend > 0 ? (float) $row['actual_spend'] / $totalSpend : 0.0,
+                                'type' => 'percentage',
+                                'align' => 'right',
                             ],
-                            $values,
-                        ),
+                        ],
                     ];
                 }
             },

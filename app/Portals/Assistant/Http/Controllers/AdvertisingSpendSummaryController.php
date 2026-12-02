@@ -219,22 +219,22 @@ class AdvertisingSpendSummaryController extends Controller
             $columns,
             static function () use ($rows): iterable {
                 foreach ($rows as $row) {
-                    $values = [
-                        $row['project_label'], $row['date'], $row['operator_name'], $row['agency'], $row['media'],
-                        $row['account_name'], $row['account_number'], (float) $row['book_spend'],
-                        (float) $row['settlement_coefficient'], (float) $row['handling_fee'], (float) $row['actual_spend'],
-                    ];
                     yield [
-                        'kind' => 'data',
+                        'kind' => 'report',
                         'height' => 22,
-                        'cells' => array_map(
-                            static fn (mixed $value): array => [
-                                'value' => $value,
-                                'type' => is_float($value) ? 'number' : 'string',
-                                'align' => is_float($value) ? 'right' : 'left',
-                            ],
-                            $values,
-                        ),
+                        'cells' => [
+                            ['value' => $row['project_label'], 'type' => 'string'],
+                            ['value' => $row['date'], 'type' => 'string', 'align' => 'center'],
+                            ['value' => $row['operator_name'], 'type' => 'string'],
+                            ['value' => $row['agency'], 'type' => 'string'],
+                            ['value' => $row['media'], 'type' => 'string'],
+                            ['value' => $row['account_name'], 'type' => 'string'],
+                            ['value' => $row['account_number'], 'type' => 'string'],
+                            ['value' => (float) $row['book_spend'], 'type' => 'money', 'align' => 'right'],
+                            ['value' => (float) $row['settlement_coefficient'], 'type' => 'decimal', 'align' => 'right'],
+                            ['value' => (float) $row['handling_fee'], 'type' => 'money', 'align' => 'right'],
+                            ['value' => (float) $row['actual_spend'], 'type' => 'money', 'align' => 'right'],
+                        ],
                     ];
                 }
             },

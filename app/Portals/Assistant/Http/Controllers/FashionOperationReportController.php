@@ -71,6 +71,19 @@ class FashionOperationReportController extends Controller
             'personal_range' => ['nullable', Rule::in(['7', '14', 'custom'])],
             'profit_coefficient' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
         ]);
+        if (! $request->boolean('_report_async')) {
+            $reportRoute = $isDashboard
+                ? 'operation-dashboard.fashion-operation-reports.index'
+                : 'assistant.fashion-operation-reports.index';
+
+            return view('portals.assistant.fashion-operation-reports.lazy-loading', [
+                'portal' => $context['portal']->loadMissing('menus'),
+                'user' => $context['user'],
+                'reportLoadUrl' => route($reportRoute, array_merge($request->query(), ['_report_async' => 1])),
+                'reportProjectLabel' => OperationProjectCatalog::shortName($projectCode),
+            ]);
+        }
+        $request->query->remove('_report_async');
         $timezone = (string) ($validated['timezone'] ?? '-08:00');
         $excludeResigned = (bool) ($validated['exclude_resigned'] ?? false);
         $displayMode = (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
