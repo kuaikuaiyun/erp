@@ -17,6 +17,7 @@ use App\Portals\Aikaipin\AikaipinProductLibraryStorageService;
 use App\Portals\Operation\AiProductShopifyPublisher;
 use App\Portals\ProductRequests\ProductRequestAccessService;
 use App\Services\AiProductListingPushService;
+use App\Services\AiProductPlacementTrackingService;
 use App\Services\OperatorMaterialVideoNotificationService;
 use App\Support\BrowserCompatibleVideoService;
 use App\Support\PrivateVideoResponse;
@@ -43,6 +44,7 @@ class OperationAiProductLibraryController extends Controller
         private readonly ProductRequestAccessService $access,
         private readonly AiProductShopifyPublisher $shopifyPublisher,
         private readonly AiProductListingPushService $listingPush,
+        private readonly AiProductPlacementTrackingService $placementTracking,
         private readonly OperatorMaterialVideoNotificationService $materialVideoNotifications,
         private readonly BrowserCompatibleVideoService $browserCompatibleVideo,
         private readonly PrivateVideoResponse $privateVideoResponse,
@@ -888,6 +890,7 @@ class OperationAiProductLibraryController extends Controller
                     'published_at' => now(),
                 ]);
                 $this->listingPush->completeForPublication($product, $user, $publication);
+                $this->placementTracking->syncSuccessfulPublication($publication->refresh());
                 $successes[] = (string) ($store->shop_name ?: $store->domain);
             } catch (Throwable $exception) {
                 report($exception);
