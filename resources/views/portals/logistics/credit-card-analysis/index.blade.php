@@ -28,7 +28,8 @@
 @push('styles')
 <link rel="stylesheet" href="{{ $origin }}/css/frontend-list-template.css?v=20261123-19">
 <link rel="stylesheet" href="{{ $origin }}/assets/erp/logistics.css?v=20261109-1">
-<link rel="stylesheet" href="{{ $origin }}/assets/erp/credit-card-analysis.css?v=20261124-7">
+<link rel="stylesheet" href="{{ $origin }}/assets/erp/credit-card-analysis.css?v=20261203-1">
+<link rel="stylesheet" href="{{ $origin }}/assets/erp/logistics-horizontal-slider.css?v=1">
 @endpush
 
 @section('content')
@@ -76,7 +77,7 @@
             <div class="flt-selection">{{ __('frontend_list_template.records', ['count' => $records->total()]) }}</div>
             <div class="flt-toolbar-actions"><button class="flt-btn flt-primary" type="button" data-toggle="modal" data-target="#ca-export-modal"><i class="fa fa-download" aria-hidden="true"></i> {{ __('logistics.common.export') }}</button></div>
         </div>
-        <div class="box-body table-responsive no-padding flt-table-scroll credit-card-analysis-scroll" data-logistics-list-scrollbars tabindex="0">
+        <div id="credit-card-analysis-table-scroll" class="box-body table-responsive no-padding flt-table-scroll credit-card-analysis-scroll" data-logistics-list-scrollbars tabindex="0">
             <table class="table table-hover logistics-table credit-card-analysis-table">
                 <thead><tr><th class="ca-dispute-select-cell"><input id="ca-check-all" type="checkbox" aria-label="{{ $t('select_all') }}"></th>@foreach($columns as $column)<th>{{ $t('columns.'.$column) }}</th>@endforeach</tr></thead>
                 <tbody>@forelse($records as $record)
@@ -103,6 +104,9 @@
                 @empty<tr><td colspan="10" class="text-center ca-empty">{{ $t('empty') }}</td></tr>@endforelse</tbody>
             </table>
         </div>
+        @if($records->isNotEmpty())
+            <input class="logistics-horizontal-slider" type="range" min="0" max="0" value="0" aria-controls="credit-card-analysis-table-scroll" aria-label="{{ $t('horizontal_scroll') }}" hidden>
+        @endif
             <div class="flt-pagination ca-pagination">
                 <span class="ca-pagination-summary">{{ __('logistics.orders.list.page_summary', ['first' => $records->firstItem() ?? 0, 'last' => $records->lastItem() ?? 0, 'total' => $records->total()]) }}</span>
                 <div class="ca-pagination-actions">
@@ -190,6 +194,7 @@
 
 @push('scripts')
     <script src="{{ $origin }}/assets/erp/logistics-list-scrollbars.js?v=5" defer></script>
+    <script src="{{ $origin }}/assets/erp/logistics-horizontal-slider.js?v=1" defer></script>
 <script src="{{ $origin }}/assets/erp/shopify-orders-filters.js?v=7" defer></script>
 <script src="{{ $origin }}/assets/erp/credit-card-analysis.js?v=20261123-1"></script>
 @endpush

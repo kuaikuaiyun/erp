@@ -63,7 +63,8 @@
 @push('styles')
 <link rel="stylesheet" href="{{ $origin }}/css/frontend-list-template.css?v=20261123-19">
     <link rel="stylesheet" href="{{ $origin }}/assets/erp/logistics.css?v=20261109-1">
-    <link rel="stylesheet" href="{{ $origin }}/assets/erp/paypal-dispute-analysis.css?v=20261203-2">
+    <link rel="stylesheet" href="{{ $origin }}/assets/erp/paypal-dispute-analysis.css?v=20261203-3">
+    <link rel="stylesheet" href="{{ $origin }}/assets/erp/logistics-horizontal-slider.css?v=1">
 @endpush
 
 @section('content')
@@ -95,7 +96,7 @@
                 <div class="flt-selection">{{ __('frontend_list_template.records', ['count' => $disputes->total()]) }}</div>
                 <div class="flt-toolbar-actions"><button class="flt-btn flt-primary" type="button" data-toggle="modal" data-target="#paypal-dispute-export-modal"><i class="fa fa-download" aria-hidden="true"></i> {{ __('logistics.common.export') }}</button></div>
             </div>
-            <div class="box-body table-responsive no-padding flt-table-scroll paypal-dispute-scroll" data-logistics-list-scrollbars tabindex="0">
+            <div id="paypal-dispute-table-scroll" class="box-body table-responsive no-padding flt-table-scroll paypal-dispute-scroll" data-logistics-list-scrollbars tabindex="0">
                 <table class="table table-hover logistics-table paypal-dispute-table">
                     <thead><tr><th class="pd-dispute-select-cell"><input id="paypal-dispute-check-all" type="checkbox" aria-label="全选当前页"></th><th>基本信息</th><th>订单信息</th><th>客户留言</th><th>金额信息</th><th>订阅信息</th><th>纠纷信息</th><th>物流信息</th><th>商品信息</th><th>处理结果</th><th>操作</th></tr></thead>
                     <tbody>@forelse($disputes as $dispute)
@@ -230,7 +231,7 @@
                 </table>
             </div>
             @if($disputes->isNotEmpty())
-                <input class="pd-fixed-scrollbar" type="range" min="0" max="0" value="0" aria-label="{{ __('logistics.paypal_dispute_analysis.horizontal_scroll') }}" hidden>
+                <input class="logistics-horizontal-slider" type="range" min="0" max="0" value="0" aria-controls="paypal-dispute-table-scroll" aria-label="{{ __('logistics.paypal_dispute_analysis.horizontal_scroll') }}" hidden>
             @endif
             <div class="flt-pagination pd-pagination">
                 <span class="pd-pagination-summary">{{ __('logistics.orders.list.page_summary', ['first' => $disputes->firstItem() ?? 0, 'last' => $disputes->lastItem() ?? 0, 'total' => $disputes->total()]) }}</span>
@@ -320,69 +321,9 @@
 
 @push('scripts')
     <script src="{{ $origin }}/assets/erp/logistics-list-scrollbars.js?v=5" defer></script>
+    <script src="{{ $origin }}/assets/erp/logistics-horizontal-slider.js?v=1" defer></script>
 <script src="{{ $origin }}/assets/erp/shopify-orders-filters.js?v=7" defer></script>
 <script>
-    (function () {
-        const area = document.querySelector('.paypal-dispute-scroll');
-        const bar = document.querySelector('.pd-fixed-scrollbar');
-        if (!area || !bar) return;
-
-        let layoutFrame = 0;
-        let scrollFrame = 0;
-
-        // Anchor to the viewport even when the portal shell is translated by its sidebar.
-        document.body.appendChild(bar);
-
-        function syncBar() {
-            if (bar.hidden || scrollFrame) return;
-            const position = Math.round(area.scrollLeft);
-            if (bar.valueAsNumber !== position) bar.valueAsNumber = position;
-        }
-
-        function update() {
-            layoutFrame = 0;
-            const viewport = document.documentElement;
-            const bounds = area.getBoundingClientRect();
-            const left = Math.max(0, Math.ceil(bounds.left));
-            const visibleWidth = area.clientWidth;
-            const width = Math.min(viewport.clientWidth, Math.floor(bounds.left + visibleWidth)) - left;
-            const overflow = area.scrollWidth - visibleWidth;
-            bar.hidden = overflow <= 0 || width <= 0 || bounds.top >= viewport.clientHeight || bounds.bottom <= viewport.clientHeight;
-            if (bar.hidden) return;
-
-            const thumbWidth = Math.min(width, Math.max(24, Math.round(width * visibleWidth / area.scrollWidth)));
-            bar.style.left = `${left}px`;
-            bar.style.width = `${width}px`;
-            bar.style.setProperty('--pd-scroll-thumb-width', `${thumbWidth}px`);
-            bar.max = String(overflow);
-            syncBar();
-        }
-
-        function scheduleUpdate(event) {
-            if (event?.target === area || layoutFrame) return;
-            layoutFrame = window.requestAnimationFrame(update);
-        }
-
-        area.addEventListener('scroll', syncBar, { passive: true });
-        bar.addEventListener('input', function () {
-            if (scrollFrame) return;
-            scrollFrame = window.requestAnimationFrame(function () {
-                scrollFrame = 0;
-                area.scrollLeft = bar.valueAsNumber;
-            });
-        });
-
-        window.addEventListener('scroll', scheduleUpdate, { capture: true, passive: true });
-        window.addEventListener('resize', scheduleUpdate, { passive: true });
-        window.addEventListener('pageshow', scheduleUpdate);
-        if (window.ResizeObserver) {
-            const observer = new ResizeObserver(() => scheduleUpdate());
-            observer.observe(area);
-            observer.observe(area.querySelector('table'));
-        }
-        scheduleUpdate();
-    }());
-
     (function () {
         var form = document.getElementById('paypal-dispute-export-form');
         var selectAll = document.getElementById('paypal-dispute-check-all');

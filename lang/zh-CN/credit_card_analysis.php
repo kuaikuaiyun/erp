@@ -2,6 +2,7 @@
 
 return [
     'menu'=>'信用卡分析', 'title'=>'信用卡分析', 'subtitle'=>'信用卡预警、客服退款、争议与订单物流关联明细',
+    'horizontal_scroll'=>'横向滚动信用卡分析列表',
     'filters'=>'筛选条件', 'query'=>'查询', 'reset'=>'重置', 'all'=>'全部', 'yes'=>'是', 'no'=>'否',
     'unknown'=>'—', 'unmatched'=>'未匹配', 'matched'=>'已匹配', 'unhandled'=>'未处理', 'handled'=>'已处理',
     'unchanged'=>'不修改', 'not_modified'=>'未修改', 'to'=>'至', 'minimum'=>'最低', 'maximum'=>'最高',
