@@ -113,15 +113,14 @@ final class WorkOrderController extends Controller
         return $this->json(['id' => $order->getKey()], 202);
     }
 
-    public function show(Request $request, int $order): JsonResponse
+    public function show(int $order): JsonResponse
     {
         $ticket = $this->owned($order);
-        $input = $request->validate(['after' => 'nullable|integer|min:0|max:9007199254740991']);
         $history = [];
         $error = null;
         if ($ticket->remote_id) {
             try {
-                $history = $this->client->history($ticket, (int) ($input['after'] ?? 0));
+                $history = $this->client->timeline($ticket);
                 $this->updateSnapshot($ticket, $history['ticket']);
             } catch (RemoteWorkOrderException $exception) {
                 $error = __('work_orders.errors.'.$exception->reason);
@@ -138,14 +137,10 @@ final class WorkOrderController extends Controller
                 ...$this->summary($ticket),
                 'description' => $ticket->description,
                 'requesterName' => $ticket->requester_name,
-                'assigneeName' => data_get($history, 'ticket.assigneeName'),
                 'estimatedMinutes' => data_get($history, 'ticket.estimatedMinutes'),
                 'dueAt' => data_get($history, 'ticket.dueAt'),
             ],
             'items' => $history['items'] ?? [],
-            'nextAfter' => $history['nextAfter'] ?? null,
-            'currentResult' => $ticket->submission_id && data_get($history, 'ticket.latest.submissionId') === $ticket->submission_id
-                ? data_get($history, 'ticket.latest') : null,
             'error' => $error,
             'canReview' => $error === null && $ticket->remote_status === 'inReview' && $ticket->submission_id && ! $review,
             'submissionId' => $ticket->submission_id,
@@ -220,7 +215,7 @@ final class WorkOrderController extends Controller
         $ticket = $this->owned($order);
         abort_unless($ticket->remote_id && $event >= 1, 404);
         try {
-            $page = $this->client->history($ticket, $event - 1);
+            $page = $this->client->history($ticket, $event - 1, 1);
             $item = $page['items'][0] ?? [];
             abort_unless(($item['id'] ?? null) === $event
                 && collect($item['attachments'] ?? [])->contains(fn ($attachment) => ($attachment['id'] ?? null) === $file), 404);

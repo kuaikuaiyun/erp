@@ -139,6 +139,41 @@ final class WorkOrderIntegrationTest extends TestCase
         $this->assertNotSame($reviewRequests[0]['eventId'], $reviewRequests[1]['eventId']);
     }
 
+    public function test_timeline_reads_later_pages_before_sorting_and_hides_assignment_events(): void
+    {
+        $this->actingAs($this->account(11), 'admin');
+        $id = $this->createOrder();
+        $order = WorkOrder::findOrFail($id);
+        $order->update(['remote_id' => 42, 'remote_number' => 'WO-000042']);
+        $ticket = [
+            'id' => 42, 'number' => 'WO-000042', 'sourceTicketId' => $order->source_id,
+            'status' => 'closed', 'updatedAt' => 4000, 'estimatedMinutes' => 2894,
+            'assigneeName' => 'Hidden',
+        ];
+        Http::fake(function (Request $request) use ($ticket) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);
+            $first = $query['after'] === '0';
+            return Http::response(['code' => 0, 'data' => [
+                'ticket' => $ticket,
+                'items' => $first ? [
+                    ['id' => 1, 'occurredAt' => 1000, 'kind' => 'created'],
+                    ['id' => 2, 'occurredAt' => 2000, 'kind' => 'assigned'],
+                ] : [
+                    ['id' => 3, 'occurredAt' => 4000, 'kind' => 'reassigned'],
+                    ['id' => 4, 'occurredAt' => 4000, 'kind' => 'submitted'],
+                    ['id' => 5, 'occurredAt' => 4000, 'kind' => 'approved'],
+                ],
+                'nextAfter' => $first ? 2 : null,
+            ]]);
+        });
+
+        $this->getJson('/work-orders/'.$id)->assertOk()
+            ->assertJsonPath('items.0.id', 5)->assertJsonPath('items.1.id', 4)->assertJsonPath('items.2.id', 1)
+            ->assertJsonCount(3, 'items')->assertJsonPath('ticket.estimatedMinutes', 2894)
+            ->assertJsonMissingPath('ticket.assigneeName');
+        Http::assertSentCount(2);
+    }
+
     public function test_retry_preserves_the_exact_outgoing_request_after_failure(): void
     {
         $this->actingAs($this->account(11), 'admin');

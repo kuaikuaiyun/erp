@@ -26,6 +26,8 @@
     let mode = 'detail';
     let listVersion = 0;
     let detailVersion = 0;
+    const historyPageSize = 20;
+    let historyLimit = historyPageSize;
     let mutating = false;
     let dirty = false;
 
@@ -145,10 +147,23 @@
         selected = id;
         mode = 'detail';
         current = null;
+        historyLimit = historyPageSize;
         dirty = false;
         drawList();
         detail.replaceChildren(element('p', 'erp-wo-empty', strings.loading));
+        detail.scrollTop = 0;
         loadDetail();
+    }
+
+    function duration(minutes) {
+        const days = Math.floor(minutes / 1440);
+        const hours = Math.floor(minutes % 1440 / 60);
+        const rest = minutes % 60;
+        return [
+            days && format('days', { count: days }),
+            hours && format('hours', { count: hours }),
+            (rest || !minutes) && format('minutes', { count: rest }),
+        ].filter(Boolean).join(' ');
     }
 
     function renderDetail() {
@@ -157,19 +172,19 @@
             return;
         }
         const { ticket, deliveries } = current;
-        const card = element('article', 'erp-wo-card');
-        card.append(element('h3', '', ticket.title));
+        const card = element('article', 'erp-wo-card erp-wo-summary');
+        const heading = element('div', 'erp-wo-summary-heading');
+        heading.append(element('h3', '', ticket.title), status(ticket));
         const meta = element('div', 'erp-wo-meta');
         if (ticket.number) meta.append(element('span', '', ticket.number));
-        meta.append(status(ticket), element('span', '', date(ticket.requestedAt)));
+        meta.append(element('span', '', date(ticket.requestedAt)));
         const parties = element('p', 'erp-wo-meta');
         parties.append(element('span', '', strings.requester + ' · ' + ticket.requesterName));
-        if (ticket.assigneeName) parties.append(element('span', '', strings.assignee + ' · ' + ticket.assigneeName));
         if (ticket.estimatedMinutes != null) {
-            parties.append(element('span', '', strings.estimate + ' · ' + format('minutes', { count: ticket.estimatedMinutes })));
+            parties.append(element('strong', 'erp-wo-estimate', strings.estimate + ' · ' + duration(ticket.estimatedMinutes)));
         }
         if (ticket.dueAt) parties.append(element('span', '', strings.due + ' · ' + date(ticket.dueAt)));
-        card.append(meta, parties, element('p', 'erp-wo-copy', ticket.description));
+        card.append(heading, meta, parties, element('p', 'erp-wo-copy', ticket.description));
         const blocks = [card];
         for (const delivery of deliveries) {
             const deliveryCard = element('div', 'erp-wo-card erp-wo-delivery');
@@ -181,24 +196,26 @@
             if (delivery.canRetry) deliveryCard.append(button(strings.retry, () => retry(delivery.id)));
             blocks.push(deliveryCard);
         }
-        blocks.push(element('h4', '', strings.timeline));
+        const toolbar = element('div', 'erp-wo-timeline-heading');
+        toolbar.append(element('h4', '', strings.timeline));
+        if (current.canReview) {
+            const actions = element('div', 'erp-wo-form-actions');
+            actions.append(button(strings.return, () => review('returned')), button(strings.approve, () => review('approved'), true));
+            toolbar.append(actions);
+        }
+        blocks.push(toolbar);
         if (current.items.length) {
             const timeline = element('ol', 'erp-wo-timeline');
-            for (const item of current.items) timeline.append(historyItem(item));
+            for (const item of current.items.slice(0, historyLimit)) timeline.append(historyItem(item));
             blocks.push(timeline);
         } else {
             blocks.push(element('p', 'erp-wo-empty', current.error || strings.history_empty));
         }
-        if (current.nextAfter) blocks.push(button(strings.load_more, () => loadDetail(current.nextAfter)));
-        if (current.currentResult && !current.items.some(item => item.id === current.currentResult.id)) {
-            const result = element('ol', 'erp-wo-timeline');
-            result.append(historyItem(current.currentResult));
-            blocks.push(result);
-        }
-        if (current.canReview) {
-            const actions = element('div', 'erp-wo-form-actions');
-            actions.append(button(strings.return, () => review('returned')), button(strings.approve, () => review('approved'), true));
-            blocks.push(actions);
+        if (current.items.length > historyLimit) {
+            blocks.push(button(strings.load_more, () => {
+                historyLimit += historyPageSize;
+                renderDetail();
+            }));
         }
         detail.replaceChildren(...blocks);
     }
@@ -206,18 +223,33 @@
     function historyItem(item) {
         const card = element('li', 'erp-wo-card');
         card.append(element('h4', '', strings.events[item.kind] || strings.timeline));
-        const meta = [item.actorName, item.assigneeName, date(item.occurredAt)];
-        if (item.estimatedMinutes != null) meta.push(format('minutes', { count: item.estimatedMinutes }));
+        const meta = [item.actorName, date(item.occurredAt)];
+        if (item.estimatedMinutes != null) meta.push(duration(item.estimatedMinutes));
         if (item.reasonType && strings.reason_types[item.reasonType]) meta.push(strings.reason_types[item.reasonType]);
         card.append(element('div', 'erp-wo-meta', meta.filter(Boolean).join(' · ')));
-        if (item.text) card.append(element('p', 'erp-wo-copy', item.text));
+        if (item.text && !(item.kind === 'created' && item.text === current.ticket.description)) {
+            card.append(element('p', 'erp-wo-copy', item.text));
+        }
         if (item.attachments?.length) {
             const links = element('div', 'erp-wo-attachments');
             for (const attachment of item.attachments) {
-                const link = element('a', '', attachment.name);
+                const link = element('a', 'erp-wo-attachment');
                 link.href = base + '/' + selected + '/events/' + item.id + '/attachments/' + encodeURIComponent(attachment.id);
                 link.target = '_blank';
                 link.rel = 'noopener';
+                link.title = format('view_image', { name: attachment.name });
+                const thumbnail = element('img');
+                thumbnail.alt = attachment.name;
+                thumbnail.loading = 'lazy';
+                thumbnail.decoding = 'async';
+                const filename = element('span', '', attachment.name);
+                filename.hidden = true;
+                thumbnail.addEventListener('error', () => {
+                    thumbnail.hidden = true;
+                    filename.hidden = false;
+                }, { once: true });
+                link.append(thumbnail, filename);
+                thumbnail.src = link.href;
                 links.append(link);
             }
             card.append(links);
@@ -225,20 +257,13 @@
         return card;
     }
 
-    async function loadDetail(after = 0) {
+    async function loadDetail() {
         if (!selected || mode !== 'detail') return;
         const reading = ++detailVersion;
         const id = selected;
         try {
-            const data = await request('/' + id + (after ? '?after=' + after : ''));
+            const data = await request('/' + id);
             if (reading !== detailVersion || mode !== 'detail' || id !== selected) return;
-            if (after && current) {
-                if (data.error) {
-                    say(data.error, true);
-                    return;
-                }
-                data.items = [...current.items, ...data.items];
-            }
             current = data;
             renderDetail();
         } catch (error) {

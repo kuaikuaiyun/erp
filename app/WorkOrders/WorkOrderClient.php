@@ -16,16 +16,43 @@ final class WorkOrderClient
         return $this->data($this->send(fn () => $this->client()->get('/tickets', $query)));
     }
 
-    public function history(WorkOrder $order, int $after = 0): array
+    public function history(WorkOrder $order, int $after = 0, int $limit = 100): array
     {
         $path = $this->ticketPath($order).'/history';
-        $data = $this->data($this->send(fn () => $this->client()->get($path, ['after' => $after, 'limit' => 50])));
+        $data = $this->data($this->send(fn () => $this->client()->get($path, ['after' => $after, 'limit' => $limit])));
         $this->assertTicket($order, $data['ticket'] ?? []);
         if (! is_array($data['items'] ?? null) || ! array_is_list($data['items'])) {
             throw new RemoteWorkOrderException('invalid_response', true);
         }
 
         return $data;
+    }
+
+    public function timeline(WorkOrder $order): array
+    {
+        $items = [];
+        $after = 0;
+        do {
+            $page = $this->history($order, $after);
+            foreach ($page['items'] as $item) {
+                if (! is_array($item) || ! is_int($item['id'] ?? null) || ! is_int($item['occurredAt'] ?? null)) {
+                    throw new RemoteWorkOrderException('invalid_response', true);
+                }
+                if (! in_array($item['kind'] ?? null, ['assigned', 'reassigned'], true)) {
+                    $items[$item['id']] = $item;
+                }
+            }
+            $next = $page['nextAfter'] ?? null;
+            if ($next !== null && (! is_int($next) || $next <= $after)) {
+                throw new RemoteWorkOrderException('invalid_response', true);
+            }
+            $after = $next;
+        } while ($after !== null);
+
+        usort($items, fn (array $left, array $right): int =>
+            [$right['occurredAt'], $right['id']] <=> [$left['occurredAt'], $left['id']]);
+
+        return ['ticket' => $page['ticket'], 'items' => $items];
     }
 
     public function create(WorkOrder $order, array $payload): array

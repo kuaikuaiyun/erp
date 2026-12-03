@@ -1,5 +1,5 @@
 @if (config('work_orders.enabled') && $workOrderUser?->isAdministrator() && (int) $workOrderUser->status === \App\Models\AdminUser::STATUS_ACTIVE)
-    <link rel="stylesheet" href="/css/erp-work-orders.css?v=1">
+    <link rel="stylesheet" href="/css/erp-work-orders.css?v=2">
     <dialog id="erp-work-orders-dialog" class="erp-wo-dialog" aria-labelledby="erp-wo-title"
         data-work-orders-base="{{ route('work-orders.index', [], false) }}">
         <div hidden data-wo-text>{{ json_encode(__('work_orders'), JSON_UNESCAPED_UNICODE) }}</div>
@@ -72,5 +72,5 @@
             </form>
         </template>
     </dialog>
-    <script defer src="/js/erp-work-orders.js?v=1"></script>
+    <script defer src="/js/erp-work-orders.js?v=2"></script>
 @endif
