@@ -33,14 +33,9 @@ class AiProductShopifyPublisher
         string $status,
         ?AikaipinProductPage $productPage = null,
     ): array {
-        $grantedScopes = $this->grantedScopes($store, $actor);
-        if (! $grantedScopes->contains('write_products')) {
-            // The scope is fixed in Shopify Dev Dashboard, not in Laravel. Expire the
-            // current read-only token and immediately retry once. This lets a newly
-            // saved Shopify permission take effect without waiting for token expiry.
-            $this->expireAccessToken($store, $grantedScopes->all());
-            $grantedScopes = $this->grantedScopes($store, $actor);
-        }
+        // Start every publish operation with a newly issued Client Credentials
+        // token. Subsequent API calls in this operation reuse that token.
+        $grantedScopes = $this->grantedScopes($store, $actor, true);
         if (! $grantedScopes->contains('write_products')) {
             $this->expireAccessToken($store, $grantedScopes->all());
 
@@ -1493,12 +1488,18 @@ GRAPHQL;
     }
 
     /** @return Collection<int, string> */
-    private function grantedScopes(AssistantDomainStore $store, AdminUser $actor): Collection
+    private function grantedScopes(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        bool $forceTokenRefresh = false,
+    ): Collection
     {
         $response = $this->shopify->graphqlForStore(
             $store,
             $actor,
             'query AiProductPublishScopes { currentAppInstallation { accessScopes { handle } } }',
+            [],
+            $forceTokenRefresh,
         );
 
         return collect(Arr::get($response, 'data.currentAppInstallation.accessScopes', []))
