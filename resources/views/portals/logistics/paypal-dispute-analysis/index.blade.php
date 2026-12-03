@@ -63,7 +63,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ $origin }}/css/frontend-list-template.css?v=20261123-19">
     <link rel="stylesheet" href="{{ $origin }}/assets/erp/logistics.css?v=20261109-1">
-    <link rel="stylesheet" href="{{ $origin }}/assets/erp/paypal-dispute-analysis.css?v=20261130-1">
+    <link rel="stylesheet" href="{{ $origin }}/assets/erp/paypal-dispute-analysis.css?v=20261203-1">
 @endpush
 
 @section('content')
@@ -229,6 +229,11 @@
                     @empty<tr><td colspan="11" class="text-center text-muted">暂无 PayPal 争议记录</td></tr>@endforelse</tbody>
                 </table>
             </div>
+            @if($disputes->isNotEmpty())
+                <div class="pd-fixed-scrollbar" role="region" aria-label="{{ __('logistics.paypal_dispute_analysis.horizontal_scroll') }}" tabindex="0" hidden>
+                    <div aria-hidden="true"></div>
+                </div>
+            @endif
             <div class="flt-pagination pd-pagination">
                 <span class="pd-pagination-summary">{{ __('logistics.orders.list.page_summary', ['first' => $disputes->firstItem() ?? 0, 'last' => $disputes->lastItem() ?? 0, 'total' => $disputes->total()]) }}</span>
                 <div class="pd-pagination-actions">
@@ -319,6 +324,56 @@
     <script src="{{ $origin }}/assets/erp/logistics-list-scrollbars.js?v=5" defer></script>
 <script src="{{ $origin }}/assets/erp/shopify-orders-filters.js?v=7" defer></script>
 <script>
+    (function () {
+        const area = document.querySelector('.paypal-dispute-scroll');
+        const bar = document.querySelector('.pd-fixed-scrollbar');
+        if (!area || !bar) return;
+
+        const track = bar.firstElementChild;
+        let frame = 0;
+
+        // Anchor to the viewport even when the portal shell is translated by its sidebar.
+        document.body.appendChild(bar);
+
+        function update() {
+            frame = 0;
+            const viewport = document.documentElement;
+            const bounds = area.getBoundingClientRect();
+            const left = Math.max(0, Math.ceil(bounds.left));
+            const width = Math.min(viewport.clientWidth, Math.floor(bounds.left + area.clientWidth)) - left;
+            const overflow = area.scrollWidth - area.clientWidth;
+            bar.hidden = overflow <= 0 || width <= 0 || bounds.top >= viewport.clientHeight || bounds.bottom <= viewport.clientHeight;
+            if (bar.hidden) return;
+
+            bar.style.left = `${left}px`;
+            bar.style.width = `${width}px`;
+            track.style.width = `${width + overflow}px`;
+            bar.scrollLeft = area.scrollLeft;
+        }
+
+        function scheduleUpdate(event) {
+            if (event?.target === area || event?.target === bar || frame) return;
+            frame = window.requestAnimationFrame(update);
+        }
+
+        area.addEventListener('scroll', function () {
+            if (!bar.hidden) bar.scrollLeft = area.scrollLeft;
+        }, { passive: true });
+        bar.addEventListener('scroll', function () {
+            if (bar.clientWidth && area.scrollLeft !== bar.scrollLeft) area.scrollLeft = bar.scrollLeft;
+        }, { passive: true });
+
+        window.addEventListener('scroll', scheduleUpdate, { capture: true, passive: true });
+        window.addEventListener('resize', scheduleUpdate, { passive: true });
+        window.addEventListener('pageshow', scheduleUpdate);
+        if (window.ResizeObserver) {
+            const observer = new ResizeObserver(() => scheduleUpdate());
+            observer.observe(area);
+            observer.observe(area.querySelector('table'));
+        }
+        scheduleUpdate();
+    }());
+
     (function () {
         var form = document.getElementById('paypal-dispute-export-form');
         var selectAll = document.getElementById('paypal-dispute-check-all');

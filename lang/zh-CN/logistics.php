@@ -911,6 +911,7 @@ return [
     ],
     'paypal_dispute_analysis' => [
         'menu' => 'Paypal争议分析',
+        'horizontal_scroll' => '横向滚动 PayPal 争议列表',
         'note_filter' => '备注',
         'note_placeholder' => '输入最新处理备注关键词',
         'buyer_message' => '客户留言 :number',

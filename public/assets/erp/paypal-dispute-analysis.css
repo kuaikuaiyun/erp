@@ -103,10 +103,25 @@
 @media (max-width: 1300px) { .pd-filter-sections { grid-template-columns: repeat(2, minmax(280px, 1fr)); } }
 @media (max-width: 767px) { .pd-filter-sections, .pd-filter-date-row { grid-template-columns: 1fr; } .pd-filter-date-row .logistics-filter-field + .logistics-filter-field { border-left: 0; border-top: 1px solid #dfe5ed; padding-top: 14px; padding-left: 0; } }
 .paypal-dispute-scroll { position: relative; min-height: 320px; overflow-x: auto !important; overflow-y: hidden !important; overscroll-behavior-x: contain; scrollbar-color: #71869d #e7edf3; scrollbar-width: auto; }
-.paypal-dispute-scroll::-webkit-scrollbar { width: 14px; height: 14px; }
-.paypal-dispute-scroll::-webkit-scrollbar-track { background: #e7edf3; }
-.paypal-dispute-scroll::-webkit-scrollbar-thumb { border: 3px solid #e7edf3; border-radius: 9px; background: #71869d; }
-.paypal-dispute-scroll::-webkit-scrollbar-thumb:hover { background: #536c86; }
+.pd-fixed-scrollbar {
+    position: fixed;
+    bottom: 0;
+    z-index: 20;
+    height: 18px;
+    overflow-x: scroll;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    border-top: 1px solid #cdd8e3;
+    background: #e7edf3;
+    scrollbar-color: #71869d #e7edf3;
+}
+.pd-fixed-scrollbar > div { height: 1px; }
+.pd-fixed-scrollbar[hidden], .modal-open .pd-fixed-scrollbar { display: none; }
+.pd-fixed-scrollbar:focus-visible { outline: 2px solid #2f73ae; outline-offset: -2px; }
+:is(.paypal-dispute-scroll, .pd-fixed-scrollbar)::-webkit-scrollbar { width: 14px; height: 14px; }
+:is(.paypal-dispute-scroll, .pd-fixed-scrollbar)::-webkit-scrollbar-track { background: #e7edf3; }
+:is(.paypal-dispute-scroll, .pd-fixed-scrollbar)::-webkit-scrollbar-thumb { border: 3px solid #e7edf3; border-radius: 9px; background: #71869d; }
+:is(.paypal-dispute-scroll, .pd-fixed-scrollbar)::-webkit-scrollbar-thumb:hover { background: #536c86; }
 
 .pd-list-ui .flt-filter-card { margin-bottom: 20px; }
 .pd-list-ui .flt-filter-card .box-header { padding: 16px 22px 0; }
@@ -125,20 +140,6 @@
 @media (max-width: 1100px) { .pd-list-ui .pd-filter-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .pd-list-ui .pd-filter-sections { grid-template-columns: minmax(0, 1fr); } }
 
-.paypal-dispute-scroll[data-scrollbars-ready] {
-    scrollbar-color: transparent transparent;
-    transition: scrollbar-color .22s ease;
-}
-
-.paypal-dispute-scroll[data-scrollbars-ready]:is(.is-scrolling, .is-scrollbar-hovered, :focus-visible) {
-    scrollbar-color: #71869d #e7edf3;
-    transition-duration: 0s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .paypal-dispute-scroll[data-scrollbars-ready] { transition: none; }
-}
-
 @media (forced-colors: active) {
-    .paypal-dispute-scroll[data-scrollbars-ready] { scrollbar-color: auto; }
+    .paypal-dispute-scroll, .pd-fixed-scrollbar { scrollbar-color: auto; }
 }
