@@ -154,6 +154,12 @@
 .bg-performance-order-scroll small { display: block; color: #627d8f; margin-top: 3px; }
 .bg-performance-order-scroll .bg-performance-products { text-align: left; }
 .bg-performance-product + .bg-performance-product { margin-top: 7px; }
+.bg-performance-misc { min-width: 145px; text-align: left !important; }
+.bg-performance-misc strong,
+.bg-performance-misc small,
+.bg-performance-misc span { display: block; }
+.bg-performance-misc small { margin-top: 3px; color: #6c8293; font-weight: 400; white-space: nowrap; }
+.bg-performance-misc span { max-width: 180px; margin-top: 5px; overflow: hidden; color: #486477; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 480px) {
     .bg-performance .bg-performance-stats,
