@@ -70,6 +70,7 @@ class AccountController extends Controller
                 'status' => (int) ($payload['status'] ?? 1),
                 'hired_at' => $payload['hired_at'] ?? null,
             ]);
+            $account->third_party_alias = $payload['third_party_alias'] ?? null;
             $account->company_id = $payload['company_id'] ?? null;
             $account->employment_status = $payload['employment_status'];
             $account->resigned_at = $payload['resigned_at'] ?? null;
@@ -99,6 +100,7 @@ class AccountController extends Controller
 
         DB::connection($this->connectionName())->transaction(function () use ($request, $payload, $account): void {
             $account->name = $payload['name'];
+            $account->third_party_alias = $payload['third_party_alias'] ?? null;
             if (array_key_exists('company_id', $payload)) $account->company_id = $payload['company_id'];
             $account->hired_at = $payload['hired_at'] ?? null;
             $account->resigned_at = $payload['resigned_at'] ?? null;
@@ -435,6 +437,9 @@ class AccountController extends Controller
         $form->text('name', __('organization.accounts.name'))
             ->rules('required|max:255')
             ->attribute('maxlength', 255);
+        $form->text('third_party_alias', __('organization.accounts.third_party_alias'))
+            ->rules('nullable|max:100')
+            ->attribute('maxlength', 100);
         $form->select('company_id', __('organization.accounts.company'))
             ->options($this->companyOptions($account))
             ->placeholder(__('organization.accounts.company_placeholder'))
@@ -518,6 +523,7 @@ class AccountController extends Controller
         return [
             'username' => [$account?->isAdministrator() ? 'nullable' : 'required', 'string', 'max:190', $usernameRule],
             'name' => ['required', 'string', 'max:255'],
+            'third_party_alias' => ['nullable', 'string', 'max:100'],
             'company_id' => ['bail', 'nullable', 'integer', function ($attribute, $value, $fail) use ($account): void {
                 $company = \App\Models\DingTalkCompany::withTrashed()->find($value);
                 $unchanged = $account && (int) $account->company_id === (int) $value;

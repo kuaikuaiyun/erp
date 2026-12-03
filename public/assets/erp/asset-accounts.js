@@ -86,6 +86,7 @@
             if (input.type === 'password') { input.autocomplete = 'new-password'; input.minLength = 8; input.required = mode === 'create'; }
             if (key === 'username') input.maxLength = 190;
             if (key === 'name') input.maxLength = 255;
+            if (key === 'third_party_alias') input.maxLength = 100;
         }
         input.value = value == null ? '' : value; input.disabled = !!disabled;
         if (['name', 'username'].includes(key)) input.required = true;
@@ -149,6 +150,7 @@
     function basic(account, readonly) {
         var info = section(t.basic_information), grid = node('div', null, 'hr-basic-grid'); info.appendChild(grid);
         field(grid, 'username', account.username, 'text', readonly || account.administrator); field(grid, 'name', account.name, 'text', readonly);
+        field(grid, 'third_party_alias', account.third_party_alias, 'text', readonly);
         var employment = section(t.employment_information), employmentGrid = node('div', null, 'hr-basic-grid'); employment.appendChild(employmentGrid);
         field(employmentGrid, 'hired_at', account.hired_at, 'date', readonly); field(employmentGrid, 'resigned_at', account.resigned_at, 'date', readonly);
         field(employmentGrid, 'employment_status', account.employment_status || 'employed', 'select', readonly); field(employmentGrid, 'status', account.status == null ? 1 : account.status, 'select', readonly || account.administrator);

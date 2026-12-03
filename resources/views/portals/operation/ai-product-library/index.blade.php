@@ -173,7 +173,12 @@
     </form>
 
     <div class="flt-card flt-records operation-ai-template-records">
-        <div class="flt-toolbar"><div class="flt-selection"><i class="fa fa-cubes"></i><span>{{ trans_choice('aikaipin.product_library.record_count', $products->total(), ['count' => $products->total()]) }}</span></div></div>
+        <div class="flt-toolbar">
+            <div class="flt-selection"><i class="fa fa-cubes"></i><span>{{ trans_choice('aikaipin.product_library.record_count', $products->total(), ['count' => $products->total()]) }}</span></div>
+            <a class="flt-btn flt-primary" href="https://www.kuaiyun888.com/blog/ai-shopify-import-guide.html" target="_blank" rel="noopener noreferrer">
+                <i class="fa fa-exclamation-circle"></i> 上架教程与注意事项
+            </a>
+        </div>
         <div class="flt-table-scroll operation-ai-template-table-scroll">
                 <table class="aikaipin-product-table operation-ai-template-table">
                     <thead><tr>

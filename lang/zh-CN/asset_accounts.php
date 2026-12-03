@@ -46,7 +46,7 @@ return [
     'title' => '账号管理', 'subtitle' => '人员账号、部门任职与钉钉绑定', 'filters' => '筛选条件', 'list' => '人员列表',
     'search' => '姓名或登录账号', 'search_placeholder' => '请输入姓名或登录账号', 'department' => '所属部门', 'all' => '全部',
     'query' => '查询', 'reset' => '重置', 'add' => '新增账号', 'view' => '查看', 'edit' => '编辑', 'delete' => '删除', 'save' => '保存', 'close' => '关闭',
-    'username' => '登录账号', 'name' => '姓名', 'hired_at' => '入职日期', 'resigned_at' => '离职日期', 'employment_status' => '在职状态',
+    'username' => '登录账号', 'name' => '姓名', 'third_party_alias' => '第三方系统花名', 'hired_at' => '入职日期', 'resigned_at' => '离职日期', 'employment_status' => '在职状态',
     'employed' => '在职', 'resigned' => '离职', 'status' => '账号状态', 'enabled' => '启用', 'disabled' => '禁用', 'password' => '密码',
     'password_confirmation' => '确认密码', 'password_hint' => '至少 8 位；编辑时留空保持原密码。',
     'memberships' => '部门任职', 'add_membership' => '添加部门', 'remove' => '移除', 'position' => '岗位', 'manager' => '主管', 'deputy' => '副主管', 'member' => '成员',
@@ -61,6 +61,6 @@ return [
     'previous' => '上一页', 'next' => '下一页', 'permissions' => '页面权限', 'inherit' => '继承部门授权', 'allow' => '允许', 'deny' => '拒绝',
     'permissions_hint' => '仅超级管理员可配置普通账号的页面权限；此操作同步影响总后台。',
     'install_required' => '请先创建编码为 asset-manager 的系统，再安装人事账号管理菜单。',
-    'attributes' => ['user_ids'=>'所选人员','user_ids.*'=>'人员编号','department_id'=>'部门','department'=>'部门','company_id'=>'归属企业','account_ids'=>'所选账号','file'=>'Excel 文件','token'=>'预览凭证','username' => '登录账号', 'name' => '姓名', 'password' => '密码', 'status' => '账号状态', 'employment_status' => '在职状态', 'hired_at' => '入职日期', 'resigned_at' => '离职日期', 'memberships' => '部门任职', 'memberships.*.department_id' => '所属部门', 'memberships.*.position' => '部门岗位', 'permissions' => '页面权限', 'search' => '搜索内容', 'per_page' => '每页条数', 'page' => '页码', 'department_ids' => '筛选部门', 'department_ids.*' => '筛选部门'],
+    'attributes' => ['user_ids'=>'所选人员','user_ids.*'=>'人员编号','department_id'=>'部门','department'=>'部门','company_id'=>'归属企业','account_ids'=>'所选账号','file'=>'Excel 文件','token'=>'预览凭证','username' => '登录账号', 'name' => '姓名', 'third_party_alias' => '第三方系统花名', 'password' => '密码', 'status' => '账号状态', 'employment_status' => '在职状态', 'hired_at' => '入职日期', 'resigned_at' => '离职日期', 'memberships' => '部门任职', 'memberships.*.department_id' => '所属部门', 'memberships.*.position' => '部门岗位', 'permissions' => '页面权限', 'search' => '搜索内容', 'per_page' => '每页条数', 'page' => '页码', 'department_ids' => '筛选部门', 'department_ids.*' => '筛选部门'],
     'validation' => ['prohibited'=>':attribute不可修改。','min.array'=>':attribute至少选择 :min 项。','max.numeric'=>':attribute不能超过 :max。','max.file'=>':attribute不能超过 :max KB。','mimes'=>':attribute格式应为 :values。','file'=>':attribute必须为文件。','required' => ':attribute不能为空。', 'string' => ':attribute必须为文字。', 'integer' => ':attribute必须为有效编号。', 'array' => ':attribute必须为列表。', 'boolean' => ':attribute状态无效。', 'in' => ':attribute选项无效。', 'distinct' => ':attribute不能重复。', 'date_format' => ':attribute格式应为 :format。', 'max.string' => ':attribute最多 :max 字。', 'max.array' => ':attribute最多 :max 项。', 'min.string' => ':attribute至少 :min 位。', 'min.numeric' => ':attribute不能小于 :min。', 'confirmed' => '两次输入的密码不一致。', 'unique' => '该登录账号已存在。', 'present' => '请提交:attribute。'],
 ];

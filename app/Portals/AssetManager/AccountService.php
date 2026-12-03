@@ -40,6 +40,7 @@ class AccountService
         return [
             'company_id' => $account->company_id, 'company' => $account->company ? $account->company->name.($account->company->trashed() ? __('organization.accounts.company_archived') : (!$account->company->enabled ? __('organization.accounts.company_disabled') : '')) : __('asset_accounts.no_company'),
             'id' => $account->id, 'username' => $account->username, 'name' => $account->name,
+            'third_party_alias' => $account->third_party_alias,
             'hired_at' => $account->hired_at?->format('Y-m-d'), 'resigned_at' => $account->resigned_at?->format('Y-m-d'),
             'employment_status' => $account->employment_status, 'status' => (int) $account->status,
             'administrator' => $account->isAdministrator(), 'memberships' => $memberships,
@@ -56,6 +57,7 @@ class AccountService
         $data = $request->validate([
             'username' => [$system ? 'nullable' : 'required', 'string', 'max:190', Rule::unique(AdminUser::class, 'username')->ignore($id)],
             'name' => ['required', 'string', 'max:255'],
+            'third_party_alias' => ['nullable', 'string', 'max:100'],
             'password' => [$id ? 'nullable' : 'required', 'string', 'min:8', 'confirmed'],
             'status' => ['required', 'boolean'], 'employment_status' => ['required', Rule::in(['employed', 'resigned'])],
             'hired_at' => ['nullable', 'date_format:Y-m-d'], 'resigned_at' => ['nullable', 'date_format:Y-m-d'],
@@ -68,6 +70,7 @@ class AccountService
             $current = $account ? $this->authorization->accounts($actor, true)->whereKey($id)->lockForUpdate()->firstOrFail() : new AdminUser;
             $before = $current->exists ? $this->safeSnapshot($current) : null;
             $current->name = $data['name'];
+            $current->third_party_alias = $data['third_party_alias'] ?? null;
             $current->hired_at = $data['hired_at'] ?? null;
             $current->resigned_at = $data['resigned_at'] ?? null;
             $current->employment_status = $data['employment_status'];
@@ -93,7 +96,7 @@ class AccountService
 
     private function safeSnapshot(AdminUser $account): array
     {
-        return $account->only(['id', 'username', 'name', 'status', 'employment_status', 'hired_at', 'resigned_at']);
+        return $account->only(['id', 'username', 'name', 'third_party_alias', 'status', 'employment_status', 'hired_at', 'resigned_at']);
     }
 
     public function delete(AdminUser $actor, int $id): void
