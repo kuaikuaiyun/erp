@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 class AssistantDomainStoreHistoryService
 {
-    public const LIST_HISTORY_FIELDS = ['domain', 'team', 'project'];
+    private const SEARCH_HISTORY_FIELDS = ['domain', 'team', 'project'];
+
+    public const LIST_HISTORY_FIELDS = [...self::SEARCH_HISTORY_FIELDS, 'credit_card', 'wallet', 'paypal', 'other_payment'];
 
     public function fieldChanges(array $storeIds, array $fields): Builder
     {
@@ -49,7 +51,7 @@ class AssistantDomainStoreHistoryService
     {
         $logs->where('event', 'updated');
         $paths = [];
-        foreach (self::LIST_HISTORY_FIELDS as $field) {
+        foreach (self::SEARCH_HISTORY_FIELDS as $field) {
             $paths[] = '$.'.$field.'.before';
             $paths[] = '$.'.$field.'.after';
         }
@@ -69,7 +71,7 @@ class AssistantDomainStoreHistoryService
                 break;
             default:
                 $logs->where(function (Builder $matches) use ($keyword): void {
-                    foreach (self::LIST_HISTORY_FIELDS as $field) {
+                    foreach (self::SEARCH_HISTORY_FIELDS as $field) {
                         $matches->orWhere('changes->'.$field.'->before', 'like', $keyword)
                             ->orWhere('changes->'.$field.'->after', 'like', $keyword);
                     }

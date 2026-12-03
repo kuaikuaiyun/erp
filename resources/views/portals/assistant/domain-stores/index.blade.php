@@ -178,7 +178,7 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-1.css?v=20261102-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-form-20261021-1.css?v=20261021-3">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.css?v=20261023-1">
-    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-template-controls.css') }}?v=20261203-3">
+    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-template-controls.css') }}?v=20261203-4">
     <style>
         .assistant-domain-stores-table tbody tr.assistant-shop-status-stopped > td {
             background-color: #f8d7da !important;
@@ -522,9 +522,15 @@
                             <td><span class="assistant-field-value">{{ $store->email ?: $t('common.empty') }}</span></td>
                             <td><span class="assistant-field-value"><span class="label {{ $store->email_bound ? 'label-success' : 'label-default' }}">{{ $store->email_bound ? $t('common.yes') : $t('common.no') }}</span></span></td>
                             @php($emailPurchaseStatus = $store->email_purchase_sync_status ?? ($store->email_purchased ? 'current' : 'never'))
-                            <td><span class="assistant-field-value"><span class="label {{ $emailPurchaseStatus === 'current' ? 'label-info' : ($emailPurchaseStatus === 'missing' ? 'label-warning' : 'label-default') }}">{{ $t('email_purchase_status.'.$emailPurchaseStatus) }}</span></span></td>
+                            <td>
+                                <span class="assistant-field-value">
+                                    <span class="label {{ $emailPurchaseStatus === 'current' ? 'label-info' : ($emailPurchaseStatus === 'missing' ? 'label-warning' : 'label-default') }}">
+                                        {{ $t('email_purchase_status.'.($emailPurchaseStatus === 'missing' ? 'missing_short' : $emailPurchaseStatus)) }}
+                                    </span>
+                                </span>
+                            </td>
                             @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'team', 'value' => \App\Models\AssistantDomainStore::displayMultiValue($store->team)])
-                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'project', 'value' => $store->project])
+                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'project', 'value' => $store->project, 'showPreviousValue' => false])
                             <td>
                                 <span class="assistant-owner-history-value">
                                     <span class="assistant-field-value">{{ $store->owner_user_id === null ? $t('form.owner_reserve') : ($store->ownerUser?->name ?: $store->ownerUser?->username ?: $t('common.empty')) }}</span>
@@ -533,10 +539,10 @@
                             </td>
                             <td><span class="assistant-field-value">{{ $store->user_name ?: $t('common.empty') }}</span></td>
                             <td><span class="assistant-field-value">{{ \App\Models\AssistantDomainStore::displayMultiValue($store->erp) ?: $t('common.empty') }}</span></td>
-                            <td><span class="assistant-field-value">{{ $store->credit_card ? ($creditCardOptions[$store->credit_card] ?? $store->credit_card) : $t('common.empty') }}</span></td>
-                            <td><span class="assistant-field-value">{{ $store->wallet ? ($walletOptions[$store->wallet] ?? $store->wallet) : $t('common.empty') }}</span></td>
-                            <td><span class="assistant-field-value">{{ $store->paypal ? ($paypalOptions[$store->paypal] ?? $store->paypal) : $t('common.empty') }}</span></td>
-                            <td><span class="assistant-field-value">{{ $store->other_payment ? ($otherPaymentOptions[$store->other_payment] ?? $store->other_payment) : $t('common.empty') }}</span></td>
+                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'credit_card', 'value' => $creditCardOptions[$store->credit_card] ?? $store->credit_card])
+                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'wallet', 'value' => $walletOptions[$store->wallet] ?? $store->wallet])
+                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'paypal', 'value' => $paypalOptions[$store->paypal] ?? $store->paypal])
+                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'other_payment', 'value' => $otherPaymentOptions[$store->other_payment] ?? $store->other_payment])
                             <td>
                                 <span class="assistant-field-value assistant-url-value assistant-truncate-value">
                                     @if ($store->shop_login_url)

@@ -278,6 +278,7 @@ return [
         'email_purchase_status' => [
             'current' => 'Yes',
             'missing' => 'Not found in this update',
+            'missing_short' => 'Not found',
             'never' => 'No',
             'unsynced' => 'Not synchronized',
             'empty' => 'Enter an email first',

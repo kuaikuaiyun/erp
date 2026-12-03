@@ -265,7 +265,7 @@
     width: 136px;
 }
 
-.assistant-domain-history-preview {
+.assistant-field-history-preview {
     display: inline-grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
@@ -273,11 +273,11 @@
     vertical-align: middle;
 }
 
-.assistant-domain-history-arrow {
+.assistant-field-history-arrow {
     justify-self: center;
 }
 
-.assistant-domain-history-previous {
+.assistant-field-history-previous {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;

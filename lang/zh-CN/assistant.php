@@ -351,6 +351,7 @@ return [
         'email_purchase_status' => [
             'current' => '是',
             'missing' => '本次更新未找到',
+            'missing_short' => '未找到',
             'never' => '否',
             'unsynced' => '未同步',
             'empty' => '请先填写邮箱',

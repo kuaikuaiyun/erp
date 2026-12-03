@@ -1,6 +1,6 @@
 @php
     $change = $latestFieldChanges[$store->id][$field] ?? null;
-    $showDomainPreview = $field === 'domain' && $change;
+    $showPreview = $change && ($showPreviousValue ?? true);
     if ($change) {
         $label = $t('fields.'.$field);
         $previousValue = \App\Models\AssistantDomainStore::displayHistoryValue($field, $change['before'] ?? null);
@@ -11,7 +11,7 @@
     }
 @endphp
 <td>
-    <span @class(['assistant-domain-history-preview' => $showDomainPreview])>
+    <span @class(['assistant-field-history-preview' => $showPreview])>
         <span class="assistant-owner-history-value">
             <span class="assistant-field-value assistant-truncate-value">{{ $value ?: $t('common.empty') }}</span>
             @if ($change)
@@ -24,9 +24,9 @@
                 </button>
             @endif
         </span>
-        @if ($showDomainPreview)
-            <i class="fa fa-long-arrow-up assistant-domain-history-arrow text-muted" aria-hidden="true"></i>
-            <span class="assistant-domain-history-previous text-muted" title="{{ $previousValue }}">{{ $previousValue }}</span>
+        @if ($showPreview)
+            <i class="fa fa-long-arrow-up assistant-field-history-arrow text-muted" aria-hidden="true"></i>
+            <span class="assistant-field-history-previous text-muted" title="{{ $previousValue }}">{{ $previousValue }}</span>
         @endif
     </span>
 </td>
