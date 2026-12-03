@@ -59,6 +59,7 @@
                             <span class="sr-only">{{ __('admin.refresh') }}</span>
                         </a>
                     </li>
+                    @include('work-orders.trigger', ['workOrderUser' => $user])
                     <li class="portal-header-user" aria-label="{{ $greeting }}">
                         <span>
                             <span class="hidden-xs">{{ $greeting }}</span>
@@ -228,5 +229,6 @@
     });
 })();
 </script>
+@include('work-orders.panel', ['workOrderUser' => $user])
 </body>
 </html>

@@ -58,5 +58,6 @@
 </script>
 
 {!! Admin::js() !!}
+@include('work-orders.panel', ['workOrderUser' => Admin::user()])
 </body>
 </html>

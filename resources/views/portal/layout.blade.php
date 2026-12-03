@@ -83,6 +83,7 @@
                             <span class="sr-only">{{ __('admin.refresh') }}</span>
                         </a>
                     </li>
+                    @include('work-orders.trigger', ['workOrderUser' => $user])
                     <li class="dropdown portal-message-bell">
                         <a href="#" class="dropdown-toggle" data-toggle="dropdown" title="站内消息" aria-label="站内消息">
                             <i class="fa fa-bell-o"></i><span id="portal-message-unread-count" class="label label-danger" style="display:none">0</span>
@@ -311,5 +312,6 @@
     });
 })();
 </script>
+@include('work-orders.panel', ['workOrderUser' => $user])
 </body>
 </html>

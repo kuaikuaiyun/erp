@@ -29,6 +29,7 @@
             <ul class="nav navbar-nav">
                 {!! Admin::getNavbar()->render() !!}
 
+                @include('work-orders.trigger', ['workOrderUser' => $administrator])
                 <li class="dropdown user user-menu">
                     <a href="#" class="dropdown-toggle" data-toggle="dropdown">
                         <span class="hidden-xs">{{ $greeting }}</span>

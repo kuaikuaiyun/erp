@@ -1,0 +1,135 @@
+.erp-wo-trigger [data-wo-badge] {
+    position: absolute;
+    top: 7px;
+    right: 3px;
+}
+.erp-wo-trigger [hidden], .erp-wo-dialog [hidden] { display: none !important; }
+.erp-wo-dialog {
+    --wo-ink: #24455b;
+    --wo-muted: #647d90;
+    --wo-line: #dfebf2;
+    --wo-accent: #2188be;
+    width: min(1000px, calc(100% - 32px));
+    max-width: none;
+    height: min(710px, calc(100% - 36px));
+    max-height: none;
+    padding: 0;
+    margin: auto;
+    color: var(--wo-ink);
+    border: 1px solid #d4e3ef;
+    border-radius: 12px;
+    box-shadow: 0 22px 80px #17364c55;
+    overflow: hidden;
+}
+.erp-wo-dialog[open] { display: flex; flex-direction: column; }
+.erp-wo-dialog::backdrop { background: #1c35496b; }
+.erp-wo-header, .erp-wo-header-actions, .erp-wo-list-header, .erp-wo-pagination, .erp-wo-form-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.erp-wo-header {
+    justify-content: space-between;
+    padding: 13px 18px;
+    color: white;
+    background: #234558;
+}
+.erp-wo-header h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.erp-wo-header h2 i { margin-right: 7px; }
+.erp-wo-icon, .erp-wo-button {
+    border: 1px solid #cedde8;
+    background: #fff;
+    color: var(--wo-ink);
+    border-radius: 5px;
+    min-height: 33px;
+    padding: 5px 10px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.erp-wo-header .erp-wo-icon { background: transparent; color: inherit; border-color: transparent; }
+.erp-wo-header .erp-wo-icon:hover { background: #fff2; }
+.erp-wo-button:hover { border-color: #a2c5d8; background: #f3f9fd; }
+.erp-wo-primary, .erp-wo-primary:hover { color: #fff; border-color: #1975a7; background: #1975a7; }
+.erp-wo-button:disabled { cursor: default; opacity: .55; }
+.erp-wo-dialog :focus-visible { outline: 2px solid var(--wo-accent); outline-offset: 2px; }
+.erp-wo-notice { padding: 9px 17px; background: #eaf6ef; border-bottom: 1px solid #d7eadd; }
+.erp-wo-notice.is-error { background: #fff1ed; color: #8c4032; border-color: #f2d7ce; }
+.erp-wo-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 34%); flex: 1; min-height: 0; }
+.erp-wo-detail { min-width: 0; overflow: auto; padding: 22px; background: #f5f9fc; }
+.erp-wo-detail h3 { margin: 0 0 12px; font-size: 19px; overflow-wrap: anywhere; }
+.erp-wo-detail h4 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+.erp-wo-list { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--wo-line); background: #fff; }
+.erp-wo-list-header { align-items: stretch; padding: 12px 10px; border-bottom: 1px solid var(--wo-line); }
+.erp-wo-list-header form { display: flex; min-width: 0; flex: 1; gap: 4px; }
+.erp-wo-list-header input, .erp-wo-form input, .erp-wo-form textarea, .erp-wo-form select {
+    min-width: 0;
+    width: 100%;
+    padding: 7px 9px;
+    border: 1px solid #cddce7;
+    border-radius: 5px;
+    background: #fff;
+    color: var(--wo-ink);
+}
+.erp-wo-list-items { flex: 1; overflow: auto; }
+.erp-wo-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 8px;
+    text-align: left;
+    align-items: center;
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid #eef3f7;
+    border-left: 3px solid transparent;
+    background: #fff;
+    padding: 11px 10px;
+    color: var(--wo-ink);
+}
+.erp-wo-row:hover, .erp-wo-row[aria-pressed="true"] { background: #ebf6fd; border-left-color: var(--wo-accent); }
+.erp-wo-row strong, .erp-wo-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.erp-wo-row small, .erp-wo-meta, .erp-wo-empty { color: var(--wo-muted); }
+.erp-wo-pagination { justify-content: center; padding: 9px; border-top: 1px solid var(--wo-line); font-size: 12px; }
+.erp-wo-status { display: inline-block; border-radius: 12px; padding: 2px 8px; background: #edf3f8; color: #4c697e; font-size: 11px; white-space: nowrap; }
+.erp-wo-status[data-status="inReview"], .erp-wo-status[data-status="returned"] { background: #fff3db; color: #805c16; }
+.erp-wo-status[data-status="closed"] { background: #e4f5e9; color: #326747; }
+.erp-wo-status[data-status="failed"] { background: #fdece8; color: #a74635; }
+.erp-wo-empty { margin: 20px 12px; text-align: center; }
+.erp-wo-card, .erp-wo-form {
+    background: #fff;
+    border: 1px solid var(--wo-line);
+    border-radius: 8px;
+    padding: 14px;
+    margin: 0 0 12px;
+}
+.erp-wo-card p:last-child, .erp-wo-form p:last-child { margin-bottom: 0; }
+.erp-wo-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+.erp-wo-meta { display: flex; flex-wrap: wrap; gap: 7px 12px; font-size: 12px; }
+.erp-wo-timeline { list-style: none; margin: 0 0 12px 6px; padding: 0 0 0 14px; border-left: 2px solid #dce9f2; }
+.erp-wo-timeline .erp-wo-card { position: relative; }
+.erp-wo-timeline .erp-wo-card::before {
+    content: '';
+    position: absolute;
+    left: -21px;
+    top: 17px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid #f5f9fc;
+    background: var(--wo-accent);
+}
+.erp-wo-timeline .erp-wo-meta { margin-bottom: 7px; }
+.erp-wo-attachments { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.erp-wo-attachments a { overflow-wrap: anywhere; }
+.erp-wo-form label { display: block; margin-bottom: 13px; }
+.erp-wo-form label > :is(input, textarea, select) { display: block; margin-top: 5px; font-weight: 400; }
+.erp-wo-form small { display: block; margin-top: 5px; color: var(--wo-muted); font-weight: 400; }
+.erp-wo-form textarea { resize: vertical; }
+.erp-wo-form-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.erp-wo-delivery { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.erp-wo-delivery .erp-wo-button { margin-left: auto; }
+@media (max-width: 660px) {
+    .erp-wo-dialog { width: calc(100% - 14px); height: calc(100% - 14px); }
+    .erp-wo-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(150px, 38%) minmax(0, 1fr); }
+    .erp-wo-list { grid-row: 1; border-left: 0; border-bottom: 1px solid var(--wo-line); }
+    .erp-wo-detail { grid-row: 2; padding: 14px; }
+}

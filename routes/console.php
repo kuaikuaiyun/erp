@@ -24,6 +24,9 @@ require __DIR__.'/assistant_shopify_analytics_schedule.php';
 require __DIR__.'/assistant_email_purchase_schedule.php';
 require __DIR__.'/asset_reminders_schedule.php';
 
+Schedule::command('work-orders:deliver')
+    ->everyMinute()->when(fn () => config('work_orders.enabled'))->withoutOverlapping(10)->runInBackground();
+
 Schedule::command('aliexpress:match-orders')->everyMinute()->withoutOverlapping(10)->runInBackground();
 
 Schedule::command('finance-sync:publish')
