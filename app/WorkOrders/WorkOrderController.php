@@ -5,6 +5,7 @@ namespace App\WorkOrders;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use Encore\Admin\Facades\Admin;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,28 +20,33 @@ final class WorkOrderController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $this->user();
+        $administrator = $user->isAdministrator();
         $input = $request->validate(['keyword' => 'nullable|string|max:100', 'page' => 'nullable|integer|min:1|max:1000000']);
         $keyword = trim((string) ($input['keyword'] ?? ''));
-        $query = WorkOrder::query()->where('owner_id', $user->getKey())->orderByDesc('id');
+        $query = $this->visibleOrders($user)->orderByDesc('id');
         if ($keyword !== '') {
-            $query->where(fn ($filters) => $filters->where('title', 'like', '%'.$keyword.'%')
-                ->orWhere('remote_number', 'like', '%'.$keyword.'%')->orWhere('source_id', $keyword));
+            $query->where(function (Builder $filters) use ($administrator, $keyword): void {
+                $filters->where('title', 'like', '%'.$keyword.'%')
+                    ->orWhere('remote_number', 'like', '%'.$keyword.'%')->orWhere('source_id', $keyword);
+                if ($administrator) {
+                    $filters->orWhere('requester_name', 'like', '%'.$keyword.'%');
+                }
+            });
         }
         $orders = $query->paginate(20);
         $unavailable = false;
         if ($request->boolean('refresh') && $orders->getCollection()->contains(fn (WorkOrder $order) => $order->remote_id)) {
             try {
                 $remote = $this->client->list([
-                    'requesterId' => WorkOrder::requesterId((int) $user->getKey()),
+                    ...($administrator ? [] : ['requesterId' => WorkOrder::requesterId((int) $user->getKey())]),
                     'page' => $orders->currentPage(), 'pageSize' => $orders->perPage(),
                     ...($keyword === '' ? [] : ['keyword' => $keyword]),
                 ]);
-                $matches = collect($remote['items'] ?? [])->filter(
-                    fn ($ticket) => is_array($ticket) && ($ticket['requesterId'] ?? null) === WorkOrder::requesterId((int) $user->getKey())
-                )->keyBy('sourceTicketId');
+                $matches = collect($remote['items'] ?? [])->filter(fn ($ticket) => is_array($ticket))->keyBy('sourceTicketId');
                 foreach ($orders as $order) {
                     $ticket = $matches->get($order->source_id);
-                    if ($ticket && $order->remote_id && (int) $order->remote_id === ($ticket['id'] ?? null)) {
+                    if ($ticket && $order->remote_id && (int) $order->remote_id === ($ticket['id'] ?? null)
+                        && ($ticket['requesterId'] ?? null) === WorkOrder::requesterId((int) $order->owner_id)) {
                         $this->updateSnapshot($order, $ticket);
                     }
                 }
@@ -52,7 +58,10 @@ final class WorkOrderController extends Controller
         $orders->getCollection()->load(['events' => fn ($events) => $events->where('kind', 'create')]);
 
         return $this->json([
-            'items' => $orders->getCollection()->map(fn (WorkOrder $order) => $this->summary($order))->values(),
+            'items' => $orders->getCollection()->map(fn (WorkOrder $order) => [
+                ...$this->summary($order),
+                ...($administrator ? ['requesterName' => $order->requester_name] : []),
+            ])->values(),
             'page' => $orders->currentPage(),
             'pages' => $orders->lastPage(),
             'unavailable' => $unavailable,
@@ -115,7 +124,9 @@ final class WorkOrderController extends Controller
 
     public function show(int $order): JsonResponse
     {
-        $ticket = $this->owned($order);
+        $user = $this->user();
+        $ticket = $this->visibleOrders($user)->findOrFail($order);
+        $isOwner = (int) $ticket->owner_id === (int) $user->getKey();
         $history = [];
         $error = null;
         if ($ticket->remote_id) {
@@ -142,12 +153,12 @@ final class WorkOrderController extends Controller
             ],
             'items' => $history['items'] ?? [],
             'error' => $error,
-            'canReview' => $error === null && $ticket->remote_status === 'inReview' && $ticket->submission_id && ! $review,
+            'canReview' => $isOwner && $error === null && $ticket->remote_status === 'inReview' && $ticket->submission_id && ! $review,
             'submissionId' => $ticket->submission_id,
             'deliveries' => $deliveries->filter(fn (WorkOrderEvent $event) => $event->state !== 'sent')->map(fn (WorkOrderEvent $event) => [
                 'id' => $event->getKey(), 'kind' => $event->kind, 'state' => $event->state,
                 'error' => $event->error_code ? __('work_orders.errors.'.$event->error_code) : null,
-                'canRetry' => $this->canRetry($event),
+                'canRetry' => $isOwner && $this->canRetry($event),
             ])->values(),
         ]);
     }
@@ -212,7 +223,7 @@ final class WorkOrderController extends Controller
 
     public function image(int $order, int $event, string $file): Response
     {
-        $ticket = $this->owned($order);
+        $ticket = $this->visibleOrders($this->user())->findOrFail($order);
         abort_unless($ticket->remote_id && $event >= 1, 404);
         try {
             $page = $this->client->history($ticket, $event - 1, 1);
@@ -235,10 +246,17 @@ final class WorkOrderController extends Controller
     {
         abort_unless(config('work_orders.enabled'), 404);
         $user = Admin::user();
-        abort_unless($user instanceof AdminUser && $user->isAdministrator() && (int) $user->status === AdminUser::STATUS_ACTIVE,
+        abort_unless($user instanceof AdminUser && (int) $user->status === AdminUser::STATUS_ACTIVE,
             403, __('work_orders.errors.forbidden'));
 
         return $user;
+    }
+
+    private function visibleOrders(AdminUser $user): Builder
+    {
+        $query = WorkOrder::query();
+
+        return $user->isAdministrator() ? $query : $query->where('owner_id', $user->getKey());
     }
 
     private function owned(int $order): WorkOrder

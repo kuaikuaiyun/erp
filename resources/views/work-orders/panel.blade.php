@@ -1,10 +1,14 @@
-@if (config('work_orders.enabled') && $workOrderUser?->isAdministrator() && (int) $workOrderUser->status === \App\Models\AdminUser::STATUS_ACTIVE)
+@if (config('work_orders.enabled') && $workOrderUser instanceof \App\Models\AdminUser && (int) $workOrderUser->status === \App\Models\AdminUser::STATUS_ACTIVE)
+    @php
+        $workOrderTitle = __('work_orders.'.($workOrderUser->isAdministrator() ? 'all_title' : 'title'));
+        $workOrderSearch = __('work_orders.'.($workOrderUser->isAdministrator() ? 'search_all' : 'search'));
+    @endphp
     <link rel="stylesheet" href="/css/erp-work-orders.css?v=2">
     <dialog id="erp-work-orders-dialog" class="erp-wo-dialog" aria-labelledby="erp-wo-title"
         data-work-orders-base="{{ route('work-orders.index', [], false) }}">
         <div hidden data-wo-text>{{ json_encode(__('work_orders'), JSON_UNESCAPED_UNICODE) }}</div>
         <header class="erp-wo-header">
-            <h2 id="erp-wo-title"><i class="fa fa-wrench" aria-hidden="true"></i> {{ __('work_orders.title') }}</h2>
+            <h2 id="erp-wo-title"><i class="fa fa-wrench" aria-hidden="true"></i> {{ $workOrderTitle }}</h2>
             <div class="erp-wo-header-actions">
                 <button type="button" class="erp-wo-icon" data-wo-refresh aria-label="{{ __('work_orders.refresh') }}" title="{{ __('work_orders.refresh') }}">
                     <i class="fa fa-refresh" aria-hidden="true"></i>
@@ -19,16 +23,16 @@
             <section class="erp-wo-detail" data-wo-detail aria-label="{{ __('work_orders.timeline') }}">
                 <p class="erp-wo-empty">{{ __('work_orders.start') }}</p>
             </section>
-            <aside class="erp-wo-list" aria-label="{{ __('work_orders.title') }}">
+            <aside class="erp-wo-list" aria-label="{{ $workOrderTitle }}">
                 <div class="erp-wo-list-header">
                     <form data-wo-search data-loading="off">
-                        <input type="search" name="keyword" maxlength="100" aria-label="{{ __('work_orders.search') }}" placeholder="{{ __('work_orders.search') }}">
-                        <button type="submit" class="erp-wo-icon" aria-label="{{ __('work_orders.search') }}"><i class="fa fa-search" aria-hidden="true"></i></button>
+                        <input type="search" name="keyword" maxlength="100" aria-label="{{ $workOrderSearch }}" placeholder="{{ $workOrderSearch }}">
+                        <button type="submit" class="erp-wo-icon" aria-label="{{ $workOrderSearch }}"><i class="fa fa-search" aria-hidden="true"></i></button>
                     </form>
                     <button type="button" class="erp-wo-button erp-wo-primary" data-wo-create><i class="fa fa-plus" aria-hidden="true"></i> {{ __('work_orders.new') }}</button>
                 </div>
                 <div data-wo-list class="erp-wo-list-items" aria-live="polite"></div>
-                <nav class="erp-wo-pagination" aria-label="{{ __('work_orders.title') }}">
+                <nav class="erp-wo-pagination" aria-label="{{ $workOrderTitle }}">
                     <button type="button" class="erp-wo-button" data-wo-prev disabled>{{ __('work_orders.previous') }}</button>
                     <span data-wo-page></span>
                     <button type="button" class="erp-wo-button" data-wo-next disabled>{{ __('work_orders.next') }}</button>
@@ -72,5 +76,5 @@
             </form>
         </template>
     </dialog>
-    <script defer src="/js/erp-work-orders.js?v=2"></script>
+    <script defer src="/js/erp-work-orders.js?v=3"></script>
 @endif

@@ -2,9 +2,11 @@
 
 return [
     'title' => 'My work orders',
+    'all_title' => 'All work orders',
     'badge' => ':count work orders have a result to review',
     'new' => 'New work order',
     'search' => 'Search by title or number',
+    'search_all' => 'Search by title, number or requester',
     'refresh' => 'Refresh work orders',
     'close' => 'Close',
     'cancel' => 'Cancel',

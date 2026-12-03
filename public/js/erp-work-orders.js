@@ -87,7 +87,7 @@
             const { count } = await request('/badge');
             badge.textContent = count > 99 ? '99+' : String(count);
             badge.hidden = count === 0;
-            trigger.setAttribute('aria-label', count ? strings.title + ' · ' + format('badge', { count }) : strings.title);
+            trigger.setAttribute('aria-label', count ? trigger.title + ' · ' + format('badge', { count }) : trigger.title);
         } catch (_) {
             // A background refresh leaves the last observed count visible.
         }
@@ -109,7 +109,8 @@
             row.type = 'button';
             row.setAttribute('aria-pressed', String(ticket.id === selected && mode === 'detail'));
             row.append(element('strong', '', ticket.title), status(ticket));
-            row.append(element('small', '', [ticket.number, date(ticket.requestedAt)].filter(Boolean).join(' · ')));
+            const requester = ticket.requesterName ? strings.requester + ' ' + ticket.requesterName : null;
+            row.append(element('small', '', [requester, ticket.number, date(ticket.requestedAt)].filter(Boolean).join(' · ')));
             row.addEventListener('click', () => select(ticket.id));
             list.append(row);
         }

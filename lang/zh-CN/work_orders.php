@@ -2,9 +2,11 @@
 
 return [
     'title' => '我的工单',
+    'all_title' => '全部工单',
     'badge' => '有 :count 个工单已提交处理结果',
     'new' => '新增工单',
     'search' => '搜索标题或工单编号',
+    'search_all' => '搜索标题、工单编号或发起人',
     'refresh' => '刷新工单',
     'close' => '关闭',
     'cancel' => '取消',

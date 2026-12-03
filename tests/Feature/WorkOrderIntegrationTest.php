@@ -38,21 +38,35 @@ final class WorkOrderIntegrationTest extends TestCase
         Http::preventStrayRequests();
     }
 
-    public function test_work_orders_are_owner_scoped_even_for_other_system_administrators(): void
+    public function test_members_can_report_and_administrators_can_read_but_cannot_act_for_them(): void
     {
-        $this->actingAs($this->account(11), 'admin');
+        $this->actingAs($this->account(11, false), 'admin');
         $id = $this->createOrder();
         $this->getJson('/work-orders')->assertOk()->assertJsonPath('items.0.id', $id);
         $this->getJson('/work-orders/'.$id)->assertOk()->assertJsonPath('ticket.requesterName', 'User 11');
 
-        $this->actingAs($this->account(12), 'admin');
-        $this->getJson('/work-orders')->assertOk()->assertJsonCount(0, 'items');
+        $this->actingAs($this->account(12, false), 'admin');
+        $second = $this->createOrder();
+        $this->getJson('/work-orders')->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.id', $second);
         $this->getJson('/work-orders/'.$id)->assertNotFound();
         $this->postJson('/work-orders/'.$id.'/reviews', [])->assertNotFound();
         $this->postJson('/work-orders/'.$id.'/deliveries/1/retry')->assertNotFound();
         $this->getJson('/work-orders/'.$id.'/events/1/attachments/'.Str::uuid())->assertNotFound();
 
-        $this->actingAs($this->account(13, false), 'admin');
+        $event = WorkOrder::findOrFail($id)->events()->firstOrFail();
+        $event->update(['state' => 'failed', 'error_code' => 'connection']);
+        WorkOrder::findOrFail($id)->update(['submission_id' => (string) Str::uuid(), 'remote_status' => 'inReview']);
+
+        $this->actingAs($this->account(13), 'admin');
+        $this->getJson('/work-orders')->assertOk()->assertJsonCount(2, 'items')->assertJsonPath('items.1.requesterName', 'User 11');
+        $this->getJson('/work-orders?keyword=User%2011')->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.id', $id);
+        $this->getJson('/work-orders/'.$id)->assertOk()->assertJsonPath('canReview', false)
+            ->assertJsonPath('deliveries.0.canRetry', false);
+        $this->getJson('/work-orders/badge')->assertOk()->assertJsonPath('count', 0);
+        $this->postJson('/work-orders/'.$id.'/reviews', [])->assertNotFound();
+        $this->postJson('/work-orders/'.$id.'/deliveries/'.$event->getKey().'/retry')->assertNotFound();
+
+        $this->actingAs($this->account(14)->forceFill(['status' => AdminUser::STATUS_BANNED]), 'admin');
         $this->getJson('/work-orders')->assertForbidden();
         $this->getJson('/work-orders/badge')->assertForbidden();
         $this->postJson('/work-orders', [])->assertForbidden();
@@ -60,7 +74,7 @@ final class WorkOrderIntegrationTest extends TestCase
 
     public function test_creation_delivery_and_review_rounds_follow_the_processor_contract(): void
     {
-        $this->actingAs($this->account(11), 'admin');
+        $this->actingAs($this->account(11, false), 'admin');
         $requestId = (string) Str::uuid();
         $id = $this->createOrder($requestId);
         $this->assertSame($id, $this->createOrder($requestId));
@@ -118,6 +132,9 @@ final class WorkOrderIntegrationTest extends TestCase
         $this->getJson('/work-orders/'.$id)->assertJsonPath('canReview', true);
         $this->get('/work-orders/'.$id.'/events/4/attachments/'.$image)->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->get('/work-orders/'.$id.'/events/4/attachments/'.Str::uuid())->assertNotFound();
+        $this->actingAs($this->account(12), 'admin');
+        $this->get('/work-orders/'.$id.'/events/4/attachments/'.$image)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->actingAs($this->account(11, false), 'admin');
         $this->postJson('/work-orders/'.$id.'/reviews', [
             'submission_id' => $firstRound, 'decision' => 'returned',
         ])->assertUnprocessable();
@@ -137,6 +154,20 @@ final class WorkOrderIntegrationTest extends TestCase
         $this->assertSame('scopeChange', $reviewRequests[0]['reasonType']);
         $this->assertSame('User 11', $reviewRequests[1]['reviewerName']);
         $this->assertNotSame($reviewRequests[0]['eventId'], $reviewRequests[1]['eventId']);
+    }
+
+    public function test_ordinary_members_and_administrators_see_their_respective_work_order_entry(): void
+    {
+        app()->setLocale('zh-CN');
+        $member = $this->account(21, false);
+        $administrator = $this->account(22);
+        $disabled = $this->account(23, false)->forceFill(['status' => AdminUser::STATUS_BANNED]);
+
+        foreach (['trigger', 'panel'] as $partial) {
+            $this->assertStringContainsString('我的工单', view('work-orders.'.$partial, ['workOrderUser' => $member])->render());
+            $this->assertStringContainsString('全部工单', view('work-orders.'.$partial, ['workOrderUser' => $administrator])->render());
+            $this->assertSame('', trim(view('work-orders.'.$partial, ['workOrderUser' => $disabled])->render()));
+        }
     }
 
     public function test_timeline_reads_later_pages_before_sorting_and_hides_assignment_events(): void
