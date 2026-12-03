@@ -80,11 +80,12 @@ class ShopifyOrderSyncService
         ?AdminUser $actor,
         string $query,
         array $variables = [],
+        bool $forceTokenRefresh = false,
     ): array {
         $connection = LogisticsShopifyConnection::query()->firstOrNew([
             'assistant_domain_store_id' => $store->getKey(),
         ]);
-        $connection = $this->ensureAccessToken($connection, $store, $actor);
+        $connection = $this->ensureAccessToken($connection, $store, $actor, $forceTokenRefresh);
 
         return $this->graphql($connection, $query, $variables);
     }
@@ -150,6 +151,7 @@ class ShopifyOrderSyncService
         LogisticsShopifyConnection $connection,
         AssistantDomainStore $store,
         ?AdminUser $actor,
+        bool $forceRefresh = false,
     ): LogisticsShopifyConnection {
         $shopDomain = $this->shopDomain($store);
         $this->assertCredentials($store);
@@ -158,7 +160,7 @@ class ShopifyOrderSyncService
             && !hash_equals((string) $connection->webhook_secret, (string) $store->shopify_client_secret);
         $connection->webhook_secret = (string) $store->shopify_client_secret;
         $sameDomain = $this->normaliseDomain((string) $connection->shop_domain) === $shopDomain;
-        if ($connection->hasReusableAccessToken() && $sameDomain && !$credentialsChanged) {
+        if (! $forceRefresh && $connection->hasReusableAccessToken() && $sameDomain && ! $credentialsChanged) {
             if ($connection->isDirty()) {
                 $connection->save();
             }
