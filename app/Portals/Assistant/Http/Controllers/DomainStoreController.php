@@ -65,6 +65,10 @@ class DomainStoreController extends Controller
             ->paginate($filters['per_page'])
             ->withQueryString();
         $emailPurchaseStatuses = $this->emailPurchases->statusesFor($stores->getCollection()->pluck('email')->all());
+        $latestDomainChanges = $this->history->domainChanges($stores->getCollection()->modelKeys())
+            ->get(['domain_store_id', 'changes'])
+            ->unique('domain_store_id')
+            ->keyBy('domain_store_id');
         $stores->getCollection()->each(function (AssistantDomainStore $store) use ($emailPurchaseStatuses): void {
             $normalized = $this->emailPurchases->normalizedEmail($store->email);
             $store->setAttribute(
@@ -99,6 +103,7 @@ class DomainStoreController extends Controller
             ...$this->viewContext($context),
             ...$this->formOptions(),
             'stores' => $stores,
+            'latestDomainChanges' => $latestDomainChanges,
             'filters' => $filters,
             'canManage' => $this->authorization->canManageDomainStores($context['user']),
             'domainRenewalReminderStores' => $domainRenewalReminderStores,
@@ -1018,6 +1023,14 @@ class DomainStoreController extends Controller
         }
 
         $domainStore = $this->findAccessibleStoreOrFail($context['user'], $domainStore->getKey());
+
+        if ($request->input('scope') === 'domain') {
+            $logs = $this->history->domainChanges([$domainStore->getKey()])->get();
+
+            return response()->json([
+                'html' => view('portals.assistant.domain-stores.partials.domain-history', ['logs' => $logs])->render(),
+            ]);
+        }
 
         $logs = $domainStore->changeLogs()
             ->orderByDesc('created_at')

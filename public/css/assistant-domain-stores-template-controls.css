@@ -265,6 +265,21 @@
     width: 136px;
 }
 
+.assistant-domain-change-summary {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 4px;
+    font-size: 12px;
+}
+
+.assistant-domain-history-trigger {
+    margin-top: 2px;
+    padding-left: 0;
+    font-size: 12px;
+}
+
 .assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="email"] {
     width: 160px;
 }

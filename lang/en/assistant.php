@@ -145,6 +145,10 @@ return [
         'history' => [
             'title' => 'Operation History',
             'modal_title' => 'Operation History · :name',
+            'domain_title' => 'Domain history',
+            'domain_modal_title' => 'Domain history · :name',
+            'domain_transition' => ':before → :after',
+            'domain_empty' => 'No domain changes yet.',
             'event_created' => 'Record created',
             'event_imported' => 'Created by import',
             'event_updated' => 'Record updated',

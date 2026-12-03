@@ -218,6 +218,10 @@ return [
         'history' => [
             'title' => '操作历史',
             'modal_title' => '操作历史 · :name',
+            'domain_title' => '域名变更记录',
+            'domain_modal_title' => '域名变更记录 · :name',
+            'domain_transition' => ':before → :after',
+            'domain_empty' => '暂无域名变更记录。',
             'event_created' => '新增记录',
             'event_imported' => '批量导入新增',
             'event_updated' => '更新记录',

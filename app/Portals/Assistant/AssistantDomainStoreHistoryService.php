@@ -5,9 +5,20 @@ namespace App\Portals\Assistant;
 use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
 use App\Models\AssistantDomainStoreChangeLog;
+use Illuminate\Database\Eloquent\Builder;
 
 class AssistantDomainStoreHistoryService
 {
+    public function domainChanges(array $storeIds): Builder
+    {
+        return AssistantDomainStoreChangeLog::query()
+            ->whereIn('domain_store_id', $storeIds)
+            ->where('event', 'updated')
+            ->whereJsonContainsKey('changes->domain')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+    }
+
     public function recordCreated(AssistantDomainStore $store, AdminUser $actor): void
     {
         $this->recordNew($store, $actor, 'created');
