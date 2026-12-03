@@ -10,6 +10,7 @@ use App\Models\DailyAccountOpening;
 use App\Models\DailyStoreLaunch;
 use App\Models\DailyAdvertisingAccountAuthorization;
 use App\Models\DailyAccountStoreTransfer;
+use App\Models\DailyPurchaseRenewal;
 use App\Models\OperationReport;
 use App\Models\AssistantProject;
 use App\Models\AssistantWebsiteSystem;
@@ -33,6 +34,7 @@ class DailySubmissionController extends Controller
         'store-launch' => ['title' => '下店需求', 'icon' => 'fa-shopping-bag'],
         'advertising-account-authorization' => ['title' => '广告账号授权', 'icon' => 'fa-key'],
         'account-store-transfer' => ['title' => '账号/店铺弃用转让', 'icon' => 'fa-exchange'],
+        'purchase-renewal' => ['title' => '采购/续费', 'icon' => 'fa-shopping-cart'],
     ];
 
     public function __construct(
@@ -66,6 +68,9 @@ class DailySubmissionController extends Controller
         }
         if ($type === 'account-store-transfer') {
             return $this->accountStoreTransfer($request, $context);
+        }
+        if ($type === 'purchase-renewal') {
+            return $this->purchaseRenewal($request, $context);
         }
 
         return view('portals.operation.daily-submissions.index', [
@@ -352,6 +357,59 @@ class DailySubmissionController extends Controller
         return redirect()->route('operation.daily-submissions.index', ['type' => 'account-store-transfer', 'operator_user_id' => $isBoss ? $operator->id : null])->with('success', '账号/店铺弃用转让需求已提交。');
     }
 
+    public function storePurchaseRenewal(Request $request): RedirectResponse
+    {
+        $context = $this->operationContext($request);
+        $user = $context['user'];
+        $isBoss = $this->isBoss($user);
+        $operatorOptions = $isBoss ? $this->operatorOptions() : collect([$user]);
+        $operatorId = $isBoss ? $request->integer('operator_user_id') : (int) $user->id;
+        if ($isBoss) abort_unless($operatorId > 0 && $operatorOptions->contains('id', $operatorId), 422, '请选择有效的运营账号。');
+        $operator = $operatorOptions->firstWhere('id', $operatorId) ?: $user;
+        $department = $this->assistantStoreOwners->boundBusinessDepartmentForUser($operator);
+        abort_unless($department !== null || $user->isAdministrator(), 422, '该账号未配置可提报的业务部门。');
+
+        $assistantIds = $department
+            ? $this->assistantStoreOwners->assistantDepartmentIdsForOperationDepartment((int) $department->id)
+            : null;
+        $projects = AssistantProject::query()->where('is_enabled', true)
+            ->when($assistantIds !== null, fn ($query) => $query->whereIn('assistant_department_id', $assistantIds))
+            ->get()->keyBy('id');
+
+        $requestType = (string) $request->input('request_type');
+        $allowedItems = $requestType === DailyPurchaseRenewal::TYPE_RENEWAL
+            ? DailyPurchaseRenewal::RENEWAL_ITEMS
+            : DailyPurchaseRenewal::PURCHASE_ITEMS;
+        $data = $request->validate([
+            'assistant_project_id' => ['required', 'integer', Rule::in($projects->keys()->all())],
+            'request_type' => ['required', Rule::in([DailyPurchaseRenewal::TYPE_PURCHASE, DailyPurchaseRenewal::TYPE_RENEWAL])],
+            'item_name' => ['required', Rule::in($allowedItems)],
+            'remark' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'request_type.required' => '请选择采购或续费。',
+            'item_name.required' => '请选择具体项目。',
+            'item_name.in' => '所选项目与采购/续费类型不匹配。',
+        ]);
+        $project = $projects->get((int) $data['assistant_project_id']);
+
+        DailyPurchaseRenewal::query()->create([
+            'operator_user_id' => $operator->id,
+            'operator_name' => $operator->name ?: $operator->username,
+            'operation_department_id' => $department?->id,
+            'operation_department_name' => $department?->name,
+            'assistant_project_id' => $project->id,
+            'project_name' => $project->name,
+            'request_type' => $data['request_type'],
+            'item_name' => $data['item_name'],
+            'remark' => trim((string) ($data['remark'] ?? '')) ?: null,
+            'status' => DailyPurchaseRenewal::STATUS_PENDING,
+        ]);
+
+        return redirect()->route('operation.daily-submissions.index', [
+            'type' => 'purchase-renewal', 'operator_user_id' => $isBoss ? $operator->id : null,
+        ])->with('success', '采购/续费需求已提交。');
+    }
+
     /** @param array{portal:mixed,user:\App\Models\AdminUser} $context */
     private function advertisingRecharge(Request $request, array $context): View
     {
@@ -450,6 +508,32 @@ class DailySubmissionController extends Controller
             'operatorOptions' => $operatorOptions, 'selectedOperator' => $operator,
             'advertisingAgencyGroups' => AssistantAdvertisingAgency::enabledGroups($assistantIds), 'projects' => $projects,
             'history' => DailyAccountStoreTransfer::query()->where('operator_user_id', $operator->id)->latest('id')->paginate($this->historyPerPage($request))->withQueryString(),
+        ]);
+    }
+
+    private function purchaseRenewal(Request $request, array $context): View
+    {
+        $user = $context['user'];
+        $isBoss = $this->isBoss($user);
+        $operatorOptions = $isBoss ? $this->operatorOptions() : collect([$user]);
+        $operatorId = $isBoss ? (int) ($request->integer('operator_user_id') ?: $operatorOptions->first()?->id) : (int) $user->id;
+        $operator = $operatorOptions->firstWhere('id', $operatorId) ?: $user;
+        $department = $this->assistantStoreOwners->boundBusinessDepartmentForUser($operator);
+        $assistantIds = $department
+            ? $this->assistantStoreOwners->assistantDepartmentIdsForOperationDepartment((int) $department->id)
+            : ($user->isAdministrator() ? null : []);
+        $projects = AssistantProject::query()->where('is_enabled', true)
+            ->when($assistantIds !== null, fn ($query) => $query->whereIn('assistant_department_id', $assistantIds))
+            ->orderBy('sort')->orderBy('id')->get();
+
+        return view('portals.operation.daily-submissions.purchase-renewal', [
+            'portal' => $context['portal']->loadMissing('menus'), 'user' => $user, 'isBoss' => $isBoss,
+            'operatorOptions' => $operatorOptions, 'selectedOperator' => $operator,
+            'projects' => $projects,
+            'purchaseItems' => DailyPurchaseRenewal::PURCHASE_ITEMS,
+            'renewalItems' => DailyPurchaseRenewal::RENEWAL_ITEMS,
+            'history' => DailyPurchaseRenewal::query()->where('operator_user_id', $operator->id)
+                ->latest('id')->paginate($this->historyPerPage($request))->withQueryString(),
         ]);
     }
 

@@ -8,6 +8,7 @@ use App\Models\DailyAccountStoreTransfer;
 use App\Models\DailyAdvertisingAccountAuthorization;
 use App\Models\DailyAdvertisingRecharge;
 use App\Models\DailyStoreLaunch;
+use App\Models\DailyPurchaseRenewal;
 use Illuminate\Database\Eloquent\Builder;
 
 class AssistantDailySubmissionPendingCountService
@@ -44,6 +45,11 @@ class AssistantDailySubmissionPendingCountService
                 DailyAccountStoreTransfer::query(),
                 $visibleDepartmentIds,
                 [DailyAccountStoreTransfer::STATUS_PENDING, DailyAccountStoreTransfer::STATUS_PROCESSING],
+            ),
+            'assistant_daily_purchase_renewals' => $this->count(
+                DailyPurchaseRenewal::query(),
+                $visibleDepartmentIds,
+                [DailyPurchaseRenewal::STATUS_PENDING, DailyPurchaseRenewal::STATUS_PROCESSING],
             ),
         ];
 
