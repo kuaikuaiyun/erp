@@ -127,6 +127,6 @@
 <script src="{{ asset('js/erp-account-labels.js') }}?v=20261116-2"></script>
 <script src="{{ asset('js/dingtalk-directory.js') }}?v=20261116-2"></script>
 <script src="{{ asset('js/dingtalk-bindings.js') }}?v=20261116-2"></script>
-<script src="{{ asset('assets/erp/asset-accounts.js') }}?v=20261123-2"></script>
+<script src="{{ asset('assets/erp/asset-accounts.js') }}?v=20261203-1"></script>
 <script src="{{ asset('assets/erp/asset-account-transfer.js') }}?v=20261123-1"></script>
 @endpush

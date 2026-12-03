@@ -188,6 +188,7 @@ return [
         'edit' => '编辑账号',
         'username' => '登录账号',
         'name' => '姓名',
+        'third_party_alias' => '第三方系统花名',
         'hired_at' => '入职时间',
         'hired_at_help' => '用于记录员工正式入职日期，可留空。',
         'resigned_at' => '离职时间',

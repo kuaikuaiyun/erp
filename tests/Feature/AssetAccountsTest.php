@@ -48,6 +48,7 @@ trait AssetAccountsEnvironment
         $this->dingSetUp();
         $this->withoutMiddleware();
         Schema::table('admin_users', function (Blueprint $t) {
+            $t->string('third_party_alias', 100)->nullable();
             $t->date('hired_at')->nullable();
             $t->date('resigned_at')->nullable();
             $t->string('employment_status')->default('employed');
@@ -131,7 +132,7 @@ trait AssetAccountsEnvironment
 
     protected function hrValues(array $extra = []): array
     {
-        return array_replace(['username' => 'new-person', 'name' => 'New Person', 'password' => 'valid-pass-123', 'password_confirmation' => 'valid-pass-123', 'status' => 1, 'employment_status' => 'employed', 'hired_at' => '2026-11-01', 'resigned_at' => null, 'memberships' => [['department_id' => $this->teamA->id, 'position' => 'member']]], $extra);
+        return array_replace(['username' => 'new-person', 'name' => 'New Person', 'third_party_alias' => '外部花名', 'password' => 'valid-pass-123', 'password_confirmation' => 'valid-pass-123', 'status' => 1, 'employment_status' => 'employed', 'hired_at' => '2026-11-01', 'resigned_at' => null, 'memberships' => [['department_id' => $this->teamA->id, 'position' => 'member']]], $extra);
     }
 }
 
@@ -158,6 +159,7 @@ class AssetAccountsTest extends TestCase
         $this->assertSame($this->teamA->id, (int) $account->departments()->value('id'));
         $this->assertSame('member', $account->departments()->first()->pivot->position);
         $this->assertSame('2026-11-01', $account->hired_at->format('Y-m-d'));
+        $this->assertSame('外部花名', $account->third_party_alias);
         $payload = DB::table('admin_department_change_logs')->where('event', 'hr_account_created')->value('payload');
         $this->assertStringNotContainsString('valid-pass-123', $payload);
         $this->assertStringNotContainsString($account->password, $payload);
