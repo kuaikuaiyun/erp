@@ -103,5 +103,5 @@
 @push('scripts')
 @php($reminderConfig = ['calendarCompanies'=>$calendarNames,'defaultEntryUrl'=>\App\Portals\AssetManager\ReminderService::DEFAULT_ENTRY_URL,'base'=>url('/asset-manager/reminders'),'text'=>__('asset_reminders'),'departments'=>$departments,'companies'=>$companyNames,'groups'=>$groupNames])
 <script>window.AssetRemindersConfig=@json($reminderConfig);</script>
-<script src="{{ asset('assets/erp/asset-reminders.js') }}?v=20261202-1"></script>
+<script src="{{ asset('assets/erp/asset-reminders.js') }}?v=20261203-1"></script>
 @endpush

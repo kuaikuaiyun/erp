@@ -169,7 +169,8 @@
                 }
                 attendance.parentElement.appendChild(node('p', t.calendar_hint, 'ar-hint'));
                 group.onchange = loadAttendance;
-                var start = field(grid, 'starts_on', row.starts_on || options.yesterday, null, 'date', t.start_hint); start.disabled = !!id; start.min = options.yesterday;
+                var start = field(grid, 'starts_on', row.starts_on || options.yesterday, null, 'date', t.start_hint);
+                if (!id) start.min = options.yesterday;
                 field(grid, 'entry_url', id ? row.entry_url : c.defaultEntryUrl, null, 'url', t.url_hint);
                 times(grid, 'work_times', row.work_times ? JSON.parse(row.work_times) : []);
                 times(grid, 'rest_times', row.rest_times ? JSON.parse(row.rest_times) : []);
@@ -179,7 +180,9 @@
                 Object.entries(t.submission_types).forEach(function (entry) { var label = node('label'), check = node('input'); check.type = 'checkbox'; check.dataset.submissionType = entry[0]; check.checked = chosen.includes(entry[0]); label.append(check, document.createTextNode(' ' + entry[1])); submissions.appendChild(label); }); grid.appendChild(submissions);
                 function toggleKind() {
                     var instant = typeSelect.value === 'submission'; submissions.hidden = !instant;
-                    [attendance.parentElement, start.parentElement].concat(Array.from(grid.querySelectorAll('[data-times]'))).forEach(function (box) { box.hidden = instant; box.querySelectorAll('input,select,button').forEach(function (input) { input.disabled = instant; }); });
+                    start.parentElement.hidden = instant;
+                    start.disabled = instant || !!id;
+                    [attendance.parentElement].concat(Array.from(grid.querySelectorAll('[data-times]'))).forEach(function (box) { box.hidden = instant; box.querySelectorAll('input,select,button').forEach(function (input) { input.disabled = instant; }); });
                     if (!instant && group.value) loadAttendance(false);
                 }
                 typeSelect.onchange = toggleKind; toggleKind();
