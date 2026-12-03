@@ -77,7 +77,12 @@ final class OperationProjectCatalog
 
     public static function supportsMiscFeeRmb(string $code): bool
     {
-        return $code !== 'fuzhuang' && array_key_exists($code, self::all());
+        return array_key_exists($code, self::all());
+    }
+
+    public static function usdToRmbRate(string $code): ?float
+    {
+        return self::supportsMiscFeeRmb($code) ? 7.0 : null;
     }
 
     /** @return array{gross_margin_rate:float,store_fee_rate:float,usd_to_rmb_rate:float}|null */

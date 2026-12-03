@@ -438,6 +438,8 @@ Route::post('/assistant/fashion-advertising-reviews/{report}/review', [FashionAd
 Route::delete('/assistant/fashion-advertising-reviews/{report}', [FashionAdvertisingReviewController::class, 'destroy'])->whereNumber('report')->name('assistant.fashion-advertising-reviews.destroy');
 Route::get('/assistant/fashion-advertising-reviews/screenshots/{type}/{entry}', [FashionAdvertisingReviewController::class, 'screenshot'])->whereIn('type', ['performance', 'advertising'])->whereNumber('entry')->name('assistant.fashion-advertising-reviews.screenshot');
 Route::get('/assistant/fashion-operation-reports', [FashionOperationReportController::class, 'index'])->name('assistant.fashion-operation-reports.index');
+Route::post('/assistant/fashion-operation-reports/misc-fees', [FashionOperationReportController::class, 'storeMiscFee'])->name('assistant.fashion-operation-reports.misc-fees.store');
+Route::delete('/assistant/fashion-operation-reports/misc-fees/{miscFee}', [FashionOperationReportController::class, 'destroyMiscFee'])->name('assistant.fashion-operation-reports.misc-fees.destroy');
 Route::post('/assistant/fashion-operation-reports/import-legacy-performance', [FashionOperationReportController::class, 'importLegacyPerformance'])->name('assistant.fashion-operation-reports.import-legacy-performance');
 Route::get('/assistant/fashion-operation-reports/legacy-performance-template', [FashionOperationReportController::class, 'legacyPerformanceTemplate'])->name('assistant.fashion-operation-reports.legacy-performance-template');
 Route::get('/operation-report-reviews', [OperationReportReviewController::class, 'index'])->name('assistant.operation-report-reviews.index');
