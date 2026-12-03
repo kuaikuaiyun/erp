@@ -178,7 +178,7 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-1.css?v=20261102-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-form-20261021-1.css?v=20261021-3">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.css?v=20261023-1">
-    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-template-controls.css') }}?v=20261203-2">
+    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-template-controls.css') }}?v=20261203-3">
     <style>
         .assistant-domain-stores-table tbody tr.assistant-shop-status-stopped > td {
             background-color: #f8d7da !important;

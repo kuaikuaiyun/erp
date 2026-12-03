@@ -265,6 +265,27 @@
     width: 136px;
 }
 
+.assistant-domain-history-preview {
+    display: inline-grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.assistant-domain-history-arrow {
+    justify-self: center;
+}
+
+.assistant-domain-history-previous {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
 .assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="email"] {
     width: 160px;
 }
