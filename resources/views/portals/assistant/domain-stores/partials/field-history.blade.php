@@ -1,9 +1,9 @@
 @php
-    $t = static fn (string $key): string => __('assistant.domain_stores.'.$key);
+    $t = static fn (string $key, array $replace = []): string => __('assistant.domain_stores.'.$key, $replace);
 @endphp
 
 @forelse ($logs as $log)
-    @php($change = $log->changes['domain'])
+    @php($change = $log->changes[$field])
     <article class="assistant-history-card">
         <header class="assistant-history-card-header">
             <div>
@@ -13,12 +13,12 @@
         </header>
         <div class="assistant-history-change-list">
             <div class="assistant-history-change">
-                <span class="assistant-history-change-before">{{ \App\Models\AssistantDomainStore::displayHistoryValue('domain', $change['before'] ?? null) }}</span>
+                <span class="assistant-history-change-before">{{ \App\Models\AssistantDomainStore::displayHistoryValue($field, $change['before'] ?? null) }}</span>
                 <i class="fa fa-long-arrow-right" aria-hidden="true"></i>
-                <span class="assistant-history-change-after">{{ \App\Models\AssistantDomainStore::displayHistoryValue('domain', $change['after'] ?? null) }}</span>
+                <span class="assistant-history-change-after">{{ \App\Models\AssistantDomainStore::displayHistoryValue($field, $change['after'] ?? null) }}</span>
             </div>
         </div>
     </article>
 @empty
-    <p class="text-muted assistant-history-empty">{{ $t('history.domain_empty') }}</p>
+    <p class="text-muted assistant-history-empty">{{ $t('history.field_empty', ['field' => $t('fields.'.$field)]) }}</p>
 @endforelse

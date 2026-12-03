@@ -9,14 +9,73 @@ use Illuminate\Database\Eloquent\Builder;
 
 class AssistantDomainStoreHistoryService
 {
-    public function domainChanges(array $storeIds): Builder
+    public const LIST_HISTORY_FIELDS = ['domain', 'team', 'project'];
+
+    public function fieldChanges(array $storeIds, array $fields): Builder
     {
         return AssistantDomainStoreChangeLog::query()
             ->whereIn('domain_store_id', $storeIds)
             ->where('event', 'updated')
-            ->whereJsonContainsKey('changes->domain')
+            ->where(function (Builder $query) use ($fields): void {
+                foreach ($fields as $field) {
+                    $query->orWhereJsonContainsKey('changes->'.$field);
+                }
+            })
             ->orderByDesc('created_at')
             ->orderByDesc('id');
+    }
+
+    public function latestFieldChanges(array $storeIds): array
+    {
+        if ($storeIds === []) {
+            return [];
+        }
+
+        $latest = [];
+        $logs = $this->fieldChanges($storeIds, self::LIST_HISTORY_FIELDS)->select(['domain_store_id', 'changes'])->cursor();
+        foreach ($logs as $log) {
+            $changes = $log->changes;
+            foreach (self::LIST_HISTORY_FIELDS as $field) {
+                if (isset($changes[$field])) {
+                    $latest[$log->domain_store_id][$field] ??= $changes[$field];
+                }
+            }
+        }
+
+        return $latest;
+    }
+
+    public function matchHistoricalValue(Builder $logs, string $keyword): void
+    {
+        $logs->where('event', 'updated');
+        $paths = [];
+        foreach (self::LIST_HISTORY_FIELDS as $field) {
+            $paths[] = '$.'.$field.'.before';
+            $paths[] = '$.'.$field.'.after';
+        }
+        $placeholders = implode(', ', array_fill(0, count($paths), '?'));
+
+        switch ($logs->getConnection()->getDriverName()) {
+            case 'mysql':
+            case 'mariadb':
+                $logs->whereRaw("JSON_SEARCH(changes, 'one', ?, NULL, {$placeholders}) IS NOT NULL", [$keyword, ...$paths]);
+                break;
+            case 'sqlite':
+                $logs->whereRaw(
+                    "EXISTS (SELECT 1 FROM json_tree(changes) WHERE type = 'text' "
+                    ."AND (fullkey IN ({$placeholders}) OR path IN ({$placeholders})) AND value LIKE ? ESCAPE char(92))",
+                    [...$paths, ...$paths, $keyword],
+                );
+                break;
+            default:
+                $logs->where(function (Builder $matches) use ($keyword): void {
+                    foreach (self::LIST_HISTORY_FIELDS as $field) {
+                        $matches->orWhere('changes->'.$field.'->before', 'like', $keyword)
+                            ->orWhere('changes->'.$field.'->after', 'like', $keyword);
+                    }
+                });
+                break;
+        }
     }
 
     public function recordCreated(AssistantDomainStore $store, AdminUser $actor): void

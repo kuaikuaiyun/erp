@@ -65,10 +65,7 @@ class DomainStoreController extends Controller
             ->paginate($filters['per_page'])
             ->withQueryString();
         $emailPurchaseStatuses = $this->emailPurchases->statusesFor($stores->getCollection()->pluck('email')->all());
-        $latestDomainChanges = $this->history->domainChanges($stores->getCollection()->modelKeys())
-            ->get(['domain_store_id', 'changes'])
-            ->unique('domain_store_id')
-            ->keyBy('domain_store_id');
+        $latestFieldChanges = $this->history->latestFieldChanges($stores->getCollection()->modelKeys());
         $stores->getCollection()->each(function (AssistantDomainStore $store) use ($emailPurchaseStatuses): void {
             $normalized = $this->emailPurchases->normalizedEmail($store->email);
             $store->setAttribute(
@@ -103,7 +100,7 @@ class DomainStoreController extends Controller
             ...$this->viewContext($context),
             ...$this->formOptions(),
             'stores' => $stores,
-            'latestDomainChanges' => $latestDomainChanges,
+            'latestFieldChanges' => $latestFieldChanges,
             'filters' => $filters,
             'canManage' => $this->authorization->canManageDomainStores($context['user']),
             'domainRenewalReminderStores' => $domainRenewalReminderStores,
@@ -1024,11 +1021,12 @@ class DomainStoreController extends Controller
 
         $domainStore = $this->findAccessibleStoreOrFail($context['user'], $domainStore->getKey());
 
-        if ($request->input('scope') === 'domain') {
-            $logs = $this->history->domainChanges([$domainStore->getKey()])->get();
+        $scope = $request->input('scope');
+        if (in_array($scope, AssistantDomainStoreHistoryService::LIST_HISTORY_FIELDS, true)) {
+            $logs = $this->history->fieldChanges([$domainStore->getKey()], [$scope])->get();
 
             return response()->json([
-                'html' => view('portals.assistant.domain-stores.partials.domain-history', ['logs' => $logs])->render(),
+                'html' => view('portals.assistant.domain-stores.partials.field-history', ['logs' => $logs, 'field' => $scope])->render(),
             ]);
         }
 
@@ -1041,7 +1039,7 @@ class DomainStoreController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        if ($request->input('scope') === 'owner') {
+        if ($scope === 'owner') {
             return response()->json([
                 'html' => view('portals.assistant.domain-stores.partials.owner-history-cards', [
                     'domainStore' => $domainStore,
@@ -1295,7 +1293,8 @@ class DomainStoreController extends Controller
             ->orWhere('shop_login_url', 'like', $keyword)
             ->orWhere('payment_card', 'like', $keyword)
             ->orWhere('last_operator_name', 'like', $keyword)
-            ->orWhere('remark', 'like', $keyword);
+            ->orWhere('remark', 'like', $keyword)
+            ->orWhereHas('changeLogs', fn (Builder $logs) => $this->history->matchHistoricalValue($logs, $keyword));
     }
 
     /**

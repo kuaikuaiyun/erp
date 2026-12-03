@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
+use App\Models\AssistantDomainStoreChangeLog;
 use App\Models\AssetResource;
 use App\Models\AssetCodexRenewal;
 use App\Models\AssetIpfoxyAccount;
@@ -13,6 +14,7 @@ use App\Portals\Assistant\Http\Controllers\DomainStoreController;
 use App\Portals\Assistant\Http\Controllers\ShopifyAnalyticsController;
 use App\Portals\AssetManager\AssetManagerDepartmentScope;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -118,6 +120,67 @@ class AssistantFullDataAccessTest extends TestCase
                 self::assertArrayHasKey('owner_department_id', $e->errors());
             }
         }
+    }
+
+    public function test_domain_store_keyword_search_includes_history_within_the_users_scope(): void
+    {
+        $this->memberships([[35, 'manager']]);
+        Schema::table('assistant_domain_stores', function (Blueprint $table): void {
+            foreach ([
+                'shop_name', 'domain', 'email', 'team', 'project', 'user_name', 'erp', 'credit_card',
+                'wallet', 'paypal', 'other_payment', 'shop_login_url', 'payment_card', 'last_operator_name', 'remark',
+            ] as $column) {
+                $table->string($column)->nullable();
+            }
+            $table->unsignedBigInteger('owner_user_id')->nullable();
+        });
+        Schema::create('assistant_domain_store_change_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('domain_store_id');
+            $table->string('event');
+            $table->text('changes');
+            $table->timestamps();
+        });
+        DB::table('assistant_domain_stores')->where('id', 1)->update([
+            'domain' => 'current.example', 'team' => json_encode(['Current Team']), 'project' => 'Current Project',
+        ]);
+
+        $changes = [
+            'domain' => ['before' => 'old.example', 'after' => 'intermediate.example'],
+            'team' => ['before' => ['厦门运营团队', 'Shenzhen'], 'after' => ['Current Team']],
+            'project' => ['before' => 'Legacy_Project', 'after' => 'Current Project'],
+            'remark' => ['before' => 'private-note', 'after' => null],
+        ];
+        foreach ([
+            [1, 'updated', $changes],
+            [1, 'updated', ['domain' => ['before' => 'intermediate.example', 'after' => 'current.example']]],
+            [2, 'updated', $changes],
+            [3, 'imported', $changes],
+        ] as [$storeId, $event, $history]) {
+            AssistantDomainStoreChangeLog::query()->create([
+                'domain_store_id' => $storeId, 'event' => $event, 'changes' => $history,
+            ]);
+        }
+
+        $controller = app(DomainStoreController::class);
+        $filters = new \ReflectionMethod($controller, 'filters');
+        $storeQuery = new \ReflectionMethod($controller, 'storeQuery');
+        $ids = function (array $parameters) use ($controller, $filters, $storeQuery): array {
+            $request = Request::create('/', 'GET', $parameters);
+
+            return $storeQuery->invoke($controller, $this->user, $filters->invoke($controller, $request))
+                ->orderBy('id')->pluck('id')->all();
+        };
+
+        foreach (['old.example', 'intermediate.example', 'current.example', '厦门运营', 'Legacy_Project', 'old.example,厦门运营'] as $keyword) {
+            self::assertSame([1], $ids(['keyword' => $keyword]), $keyword);
+        }
+        self::assertSame([], $ids(['keyword' => 'private-note']));
+        self::assertSame([], $ids(['keyword' => 'LegacyXProject']));
+        self::assertSame([], $ids(['domain' => 'old.example']));
+        self::assertSame([], $ids(['keyword' => 'old.example', 'team' => ['厦门运营团队']]));
+        self::assertSame([], $ids(['keyword' => 'old.example', 'project' => ['Legacy_Project']]));
+        self::assertSame([1], $ids(['keyword' => 'old.example', 'project' => ['Current Project']]));
     }
 
     public function test_root_managers_deputies_and_system_admin_keep_full_access(): void

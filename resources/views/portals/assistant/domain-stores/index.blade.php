@@ -178,7 +178,7 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-1.css?v=20261102-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-form-20261021-1.css?v=20261021-3">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.css?v=20261023-1">
-    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-template-controls.css') }}?v=20261203-1">
+    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-template-controls.css') }}?v=20261203-2">
     <style>
         .assistant-domain-stores-table tbody tr.assistant-shop-status-stopped > td {
             background-color: #f8d7da !important;
@@ -509,25 +509,7 @@
                             <td><span class="assistant-field-value">{{ $store->created_at?->timezone('Asia/Shanghai')->format('Y-m-d') }}</span></td>
                             <td><span class="assistant-field-value">{{ $store->site_builder ? ($siteBuilderOptions[$store->site_builder] ?? $store->site_builder) : $t('common.empty') }}</span></td>
                             <td><span class="assistant-field-value assistant-field-strong">{{ $store->shop_name }}</span></td>
-                            <td>
-                                <span class="assistant-field-value assistant-truncate-value">{{ $store->domain ?: $t('common.empty') }}</span>
-                                @if ($latestChange = $latestDomainChanges->get($store->id))
-                                    @php
-                                        $change = $latestChange->changes['domain'];
-                                        $changeLabel = $t('history.domain_transition', [
-                                            'before' => \App\Models\AssistantDomainStore::displayHistoryValue('domain', $change['before'] ?? null),
-                                            'after' => \App\Models\AssistantDomainStore::displayHistoryValue('domain', $change['after'] ?? null),
-                                        ]);
-                                    @endphp
-                                    <span class="assistant-domain-change-summary text-muted" title="{{ $changeLabel }}">{{ $changeLabel }}</span>
-                                    <button type="button" class="btn btn-link btn-xs assistant-history-trigger assistant-domain-history-trigger"
-                                        data-toggle="modal" data-target="#assistant-history-modal"
-                                        data-history-url="{{ route('assistant.domain-stores.history', ['domainStore' => $store, 'scope' => 'domain']) }}"
-                                        data-history-title="{{ $t('history.domain_modal_title', ['name' => $store->shop_name]) }}">
-                                        {{ $t('history.domain_title') }}
-                                    </button>
-                                @endif
-                            </td>
+                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'domain', 'value' => $store->domain])
                             <td>
                                 <span class="assistant-field-value">{{ $store->domain_expires_at?->format('Y-m-d') ?: $t('common.empty') }}</span>
                                 @if ($store->domain_renewal_reminder_exempt)
@@ -541,8 +523,8 @@
                             <td><span class="assistant-field-value"><span class="label {{ $store->email_bound ? 'label-success' : 'label-default' }}">{{ $store->email_bound ? $t('common.yes') : $t('common.no') }}</span></span></td>
                             @php($emailPurchaseStatus = $store->email_purchase_sync_status ?? ($store->email_purchased ? 'current' : 'never'))
                             <td><span class="assistant-field-value"><span class="label {{ $emailPurchaseStatus === 'current' ? 'label-info' : ($emailPurchaseStatus === 'missing' ? 'label-warning' : 'label-default') }}">{{ $t('email_purchase_status.'.$emailPurchaseStatus) }}</span></span></td>
-                            <td><span class="assistant-field-value">{{ \App\Models\AssistantDomainStore::displayMultiValue($store->team) ?: $t('common.empty') }}</span></td>
-                            <td><span class="assistant-field-value">{{ $store->project ?: $t('common.empty') }}</span></td>
+                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'team', 'value' => \App\Models\AssistantDomainStore::displayMultiValue($store->team)])
+                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'project', 'value' => $store->project])
                             <td>
                                 <span class="assistant-owner-history-value">
                                     <span class="assistant-field-value">{{ $store->owner_user_id === null ? $t('form.owner_reserve') : ($store->ownerUser?->name ?: $store->ownerUser?->username ?: $t('common.empty')) }}</span>
