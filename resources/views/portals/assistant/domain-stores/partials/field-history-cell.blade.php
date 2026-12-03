@@ -1,9 +1,10 @@
 @php
     $change = $latestFieldChanges[$store->id][$field] ?? null;
-    $showPreview = $change && ($showPreviousValue ?? true);
+    $previousRawValue = $change['before'] ?? null;
+    $showPreview = ($showPreviousValue ?? true) && filled($previousRawValue);
     if ($change) {
         $label = $t('fields.'.$field);
-        $previousValue = \App\Models\AssistantDomainStore::displayHistoryValue($field, $change['before'] ?? null);
+        $previousValue = \App\Models\AssistantDomainStore::displayHistoryValue($field, $previousRawValue);
         $changeLabel = $t('history.transition', [
             'before' => $previousValue,
             'after' => \App\Models\AssistantDomainStore::displayHistoryValue($field, $change['after'] ?? null),
