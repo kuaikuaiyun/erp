@@ -98,10 +98,11 @@ class DomainStoreController extends Controller
             : [];
         return view('portals.assistant.domain-stores.index', [
             ...$this->viewContext($context),
-            ...$this->formOptions(),
+            ...$this->storeOptionLabels(),
             'stores' => $stores,
             'latestFieldChanges' => $latestFieldChanges,
             'filters' => $filters,
+            'filterChoices' => $this->visibleStoreFilterChoices($context['user']),
             'canManage' => $this->authorization->canManageDomainStores($context['user']),
             'domainRenewalReminderStores' => $domainRenewalReminderStores,
             'canManageDepartmentAccess' => $this->authorization->canManageAllDomainStores($context['user']),
@@ -1318,8 +1319,36 @@ class DomainStoreController extends Controller
             ->firstOrFail();
     }
 
+    /** @return array<string, list<string>> */
+    private function visibleStoreFilterChoices(AdminUser $user): array
+    {
+        $fields = ['site_builder', 'team', 'project', 'erp', 'credit_card', 'wallet', 'paypal', 'other_payment'];
+        $choices = array_fill_keys($fields, []);
+
+        foreach ($this->scopedStoreQuery($user)->select(['id', ...$fields])->lazyById() as $store) {
+            foreach ($fields as $field) {
+                $values = in_array($field, ['team', 'erp'], true)
+                    ? AssistantDomainStore::normalizeMultiValue($store->getRawOriginal($field))
+                    : [trim((string) $store->{$field})];
+
+                foreach ($values as $value) {
+                    if ($value !== '' && $value !== self::FILTER_UNMATCHED) {
+                        $choices[$field][$value] = $value;
+                    }
+                }
+            }
+        }
+
+        foreach ($choices as $field => $values) {
+            natcasesort($values);
+            $choices[$field] = array_values($values);
+        }
+
+        return $choices;
+    }
+
     /** @return array<string, array<string, string>> */
-    private function formOptions(): array
+    private function storeOptionLabels(): array
     {
         return [
             'siteBuilderOptions' => AssistantDomainStore::siteBuilderOptions(),
@@ -1328,9 +1357,16 @@ class DomainStoreController extends Controller
             'walletOptions' => AssistantDomainStore::walletOptions(),
             'paypalOptions' => AssistantDomainStore::paypalOptions(),
             'otherPaymentOptions' => AssistantDomainStore::otherPaymentOptions(),
-            'quickOptions' => AssistantDomainStoreQuickOption::valuesByField(),
             'domainCheckLabels' => AssistantDomainStore::domainCheckLabels(),
             'shopStatusLabels' => AssistantDomainStore::shopStatusLabels(),
+        ];
+    }
+
+    private function formOptions(): array
+    {
+        return [
+            ...$this->storeOptionLabels(),
+            'quickOptions' => AssistantDomainStoreQuickOption::valuesByField(),
         ];
     }
 

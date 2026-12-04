@@ -122,6 +122,47 @@ class AssistantFullDataAccessTest extends TestCase
         }
     }
 
+    public function test_domain_store_filter_choices_only_use_current_values_from_visible_stores(): void
+    {
+        $this->memberships([[35, 'manager']]);
+        Schema::table('assistant_domain_stores', function (Blueprint $table): void {
+            foreach (['team', 'project', 'erp', 'credit_card', 'wallet', 'paypal', 'other_payment'] as $field) {
+                $table->string($field)->nullable();
+            }
+        });
+        DB::table('assistant_domain_stores')->where('id', 1)->update([
+            'team' => json_encode(['Team A', 'Shared Team']),
+            'project' => 'Visible Project',
+            'erp' => json_encode(['Legacy ERP']),
+            'wallet' => 'Wallet A',
+        ]);
+        DB::table('assistant_domain_stores')->where('id', 2)->update([
+            'site_builder' => 'private-builder',
+            'team' => json_encode(['Private Team']),
+            'project' => 'Private Project',
+            'wallet' => 'Private Wallet',
+        ]);
+        DB::table('assistant_domain_stores')->where('id', 3)->update([
+            'site_builder' => 'shopline',
+            'team' => json_encode(['Shared Team']),
+            'wallet' => 'Shared Wallet',
+        ]);
+
+        $controller = app(DomainStoreController::class);
+        $method = new \ReflectionMethod($controller, 'visibleStoreFilterChoices');
+        $choices = $method->invoke($controller, $this->user);
+
+        self::assertSame(['shopify', 'shopline'], $choices['site_builder']);
+        self::assertSame(['Shared Team', 'Team A'], $choices['team']);
+        self::assertSame(['Visible Project'], $choices['project']);
+        self::assertSame(['Legacy ERP'], $choices['erp']);
+        self::assertSame(['Shared Wallet', 'Wallet A'], $choices['wallet']);
+        self::assertSame([], $choices['paypal']);
+
+        $this->user->systemAdministrator = true;
+        self::assertContains('Private Wallet', $method->invoke($controller, $this->user)['wallet']);
+    }
+
     public function test_domain_store_keyword_search_includes_history_within_the_users_scope(): void
     {
         $this->memberships([[35, 'manager']]);
