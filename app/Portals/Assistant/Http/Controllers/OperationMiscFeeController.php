@@ -51,6 +51,10 @@ class OperationMiscFeeController extends Controller
             ? $projectDepartmentIds
             : $projectDepartmentIds->intersect($visibleDepartmentIds);
         $departments = Department::business()->whereIn('id', $departmentIds)->orderBy('sort')->orderBy('id')->get(['id', 'name']);
+        $departmentTree = Department::business()->get(['id', 'parent_id']);
+        $departmentOperatorScopeIds = $departments->mapWithKeys(fn (Department $department): array => [
+            (int) $department->id => $this->departmentScopeIds((int) $department->id, $departmentTree)->intersect($departmentIds)->values(),
+        ]);
         $operators = AdminUser::query()->with(['departments:id,name'])->whereHas('departments', fn (Builder $query) => $query->whereIn('admin_roles.id', $departmentIds))
             ->orderBy('name')->get(['id', 'name', 'username']);
 
@@ -66,7 +70,8 @@ class OperationMiscFeeController extends Controller
 
         return view('portals.assistant.operation-misc-fees.index', [
             'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'],
-            'projects' => $projects, 'departments' => $departments, 'operators' => $operators, 'fees' => $fees,
+            'projects' => $projects, 'departments' => $departments, 'departmentOperatorScopeIds' => $departmentOperatorScopeIds,
+            'operators' => $operators, 'fees' => $fees,
             'filters' => [...$validated, 'date_from' => $dateFrom, 'date_to' => $dateTo],
             'summary' => ['count' => (int) $totals->total, 'rmb' => (float) $totals->rmb, 'usd' => (float) $totals->usd],
         ]);
@@ -76,7 +81,12 @@ class OperationMiscFeeController extends Controller
     {
         $context = $this->context($request);
         $data = $this->validatedFee($request);
-        $operator = $this->authorizedOperator($context['user'], $data['project_code'], (int) $data['operator_user_id']);
+        $operator = $this->authorizedOperator(
+            $context['user'],
+            $data['project_code'],
+            (int) $data['operator_user_id'],
+            (int) $data['operation_department_id'],
+        );
         $rate = (float) OperationProjectCatalog::usdToRmbRate($data['project_code']);
         $amount = round((float) $data['amount_rmb'], 2);
         $fee = AssistantOperationMiscFee::query()->firstOrNew(['project_code' => $data['project_code'], 'operator_user_id' => $operator->getKey(), 'fee_date' => $data['fee_date']]);
@@ -114,16 +124,38 @@ class OperationMiscFeeController extends Controller
 
     private function validatedFee(Request $request): array
     {
-        return $request->validate(['project_code' => ['required', Rule::in(array_keys(OperationProjectCatalog::all()))], 'operator_user_id' => ['required', 'integer'], 'fee_date' => ['required', 'date_format:Y-m-d'], 'amount_rmb' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'], 'remark' => ['nullable', 'string', 'max:1000']]);
+        return $request->validate(['project_code' => ['required', Rule::in(array_keys(OperationProjectCatalog::all()))], 'operation_department_id' => ['required', 'integer'], 'operator_user_id' => ['required', 'integer'], 'fee_date' => ['required', 'date_format:Y-m-d'], 'amount_rmb' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'], 'remark' => ['nullable', 'string', 'max:1000']]);
     }
 
-    private function authorizedOperator(AdminUser $user, string $projectCode, int $operatorId): AdminUser
+    private function authorizedOperator(AdminUser $user, string $projectCode, int $operatorId, ?int $departmentId = null): AdminUser
     {
+        if ($departmentId !== null) {
+            abort_unless(OperationProjectCatalog::departmentIds($projectCode)->contains($departmentId), 422, '所选部门不属于该项目。');
+            $visible = $this->visibleDepartmentIds($user);
+            if ($visible !== null) abort_unless($visible->contains($departmentId), 403, '无权选择该业务部门。');
+            abort_unless(Department::business()->whereKey($departmentId)->exists(), 422, '所选业务部门不存在。');
+        }
         $operator = AdminUser::query()->with('departments')->whereKey($operatorId)
             ->whereHas('departments', fn (Builder $query) => $query->whereIn('admin_roles.id', OperationProjectCatalog::departmentIds($projectCode)))->firstOrFail();
         $visible = $this->visibleDepartmentIds($user);
         if ($visible !== null) abort_unless($operator->departments->pluck('id')->intersect($visible)->isNotEmpty(), 403, '无权为该部门人员填写杂费。');
+        if ($departmentId !== null) {
+            $scopeIds = $this->departmentScopeIds($departmentId, Department::business()->get(['id', 'parent_id']));
+            abort_unless($operator->departments->pluck('id')->map(fn ($id): int => (int) $id)->intersect($scopeIds)->isNotEmpty(), 422, '所选运营人员不属于该业务部门或其下级部门。');
+        }
         return $operator;
+    }
+
+    private function departmentScopeIds(int $departmentId, \Illuminate\Support\Collection $departments): \Illuminate\Support\Collection
+    {
+        $ids = collect([$departmentId]);
+        do {
+            $children = $departments->whereIn('parent_id', $ids)->pluck('id')->map(fn ($id): int => (int) $id)->diff($ids)->values();
+            $before = $ids->count();
+            $ids = $ids->merge($children)->unique()->values();
+        } while ($ids->count() > $before);
+
+        return $ids;
     }
 
     private function visibleDepartmentIds(AdminUser $user): ?\Illuminate\Support\Collection
