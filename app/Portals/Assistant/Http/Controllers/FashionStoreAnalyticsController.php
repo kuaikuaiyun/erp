@@ -5,7 +5,6 @@ namespace App\Portals\Assistant\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
-use App\Models\AssistantDomainStoreQuickOption;
 use App\Models\FashionLogisticsOrder;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantEmailPurchaseSyncService;
@@ -85,7 +84,7 @@ class FashionStoreAnalyticsController extends Controller
             'emailReminderStores' => $emailReminderStores,
             'reportProject' => $project,
             'reportProjectLabel' => OperationProjectCatalog::shortName($projectCode),
-            'teamOptions' => AssistantDomainStoreQuickOption::valuesByField()['team'] ?? [],
+            'teamOptions' => $this->visibleTeamOptions($context['user'], $project),
             'timezoneOptions' => $this->timezoneOptions(),
             'summary' => ['stores_count' => (int) ($summaryRow?->stores_count ?? 0),
                 'active_stores_count' => (int) ($summaryRow?->active_stores_count ?? 0),
@@ -118,9 +117,8 @@ class FashionStoreAnalyticsController extends Controller
     /** @param array<string,mixed> $filters */
     private function stores(AdminUser $user, array $filters, array $project): Builder
     {
-        return $this->authorization->scopeDomainStores(AssistantDomainStore::query(), $user)
+        return $this->visibleProjectStores($user, $project)
             ->with('ownerUser:id,name,username')
-            ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($project))
             ->when($filters['shop_name'] !== '', fn (Builder $q) => $q->where('shop_name', 'like', '%'.$filters['shop_name'].'%'))
             ->when($filters['domain'] !== '', fn (Builder $q) => $q->where('domain', 'like', '%'.$filters['domain'].'%'))
             ->when($filters['platform'] !== '', fn (Builder $q) => $filters['platform'] === 'xshoppy'
@@ -138,6 +136,31 @@ class FashionStoreAnalyticsController extends Controller
             })
             ->when($filters['owner_assignment'] === 'assigned', fn (Builder $q) => $q->whereNotNull('owner_user_id'))
             ->when($filters['owner_assignment'] === 'unassigned', fn (Builder $q) => $q->whereNull('owner_user_id'));
+    }
+
+    private function visibleProjectStores(AdminUser $user, array $project): Builder
+    {
+        return $this->authorization->scopeDomainStores(AssistantDomainStore::query(), $user)
+            ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($project));
+    }
+
+    /** @return list<string> */
+    private function visibleTeamOptions(AdminUser $user, array $project): array
+    {
+        $stores = $this->visibleProjectStores($user, $project)
+            ->select(['id', 'team'])
+            ->whereNotNull('team');
+        $teams = [];
+
+        foreach ($stores->lazyById() as $store) {
+            foreach (AssistantDomainStore::normalizeMultiValue($store->getRawOriginal('team')) as $team) {
+                $teams[$team] = $team;
+            }
+        }
+
+        natcasesort($teams);
+
+        return array_values($teams);
     }
 
     /** @param array<string,mixed> $filters */

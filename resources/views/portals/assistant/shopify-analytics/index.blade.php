@@ -66,7 +66,8 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-shopify-analytics-20261014-2.css?v=20261014-2">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-shopify-analytics-20261020-1.css?v=20261023-2">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.css?v=20261023-1">
-    <link rel="stylesheet" href="{{ asset('css/assistant-store-analytics-template-controls.css') }}?v=20261124-1">
+    <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
+    <link rel="stylesheet" href="{{ asset('css/assistant-store-analytics-template-controls.css') }}?v=20261204-1">
     <style>
         .assistant-email-reminder-alert{background:#fff8e5;border:1px solid #f2cf79;border-left:4px solid #e6a51f;border-radius:7px;color:#74520d;margin-bottom:14px;padding:11px 14px}.assistant-email-reminder-alert summary{align-items:center;cursor:pointer;display:flex;gap:10px;list-style:none}.assistant-email-reminder-alert summary::-webkit-details-marker{display:none}.assistant-email-reminder-alert summary strong{font-size:15px}.assistant-email-reminder-alert summary .fa-angle-down{margin-left:auto;transition:transform .2s}.assistant-email-reminder-alert[open] summary .fa-angle-down{transform:rotate(180deg)}.assistant-email-reminder-list{background:#fff;border:1px solid #efdda9;border-radius:6px;margin-top:11px;max-height:360px;overflow:auto}.assistant-email-reminder-list table{margin:0}.assistant-email-reminder-list th{background:#fffaf0;color:#725514;position:sticky;top:0;z-index:1}.assistant-email-reminder-list td,.assistant-email-reminder-list th{padding:8px 10px!important;vertical-align:middle!important}.assistant-email-reminder-status{display:inline-block;border-radius:12px;font-size:12px;font-weight:600;padding:4px 9px;white-space:nowrap}.assistant-email-reminder-status.is-purchased{background:#dff5ea;color:#178455}.assistant-email-reminder-status.is-exempt{background:#e8eef5;color:#5a6e82}.assistant-email-reminder-status.is-warning{background:#fff0cf;color:#b16b00}.assistant-email-reminder-status.is-idle{background:#f1f3f5;color:#87939e}.assistant-email-reminder-form{display:inline-block;margin-left:4px}.assistant-email-purchase-state{align-items:center;display:inline-flex;flex-direction:column;gap:3px;min-width:62px}.assistant-email-order-flag{color:#b16b00;font-size:11px;line-height:1.2;white-space:nowrap}.assistant-email-order-flag .fa{margin-right:2px}
     </style>
@@ -78,144 +79,133 @@
     </section>
 
     <section class="content assistant-shopify-analytics-page">
-        <div class="assistant-shopify-analytics-summary" role="status">
-            <div class="assistant-shopify-summary-card assistant-shopify-summary-card-primary">
-                <span class="assistant-shopify-summary-icon"><i class="fa fa-shopping-bag"></i></span>
-                <div>
-                    <span class="assistant-shopify-summary-label">{{ $t('overview.stores') }}</span>
-                    <strong>{{ $number($summary['stores_count']) }}</strong>
-                </div>
-            </div>
-            <div class="assistant-shopify-summary-card">
-                <span class="assistant-shopify-summary-icon"><i class="fa fa-cloud-download"></i></span>
-                <div>
-                    <span class="assistant-shopify-summary-label">{{ $t('overview.synced_stores') }}</span>
-                    <strong>{{ $number($summary['synced_stores_count']) }}</strong>
-                </div>
-            </div>
-            <div class="assistant-shopify-summary-card">
-                <span class="assistant-shopify-summary-icon"><i class="fa fa-usd"></i></span>
-                <div>
-                    <span class="assistant-shopify-summary-label">{{ $t('overview.total_sales') }}</span>
-                    <strong>{{ $usd }}{{ $money($summary['total_sales']) }}</strong>
-                </div>
-            </div>
-            <div class="assistant-shopify-summary-card">
-                <span class="assistant-shopify-summary-icon"><i class="fa fa-list-alt"></i></span>
-                <div>
-                    <span class="assistant-shopify-summary-label">{{ $t('overview.orders') }}</span>
-                    <strong>{{ $number($summary['orders_count']) }}</strong>
-                </div>
-            </div>
-            <div class="assistant-shopify-summary-card">
-                <span class="assistant-shopify-summary-icon"><i class="fa fa-reply"></i></span>
-                <div>
-                    <span class="assistant-shopify-summary-label">{{ $t('overview.refunds') }}</span>
-                    <strong>{{ $usd }}{{ $money($summary['refund_amount']) }}</strong>
-                </div>
-            </div>
-            <div class="assistant-shopify-summary-card">
-                <span class="assistant-shopify-summary-icon"><i class="fa fa-line-chart"></i></span>
-                <div>
-                    <span class="assistant-shopify-summary-label">{{ $t('overview.net_sales') }}</span>
-                    <strong>{{ $usd }}{{ $money($summary['net_sales']) }}</strong>
-                </div>
-            </div>
-        </div>
-
-        <div class="assistant-shopify-subscription-summary" role="status" aria-label="{{ $t('subscriptions.title') }}">
-            @foreach ([
-                ['key' => 'regular', 'icon' => 'fa-shopping-cart'],
-                ['key' => 'subscribed', 'icon' => 'fa-check-circle'],
-                ['key' => 'recurring', 'icon' => 'fa-repeat'],
-            ] as $subscriptionCard)
-                @php
-                    $subscriptionKey = $subscriptionCard['key'];
-                @endphp
-                <div class="assistant-shopify-subscription-card assistant-shopify-subscription-card-{{ $subscriptionKey }}">
-                    <div class="assistant-shopify-subscription-heading">
-                        <span class="assistant-shopify-subscription-icon"><i class="fa {{ $subscriptionCard['icon'] }}"></i></span>
-                        <strong>{{ $t('subscriptions.'.$subscriptionKey) }}</strong>
-                    </div>
-                    <div class="assistant-shopify-subscription-metrics">
-                        <span>
-                            <small>{{ $t('subscriptions.orders') }}</small>
-                            <strong>{{ $number($summary[$subscriptionKey.'_orders_count']) }}</strong>
-                        </span>
-                        <span>
-                            <small>{{ $t('subscriptions.sales') }}</small>
-                            <strong>{{ $usd }}{{ $money($summary[$subscriptionKey.'_total_sales']) }}</strong>
-                        </span>
-                    </div>
-                </div>
-            @endforeach
-        </div>
-
-        <div class="box box-default assistant-shopify-filter-box">
-            <div class="box-header with-border">
-                <h3 class="box-title"><i class="fa fa-filter"></i> {{ $t('filters.title') }}</h3>
-            </div>
-            <form method="get" action="{{ route('assistant.shopify-analytics.index') }}" class="box-body assistant-shopify-filter-form" data-loading="region" data-loading-target=".assistant-shopify-analytics-page">
-                <div class="assistant-shopify-filter-primary-row">
+        <div class="flt assistant-shopify-overview">
+            <form method="get" action="{{ route('assistant.shopify-analytics.index') }}" class="flt-card flt-filters"
+                  aria-label="{{ $t('filters.title') }}" data-loading="region" data-loading-target=".assistant-shopify-analytics-page">
+                <div class="flt-filter-grid">
                     <div class="form-group">
-                        <label for="assistant-shopify-shop-name">{{ $t('filters.shop_name') }}</label>
+                        <label for="assistant-shopify-shop-name" class="flt-field-label">{{ $t('filters.shop_name') }}</label>
                         <input id="assistant-shopify-shop-name" name="shop_name" class="form-control" value="{{ $filters['shop_name'] }}" placeholder="{{ $t('filters.shop_name_placeholder') }}">
                     </div>
                     <div class="form-group">
-                        <label for="assistant-shopify-domains">{{ $t('filters.domains') }}</label>
+                        <label for="assistant-shopify-domains" class="flt-field-label">{{ $t('filters.domains') }}</label>
                         <input id="assistant-shopify-domains" name="domains" class="form-control" value="{{ implode(', ', $filters['domains']) }}" placeholder="{{ $t('filters.domains_placeholder') }}">
                     </div>
                     <div class="form-group">
-                        <label for="assistant-shopify-timezone">{{ $t('filters.timezone') }}</label>
-                        <select id="assistant-shopify-timezone" name="timezone" class="form-control" data-filter-multiselect data-placeholder="请选择统计时区" data-search-placeholder="搜索统计时区">
+                        <label for="assistant-shopify-timezone" class="flt-field-label">{{ $t('filters.timezone') }}</label>
+                        <select id="assistant-shopify-timezone" name="timezone" class="form-control" data-filter-multiselect
+                                data-search-placeholder="{{ $t('filters.search_options', ['field' => $t('filters.timezone')]) }}" data-no-results="{{ $t('filters.no_options') }}">
                             @foreach ($timezoneOptions as $value => $label)
                                 <option value="{{ $value }}" @selected($filters['timezone'] === $value)>{{ $label }}</option>
                             @endforeach
                         </select>
                     </div>
                     <div class="form-group">
-                        <label id="assistant-shopify-team-label">{{ $t('table.team') }}</label>
-                        <select class="form-control" name="team[]" multiple data-filter-multiselect data-placeholder="{{ $t('filters.team_all') }}" data-search-placeholder="搜索团队" data-no-results="{{ $t('filters.team_empty') }}" data-select-all-text="全选" data-clear-text="{{ $t('filters.team_clear') }}">@foreach (collect($teamOptions)->merge($filters['team'])->unique()->values() as $teamOption)<option value="{{ $teamOption }}" @selected(in_array($teamOption, $filters['team'], true))>{{ $teamOption }}</option>@endforeach</select>
+                        <label for="assistant-shopify-team" class="flt-field-label">{{ $t('table.team') }}</label>
+                        <select id="assistant-shopify-team" class="form-control" name="team[]" multiple data-filter-multiselect
+                                data-placeholder="{{ $t('filters.team_all') }}" data-search-placeholder="{{ $t('filters.search_options', ['field' => $t('table.team')]) }}"
+                                data-no-results="{{ $t('filters.team_empty') }}" data-select-all-text="{{ $t('filters.select_all') }}" data-clear-text="{{ $t('filters.team_clear') }}">
+                            @foreach ($teamOptions as $teamOption)
+                                <option value="{{ $teamOption }}" @selected(in_array($teamOption, $filters['team'], true))>{{ $teamOption }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="form-group">
-                        <label for="assistant-shopify-owner-assignment">{{ $t('filters.owner_assignment') }}</label>
-                        <select id="assistant-shopify-owner-assignment" name="owner_assignment" class="form-control" data-filter-multiselect data-placeholder="{{ __('assistant.domain_stores.common.all') }}" data-search-placeholder="搜索归属状态">
+                        <label for="assistant-shopify-owner-assignment" class="flt-field-label">{{ $t('filters.owner_assignment') }}</label>
+                        <select id="assistant-shopify-owner-assignment" name="owner_assignment" class="form-control" data-filter-multiselect
+                                data-search-placeholder="{{ $t('filters.search_options', ['field' => $t('filters.owner_assignment')]) }}" data-no-results="{{ $t('filters.no_options') }}">
                             <option value="">{{ __('assistant.domain_stores.common.all') }}</option>
                             <option value="assigned" @selected($filters['owner_assignment'] === 'assigned')>{{ $t('filters.owner_assigned') }}</option>
                             <option value="unassigned" @selected($filters['owner_assignment'] === 'unassigned')>{{ $t('filters.owner_unassigned') }}</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label for="assistant-shopify-email-purchased">{{ $t('table.email_purchased') }}</label>
-                        <select id="assistant-shopify-email-purchased" name="email_purchased" class="form-control" data-filter-multiselect data-placeholder="{{ __('assistant.domain_stores.common.all') }}" data-search-placeholder="搜索邮箱购买状态">
+                        <label for="assistant-shopify-email-purchased" class="flt-field-label">{{ $t('table.email_purchased') }}</label>
+                        <select id="assistant-shopify-email-purchased" name="email_purchased" class="form-control" data-filter-multiselect
+                                data-search-placeholder="{{ $t('filters.search_options', ['field' => $t('table.email_purchased')]) }}" data-no-results="{{ $t('filters.no_options') }}">
                             <option value="">{{ __('assistant.domain_stores.common.all') }}</option>
                             <option value="1" @selected($filters['email_purchased'] === '1')>{{ __('assistant.domain_stores.common.yes') }}</option>
                             <option value="0" @selected($filters['email_purchased'] === '0')>{{ __('assistant.domain_stores.common.no') }}</option>
                         </select>
                     </div>
                 </div>
-                <div class="assistant-shopify-filter-secondary-row">
-                    <div class="form-group assistant-shopify-date-filter">
-                        <label for="assistant-shopify-from-date">{{ $t('filters.from_date') }}</label>
-                        <input id="assistant-shopify-from-date" name="from_date" type="date" class="form-control" value="{{ $filters['from_date'] }}">
+                <div class="assistant-shopify-filter-footer">
+                    <div class="flt-time-range">
+                        <div class="form-group">
+                            <label for="assistant-shopify-from-date" class="flt-field-label">{{ $t('filters.from_date') }}</label>
+                            <input id="assistant-shopify-from-date" name="from_date" type="date" class="form-control" value="{{ $filters['from_date'] }}">
+                        </div>
+                        <div class="form-group">
+                            <label for="assistant-shopify-to-date" class="flt-field-label">{{ $t('filters.to_date') }}</label>
+                            <input id="assistant-shopify-to-date" name="to_date" type="date" class="form-control" value="{{ $filters['to_date'] }}">
+                        </div>
                     </div>
-                    <div class="form-group assistant-shopify-date-filter">
-                        <label for="assistant-shopify-to-date">{{ $t('filters.to_date') }}</label>
-                        <input id="assistant-shopify-to-date" name="to_date" type="date" class="form-control" value="{{ $filters['to_date'] }}">
-                    </div>
-                    <div class="assistant-shopify-filter-actions">
-                        <button type="submit" class="btn btn-primary"><i class="fa fa-search"></i> {{ $t('filters.submit') }}</button>
-                        <button type="button" class="btn btn-success" data-toggle="modal" data-target="#assistant-shopify-export-modal">
-                            <i class="fa fa-download"></i> {{ $t('actions.export_data') }}
+                    <div class="flt-filter-actions">
+                        <button type="submit" class="flt-btn flt-primary"><i class="fa fa-search" aria-hidden="true"></i> {{ $t('filters.submit') }}</button>
+                        <a href="{{ route('assistant.shopify-analytics.index') }}" class="flt-btn">{{ $t('filters.reset') }}</a>
+                        <button type="button" class="flt-btn" data-toggle="modal" data-target="#assistant-shopify-export-modal">
+                            <i class="fa fa-download" aria-hidden="true"></i> {{ $t('actions.export_data') }}
                         </button>
-                        <a href="{{ route('assistant.shopify-analytics.index') }}" class="btn btn-default">{{ $t('filters.reset') }}</a>
                     </div>
                 </div>
                 <input type="hidden" name="per_page" value="{{ $filters['per_page'] }}">
             </form>
-            <div class="box-footer assistant-shopify-overview-notice">
-                <i class="fa fa-info-circle"></i> {{ $t('overview.notice') }} {{ $t('overview.reference_rate_notice') }}
-            </div>
+
+            <section class="flt-stat-grid assistant-shopify-kpis" aria-label="{{ $t('overview.title') }}">
+                @foreach ([
+                    ['stores', 'stores_count', 'fa-shopping-bag', 'blue', false],
+                    ['synced_stores', 'synced_stores_count', 'fa-cloud-download', 'green', false],
+                    ['total_sales', 'total_sales', 'fa-usd', 'cyan', true],
+                    ['orders', 'orders_count', 'fa-list-alt', 'blue', false],
+                    ['refunds', 'refund_amount', 'fa-reply', 'orange', true],
+                    ['net_sales', 'net_sales', 'fa-line-chart', 'green', true],
+                ] as [$label, $key, $icon, $tone, $isMoney])
+                    <article class="flt-stat" data-stat-tone="{{ $tone }}">
+                        <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
+                        <div>
+                            <h3>{{ $t('overview.'.$label) }}</h3>
+                            <p><strong>{{ $isMoney ? $usd.$money($summary[$key]) : $number($summary[$key]) }}</strong></p>
+                            @if ($key === 'synced_stores_count')
+                                <small>{{ $t('overview.synced_stores_hint') }}</small>
+                            @endif
+                        </div>
+                    </article>
+                @endforeach
+            </section>
+
+            <section class="assistant-shopify-order-kpis" aria-label="{{ $t('subscriptions.title') }}">
+                @foreach ([
+                    ['regular', 'fa-shopping-cart', 'gray'],
+                    ['subscribed', 'fa-check-circle', 'blue'],
+                    ['recurring', 'fa-repeat', 'green'],
+                ] as [$key, $icon, $tone])
+                    <article class="flt-stat assistant-shopify-order-kpi" data-stat-tone="{{ $tone }}">
+                        <header>
+                            <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
+                            <h3>{{ $t('subscriptions.'.$key) }}</h3>
+                        </header>
+                        <dl>
+                            <div><dt>{{ $t('subscriptions.orders') }}</dt><dd>{{ $number($summary[$key.'_orders_count']) }}</dd></div>
+                            <div><dt>{{ $t('subscriptions.sales') }}</dt><dd>{{ $usd }}{{ $money($summary[$key.'_total_sales']) }}</dd></div>
+                        </dl>
+                    </article>
+                @endforeach
+            </section>
+
+            <details class="flt-guidance">
+                <summary>
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                    <strong>{{ $t('overview.guidance_title') }}</strong>
+                    <span class="flt-guidance-toggle">
+                        <span class="flt-guidance-expand">{{ $t('overview.guidance_expand') }}</span>
+                        <span class="flt-guidance-collapse">{{ $t('overview.guidance_collapse') }}</span>
+                    </span>
+                </summary>
+                <ul class="flt-guidance-items">
+                    <li>{{ $t('overview.notice') }}</li>
+                    <li>{{ $t('overview.reference_rate_notice') }}</li>
+                </ul>
+            </details>
         </div>
 
         <form id="assistant-shopify-batch-refresh-form" method="post" action="{{ route('assistant.shopify-analytics.refresh-batch') }}" data-loading="button">

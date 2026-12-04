@@ -1,5 +1,10 @@
 @extends('portal.layout')
 
+@php
+    $useReportShortcuts = $portal->code === 'zhuli';
+    $reportText = static fn (string $key): string => __('assistant.subscription_report.'.$key);
+@endphp
+
 @section('page_title', 'Shopify订阅报表')
 
 @push('styles')
@@ -35,7 +40,10 @@
 .report-excel-download{float:none!important;margin:0!important;border-radius:5px!important}.report-excel-download.is-exporting{pointer-events:none;opacity:.65}.excel-export-progress-overlay{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(13,35,52,.52);backdrop-filter:blur(2px)}.excel-export-progress-overlay[hidden]{display:none}.excel-export-progress-card{width:min(440px,calc(100vw - 36px));padding:24px 26px;border-radius:13px;background:#fff;box-shadow:0 18px 55px rgba(9,32,49,.3)}.excel-export-progress-title{display:flex;align-items:center;gap:10px;margin:0 0 8px;color:#173d5f;font-size:18px;font-weight:700}.excel-export-progress-title i{color:#1f93ca}.excel-export-progress-status{min-height:20px;margin-bottom:14px;color:#667f91;font-size:13px}.excel-export-progress-track{height:12px;overflow:hidden;border-radius:8px;background:#e8f0f5}.excel-export-progress-bar{width:0;height:100%;border-radius:8px;background:linear-gradient(90deg,#2595ca,#36b779);transition:width .35s ease}.excel-export-progress-meta{display:flex;justify-content:space-between;margin-top:8px;color:#79909f;font-size:12px}.excel-export-progress-tip{margin-top:15px;padding-top:12px;border-top:1px solid #edf2f5;color:#8294a1;font-size:12px;line-height:1.55}
 </style>
 <link rel="stylesheet" href="{{ asset('css/assistant-advertising-review-list.css') }}?v=20261124-2">
-<link rel="stylesheet" href="{{ asset('css/assistant-operation-report-template.css') }}?v=20261201-8">
+@if ($useReportShortcuts)
+    <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
+@endif
+<link rel="stylesheet" href="{{ asset('css/assistant-operation-report-template.css') }}?v=20261204-3">
 @endpush
 
 @section('content')
@@ -44,21 +52,70 @@
     @if(session('success'))<div class="alert alert-success"><i class="fa fa-check-circle"></i> {{ session('success') }}</div>@endif
     @if($isDashboard)<div class="dashboard-mode-switch" role="group"><button type="button" class="{{ $isPersonalMode ? 'active' : '' }}" data-dashboard-mode="personal"><i class="fa fa-user"></i>个人模式<small>按人员查看订阅项目核心业绩</small></button><button type="button" class="{{ !$isPersonalMode ? 'active' : '' }}" data-dashboard-mode="performance"><i class="fa fa-bar-chart"></i>业绩模式<small>查看当前订阅项目业绩明细</small></button></div>@endif
     <div class="box assistant-report-filter assistant-review-filter-card"><div class="box-body">
-        <form method="get" action="{{ $reportIndexUrl }}" class="report-toolbar report-template-filter" id="assistant-report-filter">
+        <form method="get" action="{{ $reportIndexUrl }}" class="report-toolbar report-template-filter {{ $useReportShortcuts ? 'flt assistant-subscription-filter' : '' }}" id="assistant-report-filter" @if ($useReportShortcuts) data-subscription-date-filter @endif>
             @if($sortBy)<input type="hidden" name="sort_by" value="{{ $sortBy }}"><input type="hidden" name="sort_direction" value="{{ $sortDirection }}">@endif
+            @if ($useReportShortcuts)
+                <input type="hidden" name="date_range" value="{{ $dateRange }}">
+            @else
             <div class="form-group standard-mode-setting"><label>时间范围</label><select class="form-control" name="date_range"><option value="today" @selected($dateRange==='today')>今天</option><option value="yesterday" @selected($dateRange==='yesterday')>昨天</option><option value="last_7_days" @selected($dateRange==='last_7_days')>近 7 天</option><option value="last_15_days" @selected($dateRange==='last_15_days')>近 15 天</option><option value="last_30_days" @selected($dateRange==='last_30_days')>近 30 天</option><option value="this_month" @selected($dateRange==='this_month')>本月</option><option value="last_month" @selected($dateRange==='last_month')>上月</option><option value="custom" @selected($dateRange==='custom')>自定义时间</option></select></div>
+            @endif
             @if($isDashboard)<div class="form-group personal-mode-setting"><label>时间范围</label><select class="form-control personal-range-select" name="personal_range" data-range-end="{{ \Carbon\Carbon::now($timezone)->subDays(2)->format('Y-m-d') }}"><option value="7" @selected($personalRangeMode==='7')>过去 7 天</option><option value="14" @selected($personalRangeMode==='14')>过去 14 天</option><option value="custom" @selected($personalRangeMode==='custom')>自定义时间</option></select></div>@endif
-            <div class="form-group"><label>开始时间</label><input class="form-control" type="date" name="date_from" value="{{ $dateFrom }}" onchange="this.form.querySelector('[name=date_range]').value='custom'"></div>
-            <div class="form-group"><label>结束时间</label><input class="form-control" type="date" name="date_to" value="{{ $dateTo }}" onchange="this.form.querySelector('[name=date_range]').value='custom'"></div>
-            <div class="form-group"><label>统计时区</label><select class="form-control" name="timezone">@foreach($timezoneOptions as $value=>$label)<option value="{{$value}}" @selected($timezone===$value)>{{$label}}</option>@endforeach</select></div>
-            <div class="form-group"><label>运营部门</label><select class="form-control" name="operation_department_ids[]" multiple data-filter-multiselect data-placeholder="全部绑定部门" data-search-placeholder="搜索运营部门" data-no-results="没有找到运营部门">@foreach($departments as $department)<option value="{{ $department->id }}" @selected(in_array((int)$department->id,$selectedDepartmentIds,true))>{{ $department->name }}</option>@endforeach</select></div>
-            <div class="form-group"><label>运营人员</label><select class="form-control" name="operator_user_id" id="assistant-report-operator" data-placeholder="全部运营人员" data-search-placeholder="搜索运营人员" data-no-results="没有找到运营人员"><option value="">全部运营人员</option>@foreach($operatorOptions as $operator)<option value="{{ $operator->id }}" @selected($selectedOperatorId === (int)$operator->id)>{{ $operator->name ?: $operator->username }}{{ $operator->employment_status === 'resigned' ? '（离职）' : '' }}</option>@endforeach</select></div>
-            @unless($isOperationPortal)<div class="form-group"><label>离职人员</label><select class="form-control" name="exclude_resigned"><option value="0" @selected(!$excludeResigned)>包含离职人员</option><option value="1" @selected($excludeResigned)>排除离职人员</option></select></div>@endunless
-            @if($isDashboard)<input type="hidden" name="display_mode" id="subscription-display-mode" value="{{ $isPersonalMode ? 'personal' : 'performance' }}"><div class="form-group personal-mode-setting"><label>盈利系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $profitCoefficient }}"></div>@elseif(!$isOperationPortal)<div class="form-group"><label>数据模式</label><select class="form-control" name="display_mode"><option value="performance" @selected($displayMode==='performance')>业绩模式</option><option value="team" @selected($displayMode==='team')>团队模式</option></select></div>@endif
-            <div class="report-filter-actions"><span class="report-range">{{ $dateFrom === $dateTo ? $dateFrom : $dateFrom.' 至 '.$dateTo }}</span><button class="btn btn-primary"><i class="fa fa-search"></i> 查询报表</button><a class="btn btn-default" href="{{ $reportIndexUrl }}"><i class="fa fa-refresh"></i> 重置</a></div>
+            @if ($useReportShortcuts)<div class="flt-time-range form-group">@endif
+                <div class="form-group"><label for="assistant-report-date-from">{{ $reportText('date_from') }}</label><input id="assistant-report-date-from" class="form-control" type="date" name="date_from" value="{{ $dateFrom }}" onchange="this.form.querySelector('[name=date_range]').value='custom'"></div>
+                <div class="form-group"><label for="assistant-report-date-to">{{ $reportText('date_to') }}</label><input id="assistant-report-date-to" class="form-control" type="date" name="date_to" value="{{ $dateTo }}" onchange="this.form.querySelector('[name=date_range]').value='custom'"></div>
+            @if ($useReportShortcuts)</div>@endif
+            <div class="form-group"><label for="assistant-report-timezone">{{ $reportText('timezone') }}</label><select class="form-control" id="assistant-report-timezone" name="timezone">@foreach($timezoneOptions as $value=>$label)<option value="{{$value}}" @selected($timezone===$value)>{{$label}}</option>@endforeach</select></div>
+            <div class="form-group"><label for="assistant-report-departments">{{ $reportText('departments') }}</label><select class="form-control" id="assistant-report-departments" name="operation_department_ids[]" multiple data-filter-multiselect data-select-all-text="{{ __('assistant.domain_stores.filters.select_all_values') }}" data-clear-text="{{ __('assistant.domain_stores.filters.clear_values') }}" data-placeholder="{{ $reportText('all_departments') }}" data-search-placeholder="{{ $reportText('search_departments') }}" data-no-results="{{ $reportText('no_departments') }}">@foreach($departments as $department)<option value="{{ $department->id }}" @selected(in_array((int)$department->id,$selectedDepartmentIds,true))>{{ $department->name }}</option>@endforeach</select></div>
+            <div class="form-group"><label for="assistant-report-operator">{{ $reportText('operators') }}</label><select class="form-control" name="operator_user_id" id="assistant-report-operator" data-placeholder="{{ $reportText('all_operators') }}" data-search-placeholder="{{ $reportText('search_operators') }}" data-no-results="{{ $reportText('no_operators') }}"><option value="">{{ $reportText('all_operators') }}</option>@foreach($operatorOptions as $operator)<option value="{{ $operator->id }}" @selected($selectedOperatorId === (int)$operator->id)>{{ $operator->name ?: $operator->username }}{{ $operator->employment_status === 'resigned' ? ' ('.$reportText('resigned').')' : '' }}</option>@endforeach</select></div>
+            @unless($isOperationPortal)<div class="form-group"><label>{{ $reportText('resigned_operators') }}</label><select class="form-control" name="exclude_resigned"><option value="0" @selected(!$excludeResigned)>{{ $reportText('include_resigned') }}</option><option value="1" @selected($excludeResigned)>{{ $reportText('exclude_resigned') }}</option></select></div>@endunless
+            @if($isDashboard)<input type="hidden" name="display_mode" id="subscription-display-mode" value="{{ $isPersonalMode ? 'personal' : 'performance' }}"><div class="form-group personal-mode-setting"><label>盈利系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $profitCoefficient }}"></div>@elseif(!$isOperationPortal)<div class="form-group"><label>{{ $reportText('display_mode') }}</label><select class="form-control" name="display_mode"><option value="performance" @selected($displayMode==='performance')>{{ $reportText('performance_mode') }}</option><option value="team" @selected($displayMode==='team')>{{ $reportText('team_mode') }}</option></select></div>@endif
+            @if ($useReportShortcuts)
+                <div class="report-filter-actions assistant-subscription-actions">
+                    <div class="assistant-subscription-shortcuts" role="group" aria-label="{{ $reportText('quick_dates') }}">
+                        <span>{{ $reportText('quick_dates') }}</span>
+                        @foreach (__('assistant.subscription_report.ranges') as $key => $label)
+                            <button type="button" class="flt-btn" data-report-date-range="{{ $key }}" aria-pressed="{{ $dateRange === $key ? 'true' : 'false' }}">{{ $label }}</button>
+                        @endforeach
+                    </div>
+                    <div class="assistant-subscription-submit">
+                        <button type="submit" class="flt-btn flt-primary"><i class="fa fa-search" aria-hidden="true"></i> {{ $reportText('query') }}</button>
+                        <a class="flt-btn" href="{{ $reportIndexUrl }}"><i class="fa fa-refresh" aria-hidden="true"></i> {{ $reportText('reset') }}</a>
+                    </div>
+                </div>
+            @else
+                <div class="report-filter-actions"><span class="report-range">{{ $dateFrom === $dateTo ? $dateFrom : $dateFrom.' 至 '.$dateTo }}</span><button class="btn btn-primary"><i class="fa fa-search"></i> 查询报表</button><a class="btn btn-default" href="{{ $reportIndexUrl }}"><i class="fa fa-refresh"></i> 重置</a></div>
+            @endif
         </form>
     </div></div>
 
+    @if ($useReportShortcuts)
+        <section class="assistant-subscription-overview" aria-label="{{ $reportText('overview') }}">
+            <div class="flt-stat-grid assistant-subscription-kpis">
+                @foreach ([
+                    ['first_total_orders', 'fa-list-alt', 'blue'],
+                    ['first_total_revenue', 'fa-usd', 'cyan'],
+                    ['first_average_order_value', 'fa-shopping-cart', 'blue'],
+                    ['first_total_cost', 'fa-calculator', 'gray'],
+                    ['actual_ad_spend', 'fa-bullhorn', 'orange'],
+                    ['first_profit', 'fa-line-chart', $totals['first_profit'] >= 0 ? 'green' : 'orange'],
+                ] as [$key, $icon, $tone])
+                    <article class="flt-stat" data-stat-tone="{{ $tone }}">
+                        <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
+                        <div>
+                            <h3>{{ $reportText($key) }}</h3>
+                            <p>
+                                @if ($key === 'first_total_orders')
+                                    <strong>{{ (int) $totals[$key] }}</strong><span>{{ $reportText('order_unit') }}</span>
+                                @else
+                                    <strong @class(['profit-positive' => $key === 'first_profit' && $totals[$key] >= 0, 'profit-negative' => $key === 'first_profit' && $totals[$key] < 0])>{{ $totals[$key] === null ? '—' : '$'.number_format($totals[$key], 2) }}</strong>
+                                @endif
+                            </p>
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+        </section>
+    @else
     <div class="report-kpis">
         <div class="report-kpi"><span>首单合计</span><strong>{{ (int)$totals['first_total_orders'] }} 单</strong></div>
         <div class="report-kpi"><span>首单营业额</span><strong>${{ number_format($totals['first_total_revenue'],2) }}</strong></div>
@@ -74,6 +131,8 @@
         @endif
     </div>
 
+    @endif
+
     @if($isPersonalMode)
     <div class="report-note" style="margin-bottom:10px"><i class="fa fa-user"></i> 个人模式统计 {{ $dateFrom }} 至 {{ $dateTo }}。每日盈亏＝当天首单总营业额 ÷ {{ number_format($profitCoefficient,2) }} − 当天广告费；筛选区间内连续亏损达到 7 天或 14 天时姓名标红。</div>
     <div class="box assistant-report-box"><div class="box-header with-border"><h3 class="box-title">个人业绩汇总</h3></div><div class="box-body no-padding report-table-wrap"><table class="table table-bordered table-hover report-table personal-report-table"><thead><tr><th>人员信息</th><th>首单订阅单量</th><th>首单总量</th><th>首单订阅率</th><th>广告费($)</th><th>首单总营业额($)</th><th>首单总成本($)</th><th>媒体 / 单量 / 广告 / ROI</th><th>首单总 ROI</th><th>操作</th></tr></thead><tbody>
@@ -84,12 +143,101 @@
     <div class="modal fade" id="subscriptionPersonalDetailModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title" id="subscriptionPersonalDetailTitle">个人每日数据</h4></div><div class="modal-body table-responsive" id="subscriptionPersonalDetailBody"></div></div></div></div>
     <div class="modal fade" id="subscriptionContinuousLossModal" tabindex="-1" role="dialog"><div class="modal-dialog" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-exclamation-triangle text-red"></i> 连续 7 天 / 14 天亏损人员</h4></div><div class="modal-body table-responsive"><table class="table table-bordered table-striped"><thead><tr><th>运营部门</th><th>人名</th><th>连续亏损</th><th>期间盈亏</th><th>操作</th></tr></thead><tbody>@foreach($personalRows as $personalIndex => $lossRow)@if($lossRow['continuous_loss'])<tr><td>{{ $lossRow['operation_department_name'] }}</td><td class="{{ $lossRow['continuous_loss_14'] ? 'continuous-loss-14-count' : 'continuous-loss-7-count' }}">{{ $lossRow['operator_name'] }}</td><td>{{ $lossRow['continuous_loss_14'] ? '14 天' : '7 天' }}</td><td class="text-right personal-profit-negative">${{ number_format($lossRow['profit'],2) }}</td><td class="text-center"><button type="button" class="btn btn-info btn-xs personal-detail-button" data-personal-index="{{ $personalIndex }}" data-dismiss-loss-modal="1"><i class="fa fa-eye"></i> 查看详情</button></td></tr>@endif @endforeach @if($continuousLossRows->isEmpty())<tr><td colspan="5" class="text-center text-muted">暂无连续亏损人员</td></tr>@endif</tbody></table></div></div></div></div>
     @else
+    @if ($useReportShortcuts)
+        <div class="report-note subscription-list-note">
+            <span>{{ __('assistant.subscription_report.list.note') }}</span>
+            <span class="subscription-list-roi"><strong>{{ __('assistant.subscription_report.list.roi') }}</strong>
+                <span class="roi-tier roi-excellent">{{ __('assistant.subscription_report.list.roi_excellent') }}</span>
+                <span class="roi-tier roi-good">1.3～1.6</span>
+                <span class="roi-tier roi-warning">1.1～1.3</span>
+                <span class="roi-tier roi-danger">＜1.1</span>
+            </span>
+        </div>
+    @endif
     <div class="box assistant-report-box">
-        <div class="box-header with-border"><h3 class="box-title">营业额数据</h3>@if(!empty($exportSummaryUrl))<a class="btn btn-success btn-sm report-excel-download" href="{{ $exportSummaryUrl }}" data-export-label="列表数据"><i class="fa fa-file-excel-o"></i><span>导出列表数据</span></a><a class="btn btn-success btn-sm report-excel-download" href="{{ $exportDetailUrl }}" data-export-label="列表明细"><i class="fa fa-file-excel-o"></i><span>导出列表明细</span></a>@endif<button type="button" class="btn btn-success btn-sm report-image-download" data-report-image-download="detail" data-date-from="{{ $dateFrom }}" data-date-to="{{ $dateTo }}" data-timezone="{{ $timezone }}"><i class="fa fa-download"></i><span>下载明细图片</span></button><button type="button" class="btn btn-info btn-sm report-image-download" data-report-image-download="list" data-date-from="{{ $dateFrom }}" data-date-to="{{ $dateTo }}" data-timezone="{{ $timezone }}"><i class="fa fa-download"></i><span>下载列表图片</span></button><button type="button" class="btn btn-primary btn-sm report-enlarge-button" data-toggle="modal" data-target="#assistantReportEnlargeModal"><i class="fa fa-expand"></i>放大查看</button><button type="button" class="btn btn-default btn-sm detail-column-toggle" data-table="assistant-report-table"><i class="fa fa-columns"></i><span>显示明细列</span></button><div class="report-note">订单业绩不受广告费是否提报影响，绑定运营部门的订单都会显示；广告费和 ROI 仅在审核通过后计入。　<b>ROI：</b><span class="roi-tier roi-excellent">＞1.6 优秀</span> <span class="roi-tier roi-good">1.3～1.6</span> <span class="roi-tier roi-warning">1.1～1.3</span> <span class="roi-tier roi-danger">＜1.1</span></div></div>
-        <div class="box-body no-padding report-table-wrap"><table class="table table-bordered table-hover report-table details-collapsed" id="assistant-report-table">
-            <thead><tr><th data-report-column="date-range">统计范围</th><th data-report-column="operator-summary">人员信息</th><th class="detail-shop-column" data-report-column="shop">店铺域名</th><th data-report-column="ad-spend">广告费($)</th><th>首单订阅单量 <a class="report-sort-button {{ $sortBy === 'first_subscription_orders' ? 'active' : '' }}" href="{{ request()->fullUrlWithQuery(['sort_by' => 'first_subscription_orders', 'sort_direction' => $sortBy === 'first_subscription_orders' && $sortDirection === 'desc' ? 'asc' : 'desc']) }}" title="按首单订阅单量排序"><i class="fa {{ $sortBy === 'first_subscription_orders' && $sortDirection === 'asc' ? 'fa-sort-amount-asc' : 'fa-sort-amount-desc' }}"></i></a></th><th class="detail-metric-column">首单订阅营业额($)</th><th class="detail-metric-column">首单普通单量</th><th class="detail-metric-column">首单普通营业额($)</th><th class="detail-metric-column">首单合计单量</th><th class="detail-metric-column" data-report-column="first-total-revenue">首单合计营业额($)</th><th class="detail-metric-column">首单总采购费($)</th><th class="detail-metric-column">首单总运费($)</th><th class="detail-metric-column">首单交易退货费($)</th><th class="detail-metric-column">首单总成本($)</th><th class="detail-metric-column">续费单量</th><th class="detail-metric-column">续费营业额($)</th><th>首单总量 <a class="report-sort-button {{ $sortBy === 'first_total_orders' ? 'active' : '' }}" href="{{ request()->fullUrlWithQuery(['sort_by' => 'first_total_orders', 'sort_direction' => $sortBy === 'first_total_orders' && $sortDirection === 'desc' ? 'asc' : 'desc']) }}" title="按首单总量排序"><i class="fa {{ $sortBy === 'first_total_orders' && $sortDirection === 'asc' ? 'fa-sort-amount-asc' : 'fa-sort-amount-desc' }}"></i></a></th><th>首单订阅率</th><th>首单总营业额($)</th><th>首单客单价($)</th><th>首单总成本($)</th><th>首单总亏损率</th><th data-report-column="media-breakdown">媒体 / 单量 / 广告费 / ROI</th><th>首单总 ROI</th><th>续费单总单量</th><th>续费单总营业额($)</th><th data-report-column="submission-status">广告费提报</th></tr></thead>
+        <div class="box-header with-border {{ $useReportShortcuts ? 'subscription-list-toolbar' : '' }}">
+            @unless ($useReportShortcuts)<h3 class="box-title">营业额数据</h3>@endunless
+            @if(!empty($exportSummaryUrl))
+            <a class="{{ $useReportShortcuts ? 'flt-btn' : 'btn btn-success btn-sm' }} report-excel-download" href="{{ $exportSummaryUrl }}" data-export-label="列表数据"><i class="fa fa-file-excel-o"></i><span>{{ $useReportShortcuts ? __('assistant.subscription_report.list.export_summary') : '导出列表数据' }}</span></a>
+            <a class="{{ $useReportShortcuts ? 'flt-btn' : 'btn btn-success btn-sm' }} report-excel-download" href="{{ $exportDetailUrl }}" data-export-label="列表明细"><i class="fa fa-file-excel-o"></i><span>{{ $useReportShortcuts ? __('assistant.subscription_report.list.export_detail') : '导出列表明细' }}</span></a>
+            @endif
+            <button type="button" class="{{ $useReportShortcuts ? 'flt-btn' : 'btn btn-success btn-sm' }} report-image-download" data-report-image-download="detail" data-date-from="{{ $dateFrom }}" data-date-to="{{ $dateTo }}" data-timezone="{{ $timezone }}"><i class="fa fa-download"></i><span>{{ $useReportShortcuts ? __('assistant.subscription_report.list.image_detail') : '下载明细图片' }}</span></button>
+            <button type="button" class="{{ $useReportShortcuts ? 'flt-btn' : 'btn btn-info btn-sm' }} report-image-download" data-report-image-download="list" data-date-from="{{ $dateFrom }}" data-date-to="{{ $dateTo }}" data-timezone="{{ $timezone }}"><i class="fa fa-download"></i><span>{{ $useReportShortcuts ? __('assistant.subscription_report.list.image_list') : '下载列表图片' }}</span></button>
+            <button type="button" class="{{ $useReportShortcuts ? 'flt-btn flt-primary' : 'btn btn-primary btn-sm' }} report-enlarge-button" data-toggle="modal" data-target="#assistantReportEnlargeModal"><i class="fa fa-expand"></i>{{ $useReportShortcuts ? __('assistant.subscription_report.list.enlarge') : '放大查看' }}</button>
+            <button type="button" class="{{ $useReportShortcuts ? 'flt-btn' : 'btn btn-default btn-sm' }} detail-column-toggle" data-table="assistant-report-table"
+                @if ($useReportShortcuts)
+                    data-show-label="{{ __('assistant.subscription_report.list.show_details') }}"
+                    data-hide-label="{{ __('assistant.subscription_report.list.hide_details') }}"
+                @endif
+            ><i class="fa fa-columns"></i><span>{{ $useReportShortcuts ? __('assistant.subscription_report.list.show_details') : '显示明细列' }}</span></button>
+            @unless ($useReportShortcuts)<div class="report-note">订单业绩不受广告费是否提报影响，绑定运营部门的订单都会显示；广告费和 ROI 仅在审核通过后计入。　<b>ROI：</b><span class="roi-tier roi-excellent">＞1.6 优秀</span> <span class="roi-tier roi-good">1.3～1.6</span> <span class="roi-tier roi-warning">1.1～1.3</span> <span class="roi-tier roi-danger">＜1.1</span></div>@endunless
+        </div>
+        <div class="box-body no-padding report-table-wrap"><table class="table table-bordered table-hover report-table details-collapsed {{ $useReportShortcuts ? 'subscription-list-table' : '' }}" id="assistant-report-table">
+            <thead>
+                <tr>
+                    <th data-report-column="date-range">统计范围</th>
+                    <th data-report-column="operator-summary">人员信息</th>
+                    <th class="detail-shop-column" data-report-column="shop">店铺域名</th>
+                    <th data-report-column="ad-spend" data-list-width="money">广告费($)</th>
+                    <th data-list-width="sort">首单订阅单量 <a class="report-sort-button {{ $sortBy === 'first_subscription_orders' ? 'active' : '' }}" href="{{ request()->fullUrlWithQuery(['sort_by' => 'first_subscription_orders', 'sort_direction' => $sortBy === 'first_subscription_orders' && $sortDirection === 'desc' ? 'asc' : 'desc']) }}" title="按首单订阅单量排序"><i class="fa {{ $sortBy === 'first_subscription_orders' && $sortDirection === 'asc' ? 'fa-sort-amount-asc' : 'fa-sort-amount-desc' }}"></i></a></th>
+                    <th class="detail-metric-column">首单订阅营业额($)</th>
+                    <th class="detail-metric-column">首单普通单量</th>
+                    <th class="detail-metric-column">首单普通营业额($)</th>
+                    <th class="detail-metric-column">首单合计单量</th>
+                    <th class="detail-metric-column" data-report-column="first-total-revenue">首单合计营业额($)</th>
+                    <th class="detail-metric-column">首单总采购费($)</th>
+                    <th class="detail-metric-column">首单总运费($)</th>
+                    <th class="detail-metric-column">首单交易退货费($)</th>
+                    <th class="detail-metric-column" data-list-width="money">首单总成本($)</th>
+                    <th class="detail-metric-column">续费单量</th>
+                    <th class="detail-metric-column">续费营业额($)</th>
+                    <th data-list-width="sort">首单总量 <a class="report-sort-button {{ $sortBy === 'first_total_orders' ? 'active' : '' }}" href="{{ request()->fullUrlWithQuery(['sort_by' => 'first_total_orders', 'sort_direction' => $sortBy === 'first_total_orders' && $sortDirection === 'desc' ? 'asc' : 'desc']) }}" title="按首单总量排序"><i class="fa {{ $sortBy === 'first_total_orders' && $sortDirection === 'asc' ? 'fa-sort-amount-asc' : 'fa-sort-amount-desc' }}"></i></a></th>
+                    <th data-list-width="rate">首单订阅率</th>
+                    <th data-list-width="wide-money">首单总营业额($)</th>
+                    <th data-list-width="money">首单客单价($)</th>
+                    <th data-list-width="money">首单总成本($)</th>
+                    <th data-list-width="rate">首单总亏损率</th>
+                    <th data-report-column="media-breakdown">媒体 / 单量 / 广告费 / ROI</th>
+                    <th data-list-width="rate">首单总 ROI</th>
+                    <th data-list-width="count">续费单总单量</th>
+                    <th data-list-width="wide-money">续费单总营业额($)</th>
+                    <th data-report-column="submission-status" data-list-width="status">广告费提报</th>
+                </tr>
+            </thead>
             <tbody>@forelse($rows as $row)<tr class="report-band-{{ $reportBands[$loop->index] ?? 0 }} {{ ($reportRowspans[$loop->index] ?? 0) === 0 ? 'report-detail-row' : '' }}" data-image-ad-spend="{{ number_format((float) $row['report_actual_ad_spend'], 2, '.', '') }}" data-image-revenue="{{ number_format((float) $row['daily_first_total_revenue'], 2, '.', '') }}">
-                @if(($reportRowspans[$loop->index] ?? 0) > 0)<td class="identity" rowspan="1" data-detail-rowspan="{{ $reportRowspans[$loop->index] }}" data-report-column="date-range">{{ $row['date'] }}</td><td class="identity operator-summary-cell" rowspan="1" data-detail-rowspan="{{ $reportRowspans[$loop->index] }}" data-report-column="operator-summary"><div class="operator-summary"><div class="operator-summary-primary"><span class="operator-summary-name">{{ $row['operator_name'] }}</span>@if($row['is_resigned']??false)<span class="employment-resigned">离职</span>@endif @if($displayMode==='team')<span class="team-position {{ $row['team_position']==='manager'?'manager':'' }}">{{ $row['team_position']==='manager'?'负责人':($row['team_position']==='deputy'?'副主管':'组员') }}</span>@endif</div><div class="operator-summary-meta"><span class="department-badge">{{ $row['operation_department_name'] }}</span><span class="operator-summary-days"><i class="fa fa-calendar-check-o"></i> 入职 {{ $row['calculation_days'] === null ? '—' : $row['calculation_days'].' 天' }}</span></div></div></td>@endif
+                @if (($reportRowspans[$loop->index] ?? 0) > 0)
+                    <td class="identity" rowspan="1" data-detail-rowspan="{{ $reportRowspans[$loop->index] }}" data-report-column="date-range">
+                    @if ($useReportShortcuts)
+                        <span class="subscription-list-line">{{ $row['date_from'] }}</span>
+                        @if ($row['date_from'] !== $row['date_to'])
+                            <span class="subscription-list-line">~ {{ $row['date_to'] }}</span>
+                        @endif
+                    @else
+                        {{ $row['date'] }}
+                    @endif
+                    </td>
+                    <td class="identity operator-summary-cell" rowspan="1" data-detail-rowspan="{{ $reportRowspans[$loop->index] }}" data-report-column="operator-summary">
+                    @if ($useReportShortcuts)
+                        @php
+                            $teamPosition = $row['team_position'] ?? null;
+                            $isResigned = $row['is_resigned'] ?? false;
+                        @endphp
+                        <div class="subscription-list-line"><span class="subscription-list-label">{{ __('assistant.subscription_report.list.name') }}</span> <strong>{{ $row['operator_name'] }}</strong>
+                            @if ($displayMode === 'team' && $teamPosition)
+                                <span class="team-position {{ $teamPosition === 'manager' ? 'manager' : '' }}">{{ __('assistant.subscription_report.list.positions.'.(in_array($teamPosition, ['manager', 'deputy'], true) ? $teamPosition : 'member')) }}</span>
+                            @endif
+                        </div>
+                        <div class="subscription-list-line"><span class="subscription-list-label">{{ __('assistant.subscription_report.list.status') }}</span> <span>{{ __('assistant.subscription_report.'.($isResigned ? 'resigned' : 'list.active')) }}</span>
+                            @if ($row['calculation_days'] !== null)
+                                <span class="subscription-list-days">{{ __('assistant.subscription_report.list.days', ['days' => $row['calculation_days']]) }}</span>
+                            @endif
+                        </div>
+                        <div class="subscription-list-line"><span class="subscription-list-label">{{ __('assistant.subscription_report.list.department') }}</span> {{ $row['operation_department_name'] }}</div>
+                    @else
+                        <div class="operator-summary"><div class="operator-summary-primary"><span class="operator-summary-name">{{ $row['operator_name'] }}</span>@if($row['is_resigned']??false)<span class="employment-resigned">离职</span>@endif @if($displayMode==='team')<span class="team-position {{ $row['team_position']==='manager'?'manager':'' }}">{{ $row['team_position']==='manager'?'负责人':($row['team_position']==='deputy'?'副主管':'组员') }}</span>@endif</div><div class="operator-summary-meta"><span class="department-badge">{{ $row['operation_department_name'] }}</span><span class="operator-summary-days"><i class="fa fa-calendar-check-o"></i> 入职 {{ $row['calculation_days'] === null ? '—' : $row['calculation_days'].' 天' }}</span></div></div>
+                    @endif
+                    </td>
+                @endif
                 <td class="identity detail-shop-column" data-report-column="shop">{{ $row['shop_domain'] }}</td>
                 @if(($reportRowspans[$loop->index] ?? 0) > 0)<td class="money identity" rowspan="1" data-detail-rowspan="{{ $reportRowspans[$loop->index] }}" data-report-column="ad-spend">{{ number_format($row['report_actual_ad_spend'],2) }}</td>@endif
                 <td class="number primary-subscription-metric"><span class="collapsed-summary">{{ (int)$row['daily_first_subscription_orders'] }}</span><span class="expanded-detail">@if((int)$row['first_subscription_orders']>0)<button class="order-count-link" type="button" data-date-from="{{ $row['date_from'] }}" data-date-to="{{ $row['date_to'] }}" data-operator="{{ $row['operator_user_id'] }}" data-type="first_subscription">{{ (int)$row['first_subscription_orders'] }} <i class="fa fa-angle-right"></i></button>@else 0 @endif</span></td><td class="money detail-metric-column">{{ number_format($row['first_subscription_revenue'],2) }}</td>
@@ -144,6 +292,9 @@
 
 @push('scripts')
 <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261124-1"></script>
+@if ($useReportShortcuts)
+    <script src="{{ asset('js/assistant-subscription-report-dates.js') }}?v=20261204-1"></script>
+@endif
 <script>
 (function(){
     var buttons=Array.prototype.slice.call(document.querySelectorAll('.report-excel-download'));
@@ -323,7 +474,7 @@
             var collapsed=table.classList.toggle('details-collapsed');
             window.reorderOperationReportColumns(table);
             window.syncOperationReportRowspans(table,collapsed);
-            button.querySelector('span').textContent=collapsed?'显示明细列':'隐藏明细列';
+            button.querySelector('span').textContent=collapsed?(button.dataset.showLabel||'显示明细列'):(button.dataset.hideLabel||'隐藏明细列');
         });
     });
 })();
@@ -429,6 +580,18 @@
             var r=cell.getBoundingClientRect(),x=r.left-rect.left,y=r.top-rect.top+offsetY,w=r.width,h=r.height,style=getComputedStyle(cell),isHeader=cell.tagName==='TH',isFooter=cell.closest('tfoot');
             ctx.fillStyle=isHeader?'#d7e8f4':(isFooter?'#dce9f2':style.backgroundColor==='rgba(0, 0, 0, 0)'?'#ffffff':style.backgroundColor);ctx.fillRect(x,y,w,h);ctx.strokeStyle='#b9ccd9';ctx.lineWidth=1.25;ctx.strokeRect(x+.5,y+.5,w-1,h-1);
             if(cell.querySelector('.daily-media-item')){renderMediaCards(cell,rect,ctx,offsetY);return;}
+            var displayLines=cell.querySelectorAll('.subscription-list-line');
+            if(displayLines.length){
+                var lineHeight=20, firstLineY=y+(h-displayLines.length*lineHeight)/2+lineHeight/2;
+                ctx.font='500 16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';
+                ctx.fillStyle=style.color;
+                ctx.textAlign='left';
+                ctx.textBaseline='middle';
+                Array.prototype.forEach.call(displayLines,function(line,index){
+                    ctx.fillText(fitCanvasText(ctx,line.textContent,w-18),x+9,firstLineY+index*lineHeight);
+                });
+                return;
+            }
             if(cell.classList.contains('operator-summary-cell')&&renderOperatorSummary(cell,rect,ctx,offsetY))return;
             var tier=cell.querySelector('.roi-tier'),tierStyle=tier?getComputedStyle(tier):(cell.classList.contains('roi')?roiCanvasColors(cellText(cell)):null);if(tierStyle){var tierRect=tier?tier.getBoundingClientRect():{width:54};ctx.fillStyle=tierStyle.backgroundColor;cardPath(ctx,x+(w-Math.max(54,tierRect.width))/2,y+(h-30)/2,Math.max(54,tierRect.width),30,12);ctx.fill();ctx.fillStyle=tierStyle.color;}else ctx.fillStyle=isHeader?'#173f5d':style.color;ctx.font=(isHeader||isFooter?'700 ':'500 ')+'16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';ctx.textBaseline='middle';var textLines=lines(ctx,cellText(cell),Math.max(10,w-18)),lineHeight=23,total=textLines.length*lineHeight,start=y+(h-total)/2+lineHeight/2;ctx.textAlign=tierStyle?'center':(style.textAlign==='right'?'right':style.textAlign==='center'?'center':'left');var textX=tierStyle?x+w/2:(ctx.textAlign==='right'?x+w-9:ctx.textAlign==='center'?x+w/2:x+9);textLines.forEach(function(line,index){ctx.fillText(line,textX,start+index*lineHeight);});
         });return rect;

@@ -86,3 +86,202 @@
 .assistant-operation-report-template.assistant-operation-report-template .report-detail-top-scroll-track{height:1px}
 @media(max-width:1200px){.assistant-operation-report-template.assistant-operation-report-template{padding:10px!important}.assistant-operation-report-template.assistant-operation-report-template .report-template-filter{grid-template-columns:repeat(2,minmax(160px,1fr))}.assistant-operation-report-template.assistant-operation-report-template .assistant-report-box .box-title{flex:0 0 100%}}
 @media(max-width:650px){.assistant-operation-report-template.assistant-operation-report-template{padding:8px!important}.assistant-operation-report-template.assistant-operation-report-template .report-template-filter{grid-template-columns:1fr}.assistant-operation-report-template.assistant-operation-report-template .assistant-report-box .report-image-download span{display:none}}
+.assistant-operation-report-template .assistant-subscription-filter.report-template-filter {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+.assistant-subscription-filter .flt-time-range > * {
+    min-width: 0;
+}
+
+.assistant-operation-report-template .report-filter-actions.assistant-subscription-actions {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px 16px;
+}
+
+.assistant-subscription-shortcuts,
+.assistant-subscription-submit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.assistant-subscription-shortcuts > span {
+    margin-right: 4px;
+    color: #6b8396;
+    font-size: 12px;
+}
+
+.assistant-subscription-shortcuts .flt-btn {
+    min-height: 30px;
+    padding: 4px 10px;
+}
+
+.assistant-subscription-shortcuts .flt-btn[aria-pressed="true"] {
+    border-color: #2188be;
+    background: #e8f5fc;
+    color: #176b98;
+}
+
+.assistant-subscription-submit {
+    margin-inline-start: auto;
+}
+
+.assistant-subscription-overview {
+    container: subscription-overview / inline-size;
+}
+
+.assistant-subscription-overview .assistant-subscription-kpis {
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 16px;
+}
+
+.assistant-subscription-kpis .flt-stat {
+    container-type: inline-size;
+    gap: 10px;
+    padding-inline: 12px;
+}
+
+.assistant-subscription-kpis .flt-stat p {
+    white-space: nowrap;
+}
+
+.assistant-subscription-kpis .flt-stat strong {
+    font-size: 20px;
+    font-size: clamp(20px, 11cqi, 24px);
+    flex-shrink: 0;
+}
+
+@container subscription-overview (min-width: 448px) {
+    .assistant-subscription-overview .assistant-subscription-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container subscription-overview (min-width: 678px) {
+    .assistant-subscription-overview .assistant-subscription-kpis {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container subscription-overview (min-width: 1360px) {
+    .assistant-subscription-overview .assistant-subscription-kpis {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
+
+.assistant-subscription-kpis .flt-stat .profit-positive {
+    color: #15805b;
+}
+
+.assistant-subscription-kpis .flt-stat .profit-negative {
+    color: #c9302c;
+}
+
+.assistant-operation-report-template .assistant-report-box > .subscription-list-toolbar {
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.subscription-list-toolbar .flt-btn > i {
+    margin-right: 0;
+}
+
+.assistant-operation-report-template .assistant-report-box > .subscription-list-toolbar .report-image-download span {
+    display: inline;
+}
+
+.assistant-operation-report-template .subscription-list-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    margin: 0 0 10px;
+    padding: 7px 10px;
+    border: 1px solid #f2db9a;
+    border-radius: 5px;
+    background: #fff9eb;
+    color: #73541d;
+}
+
+.subscription-list-roi {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.subscription-list-line {
+    display: block;
+}
+
+.subscription-list-table [data-report-column="date-range"] .subscription-list-line {
+    white-space: nowrap;
+}
+
+.subscription-list-table [data-report-column="operator-summary"] .subscription-list-line {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.subscription-list-table .subscription-list-label,
+.subscription-list-table .subscription-list-days {
+    color: #58738a;
+}
+
+.subscription-list-table .subscription-list-line .team-position {
+    margin-top: 0;
+}
+
+.subscription-list-table > thead [data-list-width="count"] { --list-width: 88px; }
+.subscription-list-table > thead [data-list-width="rate"] { --list-width: 94px; }
+.subscription-list-table > thead [data-list-width="money"] { --list-width: 108px; }
+.subscription-list-table > thead [data-list-width="wide-money"] { --list-width: 126px; }
+.subscription-list-table > thead [data-list-width="sort"] { --list-width: 126px; }
+.subscription-list-table > thead [data-list-width="status"] { --list-width: 100px; }
+
+.subscription-list-table.report-table > thead > tr > th[data-list-width] {
+    width: var(--list-width) !important;
+    min-width: var(--list-width) !important;
+    white-space: nowrap;
+}
+
+.subscription-list-table > tbody > tr > :is(.number, .money, .daily-summary-cell):not(.daily-media-cell),
+.subscription-list-table > tfoot > tr > td {
+    white-space: nowrap;
+}
+
+.assistant-operation-report-template.assistant-operation-report-template #assistant-report-table.subscription-list-table.details-collapsed [data-report-column="date-range"] {
+    width: 104px;
+    min-width: 104px;
+}
+
+.assistant-operation-report-template.assistant-operation-report-template #assistant-report-table.subscription-list-table.details-collapsed [data-report-column="media-breakdown"] {
+    width: 330px !important;
+    min-width: 330px !important;
+}
+
+.assistant-operation-report-template.assistant-operation-report-template #assistant-report-table.subscription-list-table.details-collapsed td[data-report-column="submission-status"] {
+    width: 100px !important;
+    min-width: 100px !important;
+    padding-inline: 7px !important;
+}
+
+.assistant-operation-report-template.assistant-operation-report-template #assistant-report-table.subscription-list-table.details-collapsed th[data-report-column="submission-status"] {
+    width: var(--list-width) !important;
+    min-width: var(--list-width) !important;
+}
+
+@media (max-width: 1200px) {
+    .assistant-operation-report-template .assistant-subscription-filter.report-template-filter {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 650px) {
+    .assistant-operation-report-template .assistant-subscription-filter.report-template-filter {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}

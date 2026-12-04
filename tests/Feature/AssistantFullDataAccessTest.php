@@ -14,8 +14,11 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantDomainStorePermissions;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\Http\Controllers\DomainStoreController;
+use App\Portals\Assistant\Http\Controllers\FashionOperationReportController;
+use App\Portals\Assistant\Http\Controllers\FashionStoreAnalyticsController;
 use App\Portals\Assistant\Http\Controllers\ShopifyAnalyticsController;
 use App\Portals\AssetManager\AssetManagerDepartmentScope;
+use App\Portals\Fashion\OperationProjectCatalog;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -218,6 +221,95 @@ class AssistantFullDataAccessTest extends TestCase
 
         $this->user->systemAdministrator = true;
         self::assertContains('Private Wallet', $method->invoke($controller, $this->user)['wallet']);
+    }
+
+    public function test_shopify_analytics_team_options_use_all_visible_shopify_stores(): void
+    {
+        $this->memberships([[35, 'manager']]);
+        Schema::table('assistant_domain_stores', function (Blueprint $table): void {
+            $table->text('team')->nullable();
+        });
+        DB::table('assistant_domain_stores')->where('id', 1)->update(['team' => json_encode(['Team A', 'Shared'])]);
+        DB::table('assistant_domain_stores')->where('id', 2)->update(['team' => json_encode(['Team B'])]);
+        DB::table('assistant_domain_stores')->where('id', 3)->update(['team' => json_encode(['Shared', 'Team C'])]);
+        DB::table('assistant_domain_stores')->insert(['id' => 5, 'site_builder' => 'shopline', 'team' => json_encode(['Other platform'])]);
+        DB::table('assistant_domain_store_department_accesses')->insert(['domain_store_id' => 5, 'department_id' => 35]);
+
+        $controller = app(ShopifyAnalyticsController::class);
+        $method = new \ReflectionMethod($controller, 'visibleTeamOptions');
+
+        self::assertSame(['Shared', 'Team A', 'Team C'], $method->invoke($controller, $this->user));
+        $this->user->systemAdministrator = true;
+        self::assertSame(['Shared', 'Team A', 'Team B', 'Team C'], $method->invoke($controller, $this->user));
+    }
+
+    public function test_fashion_analytics_team_options_follow_project_and_store_access(): void
+    {
+        $this->memberships([[35, 'manager']]);
+        Schema::table('assistant_domain_stores', function (Blueprint $table): void {
+            $table->text('team')->nullable();
+            $table->string('project')->nullable();
+        });
+
+        DB::table('assistant_domain_stores')->insert([
+            'id' => 5,
+            'team' => json_encode(['Team Outside Project']),
+        ]);
+        DB::table('assistant_domain_store_department_accesses')->insert(['domain_store_id' => 5, 'department_id' => 35]);
+
+        $controller = app(FashionStoreAnalyticsController::class);
+        $method = new \ReflectionMethod($controller, 'visibleTeamOptions');
+
+        foreach (array_keys(OperationProjectCatalog::all()) as $projectCode) {
+            $project = OperationProjectCatalog::get($projectCode);
+            $projectName = OperationProjectCatalog::storeProjectNames($project)[0];
+            $otherProject = OperationProjectCatalog::get($projectCode === 'fuzhuang' ? 'baokuan-fashion' : 'fuzhuang');
+            DB::table('assistant_domain_stores')->where('id', 5)->update([
+                'project' => OperationProjectCatalog::storeProjectNames($otherProject)[0],
+            ]);
+
+            foreach ([
+                1 => ['Team A', 'Shared'],
+                2 => ['Team B'],
+                3 => ['Shared', 'Team C'],
+                4 => ['Unassigned Store'],
+            ] as $id => $teams) {
+                DB::table('assistant_domain_stores')->where('id', $id)->update([
+                    'project' => $projectName,
+                    'team' => json_encode($teams),
+                ]);
+            }
+
+            $this->user->systemAdministrator = false;
+            self::assertSame(['Shared', 'Team A', 'Team C'], $method->invoke($controller, $this->user, $project), $projectCode);
+            $this->user->systemAdministrator = true;
+            self::assertSame(['Shared', 'Team A', 'Team B', 'Team C', 'Unassigned Store'], $method->invoke($controller, $this->user, $project), $projectCode);
+        }
+    }
+
+    public function test_legacy_import_feedback_survives_the_report_loading_page(): void
+    {
+        $this->user->systemAdministrator = true;
+        $portal = new Portal(['code' => 'zhuli']);
+        $portal->setRelation('menus', collect());
+        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
+            ->andReturn(['portal' => $portal, 'user' => $this->user]);
+
+        $request = Request::create('/assistant/fashion-operation-reports?project_code=danbao-general');
+        $session = app('session.store');
+        $session->flash('success', 'Imported');
+        $session->flash('errors', 'Invalid import file');
+        $session->ageFlashData();
+        $request->setLaravelSession($session);
+
+        $view = app(FashionOperationReportController::class)->index($request);
+        self::assertSame('portals.assistant.fashion-operation-reports.lazy-loading', $view->name());
+        $session->ageFlashData();
+        self::assertSame('Imported', $session->get('success'));
+        self::assertSame('Invalid import file', $session->get('errors'));
+
+        $session->ageFlashData();
+        self::assertFalse($session->hasAny(['success', 'errors']));
     }
 
     public function test_domain_store_keyword_search_includes_history_within_the_users_scope(): void

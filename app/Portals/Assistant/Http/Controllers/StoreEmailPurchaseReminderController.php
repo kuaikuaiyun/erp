@@ -48,8 +48,8 @@ class StoreEmailPurchaseReminderController extends Controller
             'email_purchase_reminder_exempted_at' => $exempt ? now() : null,
         ])->save();
 
-        return back()->with('success', $exempt
-            ? '该店铺已设为无需购买邮箱，后续不再显示未购买提醒。'
-            : '已恢复该店铺的邮箱购买提醒。');
+        return back()->with('success', __($exempt
+            ? 'assistant.store_email_purchase_reminder.exempted'
+            : 'assistant.store_email_purchase_reminder.restored'));
     }
 }

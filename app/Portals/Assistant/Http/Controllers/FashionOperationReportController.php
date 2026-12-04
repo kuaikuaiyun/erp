@@ -61,7 +61,7 @@ class FashionOperationReportController extends Controller
         }
 
         return redirect()->route('assistant.fashion-operation-reports.index', ['project_code' => 'danbao-general'])
-            ->with('success', "历史业绩导入完成：读取 {$result['read']} 条，导入/更新 {$result['imported']} 条，跳过其他项目 {$result['skipped']} 条；未匹配当前账号 {$result['unmatched_users']} 人。");
+            ->with('success', __('assistant.fashion_operation_report.legacy_import.completed', $result));
     }
 
     public function legacyPerformanceTemplate(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
@@ -152,6 +152,11 @@ class FashionOperationReportController extends Controller
             'profit_coefficient' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
         ]);
         if (! $request->boolean('_report_async')) {
+            if (! $isDashboard && $projectCode === 'danbao-general' && $context['user']->isAdministrator()) {
+                // The loading page and the report are rendered by separate requests.
+                $request->session()->keep(['success', 'errors']);
+            }
+
             $reportRoute = $isDashboard
                 ? 'operation-dashboard.fashion-operation-reports.index'
                 : 'assistant.fashion-operation-reports.index';

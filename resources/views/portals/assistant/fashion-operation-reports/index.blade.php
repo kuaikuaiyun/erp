@@ -1,6 +1,8 @@
 @extends('portal.layout')
-@section('page_title', $reportProjectLabel.'运营报表')
+@section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel]))
 @php
+    $useFashionTemplate = !$isDashboard && $portal->code === \App\Portals\Assistant\AssistantPortalAuthorizationService::PORTAL_CODE;
+    $canImportLegacyPerformance = $useFashionTemplate && $reportProject['code'] === 'danbao-general' && $user->isAdministrator();
     $supportsMiscFee = \App\Portals\Fashion\OperationProjectCatalog::supportsMiscFeeRmb($reportProject['code']);
     // 杂费统一在助理系统“杂费管理”菜单维护，本报表仅展示并参与 ROI 计算。
     $canEditMiscFee = false;
@@ -28,24 +30,107 @@
 </style>
 <link rel="stylesheet" href="{{ asset('css/assistant-advertising-review-list.css') }}?v=20261124-2">
 <link rel="stylesheet" href="{{ asset('css/assistant-operation-report-template.css') }}?v=20261124-2">
+@if ($useFashionTemplate)
+    <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
+    <link rel="stylesheet" href="{{ asset('css/assistant-fashion-operation-report.css') }}?v=20261204-1">
+@endif
 @endpush
 @section('content')
-<section class="content-header"><h1>{{ $reportProjectLabel }}运营报表 <small>对应项目店铺业绩与广告花费统计</small></h1></section>
-<section class="content assistant-review-template assistant-operation-report-template">
-@if($isDashboard)<div class="dashboard-mode-switch" role="group" aria-label="数据模式切换"><button type="button" class="{{ $isPersonalMode ? 'active' : '' }}" data-dashboard-mode="personal"><i class="fa fa-user"></i>个人模式<small>按人员查看盈亏与 ROI</small></button><button type="button" class="{{ !$isPersonalMode ? 'active' : '' }}" data-dashboard-mode="performance"><i class="fa fa-bar-chart"></i>业绩模式<small>查看运营部门业绩明细</small></button></div>@endif
-<div class="box fashion-report-filter assistant-review-filter-card"><div class="box-body"><form class="report-filter report-template-filter" method="get"><input type="hidden" name="project_code" value="{{ $reportProject['code'] }}">
+<section class="content-header"><h1>{{ __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel]) }} <small>{{ __('assistant.fashion_operation_report.description') }}</small></h1></section>
+<section class="content assistant-review-template assistant-operation-report-template {{ $useFashionTemplate ? 'zhuli-fashion-report' : '' }}">
+@if($isDashboard)<div class="dashboard-mode-switch" role="group" aria-label="数据模式切换"><button type="button" class="{{ $isPersonalMode ? 'active' : '' }}" data-dashboard-mode="personal"><i class="fa fa-user"></i>个人模式<small>按人员查看盈亏与 ROI</small></button><button type="button" class="{{ !$isPersonalMode ? 'active' : '' }}" data-dashboard-mode="performance"><i class="fa fa-bar-chart"></i>{{ __('assistant.subscription_report.performance_mode') }}<small>查看运营部门业绩明细</small></button></div>@endif
+<div class="box fashion-report-filter assistant-review-filter-card"><div class="box-body"><form class="report-filter report-template-filter {{ $useFashionTemplate ? 'flt assistant-subscription-filter fashion-report-filters' : '' }}" method="get" @if ($useFashionTemplate) data-subscription-date-filter @endif><input type="hidden" name="project_code" value="{{ $reportProject['code'] }}">
+    @if ($useFashionTemplate)
+        <input type="hidden" name="date_range" value="{{ $filters['date_range'] }}">
+    @else
  <div class="form-group"><label>时间范围</label><select class="form-control" name="date_range" id="fashion-date-range"><option value="today" @selected(($filters['date_range']??'yesterday')==='today')>今天</option><option value="yesterday" @selected(($filters['date_range']??'yesterday')==='yesterday')>昨天</option><option value="last_7_days" @selected(($filters['date_range']??'yesterday')==='last_7_days')>近 7 天</option><option value="last_15_days" @selected(($filters['date_range']??'yesterday')==='last_15_days')>近 15 天</option><option value="last_30_days" @selected(($filters['date_range']??'yesterday')==='last_30_days')>近 30 天</option><option value="this_month" @selected(($filters['date_range']??'yesterday')==='this_month')>本月</option><option value="last_month" @selected(($filters['date_range']??'yesterday')==='last_month')>上月</option><option value="custom" @selected(($filters['date_range']??'yesterday')==='custom')>自定义时间</option></select></div>
+    @endif
  @if($isDashboard)<div class="form-group personal-mode-setting"><label>时间范围</label><select class="form-control personal-range-select" name="personal_range" data-range-end="{{ \Carbon\Carbon::now('Asia/Shanghai')->subDays(2)->format('Y-m-d') }}"><option value="7" @selected(($filters['personal_range']??'7')==='7')>过去 7 天</option><option value="14" @selected(($filters['personal_range']??'7')==='14')>过去 14 天</option><option value="custom" @selected(($filters['personal_range']??'7')==='custom')>自定义时间</option></select></div>@endif
- <div class="form-group"><label>开始时间</label><input class="form-control" type="date" name="date_from" value="{{ $filters['date_from'] }}"></div><div class="form-group"><label>结束时间</label><input class="form-control" type="date" name="date_to" value="{{ $filters['date_to'] }}"></div>
- <div class="form-group"><label>统计时区</label><select class="form-control" name="timezone">@foreach($timezoneOptions as $value=>$label)<option value="{{ $value }}" @selected($filters['timezone']===$value)>{{ $label }}</option>@endforeach</select></div>
- <div class="form-group"><label>运营部门</label><select class="form-control" name="department_ids[]" multiple data-filter-multiselect data-placeholder="全部运营部门" data-search-placeholder="搜索运营部门" data-no-results="没有找到运营部门">@foreach($departmentOptions as $department)<option value="{{ $department->id }}" @selected(in_array((int)$department->id,$filters['department_ids']??[],true))>{{ $department->name }}</option>@endforeach</select></div><div class="form-group"><label>运营人员</label><select class="form-control" name="operator" data-placeholder="全部运营人员" data-search-placeholder="搜索运营人员" data-no-results="没有找到运营人员"><option value="">全部运营人员</option>@foreach($operatorOptions as $operatorName)<option value="{{ $operatorName }}" @selected(($filters['operator']??'')===$operatorName)>{{ $operatorName }}</option>@endforeach</select></div>
- <div class="form-group"><label>离职人员</label><select class="form-control" name="exclude_resigned"><option value="0" @selected(!($filters['exclude_resigned']??false))>包含离职人员</option><option value="1" @selected($filters['exclude_resigned']??false)>排除离职人员</option></select></div>
- @if($isDashboard)<input type="hidden" name="display_mode" id="fashion-display-mode" value="{{ $isPersonalMode ? 'personal' : 'performance' }}"><div class="form-group personal-mode-setting"><label>盈利系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $filters['profit_coefficient']??1.65 }}"></div>@else<div class="form-group"><label>数据模式</label><select class="form-control" name="display_mode" id="fashion-display-mode"><option value="performance" @selected(($filters['display_mode']??'performance')==='performance')>业绩模式</option><option value="team" @selected(($filters['display_mode']??'performance')==='team')>团队模式</option></select></div>@endif
- <div class="report-filter-actions"><button class="btn btn-primary"><i class="fa fa-search"></i> 查询</button><a class="btn btn-default" href="{{ route($fashionReportIndexRoute, ['project_code' => $reportProject['code']]) }}"><i class="fa fa-refresh"></i> 重置</a>@unless($isPersonalMode)<button type="button" class="btn btn-info btn-sm report-image-download" id="fashionReportImageDownload"><i class="fa fa-download"></i> <span>下载列表图片</span></button>@endunless @if(!$isDashboard && $reportProject['code']==='danbao-general' && $user->isAdministrator())<a class="btn btn-default btn-sm" href="{{ route('assistant.fashion-operation-reports.legacy-performance-template') }}"><i class="fa fa-file-excel-o"></i> 下载导入模板</a><button type="button" class="btn btn-success btn-sm" data-toggle="modal" data-target="#legacyPerformanceImportModal"><i class="fa fa-upload"></i> 导入历史业绩</button>@endif</div>
+ <div class="form-group"><label>{{ __('assistant.subscription_report.date_from') }}</label><input class="form-control" type="date" name="date_from" value="{{ $filters['date_from'] }}"></div><div class="form-group"><label>{{ __('assistant.subscription_report.date_to') }}</label><input class="form-control" type="date" name="date_to" value="{{ $filters['date_to'] }}"></div>
+ <div class="form-group"><label>{{ __('assistant.subscription_report.timezone') }}</label><select class="form-control" name="timezone">@foreach($timezoneOptions as $value=>$label)<option value="{{ $value }}" @selected($filters['timezone']===$value)>{{ $label }}</option>@endforeach</select></div>
+ <div class="form-group"><label>{{ __('assistant.subscription_report.departments') }}</label><select class="form-control" name="department_ids[]" multiple data-filter-multiselect data-placeholder="{{ __('assistant.subscription_report.all_departments') }}" data-search-placeholder="{{ __('assistant.subscription_report.search_departments') }}" data-no-results="{{ __('assistant.subscription_report.no_departments') }}" data-select-all-text="{{ __('frontend_list_template.select_all_options') }}" data-clear-text="{{ __('frontend_list_template.clear_choice') }}">@foreach($departmentOptions as $department)<option value="{{ $department->id }}" @selected(in_array((int)$department->id,$filters['department_ids']??[],true))>{{ $department->name }}</option>@endforeach</select></div><div class="form-group"><label>{{ __('assistant.subscription_report.operators') }}</label><select class="form-control" name="operator" @if ($useFashionTemplate) data-filter-multiselect @endif data-placeholder="{{ __('assistant.subscription_report.all_operators') }}" data-search-placeholder="{{ __('assistant.subscription_report.search_operators') }}" data-no-results="{{ __('assistant.subscription_report.no_operators') }}"><option value="">{{ __('assistant.subscription_report.all_operators') }}</option>@foreach($operatorOptions as $operatorName)<option value="{{ $operatorName }}" @selected(($filters['operator']??'')===$operatorName)>{{ $operatorName }}</option>@endforeach</select></div>
+ <div class="form-group"><label>{{ __('assistant.subscription_report.resigned_operators') }}</label><select class="form-control" name="exclude_resigned"><option value="0" @selected(!($filters['exclude_resigned']??false))>{{ __('assistant.subscription_report.include_resigned') }}</option><option value="1" @selected($filters['exclude_resigned']??false)>{{ __('assistant.subscription_report.exclude_resigned') }}</option></select></div>
+ @if($isDashboard)<input type="hidden" name="display_mode" id="fashion-display-mode" value="{{ $isPersonalMode ? 'personal' : 'performance' }}"><div class="form-group personal-mode-setting"><label>盈利系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $filters['profit_coefficient']??1.65 }}"></div>@else<div class="form-group"><label>{{ __('assistant.subscription_report.display_mode') }}</label><select class="form-control" name="display_mode" id="fashion-display-mode"><option value="performance" @selected(($filters['display_mode']??'performance')==='performance')>{{ __('assistant.subscription_report.performance_mode') }}</option><option value="team" @selected(($filters['display_mode']??'performance')==='team')>{{ __('assistant.subscription_report.team_mode') }}</option></select></div>@endif
+    @if ($useFashionTemplate)
+        <div class="report-filter-actions assistant-subscription-actions">
+            <div class="assistant-subscription-shortcuts" role="group" aria-label="{{ __('assistant.subscription_report.quick_dates') }}">
+                <span>{{ __('assistant.subscription_report.quick_dates') }}</span>
+                @foreach (['today', 'yesterday', 'last_7_days', 'last_15_days', 'last_30_days', 'this_month', 'last_month'] as $range)
+                    <button type="button" class="flt-btn" data-report-date-range="{{ $range }}" aria-pressed="{{ $filters['date_range'] === $range ? 'true' : 'false' }}">
+                        {{ __('assistant.subscription_report.ranges.'.$range) }}
+                    </button>
+                @endforeach
+            </div>
+            <div class="assistant-subscription-submit">
+                <button type="submit" class="flt-btn flt-primary"><i class="fa fa-search" aria-hidden="true"></i> {{ __('frontend_list_template.query') }}</button>
+                <a class="flt-btn" href="{{ route($fashionReportIndexRoute, ['project_code' => $reportProject['code']]) }}"><i class="fa fa-refresh" aria-hidden="true"></i> {{ __('frontend_list_template.reset') }}</a>
+                <button type="button" class="flt-btn" id="fashionReportImageDownload"><i class="fa fa-download" aria-hidden="true"></i> <span>{{ __('assistant.subscription_report.list.image_list') }}</span></button>
+                @if ($canImportLegacyPerformance)
+                    <a class="flt-btn" href="{{ route('assistant.fashion-operation-reports.legacy-performance-template') }}"><i class="fa fa-file-excel-o" aria-hidden="true"></i> {{ __('assistant.fashion_operation_report.legacy_import.download_template') }}</a>
+                    <button type="button" class="flt-btn" data-toggle="modal" data-target="#legacyPerformanceImportModal"><i class="fa fa-upload" aria-hidden="true"></i> {{ __('assistant.fashion_operation_report.legacy_import.title') }}</button>
+                @endif
+            </div>
+        </div>
+    @else
+ <div class="report-filter-actions"><button class="btn btn-primary"><i class="fa fa-search"></i> 查询</button><a class="btn btn-default" href="{{ route($fashionReportIndexRoute, ['project_code' => $reportProject['code']]) }}"><i class="fa fa-refresh"></i> 重置</a>@unless($isPersonalMode)<button type="button" class="btn btn-info btn-sm report-image-download" id="fashionReportImageDownload"><i class="fa fa-download"></i> <span>下载列表图片</span></button>@endunless</div>
+    @endif
 </form></div></div>
+@if ($useFashionTemplate)
+    <section class="fashion-report-overview" aria-label="{{ __('assistant.fashion_operation_report.overview') }}">
+        <div class="flt-stat-grid">
+            @php
+                $stats = [
+                    ['people', 'fa-user', 'blue', $summary['people']],
+                    ['stores', 'fa-shopping-bag', 'blue', $summary['stores']],
+                    ['orders', 'fa-list-alt', 'blue', $summary['orders']],
+                    ['revenue', 'fa-usd', 'cyan', '$'.number_format($summary['revenue'], 2)],
+                    ['aov', 'fa-shopping-cart', 'blue', $summary['aov'] !== null ? '$'.number_format($summary['aov'], 2) : '—'],
+                    ['ad_spend', 'fa-bullhorn', 'orange', '$'.number_format($summary['ad_spend'], 2)],
+                ];
+                if ($supportsMiscFee) {
+                    $stats[] = ['misc_fee', 'fa-calculator', 'gray', '¥'.number_format($summary['misc_fee_rmb'], 2), '≈ $'.number_format($summary['misc_fee_usd'], 2)];
+                    $stats[] = ['total_cost', 'fa-usd', 'gray', '$'.number_format($summary['total_cost_usd'], 2)];
+                }
+                $stats[] = ['roi', 'fa-line-chart', 'green', $summary['roi'] !== null ? number_format($summary['roi'], 2) : '—'];
+            @endphp
+            @foreach ($stats as $stat)
+                @php
+                    [$label, $icon, $tone, $value] = $stat;
+                @endphp
+                <article class="flt-stat" data-stat-tone="{{ $tone }}">
+                    <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
+                    <div>
+                        <h3>{{ __('assistant.fashion_operation_report.metrics.'.$label) }}</h3>
+                        <strong>{{ $value }}</strong>
+                        @isset($stat[4])<small>{{ $stat[4] }}</small>@endisset
+                    </div>
+                </article>
+            @endforeach
+        </div>
+    </section>
+@else
 <div class="report-summary"><div class="report-card"><span>运营人数</span><strong>{{ $summary['people'] }}</strong></div><div class="report-card"><span>店铺数量</span><strong>{{ $summary['stores'] }}</strong></div><div class="report-card"><span>订单量</span><strong>{{ $summary['orders'] }}</strong></div><div class="report-card"><span>总业绩</span><strong>${{ number_format($summary['revenue'],2) }}</strong></div><div class="report-card"><span>客单价</span><strong>{{ $summary['aov']!==null?'$'.number_format($summary['aov'],2):'—' }}</strong></div><div class="report-card"><span>广告费</span><strong>${{ number_format($summary['ad_spend'],2) }}</strong></div>@if($supportsMiscFee)<div class="report-card"><span>杂费</span><strong>¥{{ number_format($summary['misc_fee_rmb'],2) }}</strong><small>≈ ${{ number_format($summary['misc_fee_usd'],2) }}</small></div><div class="report-card"><span>广告费＋杂费</span><strong>${{ number_format($summary['total_cost_usd'],2) }}</strong></div>@endif<div class="report-card"><span>总 ROI</span><strong>{{ $summary['roi']!==null?number_format($summary['roi'],2):'—' }}</strong></div></div>
+@endif
+@if ($useFashionTemplate)
+    <div class="flt-guidance fashion-report-guidance">
+        <div><i class="fa fa-info-circle" aria-hidden="true"></i> {{ __('assistant.fashion_operation_report.scope') }}
+            @if ($supportsMiscFee)
+                {{ __('assistant.fashion_operation_report.cost_with_misc', ['rate' => number_format($miscExchangeRate, 2)]) }}
+            @else
+                {{ __('assistant.fashion_operation_report.cost_without_misc') }}
+            @endif
+        </div>
+        <div class="fashion-report-roi-legend">
+            <strong>{{ __('assistant.fashion_operation_report.roi_legend') }}</strong>
+            @foreach (['excellent', 'good', 'warning', 'poor', 'danger'] as $tier)
+                <span class="roi-tier roi-{{ $tier }}">{{ __('assistant.fashion_operation_report.roi_tiers.'.$tier) }}</span>
+            @endforeach
+        </div>
+    </div>
+@else
 <div class="report-note"><i class="fa fa-info-circle"></i> 订单业绩来自运营绑定店铺的所有订单，不限制付款状态；广告费统计审核通过和审核不通过的广告费提报，待审核数据暂不计入。@if($supportsMiscFee)杂费由助理按人民币录入，按 1 美元={{ number_format($miscExchangeRate,2) }} 元人民币折算；总 ROI＝总业绩÷（实际广告费＋杂费美元）。@else 总 ROI＝总业绩÷全部实际广告费。@endif</div>
 <div class="report-note"><b>ROI 颜色：</b><span class="roi-tier roi-excellent">＞1.8 优秀</span> <span class="roi-tier roi-good">1.6～1.8 不错</span> <span class="roi-tier roi-warning">1.4～1.6 警戒</span> <span class="roi-tier roi-poor">1.2～1.4 较差</span> <span class="roi-tier roi-danger">＜1.2 高危</span></div>
+@endif
 @php
     $fashionSortBy = $filters['sort_by'] ?? '';
     $fashionSortDirection = $filters['sort_order'] ?? 'desc';
@@ -57,12 +142,28 @@
 <div class="modal fade" id="personalReportDetailModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title" id="personalReportDetailTitle">个人每日数据</h4></div><div class="modal-body table-responsive" id="personalReportDetailBody"></div></div></div></div>
 <div class="modal fade" id="continuousLossModal" tabindex="-1" role="dialog"><div class="modal-dialog" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-exclamation-triangle text-red"></i> 亏损人员</h4></div><div class="modal-body table-responsive" id="continuousLossBody"></div></div></div></div>
 @else
-<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">运营统计明细 <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ $timezoneOptions[$filters['timezone']] }}</small></h3></div><div class="table-responsive"><table class="table table-bordered fashion-report-table performance-fashion-report-table"><thead><tr><th>人员信息</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'order_count','label'=>'订单量','sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'revenue','label'=>'总业绩($)','sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>客单价($)</th><th>各媒体 / 广告费</th><th>广告费($)</th>@if($supportsMiscFee)<th>杂费（RMB / USD）</th><th>总成本($)</th>@endif<th>总 ROI</th><th>操作</th><th>广告费提报</th></tr></thead><tbody>
+<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">{{ __('assistant.fashion_operation_report.details') }} <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ $timezoneOptions[$filters['timezone']] }}</small></h3></div><div class="table-responsive {{ $useFashionTemplate ? 'fashion-report-scroll' : '' }}" @if ($useFashionTemplate) tabindex="0" role="region" aria-label="{{ __('assistant.fashion_operation_report.details') }}" @endif><table class="table table-bordered fashion-report-table performance-fashion-report-table"><thead><tr><th>{{ __('assistant.fashion_operation_report.person') }}</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'order_count','label'=>__('assistant.fashion_operation_report.metrics.orders'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'revenue','label'=>__('assistant.fashion_operation_report.columns.revenue'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>{{ __('assistant.fashion_operation_report.columns.aov') }}</th><th>{{ __('assistant.fashion_operation_report.columns.media') }}</th><th>{{ __('assistant.fashion_operation_report.columns.ad_spend') }}</th>@if($supportsMiscFee)<th>{{ __('assistant.fashion_operation_report.columns.misc_fee') }}</th><th>{{ __('assistant.fashion_operation_report.columns.total_cost') }}</th>@endif<th>{{ __('assistant.fashion_operation_report.metrics.roi') }}</th><th>{{ __('assistant.fashion_operation_report.columns.actions') }}</th><th>{{ __('assistant.fashion_operation_report.columns.submission') }}</th></tr></thead><tbody>
 @forelse($rows as $row)
-<tr class="report-main-row {{ ($filters['display_mode']??'performance')==='team' ? 'team-band-'.($teamBands[$loop->index]??0) : '' }}"><td class="fashion-person-info"><div class="fashion-person-info-primary"><b>{{ $row['operator'] }}</b>@if($row['is_resigned'])<span class="employment-resigned">离职</span>@endif @if(($filters['display_mode']??'performance')==='team')<span class="team-position {{ $row['team_position']==='manager'?'manager':'' }}">{{ $row['team_position']==='manager'?'负责人':($row['team_position']==='deputy'?'副主管':'组员') }}</span>@endif</div><div class="fashion-person-info-meta"><span class="fashion-person-department">{{ $row['department'] }}</span><span class="fashion-person-hire-days"><i class="fa fa-calendar-check-o"></i> 入职 {{ $row['hire_days']!==null?$row['hire_days'].' 天':'—' }}</span></div></td><td class="text-right"><b>{{ $row['order_count'] }}</b></td><td class="text-right"><b>${{ number_format($row['revenue'],2) }}</b></td><td class="text-right">{{ $row['aov']!==null?number_format($row['aov'],2):'—' }}</td><td><div class="media-list">@forelse($row['media'] as $media)<div class="media-item"><b>{{ $media['name'] }}</b><span>${{ number_format($media['spend'],2) }}</span></div>@empty<span class="text-muted">暂无已审核的广告费</span>@endforelse</div></td><td class="text-right">${{ number_format($row['ad_spend'],2) }}</td>@if($supportsMiscFee)<td class="text-center"><span class="misc-fee-value">¥{{ number_format($row['misc_fee_rmb'],2) }} / ${{ number_format($row['misc_fee_usd'],2) }}</span>@if($canEditMiscFee && !empty($row['operator_id']))<br><button type="button" class="btn btn-warning btn-xs misc-fee-button" data-toggle="modal" data-target="#miscFeeModal" data-operator-id="{{ $row['operator_id'] }}" data-operator-name="{{ $row['operator'] }}"><i class="fa fa-plus-circle"></i> 填写杂费</button>@endif</td><td class="text-right"><b>${{ number_format($row['total_cost_usd'],2) }}</b></td>@endif<td class="text-center roi"><span class="roi-tier {{ $row['roi_class'] }}">{{ $row['roi']!==null?number_format($row['roi'],2):'—' }}</span></td><td class="text-center"><button type="button" class="btn btn-info btn-xs detail-toggle" data-toggle="collapse" data-target="#fashion-operation-detail-{{ $loop->index }}"><i class="fa fa-eye"></i> 查看明细</button></td><td class="text-center"><span class="submission-status {{ $row['submission_status'] }}">{{ $row['submission_label'] }}</span></td></tr>
-<tr class="collapse report-detail-row" id="fashion-operation-detail-{{ $loop->index }}"><td colspan="{{ $supportsMiscFee ? 11 : 9 }}"><div class="report-detail-card"><div class="report-detail-meta"><b>{{ $row['operator'] }}</b>　入职日期：{{ $row['hired_at']?:'—' }}　绑定店铺：{{ count($row['stores']) }} 家</div><div class="report-detail-stores">@foreach($row['stores'] as $store)<div class="report-detail-store"><b>{{ $store['name'] }}</b><span class="label label-info">{{ $store['site_builder'] }}</span><small>{{ $store['domain']?:'—' }}</small><strong>{{ $store['orders'] }} 单 · ${{ number_format($store['revenue'],2) }}</strong></div>@endforeach</div>@if($supportsMiscFee && $row['misc_fees']->isNotEmpty())<div class="misc-fee-history"><b>助理填写的杂费记录</b><div class="table-responsive"><table class="table table-bordered table-condensed"><thead><tr><th>日期</th><th>人民币</th><th>汇率</th><th>美元</th><th>备注</th>@if($canEditMiscFee)<th>操作</th>@endif</tr></thead><tbody>@foreach($row['misc_fees'] as $fee)<tr><td>{{ $fee->fee_date->format('Y-m-d') }}</td><td>¥{{ number_format((float)$fee->amount_rmb,2) }}</td><td>{{ number_format((float)$fee->exchange_rate,4) }}</td><td>${{ number_format((float)$fee->amount_usd,2) }}</td><td>{{ $fee->remark ?: '—' }}</td>@if($canEditMiscFee)<td><form method="post" action="{{ route('assistant.fashion-operation-reports.misc-fees.destroy',$fee) }}" onsubmit="return confirm('确认删除这条杂费记录？')">@csrf @method('DELETE')<button class="btn btn-danger btn-xs"><i class="fa fa-trash"></i> 删除</button></form></td>@endif</tr>@endforeach</tbody></table></div></div>@endif</div></td></tr>
-@empty<tr><td colspan="{{ $supportsMiscFee ? 11 : 9 }}" class="empty"><i class="fa fa-inbox fa-2x"></i><br>当前筛选范围暂无运营数据</td></tr>@endforelse
-</tbody><tfoot><tr><td class="total-label">合计</td><td class="text-right">{{ $summary['orders'] }}</td><td class="text-right">${{ number_format($summary['revenue'],2) }}</td><td class="text-right">{{ $summary['aov']!==null?'$'.number_format($summary['aov'],2):'—' }}</td><td></td><td class="text-right">${{ number_format($summary['ad_spend'],2) }}</td>@if($supportsMiscFee)<td class="text-center">¥{{ number_format($summary['misc_fee_rmb'],2) }} / ${{ number_format($summary['misc_fee_usd'],2) }}</td><td class="text-right">${{ number_format($summary['total_cost_usd'],2) }}</td>@endif<td class="text-center roi"><span class="roi-tier {{ $summary['roi_class'] }}">{{ $summary['roi']!==null?number_format($summary['roi'],2):'—' }}</span></td><td></td><td></td></tr></tfoot></table></div></div>
+<tr class="report-main-row {{ ($filters['display_mode']??'performance')==='team' ? 'team-band-'.($teamBands[$loop->index]??0) : '' }}"><td class="fashion-person-info">
+    @if ($useFashionTemplate)
+        <div><span class="fashion-person-label">{{ __('assistant.subscription_report.list.name') }}</span> <b>{{ $row['operator'] }}</b>
+            @if (($filters['display_mode'] ?? 'performance') === 'team')
+                <span class="team-position {{ $row['team_position'] === 'manager' ? 'manager' : '' }}">{{ __('assistant.subscription_report.list.positions.'.(in_array($row['team_position'], ['manager', 'deputy'], true) ? $row['team_position'] : 'member')) }}</span>
+            @endif
+        </div>
+        <div><span class="fashion-person-label">{{ __('assistant.subscription_report.list.status') }}</span> {{ __('assistant.subscription_report.'.($row['is_resigned'] ? 'resigned' : 'list.active')) }}
+            @if ($row['hire_days'] !== null)
+                <span class="fashion-person-label">{{ __('assistant.subscription_report.list.days', ['days' => $row['hire_days']]) }}</span>
+            @endif
+        </div>
+        <div><span class="fashion-person-label">{{ __('assistant.subscription_report.list.department') }}</span> {{ $row['department'] }}</div>
+    @else
+        <div class="fashion-person-info-primary"><b>{{ $row['operator'] }}</b>@if($row['is_resigned'])<span class="employment-resigned">离职</span>@endif @if(($filters['display_mode']??'performance')==='team')<span class="team-position {{ $row['team_position']==='manager'?'manager':'' }}">{{ $row['team_position']==='manager'?'负责人':($row['team_position']==='deputy'?'副主管':'组员') }}</span>@endif</div><div class="fashion-person-info-meta"><span class="fashion-person-department">{{ $row['department'] }}</span><span class="fashion-person-hire-days"><i class="fa fa-calendar-check-o"></i> 入职 {{ $row['hire_days']!==null?$row['hire_days'].' 天':'—' }}</span></div>
+    @endif
+</td><td class="text-right"><b>{{ $row['order_count'] }}</b></td><td class="text-right"><b>${{ number_format($row['revenue'],2) }}</b></td><td class="text-right">{{ $row['aov']!==null?number_format($row['aov'],2):'—' }}</td><td><div class="media-list">@forelse($row['media'] as $media)<div class="media-item"><b>{{ $media['name'] }}</b><span>${{ number_format($media['spend'],2) }}</span></div>@empty<span class="text-muted">{{ __('assistant.fashion_operation_report.no_media') }}</span>@endforelse</div></td><td class="text-right">${{ number_format($row['ad_spend'],2) }}</td>@if($supportsMiscFee)<td class="text-center"><span class="misc-fee-value">¥{{ number_format($row['misc_fee_rmb'],2) }} / ${{ number_format($row['misc_fee_usd'],2) }}</span>@if($canEditMiscFee && !empty($row['operator_id']))<br><button type="button" class="btn btn-warning btn-xs misc-fee-button" data-toggle="modal" data-target="#miscFeeModal" data-operator-id="{{ $row['operator_id'] }}" data-operator-name="{{ $row['operator'] }}"><i class="fa fa-plus-circle"></i> 填写杂费</button>@endif</td><td class="text-right"><b>${{ number_format($row['total_cost_usd'],2) }}</b></td>@endif<td class="text-center roi"><span class="roi-tier {{ $row['roi_class'] }}">{{ $row['roi']!==null?number_format($row['roi'],2):'—' }}</span></td><td class="text-center"><button type="button" class="btn btn-info btn-xs detail-toggle" data-toggle="collapse" data-target="#fashion-operation-detail-{{ $loop->index }}"><i class="fa fa-eye"></i> {{ __('assistant.fashion_operation_report.view_details') }}</button></td><td class="text-center"><span class="submission-status {{ $row['submission_status'] }}">{{ $row['submission_label'] }}</span></td></tr>
+<tr class="collapse report-detail-row" id="fashion-operation-detail-{{ $loop->index }}"><td colspan="{{ $supportsMiscFee ? 11 : 9 }}"><div class="report-detail-card"><div class="report-detail-meta"><b>{{ $row['operator'] }}</b>　入职日期：{{ $row['hired_at']?:'—' }}　绑定店铺：{{ count($row['stores']) }} 家</div><div class="report-detail-stores">@foreach($row['stores'] as $store)<div class="report-detail-store"><b>{{ $store['name'] }}</b><span class="label label-info">{{ $store['site_builder'] }}</span><small>{{ $store['domain']?:'—' }}</small><strong>{{ $store['orders'] }} 单 · ${{ number_format($store['revenue'],2) }}</strong></div>@endforeach</div>@if($supportsMiscFee && $row['misc_fees']->isNotEmpty())<div class="misc-fee-history"><b>助理填写的杂费记录</b><div class="table-responsive"><table class="table table-bordered table-condensed"><thead><tr><th>日期</th><th>人民币</th><th>汇率</th><th>美元</th><th>备注</th>@if($canEditMiscFee)<th>{{ __('assistant.fashion_operation_report.columns.actions') }}</th>@endif</tr></thead><tbody>@foreach($row['misc_fees'] as $fee)<tr><td>{{ $fee->fee_date->format('Y-m-d') }}</td><td>¥{{ number_format((float)$fee->amount_rmb,2) }}</td><td>{{ number_format((float)$fee->exchange_rate,4) }}</td><td>${{ number_format((float)$fee->amount_usd,2) }}</td><td>{{ $fee->remark ?: '—' }}</td>@if($canEditMiscFee)<td><form method="post" action="{{ route('assistant.fashion-operation-reports.misc-fees.destroy',$fee) }}" onsubmit="return confirm('确认删除这条杂费记录？')">@csrf @method('DELETE')<button class="btn btn-danger btn-xs"><i class="fa fa-trash"></i> 删除</button></form></td>@endif</tr>@endforeach</tbody></table></div></div>@endif</div></td></tr>
+@empty<tr><td colspan="{{ $supportsMiscFee ? 11 : 9 }}" class="empty"><i class="fa fa-inbox fa-2x"></i><br>{{ __('assistant.fashion_operation_report.empty') }}</td></tr>@endforelse
+</tbody><tfoot><tr><td class="total-label">{{ __('assistant.fashion_operation_report.total') }}</td><td class="text-right">{{ $summary['orders'] }}</td><td class="text-right">${{ number_format($summary['revenue'],2) }}</td><td class="text-right">{{ $summary['aov']!==null?'$'.number_format($summary['aov'],2):'—' }}</td><td></td><td class="text-right">${{ number_format($summary['ad_spend'],2) }}</td>@if($supportsMiscFee)<td class="text-center">¥{{ number_format($summary['misc_fee_rmb'],2) }} / ${{ number_format($summary['misc_fee_usd'],2) }}</td><td class="text-right">${{ number_format($summary['total_cost_usd'],2) }}</td>@endif<td class="text-center roi"><span class="roi-tier {{ $summary['roi_class'] }}">{{ $summary['roi']!==null?number_format($summary['roi'],2):'—' }}</span></td><td></td><td></td></tr></tfoot></table></div></div>
 @endif
 </section>
 @if($canEditMiscFee)
@@ -73,17 +174,37 @@
 <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">取消</button><button type="submit" class="btn btn-warning"><i class="fa fa-save"></i> 保存杂费</button></div>
 </form></div></div>
 @endif
-@if(!$isDashboard && $reportProject['code']==='danbao-general' && $user->isAdministrator())
+@if ($canImportLegacyPerformance)
 <div class="modal fade legacy-import-modal" id="legacyPerformanceImportModal" tabindex="-1" role="dialog"><div class="modal-dialog" role="document"><div class="modal-content">
 <form method="post" action="{{ route('assistant.fashion-operation-reports.import-legacy-performance') }}" enctype="multipart/form-data" onsubmit="this.querySelector('button[type=submit]').disabled=true">@csrf
-<input type="hidden" name="project_code" value="danbao-general"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-upload"></i> 导入历史业绩</h4></div>
-<div class="modal-body"><p class="legacy-import-help">导入记录按旧记录 ID 更新；旧记录 ID 为空时，系统按运营、日期、项目、店铺和渠道识别重复数据。</p><label class="legacy-import-dropzone" id="legacyPerformanceDropzone" for="legacyPerformanceFile"><span><i class="fa fa-cloud-upload"></i><strong>拖拽文件到这里，或点击选择文件</strong><small>支持 XLSX、XLS，单次最多 50 MB</small><span class="legacy-import-filename" id="legacyPerformanceFilename"></span></span></label><input class="legacy-import-file" id="legacyPerformanceFile" type="file" name="performance_excel" accept=".xlsx,.xls" required><a class="legacy-import-template" href="{{ route('assistant.fashion-operation-reports.legacy-performance-template') }}"><i class="fa fa-file-excel-o"></i> 下载历史业绩导入模板（XLSX）</a>@error('performance_excel')<div class="text-danger">{{ $message }}</div>@enderror</div>
-<div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">取消</button><button type="submit" class="btn btn-success"><i class="fa fa-upload"></i> 确认导入</button></div>
+<input type="hidden" name="project_code" value="danbao-general"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-upload"></i> {{ __('assistant.fashion_operation_report.legacy_import.title') }}</h4></div>
+<div class="modal-body"><p class="legacy-import-help">{{ __('assistant.fashion_operation_report.legacy_import.instructions') }}</p><label class="legacy-import-dropzone" id="legacyPerformanceDropzone" for="legacyPerformanceFile"><span><i class="fa fa-cloud-upload"></i><strong>{{ __('assistant.fashion_operation_report.legacy_import.drop_file') }}</strong><small>{{ __('assistant.fashion_operation_report.legacy_import.file_formats') }}</small><span class="legacy-import-filename" id="legacyPerformanceFilename"></span></span></label><input class="legacy-import-file" id="legacyPerformanceFile" type="file" name="performance_excel" accept=".xlsx,.xls" required><a class="legacy-import-template" href="{{ route('assistant.fashion-operation-reports.legacy-performance-template') }}"><i class="fa fa-file-excel-o"></i> {{ __('assistant.fashion_operation_report.legacy_import.download_xlsx') }}</a>@error('performance_excel')<div class="text-danger">{{ $message }}</div>@enderror</div>
+<div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">{{ __('assistant.fashion_store_analytics.cancel') }}</button><button type="submit" class="btn btn-success"><i class="fa fa-upload"></i> {{ __('assistant.fashion_operation_report.legacy_import.confirm') }}</button></div>
 </form></div></div></div>
 @endif
 @endsection
 
 @push('scripts')
+@if ($useFashionTemplate)
+    <script src="{{ asset('js/assistant-subscription-report-dates.js') }}?v=20261204-1"></script>
+@endif
+@if ($canImportLegacyPerformance && session('success'))
+    <script>
+        window.ErpAdminNotifier.notify({
+            type: 'success',
+            title: @js(__('assistant.shopify_analytics.messages.success_title')),
+            message: @js(session('success'))
+        });
+    </script>
+@elseif ($canImportLegacyPerformance && $errors->has('performance_excel'))
+    <script>
+        window.ErpAdminNotifier.notify({
+            type: 'error',
+            title: @js(__('assistant.shopify_analytics.messages.error_title')),
+            message: @js($errors->first('performance_excel'))
+        });
+    </script>
+@endif
 <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261124-1"></script>
 @if($canEditMiscFee)
 <script>
@@ -98,7 +219,7 @@ $(function(){
 (function(){
     var input=document.getElementById('legacyPerformanceFile'),zone=document.getElementById('legacyPerformanceDropzone'),name=document.getElementById('legacyPerformanceFilename');
     if(!input||!zone||!name)return;
-    function showFile(){name.textContent=input.files&&input.files[0]?'已选择：'+input.files[0].name:'';}
+    function showFile(){name.textContent=input.files&&input.files[0]?@js(__('assistant.fashion_operation_report.legacy_import.selected_file'))+input.files[0].name:'';}
     input.addEventListener('change',showFile);
     ['dragenter','dragover'].forEach(function(eventName){zone.addEventListener(eventName,function(event){event.preventDefault();zone.classList.add('is-dragging');});});
     ['dragleave','drop'].forEach(function(eventName){zone.addEventListener(eventName,function(event){event.preventDefault();zone.classList.remove('is-dragging');});});
@@ -199,8 +320,8 @@ $(function(){
     }
     button.addEventListener('click',function(){
         if(button.disabled)return;
-        if(!rows.length){window.alert('当前筛选范围暂无可下载的数据。');return;}
-        button.disabled=true;var label=button.querySelector('span'),original=label.textContent;label.textContent='正在生成高清图片…';
+        if(!rows.length){window.alert(@js(__('assistant.fashion_operation_report.no_image_data')));return;}
+        button.disabled=true;var label=button.querySelector('span'),original=label.textContent;label.textContent=@js(__('assistant.fashion_operation_report.generating_image'));
         window.setTimeout(function(){
             try{
                 var measure=document.createElement('canvas').getContext('2d');measure.font='500 16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';
@@ -216,7 +337,7 @@ $(function(){
                 var x=padding;ctx.font='700 16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';headers.forEach(function(header,index){ctx.fillStyle='#dcecf6';ctx.fillRect(x,headerTop,widths[index],tableHeaderHeight);ctx.strokeStyle='#b7ccd9';ctx.strokeRect(x+.5,headerTop+.5,widths[index]-1,tableHeaderHeight-1);ctx.fillStyle='#244f6d';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(header,x+widths[index]/2,headerTop+tableHeaderHeight/2);x+=widths[index];});
                 var y=headerTop+tableHeaderHeight;prepared.forEach(function(row){x=padding;row.cells.forEach(function(lines,index){ctx.fillStyle=row.total?'#d9e9f3':(row.band===0?'#f1f7fb':'#fff6eb');ctx.fillRect(x,y,widths[index],row.height);ctx.strokeStyle=row.total?'#9fbccc':'#c4d5df';ctx.strokeRect(x+.5,y+.5,widths[index]-1,row.height-1);var tier=index===roiIndex?roiColors(row.roi):null;if(tier){ctx.fillStyle=tier.bg;ctx.fillRect(x+18,y+(row.height-30)/2,widths[index]-36,30);}ctx.fillStyle=tier?tier.fg:'#294b61';ctx.font=(row.total||index===1||index===2||index===3||index===roiIndex?'700 ':'500 ')+'16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';ctx.textAlign=(index!==5)?'center':'left';ctx.textBaseline='top';var start=y+(row.height-lines.length*lineHeight)/2,tx=ctx.textAlign==='center'?x+widths[index]/2:x+9;lines.forEach(function(line,lineIndex){ctx.fillText(line,tx,start+lineIndex*lineHeight);});x+=widths[index];});y+=row.height;});
                 var link=document.createElement('a');link.download=imageFilename;link.href=canvas.toDataURL('image/png');document.body.appendChild(link);link.click();link.remove();
-            }catch(error){window.alert('图片生成失败，请刷新页面后重试。');if(window.console)console.error(error);}finally{button.disabled=false;label.textContent=original;}
+            }catch(error){window.alert(@js(__('assistant.fashion_operation_report.image_failed')));if(window.console)console.error(error);}finally{button.disabled=false;label.textContent=original;}
         },30);
     });
 })();

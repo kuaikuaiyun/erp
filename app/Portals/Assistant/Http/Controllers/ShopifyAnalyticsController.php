@@ -5,7 +5,6 @@ namespace App\Portals\Assistant\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
-use App\Models\AssistantDomainStoreQuickOption;
 use App\Models\AssistantShopifyAnalyticsSyncBatch;
 use App\Models\AssistantShopifyAnalyticsSyncTask;
 use App\Models\AssistantShopifyStoreMetric;
@@ -106,7 +105,7 @@ class ShopifyAnalyticsController extends Controller
             'emailReminderStores' => $emailReminderStores,
             'filters' => $filters,
             'timezoneOptions' => $this->timezoneOptions(),
-            'teamOptions' => AssistantDomainStoreQuickOption::valuesByField()['team'] ?? [],
+            'teamOptions' => $this->visibleTeamOptions($context['user']),
             'referenceRates' => $this->referenceRates->rates(),
             'summary' => $summary,
             'metricStatuses' => AssistantShopifyStoreMetric::statusLabels(),
@@ -285,6 +284,26 @@ class ShopifyAnalyticsController extends Controller
             ->scopeDomainStores(AssistantDomainStore::query(), $user)
             ->with('ownerUser:id,name,username')
             ->where('site_builder', 'shopify');
+    }
+
+    /** @return list<string> */
+    private function visibleTeamOptions(AdminUser $user): array
+    {
+        $teams = [];
+        $stores = $this->visibleShopifyStores($user)
+            ->without('ownerUser')
+            ->select(['id', 'team'])
+            ->whereNotNull('team');
+
+        foreach ($stores->lazyById() as $store) {
+            foreach (AssistantDomainStore::normalizeMultiValue($store->getRawOriginal('team')) as $team) {
+                $teams[$team] = $team;
+            }
+        }
+
+        natcasesort($teams);
+
+        return array_values($teams);
     }
 
     /** @param array<string, mixed> $filters

@@ -1,0 +1,108 @@
+.zhuli-fashion-report .fashion-report-filters {
+    padding-bottom: 0;
+}
+
+.zhuli-fashion-report .fashion-report-filter {
+    position: relative;
+    z-index: 3;
+}
+
+.zhuli-fashion-report .fashion-report-filters .form-group {
+    min-width: 0;
+}
+
+.zhuli-fashion-report .fashion-report-filters .report-filter-actions {
+    padding-top: 12px;
+}
+
+.fashion-report-overview {
+    container: fashion-report-overview / inline-size;
+}
+
+.fashion-report-overview .flt-stat-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin: 0 0 14px;
+}
+
+.fashion-report-overview .flt-stat {
+    container-type: inline-size;
+    gap: 9px;
+    min-height: 82px;
+    padding: 10px 12px;
+}
+
+.fashion-report-overview .flt-stat-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 17px;
+}
+
+.fashion-report-overview .flt-stat strong {
+    display: block;
+    margin-top: 6px;
+    font-size: 20px;
+    font-size: clamp(20px, 10cqi, 24px);
+}
+
+.fashion-report-overview .flt-stat :is(strong, small) {
+    white-space: nowrap;
+}
+
+@container fashion-report-overview (min-width: 430px) {
+    .fashion-report-overview .flt-stat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container fashion-report-overview (min-width: 650px) {
+    .fashion-report-overview .flt-stat-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container fashion-report-overview (min-width: 1300px) {
+    .fashion-report-overview .flt-stat-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
+
+.zhuli-fashion-report .fashion-report-guidance {
+    display: grid;
+    gap: 6px;
+    margin: 0 0 12px;
+    padding: 10px 14px;
+}
+
+.fashion-report-roi-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+
+.zhuli-fashion-report .fashion-report-scroll {
+    overflow-x: auto;
+    max-height: none;
+    overscroll-behavior-y: auto;
+}
+
+.zhuli-fashion-report .performance-fashion-report-table {
+    min-width: 1200px;
+    table-layout: auto;
+}
+
+.zhuli-fashion-report .performance-fashion-report-table > thead > tr > th,
+.zhuli-fashion-report .performance-fashion-report-table > tfoot > tr > td,
+.zhuli-fashion-report .performance-fashion-report-table .report-main-row > td:not(.fashion-person-info, :nth-child(5)) {
+    white-space: nowrap;
+}
+
+.zhuli-fashion-report .performance-fashion-report-table .fashion-person-info {
+    min-width: 170px;
+    line-height: 1.55;
+}
+
+.zhuli-fashion-report .fashion-person-label {
+    color: #58738a;
+}

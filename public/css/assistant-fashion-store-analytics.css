@@ -1,0 +1,171 @@
+.fashion-analytics-overview {
+    container: fashion-analytics-overview / inline-size;
+}
+
+.fashion-analytics-overview .flt-stat-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.fashion-analytics-overview .flt-stat {
+    container-type: inline-size;
+    min-height: 82px;
+    gap: 9px;
+    padding: 10px 12px;
+}
+
+.fashion-analytics-overview .flt-stat-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 17px;
+}
+
+.fashion-analytics-overview .flt-stat strong {
+    display: block;
+    margin-top: 6px;
+    font-size: 20px;
+    font-size: clamp(20px, 10cqi, 24px);
+    white-space: nowrap;
+}
+
+@container fashion-analytics-overview (min-width: 450px) {
+    .fashion-analytics-overview .flt-stat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container fashion-analytics-overview (min-width: 680px) {
+    .fashion-analytics-overview .flt-stat-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container fashion-analytics-overview (min-width: 1120px) {
+    .fashion-analytics-overview .flt-stat-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
+
+.fashion-analytics-template {
+    container: fashion-analytics / inline-size;
+}
+
+.fashion-analytics-template .fashion-filter {
+    position: relative;
+    z-index: 2;
+    padding-bottom: 0;
+}
+
+.fashion-analytics-template .fashion-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+
+.fashion-analytics-template .fashion-filter-period {
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 12px;
+}
+
+@container fashion-analytics (min-width: 390px) {
+    .fashion-analytics-template .fashion-filter-grid,
+    .fashion-analytics-template .fashion-filter-period {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container fashion-analytics (min-width: 570px) {
+    .fashion-analytics-template .fashion-filter-grid,
+    .fashion-analytics-template .fashion-filter-period {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container fashion-analytics (min-width: 900px) {
+    .fashion-analytics-template .fashion-filter-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
+
+.fashion-analytics-template .fashion-filter-grid .form-group {
+    min-width: 0;
+}
+
+.fashion-analytics-template .fashion-filter-grid .form-control {
+    min-width: 0;
+    height: 36px;
+}
+
+.fashion-analytics-template .fashion-filter-actions {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 10px 0 0;
+    border-top: 1px solid #e4edf5;
+    flex-wrap: wrap;
+}
+
+.fashion-analytics-template .assistant-filter-multiselect .flt-picker-panel {
+    min-width: 0;
+}
+
+.fashion-analytics-template .email-reminder-alert.flt-guidance {
+    border: 1px solid #f2cf79;
+    border-inline-start: 4px solid #e6a51f;
+    background: #fff8e5;
+    color: #74520d;
+}
+
+.fashion-analytics-template .email-reminder-alert > summary > .fa-angle-down {
+    display: none;
+}
+
+.fashion-analytics-template .email-reminder-alert > summary > .fa-envelope-o {
+    color: inherit;
+}
+
+.fashion-analytics-template .fashion-list {
+    padding-bottom: 0;
+}
+
+.fashion-analytics-template .fashion-list .flt-table-scroll {
+    max-height: none;
+    overscroll-behavior-y: auto;
+}
+
+.fashion-analytics-template .fashion-list .fashion-table {
+    min-width: 1170px;
+    table-layout: auto;
+    margin: 0;
+}
+
+.fashion-analytics-template .fashion-table th {
+    width: auto;
+    padding: 10px 8px;
+    text-align: start;
+}
+
+.fashion-analytics-template .fashion-table td {
+    padding: 8px;
+}
+
+.fashion-analytics-template .fashion-table :is(th, td):is(:nth-child(3), :nth-child(n+7)) {
+    white-space: nowrap;
+}
+
+.fashion-analytics-template .fashion-table td:is(:nth-child(1), :nth-child(2), :nth-child(5), :nth-child(6)) {
+    overflow-wrap: anywhere;
+}
+
+.fashion-analytics-template .fashion-table th:is(:nth-child(1), :nth-child(2), :nth-child(5), :nth-child(6)) {
+    min-width: 90px;
+}
+
+.fashion-analytics-template .fashion-table .sort-link {
+    display: block;
+    color: inherit;
+}
+
+.fashion-analytics-template .fashion-table .sort-link:hover,
+.fashion-analytics-template .fashion-table .sort-link:focus-visible {
+    color: var(--flt-blue);
+}
