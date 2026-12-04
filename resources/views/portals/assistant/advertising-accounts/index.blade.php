@@ -8,6 +8,15 @@
 .advertising-account-page{padding:15px}.account-card{border:1px solid #dce8f0;border-radius:9px;background:#fff;box-shadow:0 3px 12px rgba(41,86,116,.06)}.account-filter{padding:18px 20px;margin-bottom:15px}.account-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(190px,1fr));gap:14px 18px}.account-filter label,.account-form label{display:block;color:#35566d;font-size:13px;font-weight:600}.account-filter .form-control,.account-filter .select2-selection,.account-form .form-control,.account-form .select2-selection{height:38px!important;border-color:#c9dce8!important;border-radius:6px!important}.select2-selection__rendered{line-height:36px!important}.select2-selection__arrow{height:36px!important}.account-actions,.account-toolbar-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:14px}.account-toolbar{display:flex;justify-content:space-between;align-items:center;padding:13px 18px;border-bottom:1px solid #e2edf3}.account-toolbar-actions{margin:0}.account-scroll{overflow:auto}.account-table{width:100%;min-width:1280px;margin:0;border-collapse:separate;border-spacing:0}.account-table th{white-space:nowrap;background:#eaf4fa;color:#345c75;text-align:center;padding:11px 12px;border-right:1px solid #dce8ef}.account-table td{padding:12px;vertical-align:middle;border-right:1px solid #e7eef3;border-bottom:1px solid #e7eef3;text-align:center}.account-table tbody tr:nth-child(even) td{background:#f5faff}.account-table tbody tr:hover td{background:#eaf6fc}.account-table .operator{min-width:145px;font-weight:600;color:#275d80}.account-table .department{min-width:210px;white-space:normal;line-height:1.6}.account-table .wide{min-width:190px}.account-table .timezone{white-space:nowrap;color:#287da9;font-weight:600}.account-table .muted{color:#9aabb7}.account-pagination{padding:0 18px;border-top:1px solid #e5edf3}.modal-account .modal-content{border-radius:9px;overflow:hidden}.modal-account .modal-header{padding:16px 20px;border-bottom:1px solid #e5edf3}.modal-account .modal-body{padding:20px}.account-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px 18px}.account-form-grid .full{grid-column:1/-1}.field-help{display:block;margin-top:5px;color:#8a9ca9;font-size:12px}.import-drop{padding:28px 15px;border:1px dashed #9fc1d5;border-radius:7px;background:#f8fcff;text-align:center}.import-drop input{display:inline-block}.import-warnings{max-height:180px;overflow:auto;margin-top:10px}@media(max-width:1000px){.account-filter-grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:650px){.account-filter-grid,.account-form-grid{grid-template-columns:1fr}.account-form-grid .full{grid-column:auto}.account-toolbar{align-items:flex-start;gap:10px;flex-direction:column}.account-toolbar-actions{width:100%}}
 </style>
 <style>@media(min-width:1200px){.account-filter-grid{grid-template-columns:repeat(5,minmax(165px,1fr))}}.account-table{min-width:1460px}</style>
+<style>
+.advertising-account-select-dropdown.select2-dropdown{overflow:hidden;border-color:#9fc5dc;border-radius:6px;background:#fff;box-shadow:0 8px 22px rgba(30,73,101,.16)}
+.advertising-account-select-dropdown .select2-search--dropdown{display:block;width:100%;padding:7px;box-sizing:border-box}
+.advertising-account-select-dropdown .select2-search__field{display:block;width:100%!important;height:34px;padding:6px 9px;box-sizing:border-box;border:1px solid #b8cfdd!important;border-radius:4px;outline:0}
+.advertising-account-select-dropdown .select2-results,.advertising-account-select-dropdown .select2-results__options{display:block!important;width:100%!important;min-width:100%!important;margin:0!important;padding:0!important;box-sizing:border-box!important;float:none!important;column-count:auto!important;columns:auto!important}
+.advertising-account-select-dropdown .select2-results>.select2-results__options{max-height:260px;overflow-x:hidden;overflow-y:auto}
+.advertising-account-select-dropdown .select2-results__option{display:block!important;width:100%!important;min-width:0!important;margin:0!important;padding:7px 10px!important;box-sizing:border-box!important;float:none!important;white-space:normal;line-height:20px}
+.advertising-account-select-dropdown .select2-results__option--highlighted[aria-selected]{background:#3c8dbc;color:#fff}
+</style>
 @endpush
 
 @section('content')
@@ -73,9 +82,10 @@
 <script src="{{ asset('vendor/laravel-admin/AdminLTE/plugins/select2/select2.full.min.js') }}"></script>
 <script>
 $(function(){
-    $('.js-select').select2({width:'100%',language:{noResults:function(){return '没有匹配选项';}}});
-    $('.js-modal-select').select2({width:'100%',dropdownParent:$('#addAccountModal'),language:{noResults:function(){return '没有匹配选项';}}});
-    $('.js-edit-select').select2({width:'100%',dropdownParent:$('#editAccountModal'),language:{noResults:function(){return '没有匹配选项';}}});
+    var selectLanguage={noResults:function(){return '没有匹配选项';}};
+    $('.js-select').select2({width:'100%',dropdownCssClass:'advertising-account-select-dropdown',language:selectLanguage});
+    $('.js-modal-select').select2({width:'100%',dropdownParent:$('#addAccountModal'),dropdownCssClass:'advertising-account-select-dropdown',language:selectLanguage});
+    $('.js-edit-select').select2({width:'100%',dropdownParent:$('#editAccountModal'),dropdownCssClass:'advertising-account-select-dropdown',language:selectLanguage});
     var $agencyFilter=$('#accountAgencyFilter'),$mediaFilter=$('#accountMediaFilter'),agencyMediaMap=@json($agencyMediaMap),allFilterMedia=$mediaFilter.find('option[value]').clone();
     function refreshMediaFilter(keepValue){
         var agency=String($agencyFilter.val()||''),allowed=agency ? (agencyMediaMap[agency]||[]).map(String) : null,current=keepValue ? String($mediaFilter.val()||'') : '';
