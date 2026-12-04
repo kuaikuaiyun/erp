@@ -82,16 +82,16 @@ final class OperationProjectCatalog
 
     public static function usdToRmbRate(string $code): ?float
     {
-        return self::supportsMiscFeeRmb($code) ? 7.0 : null;
+        return self::supportsMiscFeeRmb($code) ? 6.5 : null;
     }
 
     /** @return array{gross_margin_rate:float,store_fee_rate:float,usd_to_rmb_rate:float}|null */
     public static function performanceFormula(string $code): ?array
     {
         return match ($code) {
-            'danbao-general' => ['gross_margin_rate' => 0.625, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 7.0],
-            'baokuan-fashion' => ['gross_margin_rate' => 0.50, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 7.0],
-            'baokuan-general' => ['gross_margin_rate' => 0.45, 'store_fee_rate' => 0.015, 'usd_to_rmb_rate' => 7.0],
+            'danbao-general' => ['gross_margin_rate' => 0.625, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5],
+            'baokuan-fashion' => ['gross_margin_rate' => 0.50, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5],
+            'baokuan-general' => ['gross_margin_rate' => 0.45, 'store_fee_rate' => 0.015, 'usd_to_rmb_rate' => 6.5],
             default => null,
         };
     }
