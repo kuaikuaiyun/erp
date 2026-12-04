@@ -2,7 +2,8 @@
 @section('page_title', $reportProjectLabel.'运营报表')
 @php
     $supportsMiscFee = \App\Portals\Fashion\OperationProjectCatalog::supportsMiscFeeRmb($reportProject['code']);
-    $canEditMiscFee = !$isDashboard && $supportsMiscFee;
+    // 杂费统一在助理系统“杂费管理”菜单维护，本报表仅展示并参与 ROI 计算。
+    $canEditMiscFee = false;
     $miscExchangeRate = (float) (\App\Portals\Fashion\OperationProjectCatalog::usdToRmbRate($reportProject['code']) ?? 0);
 @endphp
 @push('styles')

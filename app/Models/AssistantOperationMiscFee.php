@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AssistantOperationMiscFee extends Model
 {
@@ -29,5 +30,20 @@ class AssistantOperationMiscFee extends Model
             'created_by' => 'integer',
             'updated_by' => 'integer',
         ];
+    }
+
+    public function operator(): BelongsTo
+    {
+        return $this->belongsTo(AdminUser::class, 'operator_user_id');
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(AdminUser::class, 'created_by');
+    }
+
+    public function updater(): BelongsTo
+    {
+        return $this->belongsTo(AdminUser::class, 'updated_by');
     }
 }

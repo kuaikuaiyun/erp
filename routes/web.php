@@ -32,6 +32,7 @@ use App\Portals\Assistant\Http\Controllers\FashionStoreAnalyticsController;
 use App\Portals\Assistant\Http\Controllers\OperationReportDashboardController;
 use App\Portals\Assistant\Http\Controllers\OperationDashboardDepartmentScopeController;
 use App\Portals\Assistant\Http\Controllers\OperationReportReviewController;
+use App\Portals\Assistant\Http\Controllers\OperationMiscFeeController;
 use App\Portals\Assistant\Http\Controllers\PurchaseRenewalReviewController;
 use App\Portals\Assistant\Http\Controllers\ShopifyAnalyticsController;
 use App\Portals\Assistant\Http\Controllers\StoreLaunchReviewController;
@@ -438,6 +439,10 @@ Route::post('/assistant/fashion-advertising-reviews/{report}/review', [FashionAd
 Route::delete('/assistant/fashion-advertising-reviews/{report}', [FashionAdvertisingReviewController::class, 'destroy'])->whereNumber('report')->name('assistant.fashion-advertising-reviews.destroy');
 Route::get('/assistant/fashion-advertising-reviews/screenshots/{type}/{entry}', [FashionAdvertisingReviewController::class, 'screenshot'])->whereIn('type', ['performance', 'advertising'])->whereNumber('entry')->name('assistant.fashion-advertising-reviews.screenshot');
 Route::get('/assistant/fashion-operation-reports', [FashionOperationReportController::class, 'index'])->name('assistant.fashion-operation-reports.index');
+Route::get('/assistant/operation-misc-fees', [OperationMiscFeeController::class, 'index'])->name('assistant.operation-misc-fees.index');
+Route::post('/assistant/operation-misc-fees', [OperationMiscFeeController::class, 'store'])->name('assistant.operation-misc-fees.store');
+Route::put('/assistant/operation-misc-fees/{miscFee}', [OperationMiscFeeController::class, 'update'])->name('assistant.operation-misc-fees.update');
+Route::delete('/assistant/operation-misc-fees/{miscFee}', [OperationMiscFeeController::class, 'destroy'])->name('assistant.operation-misc-fees.destroy');
 Route::post('/assistant/fashion-operation-reports/misc-fees', [FashionOperationReportController::class, 'storeMiscFee'])->name('assistant.fashion-operation-reports.misc-fees.store');
 Route::delete('/assistant/fashion-operation-reports/misc-fees/{miscFee}', [FashionOperationReportController::class, 'destroyMiscFee'])->name('assistant.fashion-operation-reports.misc-fees.destroy');
 Route::post('/assistant/fashion-operation-reports/import-legacy-performance', [FashionOperationReportController::class, 'importLegacyPerformance'])->name('assistant.fashion-operation-reports.import-legacy-performance');
