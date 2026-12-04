@@ -323,11 +323,10 @@
                     @forelse ($stores as $store)
                         @php
                             $metric = $store->shopifyAnalyticsPeriod;
-                            // A successful source synchronization can quite
-                            // validly have zero orders in the chosen report
-                            // range. It should display zero, not masquerade
-                            // as an unavailable snapshot.
-                            $hasSnapshot = $metric?->sync_status === \App\Models\AssistantShopifyStoreMetric::STATUS_SUCCESS;
+                            // Saved report data remains available after an unsuccessful refresh.
+                            // A successful sync can also yield zero orders in the selected period.
+                            $showMetrics = (bool) $metric?->has_report_data
+                                || $metric?->sync_status === \App\Models\AssistantShopifyStoreMetric::STATUS_SUCCESS;
                             $isInactive = $store->shop_status !== \App\Models\AssistantDomainStore::SHOP_STATUS_IN_USE;
                             $isConfigured = filled($store->shopify_client_id) && filled($store->shopify_client_secret);
                             $isBatchRefreshable = !$isInactive && $isConfigured;
@@ -336,11 +335,11 @@
                                 : ($isConfigured ? '' : $t('batch.not_configured_unavailable'));
                             $timezone = $metric?->shop_timezone ?: $t('filters.timezone_pending');
                             $singleRefreshFormId = 'assistant-shopify-refresh-'.$store->getKey();
-                            $originalSales = $hasSnapshot
+                            $originalSales = $showMetrics
                                 ? $currencyPrefix($metric->original_currency_code).$money($metric->original_total_sales)
                                 : $t('card.not_available');
                             $originalCurrency = strtoupper((string) ($metric?->original_currency_code ?: ''));
-                            $hasReferenceRate = $hasSnapshot && (bool) ($metric?->reference_rate_configured);
+                            $hasReferenceRate = $showMetrics && (bool) ($metric?->reference_rate_configured);
                             $referenceRateWarning = $t('exchange_rates.unconfigured', [
                                 'currency' => $originalCurrency !== '' ? $originalCurrency : $t('exchange_rates.unknown_currency'),
                             ]);
@@ -370,7 +369,7 @@
                                 @endif
                             </td>
                             <td class="assistant-shopify-summary-list-cell">
-                                @if (!$hasSnapshot)
+                                @if (!$showMetrics)
                                     <span class="assistant-shopify-value-tag">{{ $t('card.not_available') }}</span>
                                 @else
                                     <div class="assistant-shopify-list-category-stat">
@@ -402,7 +401,7 @@
                                     $categoryOriginalSales = data_get($metric, $subscriptionKey.'_original_total_sales');
                                 @endphp
                                 <td class="assistant-shopify-subscription-list-cell">
-                                    @if (!$hasSnapshot)
+                                    @if (!$showMetrics)
                                         <span class="assistant-shopify-value-tag">{{ $t('card.not_available') }}</span>
                                     @else
                                         <div class="assistant-shopify-list-category-stat">
