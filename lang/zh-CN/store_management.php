@@ -46,6 +46,11 @@ return [
         'status_unavailable' => '暂时无法获取同步结果，请稍后重试。',
     ],
     'credential_guide' => [
+        'shopline' => [
+            'step4_title' => '步骤 4：配置 IP 白名单',
+            'step4_body' => '点击进入「应用设置」，在「安全设置」的「IP 白名单」中填写我们服务器的 IP 地址，然后保存。这是 Shopline 新出的机制，需要配合填写，否则 API 请求会被禁止访问。',
+            'step4_alt' => 'Shopline 应用设置中安全设置的 IP 白名单输入框',
+        ],
         'shopyy_nbc' => [
             'tab' => 'shopyy/nbc',
             'step1_title' => '步骤 1：进入开发者页面',
