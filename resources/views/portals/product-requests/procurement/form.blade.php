@@ -168,6 +168,9 @@
 
     <div class="modal-footer">
         <button class="btn btn-default pull-left" type="submit" name="action" value="draft" formnovalidate formaction="{{ route('product-requests.procurement.drafts.store') }}"><i class="fa fa-save"></i> {{ __('product_requests.procurement.draft_save') }}</button>
+        @if($draft)
+            <button class="btn btn-warning pull-left" type="submit" name="action" value="clear_draft" formnovalidate formaction="{{ route('product-requests.procurement.drafts.destroy', $productRequest) }}" data-clear-draft-confirm="{{ __('product_requests.procurement.draft_clear_confirm') }}"><i class="fa fa-trash-o"></i> {{ __('product_requests.procurement.draft_clear') }}</button>
+        @endif
         <button class="btn btn-default" type="button" data-dismiss="modal">{{ __('product_requests.common.cancel') }}</button>
         <button class="btn btn-danger" type="submit" name="result" value="rejected" formnovalidate><i class="fa fa-times"></i> {{ __('product_requests.procurement.inspection_reject') }}</button>
         <button class="btn btn-success" type="submit" name="result" value="passed"><i class="fa fa-check"></i> {{ __('product_requests.procurement.inspection_pass') }}</button>

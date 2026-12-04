@@ -14,6 +14,7 @@ use App\Portals\Assistant\Http\Controllers\AccountOpeningReviewController;
 use App\Portals\Assistant\Http\Controllers\AccountStoreTransferReviewController;
 use App\Portals\Assistant\Http\Controllers\AdvertisingAccountAuthorizationReviewController;
 use App\Portals\Assistant\Http\Controllers\AdvertisingAgencyController;
+use App\Portals\Assistant\Http\Controllers\AdvertisingAccountController;
 use App\Portals\Assistant\Http\Controllers\AdvertisingMediaController;
 use App\Portals\Assistant\Http\Controllers\AdvertisingRechargeReviewController;
 use App\Portals\Assistant\Http\Controllers\AdvertisingSpendAnalysisController;
@@ -194,6 +195,11 @@ Route::post('/advertising-agencies', [AdvertisingAgencyController::class, 'store
 Route::patch('/advertising-agencies/{advertisingAgency}', [AdvertisingAgencyController::class, 'update'])->name('assistant.advertising-agencies.update');
 Route::patch('/advertising-agencies/{advertisingAgency}/toggle', [AdvertisingAgencyController::class, 'toggle'])->name('assistant.advertising-agencies.toggle');
 Route::delete('/advertising-agencies/{advertisingAgency}', [AdvertisingAgencyController::class, 'destroy'])->name('assistant.advertising-agencies.destroy');
+Route::get('/advertising-accounts', [AdvertisingAccountController::class, 'index'])->name('assistant.advertising-accounts.index');
+Route::post('/advertising-accounts', [AdvertisingAccountController::class, 'store'])->name('assistant.advertising-accounts.store');
+Route::put('/advertising-accounts/{assistantAdvertisingAccount}', [AdvertisingAccountController::class, 'update'])->name('assistant.advertising-accounts.update');
+Route::get('/advertising-accounts/import-template', [AdvertisingAccountController::class, 'importTemplate'])->name('assistant.advertising-accounts.import-template');
+Route::post('/advertising-accounts/import', [AdvertisingAccountController::class, 'import'])->name('assistant.advertising-accounts.import');
 Route::get('/assistant-projects', [AssistantProjectController::class, 'index'])->name('assistant.projects.index');
 Route::post('/assistant-projects', [AssistantProjectController::class, 'store'])->name('assistant.projects.store');
 Route::patch('/assistant-projects/{project}', [AssistantProjectController::class, 'update'])->name('assistant.projects.update');
@@ -509,6 +515,7 @@ Route::get('/procurement-inspections', [ProductRequestController::class, 'procur
 Route::get('/procurement-inspections/assign', [ProductRequestController::class, 'procurementAssignForm'])->name('product-requests.procurement.assign.form');
 Route::post('/procurement-inspections/assign', [ProductRequestController::class, 'procurementAssign'])->name('product-requests.procurement.assign');
 Route::post('/procurement-inspections/drafts', [ProductRequestController::class, 'procurementDraftStore'])->name('product-requests.procurement.drafts.store');
+Route::post('/procurement-inspections/{productRequest}/draft/clear', [ProductRequestController::class, 'procurementDraftDestroy'])->name('product-requests.procurement.drafts.destroy');
 Route::get('/procurement-inspections/{productRequest}/edit', [ProductRequestController::class, 'procurementEdit'])->name('product-requests.procurement.edit');
 Route::put('/procurement-inspections/{productRequest}', [ProductRequestController::class, 'procurementUpdate'])->name('product-requests.procurement.update');
 Route::post('/procurement-inspections/{productRequest}/rectify', [ProductRequestController::class, 'procurementRectify'])->name('product-requests.procurement.rectify');

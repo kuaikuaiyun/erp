@@ -95,7 +95,7 @@
 }
 
 .baokuan-ad-entry-identity {
-    grid-template-columns: 1.1fr 1.05fr 1fr 1.2fr 1.65fr;
+    grid-template-columns: 1.05fr 1fr 1fr 1.15fr 1.45fr 1fr;
 }
 
 .baokuan-ad-entry-expenses {
@@ -107,6 +107,7 @@
 
 .baokuan-ad-entry-field,
 .baokuan-ad-editor .fashion-table .js-applovin-store,
+.baokuan-ad-editor .fashion-table .js-ad-timezone,
 .baokuan-ad-editor .fashion-table .fashion-image-cell {
     min-width: 0;
 }
@@ -149,8 +150,15 @@
     min-height: 36px;
 }
 
-.baokuan-ad-editor .fashion-table .js-applovin-store .select2-container {
+.baokuan-ad-editor .fashion-table .js-applovin-store .select2-container,
+.baokuan-ad-editor .fashion-table .js-ad-timezone .select2-container {
+    width: 100% !important;
     min-width: 0 !important;
+}
+
+.baokuan-ad-entry-field[data-field="timezone"] .form-control {
+    font-weight: 600;
+    color: #285d7e;
 }
 
 .baokuan-ad-entry .fashion-image-cell {
@@ -635,4 +643,3 @@
 .baokuan-ad-modal .select2-container--open { z-index: 1060; }
 .modal.baokuan-ad-child-modal { z-index: 1080; }
 .modal-backdrop.baokuan-ad-child-backdrop { z-index: 1070; }
-

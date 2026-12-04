@@ -196,6 +196,7 @@
         ['account_number', '.field-number'],
         ['account_name', '.field-account'],
         ['store', '.js-applovin-store select'],
+        ['timezone', '.js-ad-timezone select'],
     ];
     const expenseFields = [
         ['consumption', '.js-book-spend'],
@@ -244,6 +245,7 @@
                 control.setAttribute('aria-labelledby', label.id);
 
                 if (key === 'store') contents.className = 'js-applovin-store';
+                if (key === 'timezone') contents.className = 'js-ad-timezone';
                 if (key === 'screenshot') contents.className = 'fashion-image-cell';
                 if (key === 'consumption') {
                     const hint = document.createElement('span');
@@ -352,7 +354,7 @@
                 managed.delete(select);
             }
         }
-        editor.querySelectorAll('#fashion-operator, .js-agency, .js-media, .js-applovin-store select').forEach(enhance);
+        editor.querySelectorAll('#fashion-operator, .js-agency, .js-media, .js-applovin-store select, .js-ad-timezone select').forEach(enhance);
     }
 
     refresh();

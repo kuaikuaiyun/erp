@@ -1658,14 +1658,16 @@
         var isRejected = submitter && submitter.name === 'result' && submitter.value === 'rejected';
         // 保存草稿：跳过必填与链接前缀校验，允许保存不完整内容
         var isDraft = !!(submitter && submitter.name === 'action' && submitter.value === 'draft');
-        if (!isDraft) {
+        var isClearDraft = !!(submitter && submitter.name === 'action' && submitter.value === 'clear_draft');
+        if (isClearDraft && !window.confirm(submitter.getAttribute('data-clear-draft-confirm') || '')) { return; }
+        if (!isDraft && !isClearDraft) {
             // 审核不通过时只需填写理由，跳过上传必填校验
             if (!isRejected && !validateRequiredUploads(form)) { return; }
             if (!validateSupplierUrl(form)) { return; }
         }
         var formData = new FormData(form);
         // 保存草稿提交到独立接口，需去掉表单的方法伪装（如 PUT），否则会被改写为 PUT 而找不到路由
-        if (isDraft) { formData.delete('_method'); }
+        if (isDraft || isClearDraft) { formData.delete('_method'); }
         if (submitter && submitter.name && !formData.has(submitter.name)) {
             formData.append(submitter.name, submitter.value);
         }
