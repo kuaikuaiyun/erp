@@ -4,6 +4,7 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
+use App\Models\AssistantOperationMiscFee;
 use App\Models\AssistantDomainStore;
 use App\Models\Department;
 use App\Models\FashionAdvertisingReport;
@@ -70,6 +71,49 @@ class FashionOperationReportController extends Controller
         $this->authorization->assertAssistantPortal($context['portal']);
         abort_unless($context['user']->isAdministrator(), 403);
         return $this->legacyTemplate->download();
+    }
+
+    public function storeMiscFee(Request $request): RedirectResponse
+    {
+        $context = $this->portalEntries->portalContext($request);
+        if ($context instanceof Response) abort(403);
+        $this->authorization->assertAssistantPortal($context['portal']);
+
+        $data = $request->validate([
+            'project_code' => ['required', Rule::in(array_keys(OperationProjectCatalog::all()))],
+            'operator_user_id' => ['required', 'integer'],
+            'fee_date' => ['required', 'date_format:Y-m-d'],
+            'amount_rmb' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'],
+            'remark' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $projectCode = (string) $data['project_code'];
+        abort_unless(OperationProjectCatalog::supportsMiscFeeRmb($projectCode), 422, '该项目不需要填写杂费。');
+        $operator = $this->miscFeeOperator($context['user'], $projectCode, (int) $data['operator_user_id']);
+        $rate = (float) (OperationProjectCatalog::usdToRmbRate($projectCode) ?? 0);
+        abort_unless($rate > 0, 422, '该项目尚未配置人民币兑美元汇率。');
+        $amountRmb = round((float) $data['amount_rmb'], 2);
+
+        $fee = AssistantOperationMiscFee::query()->firstOrNew([
+            'project_code' => $projectCode,
+            'operator_user_id' => $operator->getKey(),
+            'fee_date' => $data['fee_date'],
+        ]);
+        if (! $fee->exists) $fee->created_by = $context['user']->getKey();
+        $fee->fill(['amount_rmb' => $amountRmb, 'exchange_rate' => $rate, 'amount_usd' => round($amountRmb / $rate, 2),
+            'remark' => trim((string) ($data['remark'] ?? '')) ?: null, 'updated_by' => $context['user']->getKey()])->save();
+
+        return back()->with('success', '杂费已保存，并按汇率 '.number_format($rate, 4).' 折算为美元。');
+    }
+
+    public function destroyMiscFee(Request $request, AssistantOperationMiscFee $miscFee): RedirectResponse
+    {
+        $context = $this->portalEntries->portalContext($request);
+        if ($context instanceof Response) abort(403);
+        $this->authorization->assertAssistantPortal($context['portal']);
+        $this->miscFeeOperator($context['user'], (string) $miscFee->project_code, (int) $miscFee->operator_user_id);
+        $miscFee->delete();
+
+        return back()->with('success', '杂费记录已删除，报表 ROI 已恢复重新计算。');
     }
 
     public function index(Request $request): Response|View
@@ -278,6 +322,14 @@ class FashionOperationReportController extends Controller
                 (int) $operatorId.'|'.$report->report_date->format('Y-m-d') => $report,
             ]);
         });
+        $miscFees = OperationProjectCatalog::supportsMiscFeeRmb($projectCode)
+            ? AssistantOperationMiscFee::query()->where('project_code', $projectCode)
+                ->whereBetween('fee_date', [$dateFrom, $dateTo])->whereIn('operator_user_id', $operatorIds)
+                ->orderByDesc('fee_date')->get()
+            : collect();
+        $miscFeesByOperator = $miscFees->groupBy('operator_user_id');
+        $miscFeesByOperatorDate = $miscFees->keyBy(fn (AssistantOperationMiscFee $fee): string => (int) $fee->operator_user_id.'|'.$fee->fee_date->format('Y-m-d'));
+        $miscExchangeRate = (float) (OperationProjectCatalog::usdToRmbRate($projectCode) ?? 0);
         $personalDates = $isPersonalMode
             ? collect(range(0, (int) CarbonImmutable::parse($dateFrom, $timezone)->diffInDays(CarbonImmutable::parse($dateTo, $timezone))))
                 ->map(fn (int $offset): string => CarbonImmutable::parse($dateFrom, $timezone)->addDays($offset)->toDateString())
@@ -286,7 +338,7 @@ class FashionOperationReportController extends Controller
         $selectedDepartmentIds = $request->has('department_ids')
             ? collect($validated['department_ids'] ?? [])->map(fn ($id) => (int) $id)->intersect($fashionDepartmentIds)->unique()->values()->all()
             : [];
-        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient): ?array {
+        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate): ?array {
             $operator = $operators->get($operatorId);
             if (! $operator) {
                 return null;
@@ -333,12 +385,21 @@ class FashionOperationReportController extends Controller
                     return ['name' => $name, 'spend' => $spend, 'roi' => $spend > 0 ? $revenue / $spend : null];
                 })->sortKeys()->values();
             $totalSpend = round((float) $media->sum('spend'), 2);
+            $operatorMiscFees = $miscFeesByOperator->get($operatorId, collect());
+            $miscFeeRmb = round((float) $operatorMiscFees->sum('amount_rmb'), 2);
+            $miscFeeUsd = round((float) $operatorMiscFees->sum('amount_usd'), 2);
+            $legacyMiscFeeRmb = round((float) $includedReports->reject(function (FashionAdvertisingReport $report) use ($miscFeesByOperatorDate, $operatorId): bool {
+                return $miscFeesByOperatorDate->has($operatorId.'|'.$report->report_date->format('Y-m-d'));
+            })->flatMap->adSpendEntries->sum('misc_fee_rmb'), 2);
+            $miscFeeRmb += $legacyMiscFeeRmb;
+            $miscFeeUsd += $miscExchangeRate > 0 ? round($legacyMiscFeeRmb / $miscExchangeRate, 2) : 0.0;
+            $totalCostUsd = round($totalSpend + $miscFeeUsd, 2);
             $submissionStatus = $operatorReports->isEmpty()
                 ? 'not_submitted'
                 : ($operatorReports->contains('status', FashionAdvertisingReport::STATUS_PENDING) ? 'pending' : 'submitted');
             $hireDays = $operator->hired_at ? max(1, $operator->hired_at->diffInDays(CarbonImmutable::parse($dateTo)) + 1) : null;
             $position = (string) ($department?->pivot?->position ?: Department::POSITION_MEMBER);
-            $personalDays = $isPersonalMode ? $personalDates->map(function (string $date) use ($operatorStores, $operatorId, $personalOrderMetrics, $operatorLegacy, $reportsByOperatorDate, $profitCoefficient, $department): array {
+            $personalDays = $isPersonalMode ? $personalDates->map(function (string $date) use ($operatorStores, $operatorId, $personalOrderMetrics, $operatorLegacy, $reportsByOperatorDate, $profitCoefficient, $department, $miscFeesByOperatorDate, $miscExchangeRate): array {
                 $dayMetrics = $operatorStores->map(function (AssistantDomainStore $store) use ($personalOrderMetrics, $date) {
                     return $personalOrderMetrics->get((int) $store->getKey().'|'.$date);
                 })->filter();
@@ -349,20 +410,27 @@ class FashionOperationReportController extends Controller
                 $daySpend = $dayReport && in_array($dayReport->status, [FashionAdvertisingReport::STATUS_APPROVED, FashionAdvertisingReport::STATUS_REJECTED], true)
                     ? round((float) $dayReport->adSpendEntries->sum('actual_spend_usd'), 2)
                     : 0.0;
-                $profit = round($dayRevenue / $profitCoefficient - $daySpend, 2);
+                $miscFee = $miscFeesByOperatorDate->get($operatorId.'|'.$date);
+                $dayMiscRmb = $miscFee ? (float) $miscFee->amount_rmb : (float) ($dayReport?->adSpendEntries?->sum('misc_fee_rmb') ?? 0);
+                $dayMiscUsd = $miscFee ? (float) $miscFee->amount_usd : ($miscExchangeRate > 0 ? $dayMiscRmb / $miscExchangeRate : 0.0);
+                $dayCost = round($daySpend + $dayMiscUsd, 2);
+                $profit = round($dayRevenue / $profitCoefficient - $dayCost, 2);
 
                 return ['date' => $date, 'order_count' => $dayOrders, 'revenue' => $dayRevenue, 'ad_spend' => $daySpend,
-                    'roi' => $daySpend > 0 ? $dayRevenue / $daySpend : null, 'roi_class' => $this->roiClass($daySpend > 0 ? $dayRevenue / $daySpend : null), 'profit' => $profit,
+                    'misc_fee_rmb' => round($dayMiscRmb, 2), 'misc_fee_usd' => round($dayMiscUsd, 2), 'total_cost_usd' => $dayCost,
+                    'roi' => $dayCost > 0 ? $dayRevenue / $dayCost : null, 'roi_class' => $this->roiClass($dayCost > 0 ? $dayRevenue / $dayCost : null), 'profit' => $profit,
                     'profit_status' => $profit > 0 ? 'profit' : ($profit < 0 ? 'loss' : 'even')];
             })->values() : collect();
 
-            return ['department' => (string) ($department?->name ?: '未分配部门'), 'department_id' => (int) ($department?->id ?? 0), 'operator' => (string) ($operator->name ?: $operator->username),
+            return ['department' => (string) ($department?->name ?: '未分配部门'), 'department_id' => (int) ($department?->id ?? 0), 'operator_id' => $operatorId, 'operator' => (string) ($operator->name ?: $operator->username),
                 'is_resigned' => (string) $operator->employment_status === 'resigned',
                 'team_position' => $position, 'team_rank' => match ($position) { Department::POSITION_MANAGER => 0, Department::POSITION_DEPUTY => 1, default => 2 },
                 'hired_at' => $operator->hired_at?->format('Y-m-d'), 'hire_days' => $hireDays, 'stores' => $storeRows,
                 'order_count' => $orderCount, 'revenue' => $revenue, 'aov' => $orderCount > 0 ? $revenue / $orderCount : null,
-                'media' => $media, 'ad_spend' => $totalSpend, 'roi' => $totalSpend > 0 ? $revenue / $totalSpend : null,
-                'roi_class' => $this->roiClass($totalSpend > 0 ? $revenue / $totalSpend : null),
+                'media' => $media, 'ad_spend' => $totalSpend, 'misc_fee_rmb' => $miscFeeRmb, 'misc_fee_usd' => $miscFeeUsd,
+                'misc_fees' => $operatorMiscFees->values(), 'total_cost_usd' => $totalCostUsd,
+                'roi' => $totalCostUsd > 0 ? $revenue / $totalCostUsd : null,
+                'roi_class' => $this->roiClass($totalCostUsd > 0 ? $revenue / $totalCostUsd : null),
                 'personal_days' => $personalDays,
                 'submission_status' => $submissionStatus,
                 'submission_label' => match ($submissionStatus) {
@@ -383,6 +451,7 @@ class FashionOperationReportController extends Controller
                 $dayOrders = (int) $day->sum('orders');
                 $profit = round($dayRevenue / $profitCoefficient, 2);
                 return ['date' => $date, 'order_count' => $dayOrders, 'revenue' => $dayRevenue, 'ad_spend' => 0.0,
+                    'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0, 'total_cost_usd' => 0.0,
                     'roi' => null, 'roi_class' => '', 'profit' => $profit, 'profit_status' => $profit > 0 ? 'profit' : 'even'];
             })->values() : collect();
 
@@ -395,7 +464,7 @@ class FashionOperationReportController extends Controller
                     'domain' => $history->pluck('store_reference')->filter()->unique()->implode('；'),
                     'site_builder' => '历史导入', 'orders' => $orders, 'revenue' => $revenue]]),
                 'order_count' => $orders, 'revenue' => $revenue, 'aov' => $orders > 0 ? $revenue / $orders : null,
-                'media' => collect(), 'ad_spend' => 0.0, 'roi' => null, 'roi_class' => '',
+                'media' => collect(), 'ad_spend' => 0.0, 'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0, 'misc_fees' => collect(), 'total_cost_usd' => 0.0, 'roi' => null, 'roi_class' => '',
                 'personal_days' => $personalDays, 'submission_status' => 'not_submitted', 'submission_label' => '历史导入',
             ];
         })->when($visibleDepartmentIds !== null, fn ($rows) => $rows->filter(fn (array $row): bool => (int) $row['department_id'] > 0
@@ -451,7 +520,10 @@ class FashionOperationReportController extends Controller
                 $days = collect($row['personal_days'] ?? []);
                 $revenue = round((float) $days->sum('revenue'), 2);
                 $adSpend = round((float) $days->sum('ad_spend'), 2);
-                $profit = round($revenue / $profitCoefficient - $adSpend, 2);
+                $miscFeeRmb = round((float) $days->sum('misc_fee_rmb'), 2);
+                $miscFeeUsd = round((float) $days->sum('misc_fee_usd'), 2);
+                $totalCost = round((float) $days->sum('total_cost_usd'), 2);
+                $profit = round($revenue / $profitCoefficient - $totalCost, 2);
 
                 return [
                     'department' => $row['department'],
@@ -459,8 +531,9 @@ class FashionOperationReportController extends Controller
                     'order_count' => (int) $days->sum('order_count'),
                     'revenue' => $revenue,
                     'ad_spend' => $adSpend,
-                    'roi' => $adSpend > 0 ? $revenue / $adSpend : null,
-                    'roi_class' => $this->roiClass($adSpend > 0 ? $revenue / $adSpend : null),
+                    'misc_fee_rmb' => $miscFeeRmb, 'misc_fee_usd' => $miscFeeUsd, 'total_cost_usd' => $totalCost,
+                    'roi' => $totalCost > 0 ? $revenue / $totalCost : null,
+                    'roi_class' => $this->roiClass($totalCost > 0 ? $revenue / $totalCost : null),
                     'profit' => $profit,
                     'continuous_loss_7' => $this->hasConsecutiveLosses($days, 7),
                     'continuous_loss_14' => $this->hasConsecutiveLosses($days, 14),
@@ -484,10 +557,13 @@ class FashionOperationReportController extends Controller
 
         $summaryRevenue = (float) $rows->sum('revenue');
         $summarySpend = (float) $rows->sum('ad_spend');
+        $summaryMiscRmb = (float) $rows->sum('misc_fee_rmb');
+        $summaryMiscUsd = (float) $rows->sum('misc_fee_usd');
+        $summaryCost = (float) $rows->sum('total_cost_usd');
         $roiRevenue = (float) $rows
-            ->filter(fn (array $row): bool => (float) ($row['ad_spend'] ?? 0) > 0)
+            ->filter(fn (array $row): bool => (float) ($row['total_cost_usd'] ?? 0) > 0)
             ->sum('revenue');
-        $summaryRoi = $summarySpend > 0 ? $roiRevenue / $summarySpend : null;
+        $summaryRoi = $summaryCost > 0 ? $roiRevenue / $summaryCost : null;
         return view('portals.assistant.fashion-operation-reports.index', [
             ...$context, 'rows' => $rows, 'personalRows' => $personalRows, 'personalSummaryRows' => $personalSummaryRows, 'isPersonalMode' => $isPersonalMode,
             'personalSummary' => ['profit' => (float) $personalSummaryRows->sum('profit'),
@@ -507,9 +583,24 @@ class FashionOperationReportController extends Controller
                 'department_ids' => $selectedDepartmentIds, 'sort_by' => $sortBy, 'sort_order' => $sortOrder, 'display_mode' => $displayMode],
             'summary' => ['people' => $rows->count(), 'stores' => $rows->sum(fn ($row) => count($row['stores'])),
                 'orders' => $rows->sum('order_count'), 'revenue' => $summaryRevenue, 'ad_spend' => $summarySpend,
+                'misc_fee_rmb' => $summaryMiscRmb, 'misc_fee_usd' => $summaryMiscUsd, 'total_cost_usd' => $summaryCost,
                 'aov' => $rows->sum('order_count') > 0 ? $summaryRevenue / $rows->sum('order_count') : null,
                 'roi' => $summaryRoi, 'roi_class' => $this->roiClass($summaryRoi)],
         ]);
+    }
+
+    private function miscFeeOperator(AdminUser $user, string $projectCode, int $operatorId): AdminUser
+    {
+        abort_unless(OperationProjectCatalog::supportsMiscFeeRmb($projectCode), 422);
+        $operator = AdminUser::query()->with('departments')->whereKey($operatorId)
+            ->whereHas('departments', fn ($query) => $query->whereIn('admin_roles.id', OperationProjectCatalog::departmentIds($projectCode)))
+            ->firstOrFail();
+        if (! $user->isAdministrator()) {
+            $visibleIds = collect($this->storeOwners->visibleOperationDepartmentIds($user))->map(fn ($id): int => (int) $id);
+            abort_unless($operator->departments->pluck('id')->map(fn ($id): int => (int) $id)->intersect($visibleIds)->isNotEmpty(), 403);
+        }
+
+        return $operator;
     }
 
     private function roiClass(?float $roi): string

@@ -19,12 +19,13 @@
         $resultCards[] = ['profit', $yuan($summary['profit_rmb']), 'rmb', 'area-chart', 'green'];
         $costCards[] = ['service_fee', $money($summary['service_fee']), 'usd', 'handshake-o', 'cyan'];
         $costCards[] = ['store_fee', $money($summary['store_fee']), 'usd', 'credit-card', 'gray'];
-        $costCards[] = ['misc_fee', $yuan($summary['misc_fee_rmb']), 'rmb', 'file-text-o', 'orange'];
     }
+    $costCards[] = ['misc_fee', $yuan($summary['misc_fee_rmb']), 'rmb', 'file-text-o', 'orange'];
     $costColumns = [$adLabel => 'usd'];
     if ($performanceFormula) {
-        $costColumns += ['service_fee' => 'usd', 'store_fee' => 'usd', 'misc_fee' => 'rmb'];
+        $costColumns += ['service_fee' => 'usd', 'store_fee' => 'usd'];
     }
+    $costColumns += ['misc_fee' => 'rmb'];
     // Keep the paginator's records and group accounts within this page by their actual owner.
     $groups = $rows->getCollection()->groupBy(static function ($row): string {
         return (int) $row->owner_user_id > 0
@@ -151,8 +152,13 @@
                                         @if($performanceFormula)
                                             <td class="bg-performance-money" rowspan="{{ $group->count() }}">{{ $money($row->service_fee) }}</td>
                                             <td class="bg-performance-money" rowspan="{{ $group->count() }}">{{ $money($row->store_fee) }}</td>
-                                            <td class="bg-performance-money" rowspan="{{ $group->count() }}">{{ $yuan($row->misc_fee_rmb) }}</td>
                                         @endif
+                                        <td class="bg-performance-money bg-performance-misc" rowspan="{{ $group->count() }}">
+                                            <strong>{{ $yuan($row->misc_fee_rmb) }}</strong>
+                                            <small>折合 {{ $money($row->misc_fee_usd) }}</small>
+                                            @if($row->misc_fee_detail['date'])<small>{{ $row->misc_fee_detail['date'] }}</small>@endif
+                                            @if($row->misc_fee_detail['remark'])<span title="{{ $row->misc_fee_detail['remark'] }}">{{ $row->misc_fee_detail['remark'] }}</span>@endif
+                                        </td>
                                         <td rowspan="{{ $group->count() }}">{{ $row->total_roi === null ? '—' : number_format($row->total_roi, 2) }}</td>
                                         @if($performanceFormula)
                                             <td @class(['bg-performance-money', 'bg-performance-negative' => $row->profit_rmb < 0]) rowspan="{{ $group->count() }}">{{ $yuan($row->profit_rmb) }}</td>

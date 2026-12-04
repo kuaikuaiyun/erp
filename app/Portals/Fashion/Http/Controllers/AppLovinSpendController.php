@@ -9,6 +9,7 @@ use App\Models\FashionAdvertisingReport;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Fashion\OperationProjectCatalog;
 use App\Services\DepartmentAuthorizationService;
+use App\Services\AppLovinSharedAccountSpendService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class AppLovinSpendController extends Controller
     public function __construct(
         private readonly PortalEntryController $portalEntries,
         private readonly DepartmentAuthorizationService $departmentAuthorization,
+        private readonly AppLovinSharedAccountSpendService $sharedAccountSpend,
     )
     {
     }
@@ -53,7 +55,7 @@ class AppLovinSpendController extends Controller
             'attachment_status' => ['nullable', 'array'],
             'attachment_status.*' => ['string', 'distinct', 'in:1,0,unset'],
         ]);
-        $accounts = $this->withScreenshots($this->summarize($this->reportsFor($context['user'])));
+        $accounts = $this->withScreenshots($this->sharedAccountSpend->attachTotals($this->summarize($this->reportsFor($context['user']))));
         $agencyOptions = $accounts->pluck('agency')->map(fn ($agency): string => trim((string) $agency))
             ->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
         $agency = trim((string) ($filters['agency'] ?? ''));
@@ -143,10 +145,10 @@ class AppLovinSpendController extends Controller
             'screenshot' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
 
-        $account = $this->summarize($this->reportsFor($context['user'], false))
+        $account = $this->sharedAccountSpend->attachTotals($this->summarize($this->reportsFor($context['user'], false)))
             ->firstWhere('account_key', $validated['account_key']);
         if (! $account || $account['total'] < self::GIFT_THRESHOLD) {
-            throw ValidationException::withMessages(['screenshot' => '只有累计消耗大于等于 $5,000 的账户可以上传礼金图。']);
+            throw ValidationException::withMessages(['screenshot' => '同一 AppLovin 账号所有使用人的累计消耗达到 $5,000 后才可以上传礼金图。']);
         }
 
         $path = $validated['screenshot']->store('applovin-spend-screenshots', 'local');
@@ -222,18 +224,22 @@ class AppLovinSpendController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
-        $accounts = $this->summarize($this->reportsFor($context['user']))
-            ->where('total', '>=', self::GIFT_THRESHOLD)->values();
-        $uploadedKeys = AppLovinSpendScreenshot::query()->whereIn('account_key', $accounts->pluck('account_key'))->pluck('account_key');
+        $accounts = $this->withScreenshots(
+            $this->sharedAccountSpend->attachTotals($this->summarize($this->reportsFor($context['user'])))
+        )->where('total', '>=', self::GIFT_THRESHOLD)->values();
 
-        return response()->json(['count' => $accounts->whereNotIn('account_key', $uploadedKeys)->count()]);
+        return response()->json(['count' => $accounts->whereNull('uploaded_screenshot')->count()]);
     }
 
     public function screenshot(Request $request, AppLovinSpendScreenshot $screenshot): BinaryFileResponse
     {
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
-        abort_unless($this->canViewOperator($context['user'], (int) $screenshot->operator_user_id), 403);
+        abort_unless(
+            $this->canViewOperator($context['user'], (int) $screenshot->operator_user_id)
+                || $this->userUsesAccount($context['user'], (string) $screenshot->account_number),
+            403
+        );
         abort_unless(Storage::disk('local')->exists($screenshot->screenshot_path), 404);
 
         return response()->file(Storage::disk('local')->path($screenshot->screenshot_path));
@@ -312,10 +318,22 @@ class AppLovinSpendController extends Controller
     {
         $screenshots = AppLovinSpendScreenshot::query()->whereIn('account_key', $accounts->pluck('account_key'))->get()->keyBy('account_key');
         $numbers = $accounts->pluck('account_number')->map(fn ($number) => AppLovinAccountRiskNote::normalizeAccountNumber((string) $number))->filter()->unique();
+        $numberIdentities = $accounts->pluck('account_number')
+            ->map(fn ($number): string => $this->sharedAccountSpend->accountIdentity((string) $number))
+            ->filter()->unique();
+        $screenshotsByNumber = AppLovinSpendScreenshot::query()
+            ->whereNotNull('account_number')->where('account_number', '!=', '')
+            ->latest('updated_at')->get()
+            ->filter(fn (AppLovinSpendScreenshot $screenshot): bool => $numberIdentities->contains(
+                $this->sharedAccountSpend->accountIdentity((string) $screenshot->account_number)
+            ))
+            ->groupBy(fn (AppLovinSpendScreenshot $screenshot): string => $this->sharedAccountSpend->accountIdentity((string) $screenshot->account_number))
+            ->map->first();
         $notes = AppLovinAccountRiskNote::query()->whereIn('account_number', $numbers)->get()->keyBy('account_number');
 
-        return $accounts->map(function (array $account) use ($screenshots, $notes): array {
-            $screenshot = $screenshots->get($account['account_key']);
+        return $accounts->map(function (array $account) use ($screenshots, $screenshotsByNumber, $notes): array {
+            $numberIdentity = $this->sharedAccountSpend->accountIdentity((string) $account['account_number']);
+            $screenshot = $screenshotsByNumber->get($numberIdentity) ?: $screenshots->get($account['account_key']);
             $note = $notes->get(AppLovinAccountRiskNote::normalizeAccountNumber((string) $account['account_number']));
 
             return [
@@ -327,6 +345,15 @@ class AppLovinSpendController extends Controller
                 'is_attached' => $note?->is_attached,
             ];
         });
+    }
+
+    private function userUsesAccount($user, string $accountNumber): bool
+    {
+        $identity = $this->sharedAccountSpend->accountIdentity($accountNumber);
+        if ($identity === '') return false;
+
+        return $this->summarize($this->reportsFor($user, false))
+            ->contains(fn (array $account): bool => $this->sharedAccountSpend->accountIdentity((string) $account['account_number']) === $identity);
     }
 
     private function paginate(Collection $items, Request $request): LengthAwarePaginator

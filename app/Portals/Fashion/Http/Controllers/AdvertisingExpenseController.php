@@ -169,7 +169,8 @@ class AdvertisingExpenseController extends Controller
             'operatorStores' => $operatorStores,
             'appLovinStoreBindings' => app(AppLovinAccountStoreBindingService::class)->numberStoreMap(),
             'operationProject' => $this->project,
-            'supportsMiscFeeRmb' => OperationProjectCatalog::supportsMiscFeeRmb($this->project['code']),
+            // 杂费已迁移到助理系统对应项目报表中填写。
+            'supportsMiscFeeRmb' => false,
         ]);
     }
 
@@ -303,7 +304,6 @@ class AdvertisingExpenseController extends Controller
             'advertising.*.book_spend_usd' => ['required', 'numeric', 'min:0'],
             'advertising.*.settlement_coefficient' => ['required', 'numeric', 'min:0'],
             'advertising.*.actual_spend_usd' => ['required', 'numeric', 'min:0'],
-            'advertising.*.misc_fee_rmb' => ['nullable', 'numeric', 'min:0'],
             'advertising.*.remark' => ['nullable', 'string', 'max:1000'],
             'advertising.*.existing_screenshot' => ['nullable', 'string', 'max:500'],
             'advertising.*.remove_screenshot' => ['nullable', 'boolean'],
@@ -406,9 +406,7 @@ class AdvertisingExpenseController extends Controller
                 $bookSpend = round((float) ($row['book_spend_usd'] ?? 0), 2);
                 $row['settlement_coefficient'] = $coefficient;
                 $row['actual_spend_usd'] = round($bookSpend + ($bookSpend * $coefficient), 2);
-                $row['misc_fee_rmb'] = OperationProjectCatalog::supportsMiscFeeRmb($this->project['code'])
-                    ? round((float) ($row['misc_fee_rmb'] ?? 0), 2)
-                    : 0;
+                $row['misc_fee_rmb'] = 0;
             }
             foreach (['revenue_usd', 'book_spend_usd', 'actual_spend_usd', 'misc_fee_rmb'] as $field) {
                 if (array_key_exists($field, $row)) {

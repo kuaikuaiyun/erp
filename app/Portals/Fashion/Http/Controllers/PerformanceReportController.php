@@ -4,6 +4,7 @@ namespace App\Portals\Fashion\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
+use App\Models\AssistantOperationMiscFee;
 use App\Models\AssistantShopifyStoreOrder;
 use App\Models\FashionAdvertisingReport;
 use App\Models\FashionLogisticsOrder;
@@ -189,23 +190,26 @@ class PerformanceReportController extends Controller
             ->with('adSpendEntries')->get();
         $performanceFormula = OperationProjectCatalog::performanceFormula($this->project['code']);
         $reportsByOperatorDate = $approvedReports->groupBy(fn (FashionAdvertisingReport $report) => (int) $report->submitter_id.'|'.$report->report_date->format('Y-m-d'));
-        $rows->setCollection($rows->getCollection()->map(function ($row) use ($operatorProfiles, $operatorDailyRevenue, $reportsByOperatorDate, $performanceFormula): object {
+        $miscFeesByOperatorDate = $this->miscFeesByOperatorDate($scopeOperatorIds, $dateFrom, $dateTo);
+        $rows->setCollection($rows->getCollection()->map(function ($row) use ($operatorProfiles, $operatorDailyRevenue, $reportsByOperatorDate, $performanceFormula, $miscFeesByOperatorDate): object {
             $operatorId = (int) $row->owner_user_id;
             $profile = $operatorProfiles->get($operatorId);
             $department = $profile?->departments?->first(fn ($item) => (bool) ($item->pivot->is_primary ?? false)) ?: $profile?->departments?->first();
             $dailyRevenue = (float) ($operatorDailyRevenue->get($operatorId.'|'.$row->report_date)->revenue ?? 0);
             $dailyReports = $reportsByOperatorDate->get($operatorId.'|'.$row->report_date, collect());
+            $miscFee = $miscFeesByOperatorDate->get($operatorId.'|'.$row->report_date);
             $media = $dailyReports->flatMap->adSpendEntries->groupBy(fn ($entry) => trim((string) $entry->media) ?: '未设置媒体')
                 ->map(function ($entries, string $name) use ($performanceFormula): array {
                     $spend = round((float) $entries->sum($performanceFormula ? 'book_spend_usd' : 'actual_spend_usd'), 2);
 
                     return ['name' => $name, 'spend' => $spend];
                 })->sortKeys()->values();
-            $financials = $this->performanceFinancials($dailyRevenue, $dailyReports->flatMap->adSpendEntries, $performanceFormula);
+            $financials = $this->performanceFinancials($dailyRevenue, $dailyReports->flatMap->adSpendEntries, $performanceFormula, $miscFee);
             $row->department_name = (string) ($department?->name ?: '未分配部门');
             $row->hired_at = $profile?->hired_at?->format('Y-m-d');
             $row->hire_days = $profile?->hired_at ? max(1, (int) $profile->hired_at->diffInDays(CarbonImmutable::parse($row->report_date)) + 1) : null;
             $row->media_metrics = $media;
+            $row->misc_fee_detail = $this->miscFeeDetail($miscFee, $dailyReports->flatMap->adSpendEntries);
             foreach ($financials as $key => $value) $row->{$key} = $value;
 
             return $row;
@@ -213,7 +217,12 @@ class PerformanceReportController extends Controller
 
         $orderCount = (int) ($summary->order_count ?? 0);
         $revenue = (float) ($summary->revenue ?? 0);
-        $summaryFinancials = $this->performanceFinancials($revenue, $approvedReports->flatMap->adSpendEntries, $performanceFormula);
+        $summaryFinancials = $this->performanceFinancials(
+            $revenue,
+            $approvedReports->flatMap->adSpendEntries,
+            $performanceFormula,
+            $this->summaryMiscFees($miscFeesByOperatorDate, $reportsByOperatorDate),
+        );
 
         return view('portals.fashion.performance-report.index', [
             ...$context,
@@ -344,22 +353,25 @@ class PerformanceReportController extends Controller
             ->with('adSpendEntries')->get();
         $performanceFormula = OperationProjectCatalog::performanceFormula($this->project['code']);
         $reportsByOperatorDate = $approvedReports->groupBy(fn (FashionAdvertisingReport $report) => (int) $report->submitter_id.'|'.$report->report_date->format('Y-m-d'));
-        $rows->setCollection($rows->getCollection()->map(function ($row) use ($operatorProfiles, $operatorDailyRevenue, $reportsByOperatorDate, $performanceFormula): object {
+        $miscFeesByOperatorDate = $this->miscFeesByOperatorDate($scopeOperatorIds, $dateFrom, $dateTo);
+        $rows->setCollection($rows->getCollection()->map(function ($row) use ($operatorProfiles, $operatorDailyRevenue, $reportsByOperatorDate, $performanceFormula, $miscFeesByOperatorDate): object {
             $operatorId = (int) $row->owner_user_id;
             $profile = $operatorProfiles->get($operatorId);
             $department = $profile?->departments?->first(fn ($item) => (bool) ($item->pivot->is_primary ?? false)) ?: $profile?->departments?->first();
             $dailyRevenue = (float) ($operatorDailyRevenue->get($operatorId.'|'.$row->report_date)->revenue ?? 0);
             $dailyReports = $reportsByOperatorDate->get($operatorId.'|'.$row->report_date, collect());
+            $miscFee = $miscFeesByOperatorDate->get($operatorId.'|'.$row->report_date);
             $media = $dailyReports->flatMap->adSpendEntries
                 ->groupBy(fn ($entry) => trim((string) $entry->media) ?: '未设置媒体')
                 ->map(function ($entries, string $name) use ($performanceFormula): array {
                     return ['name' => $name, 'spend' => round((float) $entries->sum($performanceFormula ? 'book_spend_usd' : 'actual_spend_usd'), 2)];
                 })->sortKeys()->values();
-            $financials = $this->performanceFinancials($dailyRevenue, $dailyReports->flatMap->adSpendEntries, $performanceFormula);
+            $financials = $this->performanceFinancials($dailyRevenue, $dailyReports->flatMap->adSpendEntries, $performanceFormula, $miscFee);
             $row->department_name = (string) ($department?->name ?: '未分配部门');
             $row->hired_at = $profile?->hired_at?->format('Y-m-d');
             $row->hire_days = $profile?->hired_at ? max(1, (int) $profile->hired_at->diffInDays(CarbonImmutable::parse($row->report_date)) + 1) : null;
             $row->media_metrics = $media;
+            $row->misc_fee_detail = $this->miscFeeDetail($miscFee, $dailyReports->flatMap->adSpendEntries);
             foreach ($financials as $key => $value) $row->{$key} = $value;
 
             return $row;
@@ -367,7 +379,12 @@ class PerformanceReportController extends Controller
 
         $orderCount = (int) ($summary->order_count ?? 0);
         $revenue = (float) ($summary->revenue ?? 0);
-        $summaryFinancials = $this->performanceFinancials($revenue, $approvedReports->flatMap->adSpendEntries, $performanceFormula);
+        $summaryFinancials = $this->performanceFinancials(
+            $revenue,
+            $approvedReports->flatMap->adSpendEntries,
+            $performanceFormula,
+            $this->summaryMiscFees($miscFeesByOperatorDate, $reportsByOperatorDate),
+        );
 
         return view('portals.fashion.performance-report.index', [
             ...$context,
@@ -399,18 +416,27 @@ class PerformanceReportController extends Controller
         ]);
     }
 
-    /** @return array{book_ad_spend:float,service_fee:float,actual_ad_spend:float,store_fee:float,misc_fee_rmb:float,total_roi:?float,profit_rmb:?float} */
-    private function performanceFinancials(float $revenue, $entries, ?array $formula): array
+    /** @return array{book_ad_spend:float,service_fee:float,actual_ad_spend:float,store_fee:float,misc_fee_rmb:float,misc_fee_usd:float,total_roi:?float,profit_rmb:?float} */
+    private function performanceFinancials(float $revenue, $entries, ?array $formula, mixed $miscFees = null): array
     {
         $actualAdSpend = round((float) $entries->sum('actual_spend_usd'), 2);
+        $fees = $miscFees instanceof AssistantOperationMiscFee
+            ? collect([$miscFees])
+            : collect($miscFees)->filter();
+        $hasAssistantFees = $fees->isNotEmpty();
+        $miscFeeRmb = round($hasAssistantFees ? (float) $fees->sum('amount_rmb') : (float) $entries->sum('misc_fee_rmb'), 2);
+        $rate = (float) (OperationProjectCatalog::usdToRmbRate($this->project['code']) ?? 0);
+        $miscFeeUsd = round($hasAssistantFees ? (float) $fees->sum('amount_usd') : ($rate > 0 ? $miscFeeRmb / $rate : 0), 2);
+        $totalCostUsd = round($actualAdSpend + $miscFeeUsd, 2);
         if ($formula === null) {
             return [
                 'book_ad_spend' => $actualAdSpend,
                 'service_fee' => 0.0,
                 'actual_ad_spend' => $actualAdSpend,
                 'store_fee' => 0.0,
-                'misc_fee_rmb' => 0.0,
-                'total_roi' => $actualAdSpend > 0 ? $revenue / $actualAdSpend : null,
+                'misc_fee_rmb' => $miscFeeRmb,
+                'misc_fee_usd' => $miscFeeUsd,
+                'total_roi' => $totalCostUsd > 0 ? $revenue / $totalCostUsd : null,
                 'profit_rmb' => null,
             ];
         }
@@ -418,7 +444,6 @@ class PerformanceReportController extends Controller
         $bookAdSpend = round((float) $entries->sum('book_spend_usd'), 2);
         $serviceFee = round($actualAdSpend - $bookAdSpend, 2);
         $storeFee = $revenue * $formula['store_fee_rate'];
-        $miscFeeRmb = round((float) $entries->sum('misc_fee_rmb'), 2);
         $profitRmb = (($revenue * $formula['gross_margin_rate']) - $bookAdSpend - $serviceFee - $storeFee)
             * $formula['usd_to_rmb_rate'] - $miscFeeRmb;
 
@@ -428,9 +453,69 @@ class PerformanceReportController extends Controller
             'actual_ad_spend' => $actualAdSpend,
             'store_fee' => round($storeFee, 2),
             'misc_fee_rmb' => $miscFeeRmb,
-            'total_roi' => $actualAdSpend > 0 ? $revenue / $actualAdSpend : null,
+            'misc_fee_usd' => $miscFeeUsd,
+            'total_roi' => $totalCostUsd > 0 ? $revenue / $totalCostUsd : null,
             'profit_rmb' => round($profitRmb, 2),
         ];
+    }
+
+    private function miscFeesByOperatorDate($operatorIds, string $dateFrom, string $dateTo)
+    {
+        return AssistantOperationMiscFee::query()
+            ->where('project_code', $this->project['code'])
+            ->whereIn('operator_user_id', collect($operatorIds)->all())
+            ->whereBetween('fee_date', [$dateFrom, $dateTo])
+            ->orderBy('fee_date')
+            ->get()
+            ->keyBy(fn (AssistantOperationMiscFee $fee): string => $fee->operator_user_id.'|'.$fee->fee_date->format('Y-m-d'));
+    }
+
+    private function miscFeeDetail(?AssistantOperationMiscFee $fee, $legacyEntries): array
+    {
+        if ($fee) {
+            return [
+                'date' => $fee->fee_date->format('Y-m-d'),
+                'amount_rmb' => (float) $fee->amount_rmb,
+                'amount_usd' => (float) $fee->amount_usd,
+                'remark' => trim((string) $fee->remark),
+                'source' => 'assistant',
+            ];
+        }
+
+        $amountRmb = round((float) $legacyEntries->sum('misc_fee_rmb'), 2);
+        $rate = (float) (OperationProjectCatalog::usdToRmbRate($this->project['code']) ?? 0);
+
+        return [
+            'date' => null,
+            'amount_rmb' => $amountRmb,
+            'amount_usd' => $rate > 0 ? round($amountRmb / $rate, 2) : 0.0,
+            'remark' => $amountRmb > 0 ? '历史广告费提报杂费' : '',
+            'source' => 'legacy',
+        ];
+    }
+
+    private function summaryMiscFees($assistantFees, $reportsByOperatorDate)
+    {
+        $rate = (float) (OperationProjectCatalog::usdToRmbRate($this->project['code']) ?? 0);
+        $fees = $assistantFees->values()->map(fn (AssistantOperationMiscFee $fee): array => [
+            'amount_rmb' => (float) $fee->amount_rmb,
+            'amount_usd' => (float) $fee->amount_usd,
+        ]);
+
+        foreach ($reportsByOperatorDate as $key => $reports) {
+            if ($assistantFees->has($key)) {
+                continue;
+            }
+            $amountRmb = round((float) $reports->flatMap->adSpendEntries->sum('misc_fee_rmb'), 2);
+            if ($amountRmb > 0) {
+                $fees->push([
+                    'amount_rmb' => $amountRmb,
+                    'amount_usd' => $rate > 0 ? round($amountRmb / $rate, 2) : 0.0,
+                ]);
+            }
+        }
+
+        return $fees;
     }
 
     private function shopifyRevenueSql(string $currencyExpression, string $amountExpression): string
