@@ -9,6 +9,9 @@ use App\Models\AssetResource;
 use App\Models\AssetCodexRenewal;
 use App\Models\AssetIpfoxyAccount;
 use App\Models\Department;
+use App\Models\Portal;
+use App\Portal\Http\Controllers\PortalEntryController;
+use App\Portals\Assistant\AssistantDomainStorePermissions;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\Http\Controllers\DomainStoreController;
 use App\Portals\Assistant\Http\Controllers\ShopifyAnalyticsController;
@@ -18,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class AssistantFullDataAccessTest extends TestCase
@@ -90,6 +94,59 @@ class AssistantFullDataAccessTest extends TestCase
         $query = (new \ReflectionMethod($instance, $method))->invoke($instance, $this->user);
 
         return $query->orderBy('assistant_domain_stores.id')->pluck('assistant_domain_stores.id')->all();
+    }
+
+    public function test_store_operation_permissions_follow_the_actors_department_for_shared_stores(): void
+    {
+        $migration = require database_path('migrations/2026_12_04_000003_create_assistant_store_department_permissions.php');
+        $migration->up();
+        $permissions = app(AssistantDomainStorePermissions::class);
+        $defaults = array_fill_keys(AssistantDomainStorePermissions::ACTIONS, true);
+        $disabled = array_fill_keys(AssistantDomainStorePermissions::ACTIONS, false);
+        $portal = new Portal(['code' => 'zhuli']);
+        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
+            ->andReturn(['portal' => $portal, 'user' => $this->user]);
+        $controller = app(DomainStoreController::class);
+
+        $this->memberships([[4, 'deputy']]);
+        $settingsRequest = Request::create('/domain-stores/department-permissions/35', 'PUT', [
+            'permissions' => array_fill_keys(AssistantDomainStorePermissions::ACTIONS, '0'),
+        ]);
+        self::assertSame(302, $controller->updateDepartmentOperationPermissions($settingsRequest, 35)->getStatusCode());
+        self::assertSame($disabled, $permissions->forConfiguration($this->user)[35]);
+        self::assertSame($defaults, $permissions->forUser($this->user));
+
+        $this->memberships([[13, 'manager']]);
+        self::assertSame($defaults, $permissions->forUser($this->user));
+        self::assertSame([2, 3], $this->storeIds(DomainStoreController::class, 'scopedStoreQuery'));
+
+        $this->memberships([[35, 'manager']]);
+        self::assertSame($disabled, $permissions->forUser($this->user));
+        self::assertSame([1, 3], $this->storeIds(DomainStoreController::class, 'scopedStoreQuery'));
+        $request = Request::create('/domain-stores');
+        $sharedStore = AssistantDomainStore::query()->findOrFail(3);
+
+        foreach ([
+            'create' => [], 'store' => [], 'import' => [], 'importTemplate' => [], 'export' => [],
+            'edit' => [$sharedStore], 'update' => [$sharedStore], 'batchEdit' => [], 'updateBatch' => [],
+            'checkBatch' => [], 'updateDomainRenewalReminder' => [$sharedStore],
+            'ownerOptions' => [], 'assignOwnerBatch' => [], 'clearOwnerBatch' => [],
+            'destroy' => [$sharedStore], 'destroyBatch' => [],
+            'updateDepartmentOperationPermissions' => [35],
+        ] as $method => $arguments) {
+            try {
+                $controller->{$method}($request, ...$arguments);
+                self::fail($method.' must reject an unauthorized operation.');
+            } catch (HttpException $exception) {
+                self::assertSame(403, $exception->getStatusCode(), $method);
+            }
+        }
+
+        $this->user->systemAdministrator = true;
+        $permissions->save($this->user, 35, [...$disabled, 'import' => true]);
+        self::assertSame($defaults, $permissions->forUser($this->user));
+        $this->user->systemAdministrator = false;
+        self::assertSame([...$disabled, 'import' => true], $permissions->forUser($this->user));
     }
 
     public function test_child_managers_and_deputies_are_scoped_across_domain_stores_shopify_and_assets(): void

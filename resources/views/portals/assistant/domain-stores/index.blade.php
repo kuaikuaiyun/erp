@@ -11,6 +11,7 @@
         ->except(['per_page'])
         ->contains(static fn (mixed $value): bool => is_array($value) ? $value !== [] : $value !== '');
     $unmatchedFilterValue = '__unmatched__';
+    $canSelectStores = $storeActions['edit'] || $storeActions['delete'] || $storeActions['export'];
     $javascriptTranslations = [
         'clickToCopy' => $t('javascript.click_to_copy'),
         'copied' => $t('javascript.copied'),
@@ -245,14 +246,23 @@
                     @if ($hasFilters)
                         <a href="{{ route('assistant.domain-stores.index', ['per_page' => $filters['per_page']]) }}" class="btn btn-link" data-loading="region" data-loading-target=".assistant-domain-stores-list">{{ $t('common.clear_filters') }}</a>
                     @endif
-                    @if ($canManage)
+                    @if ($canSyncEmailPurchases || $storeActions['export'] || $storeActions['import'] || $storeActions['create'] || $canManageDepartmentAccess)
                         <div class="assistant-batch-actions pull-right">
                             @if ($canSyncEmailPurchases)
                                 <button type="submit" form="assistant-email-purchase-sync-form" class="btn btn-info"><i class="fa fa-envelope"></i> {{ $t('common.sync_email_purchases') }}</button>
                             @endif
-                            <button type="button" class="btn btn-default" data-toggle="modal" data-target="#assistant-export-modal"><i class="fa fa-download"></i> {{ $t('common.export') }}</button>
-                            <button type="button" class="btn btn-default" data-toggle="modal" data-target="#assistant-import-modal"><i class="fa fa-upload"></i> {{ $t('common.import') }}</button>
-                            <a href="{{ route('assistant.domain-stores.create') }}" class="btn btn-success assistant-editor-trigger" data-loading="off" data-editor-title="{{ $t('create_title') }}"><i class="fa fa-plus"></i> {{ $t('common.add') }}</a>
+                            @if ($canManageDepartmentAccess)
+                                <button type="button" class="btn btn-default" data-toggle="modal" data-target="#assistant-department-permissions-modal"><i class="fa fa-lock" aria-hidden="true"></i> {{ $t('operation_permissions.title') }}</button>
+                            @endif
+                            @if ($storeActions['export'])
+                                <button type="button" class="btn btn-default" data-toggle="modal" data-target="#assistant-export-modal"><i class="fa fa-download"></i> {{ $t('common.export') }}</button>
+                            @endif
+                            @if ($storeActions['import'])
+                                <button type="button" class="btn btn-default" data-toggle="modal" data-target="#assistant-import-modal"><i class="fa fa-upload"></i> {{ $t('common.import') }}</button>
+                            @endif
+                            @if ($storeActions['create'])
+                                <a href="{{ route('assistant.domain-stores.create') }}" class="btn btn-success assistant-editor-trigger" data-loading="off" data-editor-title="{{ $t('create_title') }}"><i class="fa fa-plus"></i> {{ $t('common.add') }}</a>
+                            @endif
                         </div>
                     @endif
                     <div class="assistant-advanced-filters">
@@ -327,7 +337,7 @@
                 </summary>
                 <div class="assistant-domain-renewal-table-wrap table-responsive">
                     <table class="table table-hover assistant-domain-renewal-table">
-                        <thead><tr><th>店铺</th><th>域名</th><th>域名到期日</th><th>剩余天数</th><th>归属人</th>@if ($canManage)<th>操作</th>@endif</tr></thead>
+                        <thead><tr><th>店铺</th><th>域名</th><th>域名到期日</th><th>剩余天数</th><th>归属人</th>@if ($storeActions['edit'])<th>{{ $t('fields.action') }}</th>@endif</tr></thead>
                         <tbody>
                         @foreach ($domainRenewalReminderStores as $reminderStore)
                             @php
@@ -351,7 +361,7 @@
                                     {{ $displayOwnerName }}
                                     @if ($isResignedOwner)<span class="label label-default">已离职</span>@endif
                                 </td>
-                                @if ($canManage)
+                                @if ($storeActions['edit'])
                                     <td>
                                         <form method="post" action="{{ route('assistant.domain-stores.domain-renewal-reminder.update', $reminderStore) }}" class="assistant-domain-renewal-form" data-domain-renewal-form data-domain="{{ $reminderStore->domain ?: $reminderStore->shop_name }}" data-exempt="1">
                                             @csrf
@@ -379,24 +389,26 @@
 
         <div class="assistant-list-utility-bar">
             <div class="assistant-selection-summary">
-                @if ($canManage || $canManageStoreOwnership)
+                @if ($canSelectStores)
                     <span id="assistant-current-selection-count" data-count-template="{{ $t('selection.count', ['count' => '__count__']) }}">{{ $t('selection.count', ['count' => 0]) }}</span>
-                    @if ($canManage)
+                    @if ($storeActions['edit'])
                         <button type="button" class="btn btn-primary btn-sm" id="assistant-batch-update-trigger" data-toggle="modal" data-target="#assistant-batch-update-modal" data-batch-editor-url="{{ route('assistant.domain-stores.batch-edit') }}" hidden><i class="fa fa-pencil-square-o"></i> {{ $t('selection.batch_update') }}</button>
                         <form method="post" action="{{ route('assistant.domain-stores.check-batch') }}" class="assistant-batch-check-form" id="assistant-batch-check-form" hidden>
                             @csrf
                             <span id="assistant-batch-check-inputs"></span>
                             <button type="submit" class="btn btn-info btn-sm" id="assistant-batch-check-button"><i class="fa fa-refresh"></i> {{ $t('selection.batch_check') }}</button>
                         </form>
+                    @endif
+                    @if ($storeActions['delete'])
                         <form method="post" action="{{ route('assistant.domain-stores.destroy-batch') }}" class="assistant-batch-delete-form" id="assistant-batch-delete-form" hidden>
                             @csrf
                             @method('DELETE')
                             <span id="assistant-batch-delete-inputs"></span>
                             <button type="submit" class="btn btn-danger btn-sm" id="assistant-batch-delete-button"><i class="fa fa-trash"></i> {{ $t('selection.batch_delete') }}</button>
                         </form>
-                        @if ($canManageDepartmentAccess)
-                            <button type="button" class="btn btn-primary btn-sm assistant-batch-access-trigger" id="assistant-batch-access-trigger" data-toggle="modal" data-target="#assistant-batch-access-modal" hidden><i class="fa fa-share-alt"></i> {{ $t('selection.batch_manage_access') }}</button>
-                        @endif
+                    @endif
+                    @if ($canManageDepartmentAccess)
+                        <button type="button" class="btn btn-primary btn-sm assistant-batch-access-trigger" id="assistant-batch-access-trigger" data-toggle="modal" data-target="#assistant-batch-access-modal" hidden><i class="fa fa-share-alt"></i> {{ $t('selection.batch_manage_access') }}</button>
                     @endif
                     @if ($canManageStoreOwnership)
                         <button type="button" class="btn btn-success btn-sm" id="assistant-batch-owner-trigger" data-toggle="modal" data-target="#assistant-batch-owner-modal" hidden><i class="fa fa-user"></i> {{ $t('selection.batch_manage_owner') }}</button>
@@ -404,7 +416,7 @@
                     @if ($canConfigureStoreOwnership)
                         <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-target="#assistant-owner-scope-modal"><i class="fa fa-sitemap"></i> {{ $t('selection.configure_owner_scopes') }}</button>
                     @endif
-                @else
+                @elseif (!$canManage)
                     <span class="text-muted"><i class="fa fa-eye"></i> {{ $t('selection.readonly') }}</span>
                 @endif
             </div>
@@ -447,7 +459,7 @@
                     <thead>
                     <tr>
                         <th class="assistant-selection-column" data-column-key="selection" data-column-resizable="false">
-                            @if ($canManage || $canManageStoreOwnership)
+                            @if ($canSelectStores)
                                 <button type="button" class="btn btn-default btn-xs assistant-select-all assistant-table-select-all" aria-pressed="false" aria-label="{{ $t('selection.select_page') }}">{{ $t('selection.select_page') }}</button>
                             @endif
                         </th>
@@ -482,7 +494,7 @@
                     @forelse ($stores as $store)
                         <tr class="assistant-store-row @if($store->shop_status === \App\Models\AssistantDomainStore::SHOP_STATUS_STOPPED) assistant-shop-status-stopped @elseif($store->shop_status === \App\Models\AssistantDomainStore::SHOP_STATUS_ABANDONED) assistant-shop-status-abandoned @endif">
                             <td class="assistant-selection-column assistant-record-selection-cell" rowspan="2">
-                                @if ($canManage || $canManageStoreOwnership)
+                                @if ($canSelectStores)
                                     <button type="button" class="btn btn-default btn-xs assistant-row-selector" data-store-id="{{ $store->getKey() }}" aria-pressed="false" aria-label="{{ $t('selection.select_record', ['name' => $store->shop_name]) }}">{{ $t('common.select') }}</button>
                                 @endif
                             </td>
@@ -543,7 +555,7 @@
                             <td><span class="assistant-field-value">{{ $store->updated_at?->timezone('Asia/Shanghai')->format('Y-m-d H:i') }}</span></td>
                             <td class="assistant-actions">
                                 <button type="button" class="btn btn-default btn-xs assistant-history-trigger" data-toggle="modal" data-target="#assistant-history-modal" data-history-url="{{ route('assistant.domain-stores.history', $store) }}" data-shop-name="{{ $store->shop_name }}"><i class="fa fa-history"></i> {{ $t('common.history') }}</button>
-                                @if ($canManage)
+                                @if ($storeActions['edit'])
                                     <a href="{{ route('assistant.domain-stores.edit', $store) }}" class="btn btn-primary btn-xs assistant-editor-trigger" data-loading="off" data-editor-title="{{ $t('edit_title') }} · {{ $store->shop_name }}"><i class="fa fa-pencil"></i> {{ $t('common.edit') }}</a>
                                     @if ($store->domain_expires_at)
                                         <form method="post" action="{{ route('assistant.domain-stores.domain-renewal-reminder.update', $store) }}" class="assistant-domain-renewal-form" data-domain-renewal-form data-domain="{{ $store->domain ?: $store->shop_name }}" data-exempt="{{ $store->domain_renewal_reminder_exempt ? '0' : '1' }}">
@@ -557,6 +569,8 @@
                                             </button>
                                         </form>
                                     @endif
+                                @endif
+                                @if ($storeActions['delete'])
                                     <form method="post" action="{{ route('assistant.domain-stores.destroy', $store) }}" class="assistant-delete-form">
                                         @csrf
                                         @method('DELETE')
@@ -594,7 +608,7 @@
         </div>
     </div>
 
-    @if ($canManage)
+    @if ($storeActions['create'] || $storeActions['edit'])
         <div class="modal fade assistant-domain-store-workbench-modal" id="assistant-domain-store-editor-modal" tabindex="-1" role="dialog" aria-labelledby="assistant-domain-store-editor-title" data-backdrop="static" data-keyboard="false">
             <div class="modal-dialog assistant-workbench-modal-dialog" role="document">
                 <div class="modal-content">
@@ -608,7 +622,7 @@
         </div>
     @endif
 
-    @if ($canManage)
+    @if ($storeActions['export'])
         <div class="modal fade" id="assistant-export-modal" tabindex="-1" role="dialog" aria-labelledby="assistant-export-title">
             <div class="modal-dialog" role="document">
                 <form method="post" action="{{ route('assistant.domain-stores.export') }}" class="modal-content" id="assistant-export-form" data-loading="download">
@@ -647,6 +661,9 @@
             </div>
         </div>
 
+    @endif
+
+    @if ($storeActions['import'])
         <div class="modal fade" id="assistant-import-modal" tabindex="-1" role="dialog" aria-labelledby="assistant-import-title">
             <div class="modal-dialog" role="document">
                 <form method="post" action="{{ route('assistant.domain-stores.import') }}" enctype="multipart/form-data" class="modal-content" id="assistant-import-form" data-loading="button">
@@ -678,9 +695,17 @@
             </div>
         </div>
 
-        @include('portals.assistant.domain-stores.partials.batch-update-modal')
+    @endif
 
-        @if ($canManageDepartmentAccess)
+    @if ($storeActions['edit'])
+        @include('portals.assistant.domain-stores.partials.batch-update-modal')
+    @endif
+
+    @if ($canManageDepartmentAccess)
+        @include('portals.assistant.domain-stores.partials.department-permissions-modal')
+    @endif
+
+    @if ($canManageDepartmentAccess)
             <div class="modal fade" id="assistant-batch-access-modal" tabindex="-1" role="dialog" aria-labelledby="assistant-batch-access-title">
                 <div class="modal-dialog" role="document">
                     <form method="post" action="{{ route('assistant.domain-stores.access.grant-batch') }}" class="modal-content assistant-batch-access-form" data-grant-url="{{ route('assistant.domain-stores.access.grant-batch') }}" data-revoke-url="{{ route('assistant.domain-stores.access.revoke-batch') }}" data-grant-label="{{ $t('selection.confirm_grant_access') }}" data-revoke-label="{{ $t('selection.confirm_revoke_access') }}">
@@ -714,7 +739,6 @@
                     </form>
                 </div>
             </div>
-        @endif
     @endif
 
     @if ($canManageStoreOwnership)

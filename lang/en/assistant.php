@@ -260,6 +260,21 @@ return [
             ],
         ],
 
+        'operation_permissions' => [
+            'title' => 'Subdepartment operation permissions',
+            'create' => 'Create',
+            'import' => 'Import',
+            'export' => 'Export',
+            'edit' => 'Edit',
+            'delete' => 'Delete',
+            'allowed' => 'Allow',
+            'disabled' => 'Disable',
+            'save' => 'Save',
+            'saved' => 'Subdepartment operation permissions saved.',
+            'denied' => 'Your account does not have permission to perform this operation.',
+            'edit_hint' => 'Edit permission applies to individual and bulk edits, manual domain checks, renewal reminders, and store ownership settings.',
+        ],
+
         'filters' => [
             'keyword_placeholder' => 'Store, domain, email, project, user (comma separated)',
             'range_start' => ':field start',

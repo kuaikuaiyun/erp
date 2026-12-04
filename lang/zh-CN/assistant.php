@@ -333,6 +333,21 @@ return [
             ],
         ],
 
+        'operation_permissions' => [
+            'title' => '二级部门操作权限',
+            'create' => '新增',
+            'import' => '导入',
+            'export' => '导出',
+            'edit' => '编辑',
+            'delete' => '删除',
+            'allowed' => '允许',
+            'disabled' => '禁用',
+            'save' => '保存',
+            'saved' => '二级部门操作权限已保存。',
+            'denied' => '当前账号无权执行此操作。',
+            'edit_hint' => '编辑权限同时适用于单条编辑、批量更新、手动域名检测、续费提醒和店铺归属设置。',
+        ],
+
         'filters' => [
             'keyword_placeholder' => '店铺、域名、邮箱、项目、使用人（逗号分隔）',
             'range_start' => ':field开始',

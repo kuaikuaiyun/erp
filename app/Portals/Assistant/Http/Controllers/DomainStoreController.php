@@ -12,6 +12,7 @@ use App\Models\Department;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantDomainCheckService;
 use App\Portals\Assistant\AssistantDomainStoreHistoryService;
+use App\Portals\Assistant\AssistantDomainStorePermissions;
 use App\Portals\Assistant\DomainStoreSaveDiagnostic;
 use App\Portals\Assistant\AssistantEmailPurchaseSyncService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
@@ -46,6 +47,7 @@ class DomainStoreController extends Controller
         private readonly AssistantStoreOwnerService $storeOwners,
         private readonly AssistantStoreOwnerTimelineService $ownerTimeline,
         private readonly ShopifyOrderSyncService $shopify,
+        private readonly AssistantDomainStorePermissions $permissions,
     ) {
     }
 
@@ -75,7 +77,8 @@ class DomainStoreController extends Controller
                     : ($emailPurchaseStatuses[$normalized] ?? AssistantEmailPurchaseSyncService::STATUS_NEVER),
             );
         });
-        $canManageStoreOwnership = $this->authorization->canAssignStoreOwners($context['user']);
+        $storeActions = $this->permissions->forUser($context['user']);
+        $canManageStoreOwnership = $storeActions['edit'] && $this->authorization->canAssignStoreOwners($context['user']);
         $canConfigureStoreOwnership = $this->authorization->canManageAllDomainStores($context['user']);
         $today = now('Asia/Shanghai')->toDateString();
         $domainRenewalReminderStores = $this->scopedStoreQuery($context['user'])
@@ -104,6 +107,10 @@ class DomainStoreController extends Controller
             'filters' => $filters,
             'filterChoices' => $this->visibleStoreFilterChoices($context['user']),
             'canManage' => $this->authorization->canManageDomainStores($context['user']),
+            'storeActions' => $storeActions,
+            'departmentOperationPermissions' => $canConfigureStoreOwnership
+                ? $this->permissions->forConfiguration($context['user'])
+                : [],
             'domainRenewalReminderStores' => $domainRenewalReminderStores,
             'canManageDepartmentAccess' => $this->authorization->canManageAllDomainStores($context['user']),
             'canManageStoreOwnership' => $canManageStoreOwnership,
@@ -123,6 +130,30 @@ class DomainStoreController extends Controller
             'domainCheckLabels' => AssistantDomainStore::domainCheckLabels(),
             'shopStatusLabels' => AssistantDomainStore::shopStatusLabels(),
         ]);
+    }
+
+    public function updateDepartmentOperationPermissions(Request $request, int $department): RedirectResponse
+    {
+        $context = $this->portalContext($request);
+
+        if ($context instanceof Response) {
+            abort(403);
+        }
+
+        abort_unless($this->authorization->canManageAllDomainStores($context['user']), 403);
+        $actions = AssistantDomainStorePermissions::ACTIONS;
+        $rules = ['permissions' => ['required', 'array:'.implode(',', $actions)]];
+        $attributes = [];
+        foreach ($actions as $action) {
+            $rules['permissions.'.$action] = ['required', 'boolean'];
+            $attributes['permissions.'.$action] = __('assistant.domain_stores.operation_permissions.'.$action);
+        }
+        $validated = $request->validate($rules, [], $attributes);
+
+        $this->permissions->save($context['user'], $department, $validated['permissions']);
+
+        return redirect()->route('assistant.domain-stores.index')
+            ->with('success', __('assistant.domain_stores.operation_permissions.saved'));
     }
 
     public function syncEmailPurchases(Request $request): RedirectResponse
@@ -185,7 +216,7 @@ class DomainStoreController extends Controller
             abort(403);
         }
 
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         abort_unless($this->scopedStoreQuery($context['user'])->whereKey($domainStore->getKey())->exists(), 403);
         $data = $request->validate([
             'exempt' => ['required', 'boolean'],
@@ -214,7 +245,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'export');
         $validated = $request->validate([
             'scope' => ['required', 'in:selected,filtered'],
             'selected_ids' => ['required_if:scope,selected', 'array'],
@@ -245,7 +276,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'import');
 
         return $this->spreadsheets->templateResponse();
     }
@@ -258,7 +289,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'import');
         $departmentAccess = $this->departmentAccessForRequest($request, $context['user']);
         $request->validate([
             'import_file' => [
@@ -457,7 +488,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'create');
 
         return view('portals.assistant.domain-stores.form', [
             ...$this->viewContext($context),
@@ -487,7 +518,7 @@ class DomainStoreController extends Controller
         }
 
         DomainStoreSaveDiagnostic::mark($request, 'authorization');
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'create');
         DomainStoreSaveDiagnostic::mark($request, 'form_validation');
         $data = $this->validatedData($request, null, $context['user']);
         DomainStoreSaveDiagnostic::mark($request, 'department_access_validation');
@@ -550,7 +581,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         $domainStore = $this->findAccessibleStoreOrFail($context['user'], $domainStore->getKey());
 
         return view('portals.assistant.domain-stores.form', [
@@ -576,7 +607,7 @@ class DomainStoreController extends Controller
         }
 
         DomainStoreSaveDiagnostic::mark($request, 'authorization');
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         DomainStoreSaveDiagnostic::mark($request, 'store_lookup');
         $domainStore = $this->findAccessibleStoreOrFail($context['user'], $domainStore->getKey());
         DomainStoreSaveDiagnostic::mark($request, 'form_validation');
@@ -653,7 +684,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'delete');
         $domainStore = $this->findAccessibleStoreOrFail($context['user'], $domainStore->getKey());
         $shopName = $domainStore->shop_name;
 
@@ -676,7 +707,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'delete');
         $validated = $request->validate([
             'selected_ids' => ['required', 'array', 'min:1', 'max:100'],
             'selected_ids.*' => ['required', 'integer', 'distinct'],
@@ -726,7 +757,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         $selectedIds = $this->selectedBatchStoreIds($request);
         $selectedFields = $this->selectedBatchEditableFields($request);
         $stores = $this->batchEditableStores($context['user'], $selectedIds);
@@ -749,7 +780,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'edit');
 
         try {
             $payload = $this->batchUpdatePayload($request);
@@ -827,6 +858,7 @@ class DomainStoreController extends Controller
             abort(403);
         }
 
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         abort_unless($this->authorization->canAssignStoreOwners($context['user']), 403);
         $validated = $request->validate([
             'selected_ids' => ['required', 'array', 'min:1', 'max:100'],
@@ -946,7 +978,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->authorization->ensureCanManageDomainStores($context['user']);
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         $validated = $request->validate([
             'selected_ids' => ['required', 'array', 'min:1', 'max:100'],
             'selected_ids.*' => ['required', 'integer', 'distinct'],
@@ -1045,7 +1077,8 @@ class DomainStoreController extends Controller
                 'html' => view('portals.assistant.domain-stores.partials.owner-history-cards', [
                     'domainStore' => $domainStore,
                     'ownerHistories' => $ownerHistories,
-                    'canManageOwnerHistoryTimes' => $this->authorization->canAssignStoreOwners($context['user']),
+                    'canManageOwnerHistoryTimes' => ($this->permissions->forUser($context['user'])['edit'])
+                        && $this->authorization->canAssignStoreOwners($context['user']),
                 ])->render(),
             ]);
         }
@@ -1063,6 +1096,7 @@ class DomainStoreController extends Controller
             abort(403);
         }
 
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         abort_unless($this->authorization->canAssignStoreOwners($context['user']), 403);
         $domainStore = $this->findAccessibleStoreOrFail($context['user'], $domainStore->getKey());
         abort_unless((int) $ownerHistory->assistant_domain_store_id === (int) $domainStore->getKey(), 404);
@@ -1762,6 +1796,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         abort_unless($this->authorization->canAssignStoreOwners($context['user']), 403);
         if ($clear) {
             throw ValidationException::withMessages(['owner_user_id' => __('assistant.domain_stores.javascript.owner_choose_required')]);

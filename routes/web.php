@@ -205,6 +205,7 @@ Route::patch('/assistant-website-systems/{websiteSystem}', [AssistantWebsiteSyst
 Route::patch('/assistant-website-systems/{websiteSystem}/toggle', [AssistantWebsiteSystemController::class, 'toggle'])->name('assistant.website-systems.toggle');
 Route::delete('/assistant-website-systems/{websiteSystem}', [AssistantWebsiteSystemController::class, 'destroy'])->name('assistant.website-systems.destroy');
 Route::post('/domain-stores/email-purchases/sync', [DomainStoreController::class, 'syncEmailPurchases'])->name('assistant.domain-stores.email-purchases.sync');
+Route::put('/domain-stores/department-permissions/{department}', [DomainStoreController::class, 'updateDepartmentOperationPermissions'])->whereNumber('department')->name('assistant.domain-stores.department-permissions.update');
 Route::get('/domain-stores/email-purchases/status', [DomainStoreController::class, 'emailPurchaseStatus'])->name('assistant.domain-stores.email-purchases.status');
 Route::patch('/domain-stores/{domainStore}/domain-renewal-reminder', [DomainStoreController::class, 'updateDomainRenewalReminder'])
     ->whereNumber('domainStore')
