@@ -63,12 +63,42 @@ class DepartmentController extends Controller
         $validated = $request->validate([
             'bindings' => ['nullable', 'array'],
             'bindings.*' => ['nullable', 'array'],
-            'bindings.*.*' => ['integer', 'distinct'],
+            // Check cross-group duplicates below so the user sees the exact
+            // business and assistant department names that conflict.
+            'bindings.*.*' => ['integer'],
+        ], [
+            'bindings.array' => '部门绑定数据格式不正确，请刷新页面后重试。',
+            'bindings.*.array' => '助理部门的绑定数据格式不正确，请刷新页面后重试。',
+            'bindings.*.*.integer' => '业务部门编号无效，请刷新页面后重新选择。',
         ]);
-        $assistantIds = $this->assistantAuthorization->assistantChildDepartments()
-            ->pluck('id')->map(static fn ($id): int => (int) $id);
-        $businessDepartmentIds = $this->bindableBusinessDepartments()
-            ->pluck('id')->map(static fn ($id): int => (int) $id);
+        $assistantDepartments = $this->assistantAuthorization->assistantChildDepartments();
+        $assistantIds = $assistantDepartments->pluck('id')->map(static fn ($id): int => (int) $id);
+        $businessDepartments = $this->bindableBusinessDepartments();
+        $businessDepartmentIds = $businessDepartments->pluck('id')->map(static fn ($id): int => (int) $id);
+        $selectedByBusinessDepartment = [];
+
+        foreach ((array) ($validated['bindings'] ?? []) as $assistantDepartmentId => $selectedOperationIds) {
+            foreach (collect((array) $selectedOperationIds)->map(static fn ($id): int => (int) $id)->unique() as $operationDepartmentId) {
+                $selectedByBusinessDepartment[$operationDepartmentId][] = (int) $assistantDepartmentId;
+            }
+        }
+
+        $bindingConflicts = collect($selectedByBusinessDepartment)
+            ->filter(fn (array $departmentIds): bool => count(array_unique($departmentIds)) > 1)
+            ->map(function (array $assistantDepartmentIds, int $businessDepartmentId) use ($assistantDepartments, $businessDepartments): string {
+                $businessName = $businessDepartments->firstWhere('id', $businessDepartmentId)?->name ?: 'ID '.$businessDepartmentId;
+                $assistantNames = collect(array_unique($assistantDepartmentIds))
+                    ->map(fn (int $id): string => $assistantDepartments->firstWhere('id', $id)?->name ?: 'ID '.$id)
+                    ->implode('、');
+
+                return "业务部门【{$businessName}】同时选择在助理部门【{$assistantNames}】中";
+            })->values();
+
+        if ($bindingConflicts->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'bindings' => ['一个业务部门只能绑定一个助理部门，请取消重复选择：'.$bindingConflicts->implode('；').'。'],
+            ]);
+        }
         $bindings = [];
 
         foreach ((array) ($validated['bindings'] ?? []) as $assistantDepartmentId => $selectedOperationIds) {
