@@ -233,7 +233,44 @@
     }
 }
 .assistant-domain-stores-list .assistant-domain-stores-table {
-    min-width: 3170px;
+    min-width: calc(2926px + var(--assistant-actions-width, 244px));
+}
+
+.assistant-domain-stores-list .assistant-domain-stores-table .assistant-action-column {
+    width: var(--assistant-actions-width, 244px);
+}
+
+.assistant-domain-stores-list .assistant-domain-stores-table td.assistant-actions {
+    min-width: 0;
+    padding-inline: 8px;
+    vertical-align: middle;
+}
+
+.assistant-row-actions,
+.assistant-row-action-group {
+    display: flex;
+    gap: 5px 6px;
+}
+
+.assistant-row-actions {
+    width: max-content;
+    align-items: flex-start;
+}
+
+.assistant-row-action-group {
+    flex: none;
+    align-items: center;
+    white-space: nowrap;
+}
+
+.assistant-domain-stores-list .is-actions-stacked .assistant-row-actions {
+    flex-direction: column;
+}
+
+.assistant-domain-stores-list .assistant-row-action-group :is(.btn, form) {
+    flex: none;
+    margin: 0;
+    white-space: nowrap;
 }
 
 .assistant-domain-stores-list .assistant-domain-stores-table > thead > tr > th:not(.assistant-selection-column, .assistant-action-column),

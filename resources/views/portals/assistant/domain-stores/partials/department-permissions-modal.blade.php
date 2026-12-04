@@ -1,4 +1,6 @@
-@php($actions = \App\Portals\Assistant\AssistantDomainStorePermissions::ACTIONS)
+@php
+    $actions = \App\Portals\Assistant\AssistantDomainStorePermissions::ACTIONS;
+@endphp
 <div class="modal fade" id="assistant-department-permissions-modal" tabindex="-1" role="dialog" aria-labelledby="assistant-department-permissions-title">
     <div class="modal-dialog modal-lg" role="document">
         <div class="modal-content">
@@ -7,9 +9,15 @@
                 <h4 class="modal-title" id="assistant-department-permissions-title">{{ $t('operation_permissions.title') }}</h4>
             </div>
             <div class="modal-body">
-                <p class="text-muted">{{ $t('operation_permissions.edit_hint') }}</p>
-                <div class="table-responsive">
-                    <table class="table table-bordered table-hover">
+                <div class="department-permissions-help" id="assistant-department-permissions-help">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                    <div>
+                        <p>{{ $t('operation_permissions.edit_hint') }}</p>
+                        <p>{{ $t('operation_permissions.owner_hint') }}</p>
+                    </div>
+                </div>
+                <div class="department-permissions-scroll" role="region" tabindex="0" aria-labelledby="assistant-department-permissions-title" aria-describedby="assistant-department-permissions-help">
+                    <table class="table department-permissions-table">
                         <thead><tr>
                             <th scope="col">{{ $t('filters.department') }}</th>
                             @foreach ($actions as $action)
@@ -19,16 +27,37 @@
                         </tr></thead>
                         <tbody>
                             @forelse ($assistantChildDepartments as $department)
-                                @php($formId = 'assistant-department-permissions-'.$department->getKey())
-                                <tr>
+                                @php
+                                    $formId = 'assistant-department-permissions-'.$department->getKey();
+                                    $permissionValues = $departmentOperationPermissions[$department->getKey()] ?? [];
+                                    $editAllowed = $permissionValues['edit'] ?? true;
+                                @endphp
+                                <tr data-department-permissions-row>
                                     <th scope="row">{{ $department->name }}</th>
                                     @foreach ($actions as $action)
-                                        @php($allowed = $departmentOperationPermissions[$department->getKey()][$action] ?? true)
+                                        @php
+                                            $allowed = $permissionValues[$action] ?? true;
+                                            $isOwner = $action === 'assign_owner';
+                                            $linked = $isOwner && $editAllowed;
+                                            $hintId = $formId.'-owner-hint';
+                                        @endphp
                                         <td>
-                                            <select class="form-control input-sm" name="permissions[{{ $action }}]" form="{{ $formId }}" aria-label="{{ $department->name }} · {{ $t('operation_permissions.'.$action) }}">
-                                                <option value="1" @selected($allowed)>{{ $t('operation_permissions.allowed') }}</option>
-                                                <option value="0" @selected(!$allowed)>{{ $t('operation_permissions.disabled') }}</option>
-                                            </select>
+                                            <input type="hidden" name="permissions[{{ $action }}]" value="0" form="{{ $formId }}">
+                                            <label class="department-permissions-toggle">
+                                                <input type="checkbox" role="switch" name="permissions[{{ $action }}]" value="1" form="{{ $formId }}"
+                                                    data-permission-action="{{ $action }}"
+                                                    aria-label="{{ $department->name }} · {{ $t('operation_permissions.'.$action) }}"
+                                                    @if ($isOwner) aria-describedby="{{ $hintId }}" @endif
+                                                    @checked($allowed || $linked) @disabled($linked)>
+                                                <span class="department-permissions-track" aria-hidden="true"></span>
+                                                <span class="department-permissions-on" aria-hidden="true">{{ $t('operation_permissions.allowed') }}</span>
+                                                <span class="department-permissions-off" aria-hidden="true">{{ $t('operation_permissions.disabled') }}</span>
+                                            </label>
+                                            @if ($isOwner)
+                                                <span class="department-permissions-linked" data-owner-linked id="{{ $hintId }}" @if (!$linked) hidden @endif>
+                                                    <i class="fa fa-lock" aria-hidden="true"></i> {{ $t('operation_permissions.owner_linked') }}
+                                                </span>
+                                            @endif
                                         </td>
                                     @endforeach
                                     <td>
@@ -40,7 +69,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="7" class="text-muted">{{ $t('form.no_child_departments') }}</td></tr>
+                                <tr><td colspan="{{ count($actions) + 2 }}" class="text-muted">{{ $t('form.no_child_departments') }}</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -49,3 +78,21 @@
         </div>
     </div>
 </div>
+
+@push('scripts')
+<script>
+document.querySelectorAll('[data-department-permissions-row]').forEach(function (row) {
+    const edit = row.querySelector('[data-permission-action="edit"]');
+    const owner = row.querySelector('[data-permission-action="assign_owner"]');
+    const hint = row.querySelector('[data-owner-linked]');
+
+    edit.addEventListener('change', function () {
+        if (edit.checked) {
+            owner.checked = true;
+        }
+        owner.disabled = edit.checked;
+        hint.hidden = !edit.checked;
+    });
+});
+</script>
+@endpush

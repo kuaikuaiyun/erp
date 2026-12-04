@@ -1,0 +1,214 @@
+#assistant-department-permissions-modal .modal-dialog {
+    width: min(990px, calc(100% - 24px));
+    margin-inline: auto;
+}
+
+#assistant-department-permissions-modal .modal-content {
+    border: 1px solid #dce7ef;
+    border-radius: 10px;
+    box-shadow: 0 10px 36px #193b5433;
+}
+
+#assistant-department-permissions-modal .modal-header {
+    padding: 15px 18px;
+    border-radius: 10px 10px 0 0;
+    border-bottom: 1px solid #e4edf5;
+    background: #f6faff;
+    color: #24455b;
+}
+
+#assistant-department-permissions-modal .modal-title {
+    font-size: 17px;
+    font-weight: 600;
+}
+
+#assistant-department-permissions-modal .modal-body {
+    padding: 14px 16px 16px;
+}
+
+.department-permissions-help {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    margin-bottom: 12px;
+    padding: 9px 11px;
+    border: 1px solid #dceaf5;
+    border-radius: 6px;
+    background: #f3f8fd;
+    color: #496b85;
+    font-size: 12px;
+}
+
+.department-permissions-help p {
+    margin: 0;
+}
+
+.department-permissions-help p + p {
+    margin-top: 3px;
+}
+
+.department-permissions-scroll {
+    max-height: 56vh;
+    overflow: auto;
+    isolation: isolate;
+    border: 1px solid #dfeaf2;
+    border-radius: 6px;
+}
+
+.department-permissions-scroll .department-permissions-table {
+    min-width: 810px;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    color: #29475d;
+    font-size: 13px;
+}
+
+.department-permissions-table tr {
+    --permission-row-bg: #fff;
+}
+
+.department-permissions-table tbody tr:nth-child(even) {
+    --permission-row-bg: #f8fbfd;
+}
+
+.department-permissions-table tbody tr:focus-within,
+.department-permissions-table tbody tr:hover {
+    --permission-row-bg: #edf6fc;
+}
+
+.department-permissions-scroll .department-permissions-table :is(th, td) {
+    padding: 9px 8px;
+    border-top: 0;
+    border-bottom: 1px solid #e6eef5;
+    background: var(--permission-row-bg);
+    text-align: center;
+    vertical-align: middle;
+}
+
+.department-permissions-scroll .department-permissions-table thead th {
+    --permission-row-bg: #eaf3fa;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    white-space: nowrap;
+}
+
+.department-permissions-scroll .department-permissions-table :is(th, td):is(:first-child, :last-child) {
+    position: sticky;
+    z-index: 1;
+}
+
+.department-permissions-scroll .department-permissions-table thead th:is(:first-child, :last-child) {
+    z-index: 3;
+}
+
+.department-permissions-scroll .department-permissions-table th:first-child {
+    left: 0;
+    width: 150px;
+    padding-inline-start: 12px;
+    border-inline-end: 1px solid #dce7ef;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+.department-permissions-scroll .department-permissions-table :is(th, td):last-child {
+    right: 0;
+    width: 80px;
+    border-inline-start: 1px solid #dce7ef;
+}
+
+.department-permissions-scroll .department-permissions-table td[colspan] {
+    position: static;
+    width: auto;
+    border-inline-start: none;
+}
+
+.department-permissions-scroll .department-permissions-table tbody tr:last-child :is(th, td) {
+    border-bottom: 0;
+}
+
+.department-permissions-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    min-height: 30px;
+    color: #617487;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.department-permissions-toggle input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.department-permissions-track {
+    position: relative;
+    width: 30px;
+    height: 17px;
+    border-radius: 20px;
+    background: #8495a6;
+}
+
+.department-permissions-track::after {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #fff;
+    content: '';
+}
+
+.department-permissions-toggle input:checked ~ .department-permissions-track {
+    background: #227db3;
+}
+
+.department-permissions-toggle input:checked ~ .department-permissions-track::after {
+    transform: translateX(13px);
+}
+
+.department-permissions-toggle input:focus-visible ~ .department-permissions-track {
+    outline: 2px solid #1685bc;
+    outline-offset: 3px;
+}
+
+.department-permissions-toggle input:disabled ~ span {
+    cursor: default;
+}
+
+.department-permissions-toggle input:disabled ~ .department-permissions-track {
+    background: #617f97;
+}
+
+.department-permissions-on {
+    display: none;
+}
+
+.department-permissions-toggle input:checked ~ .department-permissions-on {
+    display: inline;
+    color: #245c82;
+}
+
+.department-permissions-toggle input:checked ~ .department-permissions-off {
+    display: none;
+}
+
+.department-permissions-linked {
+    display: block;
+    color: #61798e;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.department-permissions-linked[hidden] {
+    display: none;
+}

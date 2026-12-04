@@ -78,7 +78,7 @@ class DomainStoreController extends Controller
             );
         });
         $storeActions = $this->permissions->forUser($context['user']);
-        $canManageStoreOwnership = $storeActions['edit'] && $this->authorization->canAssignStoreOwners($context['user']);
+        $canManageStoreOwnership = $storeActions['assign_owner'] && $this->authorization->canAssignStoreOwners($context['user']);
         $canConfigureStoreOwnership = $this->authorization->canManageAllDomainStores($context['user']);
         $today = now('Asia/Shanghai')->toDateString();
         $domainRenewalReminderStores = $this->scopedStoreQuery($context['user'])
@@ -422,6 +422,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         $this->authorization->ensureCanManageQuickOptions($context['user']);
         $rawValue = $request->input('value');
 
@@ -455,6 +456,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         $this->authorization->ensureCanManageQuickOptions($context['user']);
         $rawValue = $request->input('value');
 
@@ -502,7 +504,7 @@ class DomainStoreController extends Controller
                 'email_purchased' => false,
             ]),
             'emailPurchaseStatus' => $this->emailPurchases->statusFor(null),
-            'canManageQuickOptions' => $this->authorization->canManageQuickOptions($context['user']),
+            'canManageQuickOptions' => $this->canManageStoreQuickOptions($context['user']),
             'formMode' => 'create',
             'modalForm' => $this->isModalFormRequest($request),
         ]);
@@ -858,7 +860,7 @@ class DomainStoreController extends Controller
             abort(403);
         }
 
-        $this->permissions->ensureAllowed($context['user'], 'edit');
+        $this->permissions->ensureAllowed($context['user'], 'assign_owner');
         abort_unless($this->authorization->canAssignStoreOwners($context['user']), 403);
         $validated = $request->validate([
             'selected_ids' => ['required', 'array', 'min:1', 'max:100'],
@@ -1077,7 +1079,7 @@ class DomainStoreController extends Controller
                 'html' => view('portals.assistant.domain-stores.partials.owner-history-cards', [
                     'domainStore' => $domainStore,
                     'ownerHistories' => $ownerHistories,
-                    'canManageOwnerHistoryTimes' => ($this->permissions->forUser($context['user'])['edit'])
+                    'canManageOwnerHistoryTimes' => ($this->permissions->forUser($context['user'])['assign_owner'])
                         && $this->authorization->canAssignStoreOwners($context['user']),
                 ])->render(),
             ]);
@@ -1096,7 +1098,7 @@ class DomainStoreController extends Controller
             abort(403);
         }
 
-        $this->permissions->ensureAllowed($context['user'], 'edit');
+        $this->permissions->ensureAllowed($context['user'], 'assign_owner');
         abort_unless($this->authorization->canAssignStoreOwners($context['user']), 403);
         $domainStore = $this->findAccessibleStoreOrFail($context['user'], $domainStore->getKey());
         abort_unless((int) $ownerHistory->assistant_domain_store_id === (int) $domainStore->getKey(), 404);
@@ -1438,7 +1440,8 @@ class DomainStoreController extends Controller
     /** @return array<string, mixed> */
     private function ownerAssignmentFormData(AdminUser $user, ?AssistantDomainStore $store = null): array
     {
-        $canAssignStoreOwner = $this->authorization->canAssignStoreOwners($user);
+        $canAssignStoreOwner = $this->authorization->canAssignStoreOwners($user)
+            && $this->permissions->forUser($user)['assign_owner'];
         $departments = $canAssignStoreOwner
             ? $this->assignableOperationDepartments($user)
             : collect();
@@ -1526,6 +1529,20 @@ class DomainStoreController extends Controller
         AdminUser $user,
         ?AssistantDomainStore $existingStore = null,
     ): ?int {
+        if (!$this->permissions->forUser($user)['assign_owner']) {
+            $request->validate([
+                'owner_user_id' => ['prohibited'],
+                'operation_department_id' => ['nullable', Rule::in(['reserve'])],
+                'owner_effective_at' => ['prohibited'],
+            ], [], [
+                'owner_user_id' => __('assistant.domain_stores.fields.owner_user'),
+                'operation_department_id' => __('assistant.domain_stores.fields.owner_operation_department'),
+                'owner_effective_at' => __('assistant.domain_stores.form.owner_effective_at'),
+            ]);
+
+            return $existingStore?->owner_user_id === null ? null : (int) $existingStore->owner_user_id;
+        }
+
         if (!$this->authorization->canAssignStoreOwners($user)) {
             if (!$existingStore?->owner_user_id) {
                 throw ValidationException::withMessages(['owner_user_id' => __('assistant.domain_stores.javascript.owner_choose_required')]);
@@ -1796,7 +1813,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->permissions->ensureAllowed($context['user'], 'edit');
+        $this->permissions->ensureAllowed($context['user'], 'assign_owner');
         abort_unless($this->authorization->canAssignStoreOwners($context['user']), 403);
         if ($clear) {
             throw ValidationException::withMessages(['owner_user_id' => __('assistant.domain_stores.javascript.owner_choose_required')]);
@@ -1956,6 +1973,12 @@ class DomainStoreController extends Controller
         return $data;
     }
 
+    private function canManageStoreQuickOptions(AdminUser $user): bool
+    {
+        return $this->authorization->canManageQuickOptions($user)
+            && $this->permissions->forUser($user)['edit'];
+    }
+
     /** @param array<string, mixed> $data */
     private function ensureQuickOptionValuesAreAllowed(
         array $data,
@@ -1965,7 +1988,7 @@ class DomainStoreController extends Controller
         bool $allowQuickOptionManagerCustomValues = true,
     ): void
     {
-        if ($allowQuickOptionManagerCustomValues && $this->authorization->canManageQuickOptions($user)) {
+        if ($allowQuickOptionManagerCustomValues && $this->canManageStoreQuickOptions($user)) {
             return;
         }
 

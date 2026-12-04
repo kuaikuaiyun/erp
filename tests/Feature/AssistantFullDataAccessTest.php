@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
 use App\Models\AssistantDomainStoreChangeLog;
+use App\Models\AssistantDomainStoreOwnerHistory;
 use App\Models\AssetResource;
 use App\Models\AssetCodexRenewal;
 use App\Models\AssetIpfoxyAccount;
@@ -12,7 +13,10 @@ use App\Models\Department;
 use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantDomainStorePermissions;
+use App\Portals\Assistant\AssistantDomainStoreHistoryService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
+use App\Portals\Assistant\AssistantStoreOwnerService;
+use App\Portals\Assistant\AssistantStoreOwnerTimelineService;
 use App\Portals\Assistant\Http\Controllers\DomainStoreController;
 use App\Portals\Assistant\Http\Controllers\FashionOperationReportController;
 use App\Portals\Assistant\Http\Controllers\FashionStoreAnalyticsController;
@@ -103,6 +107,11 @@ class AssistantFullDataAccessTest extends TestCase
     {
         $migration = require database_path('migrations/2026_12_04_000003_create_assistant_store_department_permissions.php');
         $migration->up();
+        DB::table('assistant_store_department_permissions')->insert([
+            'department_id' => 35, 'edit' => false, 'updated_by' => $this->user->getKey(),
+        ]);
+        $ownershipMigration = require database_path('migrations/2026_12_04_000004_add_assign_owner_to_assistant_store_department_permissions.php');
+        $ownershipMigration->up();
         $permissions = app(AssistantDomainStorePermissions::class);
         $defaults = array_fill_keys(AssistantDomainStorePermissions::ACTIONS, true);
         $disabled = array_fill_keys(AssistantDomainStorePermissions::ACTIONS, false);
@@ -112,6 +121,7 @@ class AssistantFullDataAccessTest extends TestCase
         $controller = app(DomainStoreController::class);
 
         $this->memberships([[4, 'deputy']]);
+        self::assertFalse($permissions->forConfiguration($this->user)[35]['assign_owner']);
         $settingsRequest = Request::create('/domain-stores/department-permissions/35', 'PUT', [
             'permissions' => array_fill_keys(AssistantDomainStorePermissions::ACTIONS, '0'),
         ]);
@@ -133,7 +143,7 @@ class AssistantFullDataAccessTest extends TestCase
             'create' => [], 'store' => [], 'import' => [], 'importTemplate' => [], 'export' => [],
             'edit' => [$sharedStore], 'update' => [$sharedStore], 'batchEdit' => [], 'updateBatch' => [],
             'checkBatch' => [], 'updateDomainRenewalReminder' => [$sharedStore],
-            'ownerOptions' => [], 'assignOwnerBatch' => [], 'clearOwnerBatch' => [],
+            'ownerOptions' => [], 'assignOwnerBatch' => [], 'clearOwnerBatch' => [], 'addQuickOption' => [], 'removeQuickOption' => [],
             'destroy' => [$sharedStore], 'destroyBatch' => [],
             'updateDepartmentOperationPermissions' => [35],
         ] as $method => $arguments) {
@@ -150,6 +160,121 @@ class AssistantFullDataAccessTest extends TestCase
         self::assertSame($defaults, $permissions->forUser($this->user));
         $this->user->systemAdministrator = false;
         self::assertSame([...$disabled, 'import' => true], $permissions->forUser($this->user));
+    }
+
+    public function test_store_ownership_can_be_granted_without_edit_and_keeps_the_store_scope(): void
+    {
+        foreach ([
+            '2026_12_04_000003_create_assistant_store_department_permissions.php',
+            '2026_12_04_000004_add_assign_owner_to_assistant_store_department_permissions.php',
+        ] as $migrationFile) {
+            (require database_path('migrations/'.$migrationFile))->up();
+        }
+        Schema::table('assistant_domain_stores', function (Blueprint $table): void {
+            $table->unsignedBigInteger('owner_user_id')->nullable();
+            $table->unsignedBigInteger('owner_operation_department_id')->nullable();
+            $table->unsignedBigInteger('last_operator_id')->nullable();
+            $table->string('last_operator_name')->nullable();
+        });
+        $permissions = app(AssistantDomainStorePermissions::class);
+        $disabled = array_fill_keys(AssistantDomainStorePermissions::ACTIONS, false);
+        $this->memberships([[35, 'manager']]);
+        $this->user->systemAdministrator = true;
+        $permissions->save($this->user, 35, [...$disabled, 'edit' => true]);
+        self::assertTrue($permissions->forConfiguration($this->user)[35]['assign_owner']);
+        $permissions->save($this->user, 35, [...$disabled, 'assign_owner' => true]);
+        $this->user->systemAdministrator = false;
+        self::assertSame([...$disabled, 'assign_owner' => true], $permissions->forUser($this->user));
+
+        DB::table('admin_roles')->insert(['id' => 100, 'name' => 'Operations', 'slug' => 'ops-root']);
+        $department = Department::query()->findOrFail(100);
+        $candidate = new AdminUser;
+        $candidate->forceFill(['name' => 'Operator', 'username' => 'operator'])->save();
+        $candidate->setRelation('departments', collect([$department]));
+
+        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
+            ->andReturn(['portal' => new Portal(['code' => 'zhuli']), 'user' => $this->user]);
+        $ownerService = $this->mock(AssistantStoreOwnerService::class);
+        $ownerService->shouldReceive('scopeMap')->andReturn([35 => [100]]);
+        $ownerService->shouldReceive('selectableScopeConfigurationDepartments')->andReturn(collect([$department]));
+        $ownerService->shouldReceive('eligibleUsersForOperationDepartment')->with(100)->andReturn(collect([$candidate]));
+
+        $timeline = $this->mock(AssistantStoreOwnerTimelineService::class);
+        $timeline->shouldReceive('ensureBaseline')->once()->andReturn(new \App\Models\AssistantDomainStoreOwnerHistory);
+        $timeline->shouldReceive('assign')->once()->andReturnUsing(function ($store, $owner, $operationDepartment) {
+            $store->owner_user_id = $owner->getKey();
+            $store->owner_operation_department_id = $operationDepartment->getKey();
+
+            return true;
+        });
+        $this->mock(AssistantDomainStoreHistoryService::class)->shouldReceive('recordUpdated')->once();
+        $controller = app(DomainStoreController::class);
+        $payload = ['selected_ids' => [3], 'operation_department_id' => 100, 'owner_user_id' => $candidate->getKey()];
+        $options = $controller->ownerOptions(Request::create('/domain-stores/owners/options', 'POST', $payload));
+        self::assertSame($candidate->getKey(), $options->getData(true)['users'][0]['id']);
+        self::assertSame(302, $controller->assignOwnerBatch(Request::create('/domain-stores/owners/assign', 'POST', $payload))->getStatusCode());
+        self::assertSame($candidate->getKey(), AssistantDomainStore::query()->findOrFail(3)->owner_user_id);
+
+        try {
+            $controller->assignOwnerBatch(Request::create('/domain-stores/owners/assign', 'POST', [...$payload, 'selected_ids' => [2]]));
+            self::fail('Assignment must reject stores outside the department scope.');
+        } catch (ValidationException $exception) {
+            self::assertArrayHasKey('selected_ids', $exception->errors());
+        }
+
+        $this->expectException(HttpException::class);
+        $controller->edit(Request::create('/domain-stores/3/edit'), AssistantDomainStore::query()->findOrFail(3));
+    }
+
+    public function test_store_ownership_permission_controls_all_history_time_edits(): void
+    {
+        foreach ([
+            '2026_12_04_000003_create_assistant_store_department_permissions.php',
+            '2026_12_04_000004_add_assign_owner_to_assistant_store_department_permissions.php',
+            '2026_10_30_000003_create_assistant_domain_store_owner_histories.php',
+        ] as $migrationFile) {
+            (require database_path('migrations/'.$migrationFile))->up();
+        }
+        Schema::create('assistant_domain_store_change_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('domain_store_id');
+            $table->timestamps();
+        });
+        DB::table('assistant_store_department_permissions')->insert([
+            'department_id' => 35, 'edit' => false, 'assign_owner' => true, 'updated_by' => $this->user->getKey(),
+        ]);
+        $this->memberships([[35, 'manager']]);
+        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
+            ->andReturn(['portal' => new Portal(['code' => 'zhuli']), 'user' => $this->user]);
+        $timeline = $this->mock(AssistantStoreOwnerTimelineService::class);
+        $timeline->shouldReceive('reschedule')->twice();
+        $controller = app(DomainStoreController::class);
+        $store = AssistantDomainStore::query()->findOrFail(3);
+        $histories = collect(['baseline', 'assigned'])->map(
+            fn (string $event, int $index) => AssistantDomainStoreOwnerHistory::query()->create([
+                'assistant_domain_store_id' => $store->getKey(),
+                'event' => $event,
+                'effective_from' => '2026-01-0'.($index + 1).' 00:00:00',
+            ]),
+        );
+
+        $historyRequest = Request::create('/domain-stores/3/history', 'GET', ['scope' => 'owner']);
+        $html = $controller->history($historyRequest, $store)->getData(true)['html'];
+        self::assertSame(2, substr_count($html, 'data-owner-history-time-form'));
+
+        $updateRequest = Request::create('/domain-stores/3/owner-histories/effective-time', 'PATCH', [
+            'effective_from' => '2025-12-31T12:00',
+        ]);
+        foreach ($histories as $history) {
+            self::assertSame(200, $controller->updateOwnerHistoryEffectiveTime($updateRequest, $store, $history)->getStatusCode());
+        }
+
+        DB::table('assistant_store_department_permissions')->where('department_id', 35)->update(['assign_owner' => false]);
+        $html = $controller->history($historyRequest, $store)->getData(true)['html'];
+        self::assertStringNotContainsString('data-owner-history-time-form', $html);
+
+        $this->expectException(HttpException::class);
+        $controller->updateOwnerHistoryEffectiveTime($updateRequest, $store, $histories->first());
     }
 
     public function test_child_managers_and_deputies_are_scoped_across_domain_stores_shopify_and_assets(): void

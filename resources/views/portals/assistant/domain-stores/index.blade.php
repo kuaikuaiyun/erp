@@ -11,7 +11,7 @@
         ->except(['per_page'])
         ->contains(static fn (mixed $value): bool => is_array($value) ? $value !== [] : $value !== '');
     $unmatchedFilterValue = '__unmatched__';
-    $canSelectStores = $storeActions['edit'] || $storeActions['delete'] || $storeActions['export'];
+    $canSelectStores = $canManageStoreOwnership || $storeActions['edit'] || $storeActions['delete'] || $storeActions['export'];
     $javascriptTranslations = [
         'clickToCopy' => $t('javascript.click_to_copy'),
         'copied' => $t('javascript.copied'),
@@ -149,6 +149,9 @@
 @endphp
 
 @push('styles')
+    @if ($canManageDepartmentAccess)
+        <link rel="stylesheet" href="{{ asset('css/assistant-domain-store-permissions.css') }}?v=20261204-1">
+    @endif
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-20261008-5.css">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-index-20261009-1.css">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-20261010-2.css?v=20261011-1">
@@ -159,7 +162,7 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-1.css?v=20261102-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-form-20261021-1.css?v=20261021-3">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.css?v=20261023-1">
-    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-template-controls.css') }}?v=20261203-4">
+    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-template-controls.css') }}?v=20261204-1">
     <style>
         .assistant-domain-stores-table tbody tr.assistant-shop-status-stopped > td {
             background-color: #f8d7da !important;
@@ -487,7 +490,7 @@
                         <th class="assistant-payment-card-column" data-column-key="payment_card">{{ $t('fields.payment_card_short') }}</th>
                         <th class="assistant-operator-column" data-column-key="last_operator_name">{{ $t('fields.last_operator') }}</th>
                         <th class="assistant-operation-time-column" data-column-key="updated_at">{{ $t('fields.operation_time') }}</th>
-                        <th class="assistant-action-column" data-column-key="actions" data-column-resizable="false">{{ $t('fields.action') }}</th>
+                        <th class="assistant-action-column" data-column-key="actions" data-column-resizable="false"><span>{{ $t('fields.action') }}</span></th>
                     </tr>
                     </thead>
                     <tbody>
@@ -554,29 +557,37 @@
                             <td><span class="assistant-field-value">{{ $store->last_operator_name ?: $t('common.empty') }}</span></td>
                             <td><span class="assistant-field-value">{{ $store->updated_at?->timezone('Asia/Shanghai')->format('Y-m-d H:i') }}</span></td>
                             <td class="assistant-actions">
-                                <button type="button" class="btn btn-default btn-xs assistant-history-trigger" data-toggle="modal" data-target="#assistant-history-modal" data-history-url="{{ route('assistant.domain-stores.history', $store) }}" data-shop-name="{{ $store->shop_name }}"><i class="fa fa-history"></i> {{ $t('common.history') }}</button>
-                                @if ($storeActions['edit'])
-                                    <a href="{{ route('assistant.domain-stores.edit', $store) }}" class="btn btn-primary btn-xs assistant-editor-trigger" data-loading="off" data-editor-title="{{ $t('edit_title') }} · {{ $store->shop_name }}"><i class="fa fa-pencil"></i> {{ $t('common.edit') }}</a>
-                                    @if ($store->domain_expires_at)
-                                        <form method="post" action="{{ route('assistant.domain-stores.domain-renewal-reminder.update', $store) }}" class="assistant-domain-renewal-form" data-domain-renewal-form data-domain="{{ $store->domain ?: $store->shop_name }}" data-exempt="{{ $store->domain_renewal_reminder_exempt ? '0' : '1' }}">
-                                            @csrf
-                                            @method('PATCH')
-                                            <input type="hidden" name="exempt" value="{{ $store->domain_renewal_reminder_exempt ? '0' : '1' }}">
-                                            <input type="hidden" name="reason" value="">
-                                            <button type="submit" class="btn {{ $store->domain_renewal_reminder_exempt ? 'btn-default' : 'btn-warning' }} btn-xs">
-                                                <i class="fa {{ $store->domain_renewal_reminder_exempt ? 'fa-bell' : 'fa-bell-slash' }}"></i>
-                                                {{ $store->domain_renewal_reminder_exempt ? '恢复续费提醒' : '无需续费' }}
-                                            </button>
-                                        </form>
+                                <div class="assistant-row-actions">
+                                    <div class="assistant-row-action-group">
+                                        <button type="button" class="btn btn-default btn-xs assistant-history-trigger" data-toggle="modal" data-target="#assistant-history-modal" data-history-url="{{ route('assistant.domain-stores.history', $store) }}" data-shop-name="{{ $store->shop_name }}"><i class="fa fa-history"></i> {{ $t('common.history') }}</button>
+                                        @if ($storeActions['edit'])
+                                            <a href="{{ route('assistant.domain-stores.edit', $store) }}" class="btn btn-primary btn-xs assistant-editor-trigger" data-loading="off" data-editor-title="{{ $t('edit_title') }} · {{ $store->shop_name }}"><i class="fa fa-pencil"></i> {{ $t('common.edit') }}</a>
+                                        @endif
+                                    </div>
+                                    @if (($storeActions['edit'] && $store->domain_expires_at) || $storeActions['delete'])
+                                        <div class="assistant-row-action-group">
+                                            @if ($storeActions['edit'] && $store->domain_expires_at)
+                                                <form method="post" action="{{ route('assistant.domain-stores.domain-renewal-reminder.update', $store) }}" class="assistant-domain-renewal-form" data-domain-renewal-form data-domain="{{ $store->domain ?: $store->shop_name }}" data-exempt="{{ $store->domain_renewal_reminder_exempt ? '0' : '1' }}">
+                                                    @csrf
+                                                    @method('PATCH')
+                                                    <input type="hidden" name="exempt" value="{{ $store->domain_renewal_reminder_exempt ? '0' : '1' }}">
+                                                    <input type="hidden" name="reason" value="">
+                                                    <button type="submit" class="btn {{ $store->domain_renewal_reminder_exempt ? 'btn-default' : 'btn-warning' }} btn-xs">
+                                                        <i class="fa {{ $store->domain_renewal_reminder_exempt ? 'fa-bell' : 'fa-bell-slash' }}"></i>
+                                                        {{ $t($store->domain_renewal_reminder_exempt ? 'common.restore_renewal_reminder' : 'common.no_renewal_needed') }}
+                                                    </button>
+                                                </form>
+                                            @endif
+                                            @if ($storeActions['delete'])
+                                                <form method="post" action="{{ route('assistant.domain-stores.destroy', $store) }}" class="assistant-delete-form">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-danger btn-xs" data-shop-name="{{ $store->shop_name }}"><i class="fa fa-trash"></i> {{ $t('common.delete') }}</button>
+                                                </form>
+                                            @endif
+                                        </div>
                                     @endif
-                                @endif
-                                @if ($storeActions['delete'])
-                                    <form method="post" action="{{ route('assistant.domain-stores.destroy', $store) }}" class="assistant-delete-form">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-danger btn-xs" data-shop-name="{{ $store->shop_name }}"><i class="fa fa-trash"></i> {{ $t('common.delete') }}</button>
-                                    </form>
-                                @endif
+                                </div>
                             </td>
                         </tr>
                         <tr class="assistant-store-note-row @if($store->shop_status === \App\Models\AssistantDomainStore::SHOP_STATUS_STOPPED) assistant-shop-status-stopped @elseif($store->shop_status === \App\Models\AssistantDomainStore::SHOP_STATUS_ABANDONED) assistant-shop-status-abandoned @endif">
@@ -872,7 +883,7 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-batch-access-20261020-2.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-batch-editor-20261010-2.js?v=20261021-2"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-check-20261007-3.js"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-resize-20261008-1.js?v=20261130-2"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-resize-20261008-1.js?v=20261204-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-access-guide-20261009-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-quick-options-20261008-2.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>

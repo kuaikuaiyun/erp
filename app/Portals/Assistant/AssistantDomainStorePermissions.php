@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 final class AssistantDomainStorePermissions
 {
-    public const ACTIONS = ['create', 'import', 'export', 'edit', 'delete'];
+    public const ACTIONS = ['create', 'import', 'export', 'edit', 'assign_owner', 'delete'];
 
     public function __construct(private readonly AssistantPortalAuthorizationService $authorization) {}
 
@@ -64,6 +64,8 @@ final class AssistantDomainStorePermissions
         foreach (self::ACTIONS as $action) {
             $values[$action] = (bool) ($row?->{$action} ?? true);
         }
+        // Older records inherit the previous edit-based ownership permission.
+        $values['assign_owner'] = $values['edit'] || (bool) ($row?->assign_owner ?? false);
 
         return $values;
     }
