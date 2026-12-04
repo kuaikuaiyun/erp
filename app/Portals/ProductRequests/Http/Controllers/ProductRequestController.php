@@ -1705,6 +1705,30 @@ class ProductRequestController extends Controller
         return $this->modalSuccess($request, __('product_requests.procurement.draft_saved'), 'product-requests.procurement.index');
     }
 
+    /** 清空当前登录人员为该商品信息检验保存的草稿，不影响正式记录与其他人员草稿。 */
+    public function procurementDraftDestroy(Request $request, ProductRequest $productRequest): Response|RedirectResponse
+    {
+        $context = $this->portalContext($request, ProductRequestAccessService::PROCUREMENT_PORTAL_CODE);
+        if ($context instanceof Response) {
+            return $context;
+        }
+
+        $user = $context['user'];
+        abort_unless($this->access->canInspectProcurement($user), 403);
+        abort_unless($this->access->canViewInspectionRequest($productRequest, $user), 403);
+
+        $draft = $this->resolveProcurementDraft($productRequest, $user);
+        if ($draft) {
+            $this->deleteDraft($draft);
+        }
+
+        return $this->modalSuccess(
+            $request,
+            __('product_requests.procurement.draft_cleared'),
+            'product-requests.procurement.index',
+        );
+    }
+
     private function resolveProcurementDraft(ProductRequest $productRequest, AdminUser $user): ?ProductRequestDraft
     {
         return ProductRequestDraft::query()

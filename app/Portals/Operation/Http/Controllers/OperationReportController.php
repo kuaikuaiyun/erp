@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantAdvertisingMedia;
 use App\Models\AssistantAdvertisingAgency;
+use App\Models\AssistantAdvertisingAccount;
 use App\Models\AssistantDomainStore;
 use App\Models\Department;
 use App\Models\OperationReport;
@@ -512,6 +513,7 @@ class OperationReportController extends Controller
                 'agency' => (string) ($row['agency'] ?? ''),
                 'media_source' => (string) ($row['media_source'] ?? ''),
                 'assistant_domain_store_id' => $row['assistant_domain_store_id'] ?? null,
+                'timezone' => (string) ($row['timezone'] ?? ''),
                 'account_name' => (string) ($row['account_name'] ?? ''),
                 'account_number' => (string) ($row['account_number'] ?? ''),
             ])->values()->all()
@@ -541,6 +543,18 @@ class OperationReportController extends Controller
             'advertisingAgencyNames' => AssistantAdvertisingAgency::enabledNames($advertisingAssistantDepartmentIds),
             'advertisingAgencyGroups' => $this->advertisingAgencyGroups($advertisingAssistantDepartmentIds),
             'operatorStores' => AssistantDomainStore::query()->where('owner_user_id', $operatorId)->whereNotNull('domain')->where('domain', '!=', '')->orderBy('domain')->get(['id','domain','shop_name']),
+            'advertisingTimezoneOptions' => $this->timezoneOptions(),
+            'advertisingAccountDefaults' => AssistantAdvertisingAccount::query()
+                ->whereIn('assistant_department_id', $advertisingAssistantDepartmentIds)
+                ->where('operator_user_id', $operatorId)
+                ->where('is_enabled', true)
+                ->get(['account_number', 'agency', 'media', 'account_name', 'timezone'])
+                ->mapWithKeys(fn ($account) => [trim((string) $account->account_number) => [
+                    'agency' => (string) $account->agency,
+                    'media' => (string) $account->media,
+                    'account_name' => (string) $account->account_name,
+                    'timezone' => (string) $account->timezone,
+                ]])->all(),
             'appLovinStoreBindings' => app(AppLovinAccountStoreBindingService::class)->numberStoreMap(),
             'isBoss' => $isBoss, 'canReview' => $canReview,
             'canEditReport' => true, 'history' => $history,
@@ -809,12 +823,15 @@ class OperationReportController extends Controller
             'ads.*.agency' => ['required', 'string', Rule::in(array_keys($agencyOptions))],
             'ads.*.account_name' => ['required', 'string', 'max:191'],
             'ads.*.account_number' => ['required', 'string', 'max:191', 'regex:/^\d+(?:-\d+)*$/'],
-            'ads.*.assistant_domain_store_id' => ['nullable', 'integer'],
+            'ads.*.assistant_domain_store_id' => ['required', 'integer'],
+            'ads.*.timezone' => ['required', Rule::in(array_keys($this->timezoneOptions()))],
             'ads.*.book_spend' => ['required', 'numeric', 'min:0'],
             // The coefficient is derived from the selected advertising agency on the server.
             // Reused rows do not submit it until the browser has re-rendered the agency option.
             'ads.*.settlement_coefficient' => ['nullable', 'numeric', 'min:0'],
             'ads.*.existing_screenshot' => ['nullable', 'string', 'max:500', 'regex:/^operation-reports\/ads\/[A-Za-z0-9._-]+$/'],
+        ], [
+            'ads.*.timezone.required' => '请选择广告账号时区。',
         ]);
         $operatorId = $isBoss && ! empty($validated['operator_user_id'])
             ? (int) $validated['operator_user_id'] : (int) $user->getKey();
@@ -855,11 +872,8 @@ class OperationReportController extends Controller
             if ($mediaSource === '') {
                 throw ValidationException::withMessages(['ads.'.$index.'.agency' => '该广告代理尚未关联广告社媒，请先到助理系统中设置。']);
             }
-            $store = null;
-            if (mb_strtolower($mediaSource) === 'applovin') {
-                $store = AssistantDomainStore::query()->whereKey((int) ($ad['assistant_domain_store_id'] ?? 0))->where('owner_user_id', $operatorId)->first();
-                if (! $store) throw ValidationException::withMessages(['ads.'.$index.'.assistant_domain_store_id' => '选择 AppLovin 时必须选择该运营已绑定的店铺域名。']);
-            }
+            $store = AssistantDomainStore::query()->whereKey((int) ($ad['assistant_domain_store_id'] ?? 0))->where('owner_user_id', $operatorId)->first();
+            if (! $store) throw ValidationException::withMessages(['ads.'.$index.'.assistant_domain_store_id' => '每个广告账号都必须选择该运营已绑定的店铺。']);
             $ads[] = [
                 'agency_id' => (int) $ad['agency'],
                 'media_id' => (int) ($agencyMediaIds[$ad['agency']] ?? 0),
@@ -869,6 +883,7 @@ class OperationReportController extends Controller
                 'account_number' => trim((string) ($ad['account_number'] ?? '')),
                 'assistant_domain_store_id' => $store?->getKey(),
                 'store_domain' => $store?->domain,
+                'timezone' => $ad['timezone'] ?? null,
                 'book_spend' => round($bookSpend, 4),
                 'settlement_coefficient' => round($coefficient, 4),
                 'handling_fee' => round($handlingFee, 4),
@@ -908,6 +923,21 @@ class OperationReportController extends Controller
             ];
         if ($editingReport) $editingReport->update($values);
         else OperationReport::query()->create($values);
+        foreach ($ads as $row) {
+            $agency = AssistantAdvertisingAgency::query()->with('advertisingMedia')->find($row['agency_id'] ?? null);
+            if (! $agency) continue;
+            $assistantProjectId = \App\Models\AssistantProject::query()->where('assistant_department_id', $agency->assistant_department_id)->whereRaw('LOWER(TRIM(name)) = ?', ['shopify订阅'])->value('id');
+            $existingAccount = AssistantAdvertisingAccount::query()->where('assistant_department_id', $agency->assistant_department_id)->where('account_number', trim((string) $row['account_number']))->first();
+            AssistantAdvertisingAccount::query()->updateOrCreate(
+                ['assistant_department_id' => $agency->assistant_department_id, 'account_number' => trim((string) $row['account_number'])],
+                ['project_id' => $assistantProjectId ?: $existingAccount?->project_id, 'advertising_agency_id' => $agency->id, 'advertising_media_id' => $agency->advertising_media_id,
+                    'agency' => $agency->name, 'media' => $agency->advertisingMedia?->name ?: $row['media_source'],
+                    'account_name' => trim((string) $row['account_name']),
+                    'assistant_domain_store_id' => (int) $row['assistant_domain_store_id'], 'store_domain' => $row['store_domain'],
+                    'timezone' => ($row['timezone'] ?? null) ?: $existingAccount?->timezone, 'operator_user_id' => $operatorId,
+                    'operation_department_id' => $operationDepartment->getKey(), 'is_enabled' => true]
+            );
+        }
         foreach (collect($ads)->where(fn ($row) => mb_strtolower(trim((string) ($row['media_source'] ?? ''))) === 'applovin') as $row) {
             app(AppLovinAccountStoreBindingService::class)->bind(
                 (string) $row['account_number'], (int) $row['assistant_domain_store_id'], (int) $user->getKey()
