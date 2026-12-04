@@ -24,6 +24,8 @@ use Illuminate\Validation\ValidationException;
 
 class DepartmentController extends Controller
 {
+    private const SHARED_BINDABLE_DEPARTMENT_NAMES = ['刷单备用部门'];
+
     public function __construct(
         private readonly DepartmentOrganizationService $organization,
         private readonly DepartmentAuthorizationService $authorization,
@@ -85,6 +87,11 @@ class DepartmentController extends Controller
 
         $bindingConflicts = collect($selectedByBusinessDepartment)
             ->filter(fn (array $departmentIds): bool => count(array_unique($departmentIds)) > 1)
+            ->reject(function (array $assistantDepartmentIds, int $businessDepartmentId) use ($businessDepartments): bool {
+                $businessName = trim((string) ($businessDepartments->firstWhere('id', $businessDepartmentId)?->name ?? ''));
+
+                return in_array($businessName, self::SHARED_BINDABLE_DEPARTMENT_NAMES, true);
+            })
             ->map(function (array $assistantDepartmentIds, int $businessDepartmentId) use ($assistantDepartments, $businessDepartments): string {
                 $businessName = $businessDepartments->firstWhere('id', $businessDepartmentId)?->name ?: 'ID '.$businessDepartmentId;
                 $assistantNames = collect(array_unique($assistantDepartmentIds))
