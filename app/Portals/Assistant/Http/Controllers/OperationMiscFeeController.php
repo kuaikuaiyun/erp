@@ -33,9 +33,12 @@ class OperationMiscFeeController extends Controller
         $validated = $request->validate([
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
-            'project_code' => ['nullable', Rule::in($projects->keys()->all())],
-            'department_id' => ['nullable', 'integer'],
-            'operator_id' => ['nullable', 'integer'],
+            'project_codes' => ['nullable', 'array'],
+            'project_codes.*' => ['string', 'distinct', Rule::in($projects->keys()->all())],
+            'department_ids' => ['nullable', 'array'],
+            'department_ids.*' => ['integer', 'distinct'],
+            'operator_ids' => ['nullable', 'array'],
+            'operator_ids.*' => ['integer', 'distinct'],
             'per_page' => ['nullable', Rule::in(['20', '50', '100'])],
         ]);
         $dateFrom = $validated['date_from'] ?? now('Asia/Shanghai')->startOfMonth()->toDateString();
@@ -54,9 +57,9 @@ class OperationMiscFeeController extends Controller
         $feeQuery = AssistantOperationMiscFee::query()->with(['operator.departments:id,name', 'updater:id,name'])
             ->whereBetween('fee_date', [$dateFrom, $dateTo])
             ->whereHas('operator.departments', fn (Builder $query) => $query->whereIn('admin_roles.id', $departmentIds))
-            ->when(!empty($validated['project_code']), fn (Builder $query) => $query->where('project_code', $validated['project_code']))
-            ->when(!empty($validated['department_id']), fn (Builder $query) => $query->whereHas('operator.departments', fn (Builder $departments) => $departments->where('admin_roles.id', (int) $validated['department_id'])))
-            ->when(!empty($validated['operator_id']), fn (Builder $query) => $query->where('operator_user_id', (int) $validated['operator_id']));
+            ->when(!empty($validated['project_codes']), fn (Builder $query) => $query->whereIn('project_code', $validated['project_codes']))
+            ->when(!empty($validated['department_ids']), fn (Builder $query) => $query->whereHas('operator.departments', fn (Builder $departments) => $departments->whereIn('admin_roles.id', $validated['department_ids'])))
+            ->when(!empty($validated['operator_ids']), fn (Builder $query) => $query->whereIn('operator_user_id', $validated['operator_ids']));
         $totals = (clone $feeQuery)->toBase()->selectRaw('COUNT(*) total, COALESCE(SUM(amount_rmb),0) rmb, COALESCE(SUM(amount_usd),0) usd')->first();
         $fees = $feeQuery->orderByDesc('fee_date')->orderByDesc('id')
             ->paginate((int) ($validated['per_page'] ?? 20))->withQueryString();
