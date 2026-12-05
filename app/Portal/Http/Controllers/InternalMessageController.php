@@ -36,7 +36,7 @@ class InternalMessageController extends Controller
     {
         $context = $this->senderContext($request);
         if ($context instanceof Response) return $context;
-        $recipients = $this->operationUsers();
+        $canSend = $context['user']->isAdministrator();
         $messages = InternalMessage::query()
             ->where('sender_portal_code', $context['portal']->code)
             ->with(['images', 'recipients.recipientUser'])
@@ -46,7 +46,8 @@ class InternalMessageController extends Controller
         return view('portal.internal-messages.index', [
             'portal' => $context['portal']->loadMissing('menus'),
             'user' => $context['user'],
-            'recipients' => $recipients,
+            'canSend' => $canSend,
+            'recipients' => $canSend ? $this->operationUsers() : collect(),
             'messages' => $messages,
         ]);
     }
@@ -55,6 +56,7 @@ class InternalMessageController extends Controller
     {
         $context = $this->senderContext($request);
         if ($context instanceof Response) abort($context->getStatusCode());
+        abort_unless($context['user']->isAdministrator(), 403);
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:150'],
             'content' => ['nullable', 'string', 'max:10000', 'required_without:images'],

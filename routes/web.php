@@ -559,6 +559,10 @@ Route::post('/orders/export', [LogisticsOrderController::class, 'export'])->name
 Route::get('/orders/refund-import-template', [LogisticsOrderController::class, 'refundImportTemplate'])->name('logistics.orders.refund-import-template');
 Route::post('/orders/import-refunds', [LogisticsOrderController::class, 'importRefunds'])->name('logistics.orders.import-refunds');
 Route::get('/orders/refund-import-errors/{token}', [LogisticsOrderController::class, 'refundImportErrors'])->name('logistics.orders.refund-import-errors');
+Route::get('/orders/manual-delivery/template', [LogisticsOrderController::class, 'manualDeliveryTemplate'])->name('logistics.orders.manual-delivery.template');
+Route::post('/orders/manual-delivery/preview', [LogisticsOrderController::class, 'previewManualDelivery'])->name('logistics.orders.manual-delivery.preview');
+Route::post('/orders/manual-delivery/confirm/{token}', [LogisticsOrderController::class, 'confirmManualDelivery'])->whereUuid('token')->name('logistics.orders.manual-delivery.confirm');
+Route::delete('/orders/{order}/manual-delivery', [LogisticsOrderController::class, 'clearManualDelivery'])->whereNumber('order')->name('logistics.orders.manual-delivery.clear');
 Route::post('/orders/sync-tracking', [LogisticsOrderController::class, 'syncTracking'])->name('logistics.orders.sync-tracking');
 Route::get('/orders/tracking-sync-batches/{batch}/progress', [LogisticsOrderController::class, 'trackingProgress'])->name('logistics.orders.tracking-progress');
 Route::post('/orders/assign-store', [LogisticsOrderController::class, 'assignStore'])->name('logistics.orders.assign-store');

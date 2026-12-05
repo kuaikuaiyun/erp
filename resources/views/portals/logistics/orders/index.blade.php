@@ -54,6 +54,7 @@
         @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
         @if($errors->has('scope'))<div class="alert alert-danger">{{ $errors->first('scope') }}</div>@endif
         @if($errors->has('refund_file'))<div class="alert alert-danger">{{ $errors->first('refund_file') }}</div>@endif
+        @if($errors->has('tracking_file'))<div class="alert alert-danger">{{ $errors->first('tracking_file') }}</div>@endif
         @if($activeTrackingBatch)
             @php
                 $trackingProgress = $activeTrackingBatch->progressPayload();
@@ -118,6 +119,14 @@
                         <div><label class="orders-field-label" for="orders-filter-collection_account_email">{{ __('logistics.orders.list.field_collection_account_email') }}</label><input class="form-control" name="collection_account_email" id="orders-filter-collection_account_email" value="{{ $filters['collection_account_email'] }}" placeholder="{{ __('logistics.orders.list.placeholder_collection_account_email') }}"></div>
                         <div><label class="orders-field-label" for="orders-filter-logistics_status">{{ __('logistics.orders.list.field_logistics_status') }}</label><select class="form-control" name="logistics_status" id="orders-filter-logistics_status"><option value="">{{ __('logistics.orders.list.choose_status') }}</option>@foreach($trackingOptions as $value)<option value="{{ $value }}" @selected($filters['logistics_status'] === $value)>{{ $value }}</option>@endforeach</select></div>
                         <div><label class="orders-field-label" for="orders-filter-data_status">{{ __('logistics.orders.list.field_data_status') }}</label><select class="form-control" name="data_status" id="orders-filter-data_status"><option value="">{{ __('logistics.orders.list.choose_data_status') }}</option>@foreach($statusOptions as $value)<option value="{{ $value }}" @selected($filters['data_status'] === $value)>{{ $value }}</option>@endforeach</select></div>
+                        <div>
+                            <label class="orders-field-label" for="orders-filter-manual-delivery">{{ __('logistics.manual_delivery.label') }}</label>
+                            <select class="form-control" name="manual_delivery" id="orders-filter-manual-delivery">
+                                <option value="">{{ __('logistics.common.all') }}</option>
+                                <option value="yes" @selected(($filters['manual_delivery'] ?? '') === 'yes')>{{ __('logistics.manual_delivery.marked') }}</option>
+                                <option value="no" @selected(($filters['manual_delivery'] ?? '') === 'no')>{{ __('logistics.manual_delivery.unmarked') }}</option>
+                            </select>
+                        </div>
                     </div>
                     <div class="orders-filter-dates">
                         <div><label class="orders-field-label" id="orders-filter-refunded">{{ __('logistics.orders.list.field_refunded') }}</label><div class="flt-time-range" role="group" aria-labelledby="orders-filter-refunded"><input type="date" class="form-control" name="refunded_from" value="{{ $filters['refunded_from'] }}" aria-label="{{ __('logistics.orders.list.date_from') }}"><input type="date" class="form-control" name="refunded_to" value="{{ $filters['refunded_to'] }}" aria-label="{{ __('logistics.orders.list.date_to') }}"></div></div>
@@ -152,6 +161,7 @@
                     <a class="flt-btn flt-primary" href="{{ route('logistics.orders.create') }}"><i class="fa fa-plus"></i> {{ __('logistics.orders.manual.title') }}</a>
                     <button class="flt-btn" type="button" data-toggle="modal" data-target="#logistics-order-export-modal"><i class="fa fa-download"></i> {{ __('logistics.orders.list.export') }}</button>
                     <button class="flt-btn" type="button" data-toggle="modal" data-target="#logistics-refund-import-modal"><i class="fa fa-upload"></i> {{ __('logistics.refund_import.open_button') }}</button>
+                    <button class="flt-btn" type="button" data-toggle="modal" data-target="#logistics-manual-delivery-modal"><i class="fa fa-upload" aria-hidden="true"></i> {{ __('logistics.manual_delivery.import') }}</button>
                     <button class="flt-btn" type="submit" form="tracking-sync-form" id="tracking-sync-button" disabled><i class="fa fa-truck"></i> {{ __('logistics.tracking.batch_sync') }}</button>
                 </div>
             </div>
@@ -314,7 +324,27 @@
                             </td>
                             <td>{{ $display($order->transaction_id) }}</td><td class="logistics-payment-reference-cell" title="{{ $paymentReferenceTitle }}"><span>{{ $display($primaryPaymentReference) }}</span>@if($upsellReferenceCount > 0)<small>{{ __('logistics.payment_references.upsell_count', ['count' => $upsellReferenceCount]) }}</small>@endif</td>
                             <td class="logistics-buyer-information"><div class="logistics-buyer-information-line"><span class="logistics-buyer-information-label">{{ __('logistics.orders.buyer_identifiers.name') }}</span><span class="logistics-buyer-information-value" title="{{ $display($order->buyer_name) }}">{{ $display($order->buyer_name) }}</span></div><div class="logistics-buyer-information-line"><span class="logistics-buyer-information-label">{{ __('logistics.orders.buyer_identifiers.email') }}</span><span class="logistics-buyer-information-value" title="{{ $display($order->buyer_email) }}">{{ $display($order->buyer_email) }}</span></div><div class="logistics-buyer-information-line"><span class="logistics-buyer-information-label">{{ __('logistics.orders.buyer_identifiers.destination') }}</span><span class="logistics-buyer-information-value" title="{{ $display($order->destination) }}">{{ $display($order->destination) }}</span></div></td>
-                            <td class="logistics-shipping-information"><div class="logistics-shipping-information-line"><span class="logistics-shipping-information-label">{{ __('logistics.orders.shipping_identifiers.company') }}</span><span class="logistics-shipping-information-value" title="{{ $display($order->shipping_company) }}">{{ $display($order->shipping_company) }}</span></div><div class="logistics-shipping-information-line"><span class="logistics-shipping-information-label">{{ __('logistics.orders.shipping_identifiers.tracking_number') }}</span><span class="logistics-shipping-information-value" title="{{ $display($order->tracking_number) }}">{{ $display($order->tracking_number) }}</span></div><div class="logistics-shipping-information-line"><span class="logistics-shipping-information-label">{{ __('logistics.orders.shipping_identifiers.status') }}</span><span class="logistics-shipping-information-value"><span class="label {{ $order->logisticsStatusClass() }} logistics-tag">{{ $order->logistics_status }}</span></span></div></td>
+                            <td class="logistics-shipping-information">
+                                <div class="logistics-shipping-information-line"><span class="logistics-shipping-information-label">{{ __('logistics.orders.shipping_identifiers.company') }}</span><span class="logistics-shipping-information-value" title="{{ $display($order->shipping_company) }}">{{ $display($order->shipping_company) }}</span></div>
+                                <div class="logistics-shipping-information-line"><span class="logistics-shipping-information-label">{{ __('logistics.orders.shipping_identifiers.tracking_number') }}</span><span class="logistics-shipping-information-value" title="{{ $display($order->tracking_number) }}">{{ $display($order->tracking_number) }}</span></div>
+                                <div class="logistics-shipping-information-line">
+                                    <span class="logistics-shipping-information-label">{{ __('logistics.orders.shipping_identifiers.status') }}</span>
+                                    <span class="logistics-shipping-information-value">
+                                        <span class="label {{ $order->logisticsStatusClass() }} logistics-tag">{{ $order->logistics_status }}</span>
+                                        @if($order->manual_delivery_marked_at !== null)
+                                            <span class="label label-info logistics-tag">{{ __('logistics.manual_delivery.label') }}</span>
+                                        @endif
+                                    </span>
+                                </div>
+                                @if($order->manual_delivery_marked_at !== null)
+                                    <form class="logistics-inline-form" method="post" action="{{ route('logistics.orders.manual-delivery.clear', $order) }}" data-confirm-message="{{ __('logistics.manual_delivery.confirm_clear') }}" onsubmit="return window.confirm(this.dataset.confirmMessage)">
+                                        @csrf
+                                        @method('DELETE')
+                                        <input type="hidden" name="return_to" value="{{ request()->fullUrl() }}">
+                                        <button class="btn btn-link btn-xs" type="submit">{{ __('logistics.manual_delivery.clear') }}</button>
+                                    </form>
+                                @endif
+                            </td>
                             <td><span class="label {{ $order->statusClass() }} logistics-tag" title="{{ $order->sku_exception_reason }}">{{ $order->data_status }}</span></td><td class="orders-row-actions"><button class="flt-btn js-logistics-order-detail" type="button" data-order-detail-url="{{ route('logistics.orders.detail', $order) }}">{{ __('logistics.orders.list.view') }}</button><a class="flt-btn" href="{{ route('logistics.orders.edit', $order) }}">{{ __('logistics.orders.list.edit') }}</a></td>
                         </tr>
                     @empty
@@ -432,6 +462,28 @@
                         </div>
                     </div>
                     <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">{{ __('logistics.common.cancel') }}</button><button type="submit" class="btn btn-success"><i class="fa fa-upload"></i> {{ __('logistics.refund_import.modal.confirm') }}</button></div>
+                </form>
+            </div>
+        </div>
+        <div class="modal fade" id="logistics-manual-delivery-modal" tabindex="-1" role="dialog" aria-labelledby="logistics-manual-delivery-title">
+            <div class="modal-dialog" role="document">
+                <form class="modal-content" method="post" action="{{ route('logistics.orders.manual-delivery.preview') }}" enctype="multipart/form-data" data-loading="button">
+                    @csrf
+                    <input type="hidden" name="return_to" value="{{ request()->fullUrl() }}">
+                    <div class="modal-header">
+                        <button type="button" class="close" data-dismiss="modal" aria-label="{{ __('logistics.common.close') }}"><span aria-hidden="true">&times;</span></button>
+                        <h4 class="modal-title" id="logistics-manual-delivery-title">{{ __('logistics.manual_delivery.import') }}</h4>
+                    </div>
+                    <div class="modal-body">
+                        <p>{{ __('logistics.manual_delivery.instructions', ['max' => \App\Portals\Logistics\ManualDeliveryMarkService::MAX_ROWS]) }}</p>
+                        <p><a href="{{ route('logistics.orders.manual-delivery.template') }}" data-loading="download">{{ __('logistics.manual_delivery.download_template') }}</a></p>
+                        <label for="manual-delivery-file">{{ __('logistics.manual_delivery.file') }}</label>
+                        <input id="manual-delivery-file" class="form-control" name="tracking_file" type="file" accept=".csv,.xlsx" required>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-default" type="button" data-dismiss="modal">{{ __('logistics.common.cancel') }}</button>
+                        <button class="btn btn-primary" type="submit">{{ __('logistics.manual_delivery.preview') }}</button>
+                    </div>
                 </form>
             </div>
         </div>
@@ -603,6 +655,9 @@
             @endif
             @if($errors->has('refund_file') || session('logistics_refund_import_failed') || session('logistics_refund_import_has_errors'))
             if (window.jQuery) window.jQuery('#logistics-refund-import-modal').modal('show');
+            @endif
+            @if($errors->has('tracking_file'))
+            if (window.jQuery) window.jQuery('#logistics-manual-delivery-modal').modal('show');
             @endif
             refresh();
         }());

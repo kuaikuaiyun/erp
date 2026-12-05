@@ -12,7 +12,6 @@ use App\Models\InternalMessageRecipient;
 use App\Models\Portal;
 use App\Portal\Services\PortalDomainService;
 use App\Services\AiProductListingPushService;
-use App\Services\DepartmentAuthorizationService;
 use App\Services\InternalMessageProcessingService;
 use Encore\Admin\Facades\Admin;
 use Illuminate\Database\Eloquent\Builder;
@@ -110,7 +109,7 @@ class MessageCenterController extends Controller
         ])->header('Cache-Control', 'private, no-store');
     }
 
-    public function feed(Request $request, DepartmentAuthorizationService $authorization): JsonResponse
+    public function feed(Request $request): JsonResponse
     {
         $user = $this->user();
         $inbox = $this->inbox($user);
@@ -120,7 +119,7 @@ class MessageCenterController extends Controller
 
         return response()->json([
             'unread' => (clone $unread)->count(),
-            'canSend' => $authorization->canManageOrganization($user),
+            'canSend' => $user->isAdministrator(),
             'items' => $this->tab($inbox, $tab)->with('message')->latest('id')->limit(10)->get()
                 ->map(fn (InternalMessageRecipient $receipt) => $this->summary($receipt, $tab)),
             'popups' => $unread->whereHas('message', fn (Builder $query) => $query->where('popup', true))
@@ -135,9 +134,9 @@ class MessageCenterController extends Controller
         ])->header('Cache-Control', 'private, no-store');
     }
 
-    public function recipients(DepartmentAuthorizationService $authorization): JsonResponse
+    public function recipients(): JsonResponse
     {
-        abort_unless($authorization->canManageOrganization($this->user()), 403);
+        abort_unless($this->user()->isAdministrator(), 403);
 
         $departments = Department::business()->orderBy('sort')->orderBy('name')->with([
             'departmentMembers' => fn ($query) => $query->where('status', AdminUser::STATUS_ACTIVE)->orderBy('name')->orderBy('username'),
@@ -153,10 +152,10 @@ class MessageCenterController extends Controller
         ]))->header('Cache-Control', 'private, no-store');
     }
 
-    public function store(Request $request, DepartmentAuthorizationService $authorization, PortalDomainService $domains): JsonResponse
+    public function store(Request $request, PortalDomainService $domains): JsonResponse
     {
         $sender = $this->user();
-        abort_unless($authorization->canManageOrganization($sender), 403);
+        abort_unless($sender->isAdministrator(), 403);
         $data = $request->validate([
             'title' => ['required', 'string', 'max:150'],
             'content' => ['nullable', 'required_without:images', 'string', 'max:10000'],

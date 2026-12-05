@@ -22,6 +22,7 @@ use App\Portals\Logistics\TongtuOrderSnapshotService;
 use App\Portals\Logistics\StreamedXlsxWriter;
 use App\Portals\Logistics\TongtuSkuMappingService;
 use App\Portals\Logistics\LogisticsTrackingService;
+use App\Portals\Logistics\ManualDeliveryMarkService;
 use App\Portals\Logistics\PayPalOrderAssociationService;
 use App\Portals\Assistant\AssistantStoreOwnerTimelineService;
 use Illuminate\Database\Eloquent\Builder;
@@ -699,6 +700,87 @@ class LogisticsOrderController extends Controller
             ->with('logistics_refund_import_error_report', route('logistics.orders.refund-import-errors', ['token' => $token]));
     }
 
+    public function manualDeliveryTemplate(Request $request, ManualDeliveryMarkService $marks): Response
+    {
+        $context = $this->portalContext($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+
+        return $marks->template();
+    }
+
+    public function previewManualDelivery(Request $request, ManualDeliveryMarkService $marks): View|RedirectResponse
+    {
+        $context = $this->portalContext($request);
+        abort_if($context instanceof Response, 403);
+
+        $validated = $request->validate([
+            'tracking_file' => ['required', 'file', 'max:2048', 'extensions:xlsx,csv'],
+        ], ['tracking_file.extensions' => __('logistics.manual_delivery.errors.file_type')], [
+            'tracking_file' => __('logistics.manual_delivery.file'),
+        ]);
+        try {
+            $entries = $marks->preview($validated['tracking_file'], $this->listedOrders());
+        } catch (\DomainException|\LengthException $exception) {
+            return $this->indexRedirect($request)->with('error', $exception->getMessage());
+        }
+
+        $token = Str::uuid()->toString();
+        $key = $this->manualDeliveryPreviewKey($context, $token);
+        Cache::put($key, $entries, now()->addMinutes(30));
+
+        return view('portals.logistics.orders.manual-delivery-preview', [
+            ...$this->viewContext($context),
+            'entries' => $entries,
+            'counts' => collect($entries)->countBy('status'),
+            'token' => $token,
+            'returnUrl' => $this->indexRedirect($request)->getTargetUrl(),
+        ]);
+    }
+
+    public function confirmManualDelivery(Request $request, string $token, ManualDeliveryMarkService $marks): RedirectResponse
+    {
+        $context = $this->portalContext($request);
+        abort_if($context instanceof Response, 403);
+
+        $key = $this->manualDeliveryPreviewKey($context, $token);
+        $redirect = $this->indexRedirect($request);
+        $lock = Cache::lock($key.':lock', 300);
+        if (!$lock->get()) {
+            return $redirect->with('error', __('logistics.manual_delivery.errors.confirm_busy'));
+        }
+
+        try {
+            $entries = Cache::get($key);
+            if ($entries === null) {
+                return $redirect->with('error', __('logistics.manual_delivery.errors.preview_expired'));
+            }
+
+            $summary = $marks->apply($entries, $this->listedOrders(), $context['user']);
+            Cache::forget($key);
+
+            return $redirect->with('success', __('logistics.manual_delivery.completed', $summary));
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function clearManualDelivery(Request $request, int $order, ManualDeliveryMarkService $marks): RedirectResponse
+    {
+        $context = $this->portalContext($request);
+        abort_if($context instanceof Response, 403);
+
+        $marks->clear($this->listedOrders()->findOrFail($order), $context['user']);
+
+        return $this->indexRedirect($request)->with('success', __('logistics.manual_delivery.cleared'));
+    }
+
+    private function manualDeliveryPreviewKey(array $context, string $token): string
+    {
+        return 'logistics:manual-delivery:'.$context['portal']->getKey().':'.$context['user']->getKey().':'.$token;
+    }
+
     public function refundImportTemplate(Request $request): Response
     {
         $context = $this->portalContext($request);
@@ -985,6 +1067,8 @@ class LogisticsOrderController extends Controller
         $subscriptionTypes = $request->input('subscription_type', []);
         $paymentType = $request->input('payment_type', '');
         $filters['payment_type'] = in_array($paymentType, ['paypal', 'credit_card', 'unidentified'], true) ? $paymentType : '';
+        $manualDelivery = $request->input('manual_delivery', '');
+        $filters['manual_delivery'] = in_array($manualDelivery, ['yes', 'no'], true) ? $manualDelivery : '';
         $filters['subscription_type'] = array_values(array_unique(array_filter(
             array_map(static fn ($value): string => is_scalar($value) ? trim((string) $value) : '', (array) $subscriptionTypes),
             static fn (string $value): bool => $value !== '',
@@ -1016,6 +1100,11 @@ class LogisticsOrderController extends Controller
     private function orderQuery(array $filters): Builder
     {
         $query = $this->listedOrders();
+        if ($filters['manual_delivery'] === 'yes') {
+            $query->whereNotNull('manual_delivery_marked_at');
+        } elseif ($filters['manual_delivery'] === 'no') {
+            $query->whereNull('manual_delivery_marked_at');
+        }
         $textColumns = [
             'id', 'shopify_order_id', 'shopify_order_number', 'tongtu_order_number', 'store_name',
             'group_names', 'staff_status', 'buyer_name', 'buyer_email',

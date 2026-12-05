@@ -55,6 +55,9 @@ class MessageCenterTest extends TestCase
             DB::table('admin_users')->insert(['id' => $id, 'username' => 'tester_'.$id, 'name' => '运营 '.$id, 'password' => '', 'status' => $id === 4 ? 0 : 1]);
             DB::table('admin_role_users')->insert(['role_id' => 40, 'user_id' => $id, 'position' => $position]);
         }
+        DB::table('admin_roles')->insert(['id' => 41, 'name' => '系统超管', 'slug' => 'administrator']);
+        DB::table('admin_users')->insert(['id' => 5, 'username' => 'tester_admin', 'name' => '系统超管', 'password' => '', 'status' => 1]);
+        DB::table('admin_role_users')->insert(['role_id' => 41, 'user_id' => 5, 'position' => 'member']);
         $domains = $this->mock(PortalDomainService::class);
         $domains->shouldReceive('isMainRequest')->andReturn(true);
         $domains->shouldReceive('mainAdminUrl')->andReturn('/kky');
@@ -62,20 +65,29 @@ class MessageCenterTest extends TestCase
         $domains->shouldReceive('portalUrl')->andReturnUsing(static fn ($portal, $path) => 'http://'.$portal.'.test'.$path);
     }
 
-    public function test_sending_is_scoped_and_popup_remains_until_that_recipient_acknowledges(): void
+    public function test_only_system_administrators_can_send_and_each_recipient_acknowledges_independently(): void
     {
         $payload = ['title' => '跨组通知', 'content' => '测试内容', 'popup' => true, 'recipient_ids' => [2, 3]];
-        $this->login(2);
-        $this->getJson(route('message-center.recipients'))->assertForbidden();
-        $this->postJson(route('message-center.store'), $payload)->assertForbidden();
+        $portal = new Portal(['code' => 'caigou', 'name' => '采购']);
+        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')->andReturnUsing(
+            fn () => ['portal' => $portal, 'user' => Admin::user()],
+        );
+        foreach ([1, 2, 3] as $id) {
+            $this->login($id);
+            $this->getJson(route('message-center.feed'))->assertOk()->assertJsonPath('canSend', false);
+            $this->getJson(route('message-center.recipients'))->assertForbidden();
+            $this->postJson(route('message-center.store'), $payload)->assertForbidden();
+            $this->postJson(route('internal-messages.store'), $payload)->assertForbidden();
+        }
+        $this->assertDatabaseCount('internal_messages', 0);
 
-        $this->login(1);
+        $this->login(5);
         $this->getJson(route('message-center.recipients'))->assertOk()->assertJsonMissing(['username' => 'tester_4']);
         $this->postJson(route('message-center.store'), array_replace($payload, ['recipient_ids' => [2, 4]]))->assertUnprocessable();
         $this->postJson(route('message-center.store'), $payload)->assertCreated();
         $message = InternalMessage::query()->sole();
         $this->get(route('message-center.index', ['tab' => 'sent', 'message' => $message->id]))->assertOk()->assertSee('运营 2');
-        $this->getJson(route('message-center.feed'))->assertJsonPath('unread', 0);
+        $this->getJson(route('message-center.feed'))->assertJsonPath('canSend', true)->assertJsonPath('unread', 0);
 
         $this->login(2);
         $this->get(route('message-center.index', ['tab' => 'sent', 'message' => $message->id]))->assertNotFound();
@@ -92,6 +104,7 @@ class MessageCenterTest extends TestCase
 
         $this->login(3);
         $this->getJson(route('message-center.feed'))->assertJsonPath('unread', 1)->assertJsonCount(1, 'popups');
+        $this->login(5);
         $this->postJson(route('message-center.store'), array_replace($payload, ['popup' => false, 'recipient_ids' => [2]]))->assertCreated();
         $this->login(2);
         $this->getJson(route('message-center.feed'))->assertJsonPath('unread', 1)->assertJsonCount(0, 'popups');
@@ -110,7 +123,9 @@ class MessageCenterTest extends TestCase
             (new PortalMenu(['path' => '/abnormal-orders', 'title' => 'Orders sidebar', 'parent_id' => 11, 'is_enabled' => true]))->forceFill(['id' => 13]),
         ]);
         $portal->setRelation('menus', $menus);
-        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')->andReturn(['portal' => $portal, 'user' => $user]);
+        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')->andReturnUsing(
+            fn () => ['portal' => $portal, 'user' => Admin::user()],
+        );
         app(PortalDomainService::class)->shouldReceive('portalPath')->andReturnUsing(static fn ($portal, $path = '/') => $path);
 
         $message = $this->legacyTodo(2);
@@ -121,10 +136,16 @@ class MessageCenterTest extends TestCase
         $this->getJson(route('operation.internal-messages.pending-count'))->assertOk()->assertJsonPath('count', 1);
 
         $portal->code = 'caigou';
-        $this->get(route('internal-messages.index'))->assertOk()->assertSee(route('internal-messages.store'), false)
-            ->assertSee('data-message-center', false)->assertDontSee('Legacy sender sidebar');
+        $legacyFormAction = 'action="'.route('internal-messages.store').'"';
+        $this->get(route('internal-messages.index'))->assertOk()->assertSee('发布记录')
+            ->assertSee('data-message-center', false)->assertDontSee('Legacy sender sidebar')->assertDontSee('name="recipient_ids[]"', false)
+            ->assertDontSee($legacyFormAction, false);
+        $this->login(5);
+        $this->get(route('internal-messages.index'))->assertOk()->assertSee($legacyFormAction, false);
+        $this->postJson(route('internal-messages.store'), [])->assertUnprocessable()->assertJsonValidationErrors('title');
 
         $portal->code = 'review-center';
+        $this->login(2);
         $this->mock(ReviewCenterPendingCountService::class)->shouldReceive('forUser')->andReturn([]);
         $this->view('portals.review-center.layout', compact('portal', 'user'))
             ->assertSee('data-message-center', false)->assertSee('Orders sidebar')
@@ -286,7 +307,7 @@ class MessageCenterTest extends TestCase
     public function test_popup_image_only_notice_is_private_and_invalid_files_are_rejected(): void
     {
         Storage::fake('local');
-        $this->login(1);
+        $this->login(5);
         $headers = ['Accept' => 'application/json'];
         $fields = ['title' => '图片通知', 'popup' => '1', 'recipient_ids' => [2]];
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR0sAAAAASUVORK5CYII=');

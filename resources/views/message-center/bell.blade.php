@@ -1,6 +1,6 @@
 @if ($messageUser instanceof \App\Models\AdminUser && (int) $messageUser->status === \App\Models\AdminUser::STATUS_ACTIVE)
     <link rel="stylesheet" href="/css/frontend-list-template.css?v=20261125-1">
-    <link rel="stylesheet" href="/css/message-center.css?v=6">
+    <link rel="stylesheet" href="/css/message-center.css?v=7">
     <li class="erp-message-bell" data-message-center
         data-feed="{{ route('message-center.feed', [], false) }}" data-center="{{ route('message-center.index', [], false) }}"
         data-recipients="{{ route('message-center.recipients', [], false) }}" data-send="{{ route('message-center.store', [], false) }}"

@@ -171,6 +171,7 @@ class LogisticsOrder extends Model
                 'tracking_registered_at' => 'datetime',
                 'tracking_last_checked_at' => 'datetime',
                 'tracking_next_sync_at' => 'datetime',
+                'manual_delivery_marked_at' => 'datetime',
                 'created_at' => 'datetime',
                 'updated_at' => 'datetime',
             ],

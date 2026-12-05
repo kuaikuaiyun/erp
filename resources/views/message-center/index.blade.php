@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="/vendor/laravel-admin/font-awesome/css/font-awesome.min.css">
     <link rel="stylesheet" href="/assets/erp/system-font.css?v=20260928-1">
     <link rel="stylesheet" href="/css/frontend-list-template.css?v=20261125-1">
-    <link rel="stylesheet" href="/css/message-center.css?v=6">
+    <link rel="stylesheet" href="/css/message-center.css?v=7">
 </head>
 <body class="erp-message-page">
     <header class="erp-message-page-header">
@@ -31,67 +31,90 @@
         @endif
         @if ($detail)
             <section class="flt-card erp-message-detail" id="message-detail" aria-labelledby="message-detail-title">
-                <h2 id="message-detail-title">{{ $detail->title }}</h2>
-                <p class="erp-message-meta">{{ $detail->sender_portal_name }} · {{ $detail->sender_name }} · {{ $formatTime($detail->published_at) }}</p>
-                @if ($detail->content)<p class="erp-message-body">{{ $detail->content }}</p>@endif
-                @if ($detail->images->isNotEmpty())
-                    <div class="erp-message-attachment-list">
-                        @foreach ($detail->images as $image)
-                            @php($imageUrl = route('message-center.image', [$detail, $image], false))
-                            <a class="erp-message-thumbnail" href="{{ $imageUrl }}" target="_blank" rel="noopener" data-mc-image-link
-                                aria-label="{{ __('message_center.open_image', ['name' => $image->original_name]) }}">
-                                <img src="{{ $imageUrl }}" alt="{{ $image->original_name }}" loading="lazy">
-                            </a>
-                        @endforeach
+                <div class="erp-message-detail-head">
+                    <div>
+                        <h2 id="message-detail-title">{{ $detail->title }}</h2>
+                        <p class="erp-message-meta">
+                            <span>{{ $detail->sender_portal_name }}</span>
+                            <span>{{ $detail->sender_name }}</span>
+                            @if ($detail->published_at)
+                                <time datetime="{{ $detail->published_at->toIso8601String() }}">{{ $formatTime($detail->published_at) }}</time>
+                            @endif
+                        </p>
                     </div>
-                @endif
-                @if ($sent)
-                    <h3>{{ __('message_center.recipients') }}</h3>
-                    <ul>
-                        @foreach ($detail->recipients as $recipient)
-                            <li>{{ $recipient->recipientUser?->name ?: ($recipient->recipientUser?->username ?: $recipient->recipient_user_id) }} · {{ __('message_center.tabs.'.($recipient->read_at ? 'read' : 'unread')) }}</li>
-                        @endforeach
-                    </ul>
-                @endif
-                <div class="erp-message-detail-actions">
-                    @if ($receipt && !$receipt->read_at)
-                        <form method="post" action="{{ route('message-center.read', $detail) }}" data-loading="off" data-mc-history-read>@csrf
-                            <button class="flt-btn flt-primary" type="submit">{{ __('message_center.acknowledge') }}</button>
-                        </form>
+                    @if ($receipt?->processed_at)
+                        <span class="erp-message-detail-processed">
+                            {{ __('message_center.tabs.processed') }}
+                            <time datetime="{{ $receipt->processed_at->toIso8601String() }}">{{ $formatTime($receipt->processed_at) }}</time>
+                        </span>
+                    @endif
+                </div>
+
+                <div class="erp-message-detail-content">
+                    @if ($detail->content)<p class="erp-message-body">{{ $detail->content }}</p>@endif
+                    @if ($detail->images->isNotEmpty())
+                        <div class="erp-message-attachment-list">
+                            @foreach ($detail->images as $image)
+                                @php($imageUrl = route('message-center.image', [$detail, $image], false))
+                                <a class="erp-message-thumbnail" href="{{ $imageUrl }}" target="_blank" rel="noopener" data-mc-image-link
+                                    aria-label="{{ __('message_center.open_image', ['name' => $image->original_name]) }}">
+                                    <img src="{{ $imageUrl }}" alt="{{ $image->original_name }}" loading="lazy">
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
+                    @if ($sent)
+                        <h3>{{ __('message_center.recipients') }}</h3>
+                        <ul class="erp-message-detail-recipients">
+                            @foreach ($detail->recipients as $recipient)
+                                <li>{{ $recipient->recipientUser?->name ?: ($recipient->recipientUser?->username ?: $recipient->recipient_user_id) }} · {{ __('message_center.tabs.'.($recipient->read_at ? 'read' : 'unread')) }}</li>
+                            @endforeach
+                        </ul>
                     @endif
                     @if ($listingAction === 'assign')
-                        @if ($assignees->isNotEmpty())
-                            <form method="post" action="{{ route('message-center.assign', $detail) }}" class="erp-message-assignment"
-                                data-loading="off" data-mc-confirm="{{ __('message_center.confirm_assignment') }}">@csrf
-                                <label>
-                                    <span>{{ __('message_center.assignee') }}</span>
-                                    <select name="assignee_id" required>
-                                        <option value="">{{ __('message_center.choose_assignee') }}</option>
-                                        @foreach ($assignees as $assignee)
-                                            <option value="{{ $assignee->id }}">{{ $assignee->name }} · {{ $assignee->username }}</option>
-                                        @endforeach
-                                        <option value="all">{{ __('message_center.assign_all', ['count' => $assignees->count()]) }}</option>
-                                    </select>
-                                </label>
-                                <button class="flt-btn flt-primary" type="submit">{{ __('message_center.assign') }}</button>
+                        <div class="erp-message-assignment">
+                            @if ($assignees->isNotEmpty())
+                                <form method="post" action="{{ route('message-center.assign', $detail) }}"
+                                    data-loading="off" data-mc-confirm="{{ __('message_center.confirm_assignment') }}">@csrf
+                                    <label class="erp-message-assignee">
+                                        <span>{{ __('message_center.assignee') }}</span>
+                                        <select name="assignee_id" required>
+                                            <option value="">{{ __('message_center.choose_assignee') }}</option>
+                                            @foreach ($assignees as $assignee)
+                                                <option value="{{ $assignee->id }}">{{ $assignee->name }} · {{ $assignee->username }}</option>
+                                            @endforeach
+                                            <option value="all">{{ __('message_center.assign_all', ['count' => $assignees->count()]) }}</option>
+                                        </select>
+                                    </label>
+                                    <button class="flt-btn flt-primary" type="submit">{{ __('message_center.assign') }}</button>
+                                </form>
+                            @else
+                                <p class="erp-message-meta">{{ __('message_center.no_assignees') }}</p>
+                            @endif
+                        </div>
+                    @endif
+                </div>
+
+                <div class="erp-message-detail-footer">
+                    <a class="flt-btn" href="{{ $currentUrl }}">
+                        <i class="fa fa-angle-left" aria-hidden="true"></i>{{ __('message_center.back_list') }}
+                    </a>
+                    <div class="erp-message-detail-actions">
+                        @if ($receipt && !$receipt->read_at)
+                            <form method="post" action="{{ route('message-center.read', $detail) }}" data-loading="off" data-mc-history-read>@csrf
+                                <button class="flt-btn" type="submit">{{ __('message_center.acknowledge') }}</button>
                             </form>
-                        @else
-                            <p class="erp-message-meta">{{ __('message_center.no_assignees') }}</p>
                         @endif
-                    @endif
-                    @if ($canProcess)
-                        <form method="post" action="{{ route('message-center.process', $detail) }}" data-loading="off"
-                            data-mc-confirm="{{ __('message_center.confirm_processing') }}">@csrf
-                            <button class="flt-btn flt-primary" type="submit">{{ __('message_center.process') }}</button>
-                        </form>
-                    @endif
-                    @if ($businessUrl)
-                        <a class="flt-btn" href="{{ $businessUrl }}">{{ __('message_center.'.($listingAction === 'publish' ? 'go_publish' : 'go_order')) }}</a>
-                    @endif
-                    @if ($receipt?->processed_at)
-                        <span class="erp-message-meta">{{ __('message_center.tabs.processed') }} · {{ $formatTime($receipt->processed_at) }}</span>
-                    @endif
-                    <a class="flt-btn" href="{{ $currentUrl }}">{{ __('message_center.back_list') }}</a>
+                        @if ($canProcess)
+                            <form method="post" action="{{ route('message-center.process', $detail) }}" data-loading="off"
+                                data-mc-confirm="{{ __('message_center.confirm_processing') }}">@csrf
+                                <button class="flt-btn flt-primary" type="submit">{{ __('message_center.process') }}</button>
+                            </form>
+                        @endif
+                        @if ($businessUrl)
+                            <a class="flt-btn flt-primary" href="{{ $businessUrl }}">{{ __('message_center.'.($listingAction === 'publish' ? 'go_publish' : 'go_order')) }}</a>
+                        @endif
+                    </div>
                 </div>
             </section>
         @endif

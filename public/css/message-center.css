@@ -53,14 +53,43 @@
 .erp-message-main .flt-table-scroll th:first-child { width: 44%; }
 .erp-message-main .flt-table-scroll th:last-child { width: 110px; }
 .erp-message-main .erp-message-active { font-weight: 700; border-color: #2188be; }
-.erp-message-detail { margin-bottom: 16px; padding: 16px; }
-.erp-message-detail h2 { margin: 0 0 8px; font-size: 18px; overflow-wrap: anywhere; }
-.erp-message-detail img { width: 120px; height: 85px; object-fit: contain; border: 1px solid #dbe7ef; border-radius: 4px; }
-.erp-message-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
-.erp-message-detail-actions form { margin: 0; }
-.erp-message-assignment { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
-.erp-message-assignment label { display: grid; gap: 4px; min-width: min(220px, 100%); }
-.erp-message-detail-actions [role="alert"] { flex-basis: 100%; color: #9a3028; }
+.erp-message-detail { --erp-message-detail-padding: 24px; margin-bottom: 16px; }
+.erp-message-detail-head,
+.erp-message-detail-content,
+.erp-message-detail-footer { padding-inline: var(--erp-message-detail-padding); }
+.erp-message-detail-head {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px;
+    padding-block: 22px 16px; border-bottom: 1px solid #eaf0f5;
+}
+.erp-message-detail-head > div { min-width: 0; }
+.erp-message-detail h2 { margin: 0; color: #203e56; font-size: 21px; line-height: 1.4; font-weight: 650; overflow-wrap: anywhere; }
+.erp-message-detail-head .erp-message-meta {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+    margin: 7px 0 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.erp-message-detail-processed {
+    display: inline-flex; flex-wrap: wrap; gap: 2px 8px; padding: 4px 8px; border-radius: 5px;
+    background: #eaf6ee; color: #29634f; font-size: 12px;
+}
+.erp-message-detail-content { display: grid; gap: 16px; padding-block: 18px 22px; }
+.erp-message-detail-content > .erp-message-body { margin: 0; font-size: 14px; line-height: 1.75; }
+.erp-message-detail-recipients { margin: 0; padding-inline-start: 20px; line-height: 1.65; overflow-wrap: anywhere; }
+.erp-message-assignment {
+    width: min(100%, 570px); padding: 14px 16px; border: 1px solid #d4e6f1;
+    border-radius: 8px; background: #f3f9fd;
+}
+.erp-message-detail form { margin: 0; }
+.erp-message-assignment form { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: end; gap: 10px 12px; }
+.erp-message-assignment .erp-message-assignee { display: grid; gap: 6px; min-width: 0; margin: 0; font-weight: 600; }
+.erp-message-assignment .erp-message-assignee select { min-width: 0; min-height: 40px; margin: 0; font-weight: 400; }
+.erp-message-assignment .flt-btn { min-height: 40px; }
+.erp-message-assignment p { margin: 0; }
+.erp-message-detail-footer {
+    display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; align-items: flex-start;
+    padding-block: 12px; border-top: 1px solid #eaf0f5; border-radius: 0 0 10px 10px; background: #f8fbfd;
+}
+.erp-message-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: flex-end; }
+.erp-message-detail [role="alert"] { grid-column: 1 / -1; margin: 6px 0 0; color: #9a3028; }
 .erp-message-pagination form { flex-wrap: wrap; }
 
 .erp-message-history {
@@ -345,4 +374,9 @@
 @media (max-width: 520px) {
     .erp-message-panel { position: fixed; top: var(--erp-message-bell-bottom, 50px); left: 10px; right: 10px; width: auto; }
     .erp-message-filters .flt-filter-grid { grid-template-columns: minmax(0, 1fr); }
+    .erp-message-detail { --erp-message-detail-padding: 14px; }
+    .erp-message-detail-head { padding-block: 15px 12px; }
+    .erp-message-detail h2 { font-size: 18px; }
+    .erp-message-detail-content { padding-block: 14px; }
+    .erp-message-assignment form { grid-template-columns: minmax(0, 1fr); }
 }
