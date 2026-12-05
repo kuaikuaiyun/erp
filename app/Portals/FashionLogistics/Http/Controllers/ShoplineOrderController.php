@@ -9,6 +9,7 @@ use App\Models\FashionLogisticsOrder;
 use App\Models\FashionLogisticsSyncState;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\FashionLogistics\FashionLogisticsPortalService;
+use App\Portals\FashionLogistics\ShoplineSyncShards;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -158,11 +159,12 @@ class ShoplineOrderController extends Controller
         $this->portalService->assertPortal($context['portal']);
         /** @var AdminUser $user */
         $user = $context['user'];
+        abort_unless($user->isAdministrator(), 403, __('organization.authorization.super_admin_only'));
 
         $validated = $request->validate([
             'keyword' => ['nullable', 'string', 'max:191'],
             'configuration' => ['nullable', 'in:ready,missing'],
-            'sync_status' => ['nullable', 'in:pending,syncing,success,failed'],
+            'sync_status' => ['nullable', 'in:pending,syncing,partial,success,failed'],
             'per_page' => ['nullable', 'integer', 'in:20,50,100'],
         ]);
         $base = $this->applyStoreVisibility(AssistantDomainStore::query()
@@ -239,6 +241,18 @@ class ShoplineOrderController extends Controller
                 'to' => $stores->lastItem(),
             ],
         ]);
+    }
+
+    public function shardStatus(Request $request, ShoplineSyncShards $shards): Response|JsonResponse
+    {
+        $context = $this->portalEntries->portalContext($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+        $this->portalService->assertPortal($context['portal']);
+        abort_unless($context['user']->isAdministrator(), 403, __('organization.authorization.super_admin_only'));
+
+        return response()->json(['shards' => $shards->snapshot()])->header('Cache-Control', 'no-store');
     }
 
     public function show(Request $request, FashionLogisticsOrder $order): Response|JsonResponse

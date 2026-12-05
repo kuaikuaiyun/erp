@@ -505,6 +505,17 @@
     background: #fff;
 }
 
+.shopline-shard-monitor { padding: 12px 14px; border: 1px solid #dce7ef; border-radius: 7px; background: #f6faff; }
+.shopline-shard-monitor h5 { margin: 0 0 10px; font-weight: 700; color: #254f6b; }
+.shopline-shard-monitor p { margin: 0; }
+.shopline-shard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 10px; }
+.shopline-shard-grid h6 { margin: 0 0 8px; color: #265e84; font-weight: 700; font-size: 13px; }
+.shopline-shard-card { background: #fff; border: 1px solid #dce7ef; border-radius: 6px; padding: 10px 12px; min-width: 0; }
+.shopline-shard-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; margin: 0; font-size: 12px; }
+.shopline-shard-card dt { color: #526f85; font-weight: 500; }
+.shopline-shard-card dd { margin: 0; overflow-wrap: anywhere; }
+.shopline-shard-card .fashion-sync-badge[data-state="stale"] { color: #a03439; background: #fff0ef; }
+
 .fashion-sync-filter .form-group {
     min-width: 0;
     margin: 0;

@@ -23,6 +23,8 @@ class FashionLogisticsOrderLoadingTest extends TestCase
 {
     private bool $mayViewOrders = true;
 
+    private bool $isAdministrator = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -34,7 +36,7 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         });
         $user = Mockery::mock(AdminUser::class)->makePartial();
         $user->setRawAttributes(['id' => 1, 'name' => 'Owner One', 'username' => 'owner1']);
-        $user->shouldReceive('isAdministrator')->andReturn(false);
+        $user->shouldReceive('isAdministrator')->andReturnUsing(fn () => $this->isAdministrator);
         $user->shouldReceive('can')->with('portal.fuzhuangwuliu.orders')->andReturnUsing(fn () => $this->mayViewOrders);
         $entry = Mockery::mock(PortalEntryController::class);
         $entry->shouldReceive('portalContext')->andReturn([
@@ -86,6 +88,25 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         ];
     }
 
+    public function test_shopline_sync_monitor_routes_are_super_admin_only(): void
+    {
+        config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        $this->getJson('/fashion-logistics/shopline-orders/sync-status')->assertForbidden();
+        $this->getJson('/fashion-logistics/shopline-orders/shard-status')->assertForbidden();
+
+        $this->isAdministrator = true;
+        config(['fashion_logistics.shopline.shards' => 3]);
+        $this->getJson('/fashion-logistics/shopline-orders/shard-status')
+            ->assertOk()->assertJsonCount(3, 'shards')->assertJsonPath('shards.0.status', 'stale');
+
+        $controller = $this->app->make(ShoplineOrderController::class);
+        $data = $controller->index(Request::create('/fashion-logistics/shopline-orders'))->getData();
+        $source = file_get_contents(resource_path('views/portals/fashion-logistics/shopline-orders/index.blade.php'));
+        $source = str_replace("@extends('portal.layout')", '', $source)."\n@yield('content')";
+        $data['errors'] = new ViewErrorBag;
+        $this->assertStringContainsString('data-shopline-shards', Blade::render($source, $data, true));
+    }
+
     #[DataProvider('lists')]
     public function test_list_only_loads_product_summaries_and_can_search_later_items(string $platform, string $page, string $controller): void
     {
@@ -111,6 +132,9 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         $this->assertStringNotContainsString('raw-detail-marker', $html);
         $this->assertStringNotContainsString('detail-address-marker', $html);
         $this->assertStringNotContainsString('detail-image-', $html);
+        if ($platform === 'shopline') {
+            $this->assertStringNotContainsString('id="shopline-sync-modal"', $html);
+        }
 
         $filtered = $controller->index(Request::create($path, 'GET', ['keyword' => 'first-3']))->getData();
         $this->assertSame([$match->id], $filtered['orders']->pluck('id')->all());

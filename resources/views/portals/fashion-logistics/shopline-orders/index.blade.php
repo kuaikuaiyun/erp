@@ -46,7 +46,7 @@
 .shopline-orders-page .sl-status-value.fulfillment{color:#a16a16}
 .shopline-orders-page .sl-logistics-body{display:block}
 </style>
-<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=5">
+<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=20261205-1">
 @endpush
 
 @section('content')
@@ -91,7 +91,9 @@
                 <span data-fashion-selection-count aria-live="polite">{{ $listText('selected_orders', ['count' => 0]) }}</span>
                 <button type="button" data-fashion-clear-selection disabled>{{ $listText('clear_selection') }}</button>
             </div>
-            <div class="flt-toolbar-actions"><button class="flt-btn flt-primary" type="button" data-toggle="modal" data-target="#shopline-sync-modal"><i class="fa fa-refresh" aria-hidden="true"></i> {{ $listText('sync_title') }}</button></div>
+            @if($user->isAdministrator())
+                <div class="flt-toolbar-actions"><button class="flt-btn flt-primary" type="button" data-toggle="modal" data-target="#shopline-sync-modal"><i class="fa fa-refresh" aria-hidden="true"></i> {{ $listText('sync_title') }}</button></div>
+            @endif
         </div>
         <div class="flt-table-region" id="fashion-order-region">
         <div class="flt-table-scroll fashion-order-scroll{{ $orders->count() === 0 ? ' is-empty' : '' }}"><table class="fashion-order-table"><thead><tr><th class="flt-check" scope="col"><input type="checkbox" data-fashion-select-all aria-label="{{ $listText('check_page') }}" @disabled($orders->count() === 0)></th><th scope="col">{{ $listText('order_info') }}</th><th scope="col">{{ $listText('logistics_info') }}</th><th scope="col">{{ $listText('customer_info') }}</th><th scope="col">{{ $listText('marketing_source') }}</th><th scope="col">{{ $listText('products') }}</th><th scope="col">{{ $listText('amount') }}</th><th scope="col">{{ $listText('actions') }}</th></tr></thead><tbody>
@@ -128,7 +130,7 @@
                     <div class="flt-empty" role="status">
                         <i class="fa fa-search" aria-hidden="true"></i>
                         <h4>{{ $listText('empty_title') }}</h4>
-                        <p>{{ $listText('empty_shopline') }}</p>
+                        <p>{{ $listText($user->isAdministrator() ? 'empty_shopline' : 'empty_hint') }}</p>
                     </div>
                 </div>
             @endif
@@ -138,6 +140,7 @@
     </section>
     </div>
 
+    @if($user->isAdministrator())
     <div class="modal fashion-order-modal fashion-sync-modal" id="shopline-sync-modal" tabindex="-1" role="dialog" aria-labelledby="shopline-sync-title">
         <div class="modal-dialog" role="document">
             <div class="modal-content">
@@ -147,6 +150,13 @@
                     <p>{{ $listText('shopline_sync_hint') }}</p>
                 </div>
                 <div class="modal-body">
+                    <section class="shopline-shard-monitor" aria-labelledby="shopline-shard-title"
+                        data-shopline-shards="{{ route('fashion-logistics.shopline-orders.shard-status') }}"
+                        data-copy="{{ json_encode($listText('shopline_shards'), JSON_UNESCAPED_UNICODE) }}">
+                        <h5 id="shopline-shard-title">{{ $listText('shopline_shards.title') }}</h5>
+                        <div class="shopline-shard-grid" data-shopline-shard-cards></div>
+                        <p class="text-muted" role="status" data-shopline-shard-message>{{ $listText('loading_sync') }}</p>
+                    </section>
                     <form id="shopline-sync-form" class="fashion-sync-filter" data-fashion-sync-form data-loading="off" data-url="{{ route('fashion-logistics.shopline-orders.sync-status') }}">
                         <div class="form-group">
                             <label for="shopline-sync-keyword">{{ $listText('store_operator') }}</label>
@@ -201,11 +211,12 @@
             </div>
         </div>
     </div>
+    @endif
 
 @include('portals.fashion-logistics.partials.order-detail-modal', ['detailPlatform' => 'shopline', 'detailTitle' => $listText('detail_title', ['platform' => 'Shopline'])])
 </section>
 @endsection
 
 @push('scripts')
-<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=5"></script>
+<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261205-1"></script>
 @endpush

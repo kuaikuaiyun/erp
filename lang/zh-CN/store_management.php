@@ -37,6 +37,7 @@ return [
         'success' => '同步完成，新增 :created 单，更新 :updated 单。',
         'unsupported' => '暂不支持',
         'busy' => '当前建站系统正在同步订单，请稍等后再试。',
+        'shopline_busy' => '当前店铺正在同步订单，请稍等后再试。',
         'credentials' => '店铺未配置 API 凭据，请配置后重试。',
         'store_address' => '店铺地址或平台店铺标识未配置，请检查后重试。',
         'inactive' => '该店铺不在使用中，请检查店铺状态后重试。',

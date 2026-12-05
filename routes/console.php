@@ -2,7 +2,6 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 use App\Models\LogisticsOrder;
 use App\Models\LogisticsOrderItem;
@@ -10,6 +9,7 @@ use App\Portals\Logistics\LogisticsOrderItemService;
 use App\Portals\Logistics\SkuDatabaseLookupService;
 use App\Portals\Logistics\TongtuSkuMappingService;
 use App\Portals\Logistics\TongtuOrderSnapshotService;
+use App\Portals\FashionLogistics\ShoplineSyncShards;
 use App\Portals\Operation\OperationReportMetricsService;
 use App\Portals\Payment\PaymentAccountRiskSnapshotService;
 use App\Portals\Payment\PaymentPayPalLedgerBackfillService;
@@ -98,11 +98,12 @@ Schedule::command('fashion-logistics:sync-orders --days=60')
     ->withoutOverlapping(10)
     ->runInBackground();
 
-Schedule::command('fashion-logistics:sync-shopline-orders --days=60')
-    ->everyTenMinutes()
-    ->when(fn () => ! Cache::has('fashion-logistics:shopline-sync-paused'))
-    ->withoutOverlapping(1440)
-    ->runInBackground();
+for ($shard = 0; $shard < ShoplineSyncShards::count(); $shard++) {
+    Schedule::command('fashion-logistics:sync-shopline-shard '.$shard)
+        ->everyMinute()
+        ->withoutOverlapping(10)
+        ->runInBackground();
+}
 
 Schedule::command('fashion-logistics:sync-nbc-orders')
     ->everyTenMinutes()

@@ -6,6 +6,7 @@ use App\Models\AssistantDomainStore;
 use App\Models\FashionLogisticsOrder;
 use App\Models\FashionLogisticsSyncState;
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ use RuntimeException;
 
 class ShoplineOrderSyncService
 {
-    public const SYNC_ALREADY_RUNNING = 'Shopline sync is already running.';
+    public const SYNC_ALREADY_RUNNING = 'Shopline store sync is already running.';
 
     private const PLATFORM = 'shopline';
 
@@ -64,21 +65,6 @@ class ShoplineOrderSyncService
     /** @return array{stores:int,success:int,failed:int,created:int,updated:int,errors:list<string>} */
     public function syncAll(?int $storeId = null, int $initialDays = 60, bool $full = false, bool $allHistory = false): array
     {
-        $lock = Cache::lock('fashion-logistics:shopline-sync', 86400);
-        if (! $lock->get()) {
-            return ['stores' => 0, 'success' => 0, 'failed' => 0, 'created' => 0, 'updated' => 0, 'errors' => [self::SYNC_ALREADY_RUNNING]];
-        }
-
-        try {
-            return $this->syncAllUnlocked($storeId, $initialDays, $full, $allHistory);
-        } finally {
-            $lock->release();
-        }
-    }
-
-    /** @return array{stores:int,success:int,failed:int,created:int,updated:int,errors:list<string>} */
-    private function syncAllUnlocked(?int $storeId = null, int $initialDays = 60, bool $full = false, bool $allHistory = false): array
-    {
         $stores = AssistantDomainStore::query()
             ->when($storeId, fn ($query) => $query->whereKey($storeId))
             ->whereRaw("LOWER(TRIM(site_builder)) = 'shopline'")
@@ -90,9 +76,15 @@ class ShoplineOrderSyncService
         foreach ($stores as $store) {
             try {
                 $result = $this->syncStore($store, $initialDays, $full, $allHistory);
-                $summary['success']++;
                 $summary['created'] += $result['created'];
                 $summary['updated'] += $result['updated'];
+                if (! $result['complete']) {
+                    $summary['failed']++;
+                    $summary['errors'][] = $store->shop_name.'：'.__('fashion_logistics_order_list.shopline_shards.incomplete', [], 'zh-CN');
+
+                    continue;
+                }
+                $summary['success']++;
             } catch (\Throwable $exception) {
                 $summary['failed']++;
                 $summary['errors'][] = ($store->shop_name ?: '#'.$store->getKey()).'：'.$exception->getMessage();
@@ -102,61 +94,104 @@ class ShoplineOrderSyncService
         return $summary;
     }
 
-    /** @return array{created:int,updated:int,pages:int} */
-    public function syncStore(AssistantDomainStore $store, int $initialDays = 60, bool $full = false, bool $allHistory = false): array
+    /** @return array{created:int,updated:int,pages:int,complete:bool} */
+    public function syncStore(AssistantDomainStore $store, int $initialDays = 60, bool $full = false, bool $allHistory = false, int $pageLimit = 1000, ?Closure $beforePage = null): array
     {
         $this->assertStore($store);
+        $lock = Cache::lock('fashion-logistics:shopline-store-sync:'.$store->getKey(), $beforePage === null ? 86400 : 600);
+        if (! $lock->get()) {
+            throw new RuntimeException(self::SYNC_ALREADY_RUNNING);
+        }
+
+        try {
+            return $this->syncLocked($store, $initialDays, $full, $allHistory, $pageLimit, $beforePage);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function syncLocked(AssistantDomainStore $store, int $initialDays, bool $full, bool $allHistory, int $pageLimit, ?Closure $beforePage): array
+    {
         $state = FashionLogisticsSyncState::query()->firstOrCreate(['assistant_domain_store_id' => $store->getKey()]);
         $state->forceFill(['status' => 'syncing', 'last_started_at' => now(), 'last_error' => null])->save();
 
-        $historyStart = Carbon::create(2000, 1, 1, 0, 0, 0, 'UTC');
-        $hasIncrementalCursor = ! $full && ! $allHistory && $state->last_cursor_at !== null;
-        $after = $allHistory || (! $full && ! $state->last_cursor_at)
-            ? $historyStart
-            : (! $full
-                ? $state->last_cursor_at->copy()->subDays(3)
-                : now()->subDays(max(1, $initialDays)));
-        $before = $hasIncrementalCursor
-            ? $state->last_cursor_at->copy()->addDays(3)
-            : now()->addMinute();
-        $latestModified = $state->last_cursor_at?->copy() ?: $after->copy();
-        $created = 0;
-        $updated = 0;
+        $mode = $allHistory ? 'history' : ($full ? 'days-'.max(1, $initialDays) : 'scheduled');
+        $checkpointKey = 'fashion-logistics:shopline-checkpoint:'.$store->getKey().':'.$state->getKey().':'.$mode;
+        $checkpoint = Cache::get($checkpointKey);
+        $before = $checkpoint ? Carbon::parse($checkpoint['before']) : now()->startOfSecond();
+        $after = match (true) {
+            $checkpoint !== null => Carbon::parse($checkpoint['after']),
+            $allHistory || (!$full && !$state->last_cursor_at) => Carbon::create(2000, 1, 1, 0, 0, 0, 'UTC'),
+            $full => $before->copy()->subDays(max(1, $initialDays)),
+            default => $state->last_cursor_at->copy()->min($before)->subMinutes(max(1, (int) config('fashion_logistics.shopline.overlap_minutes', 5))),
+        };
+        $created = $checkpoint['created'] ?? 0;
+        $updated = $checkpoint['updated'] ?? 0;
         $pages = 0;
-        $pageInfo = null;
+        $pageInfo = $checkpoint['page_info'] ?? null;
+        $complete = false;
 
         try {
-            for ($page = 1; $page <= 1000; $page++) {
-                $result = $this->requestPage($store, $after, $before, $pageInfo);
+            while ($pages < $pageLimit && ($beforePage === null || $beforePage())) {
+                try {
+                    $result = $this->requestPage($store, $after, $before, $pageInfo);
+                } catch (RuntimeException $exception) {
+                    // An expired pagination token can be recovered from the last committed cursor.
+                    if ($pageInfo !== null && in_array($exception->getCode(), [400, 410, 422], true)) {
+                        Cache::forget($checkpointKey);
+                    }
+                    throw $exception;
+                }
                 $pages++;
+                $seenOrderIds = [];
                 foreach ($result['orders'] as $payload) {
                     if (! is_array($payload) || blank($payload['id'] ?? null)) {
                         continue;
                     }
 
-                    $modified = $this->date($payload['updated_at'] ?? null);
-                    if ($modified && $modified->gt($latestModified)) {
-                        $latestModified = $modified;
-                    }
-
                     $persisted = $this->persist($store, $payload);
-                    $persisted['created'] ? $created++ : $updated++;
+                    $created += (int) $persisted['created'];
+                    $updated += (int) (!$persisted['created'] && $persisted['changed']);
+                    if (!$persisted['changed']) {
+                        $seenOrderIds[] = $persisted['order']->getKey();
+                    }
+                }
+                if ($seenOrderIds !== []) {
+                    // Keep the order-level timestamp used by store analytics without rewriting unchanged data or items.
+                    FashionLogisticsOrder::query()->whereKey($seenOrderIds)->toBase()->update(['source_synced_at' => now()]);
                 }
 
-                $pageInfo = $result['next_page_info'];
-                if ($pageInfo === null) {
+                $next = $result['next_page_info'];
+                if ($next === null) {
+                    $complete = true;
                     break;
                 }
+                if ($next === $pageInfo) {
+                    throw new RuntimeException(__('fashion_logistics_order_list.shopline_shards.repeated_cursor', [], 'zh-CN'));
+                }
+                $pageInfo = $next;
+                Cache::put($checkpointKey, [
+                    'after' => $after->toIso8601String(), 'before' => $before->toIso8601String(),
+                    'page_info' => $pageInfo, 'created' => $created, 'updated' => $updated,
+                ], now()->addDay());
             }
 
-            $state->forceFill([
-                'status' => 'success',
-                'last_succeeded_at' => now(),
-                'last_cursor_at' => $latestModified,
+            $updates = [
+                'status' => $complete ? 'success' : 'partial',
                 'last_created_count' => $created,
                 'last_updated_count' => $updated,
                 'last_error' => null,
-            ])->save();
+            ];
+            if ($complete) {
+                $updates['last_succeeded_at'] = now();
+                $cursor = $state->last_cursor_at;
+                $updates['last_cursor_at'] = $cursor && $cursor->gt($before)
+                    ? $cursor : $before->copy()->setTimezone(config('app.timezone'));
+            }
+            $state->forceFill($updates)->save();
+            if ($complete) {
+                Cache::forget($checkpointKey);
+            }
         } catch (\Throwable $exception) {
             $state->forceFill([
                 'status' => 'failed',
@@ -167,7 +202,7 @@ class ShoplineOrderSyncService
             throw $exception;
         }
 
-        return compact('created', 'updated', 'pages');
+        return compact('created', 'updated', 'pages', 'complete');
     }
 
     /** @return array{orders:list<array<string,mixed>>,next_page_info:?string} */
@@ -200,7 +235,7 @@ class ShoplineOrderSyncService
             throw new RuntimeException('Shopline 接口触发频率限制（HTTP 429），请等待下一次定时同步。');
         }
         if (! $response->successful()) {
-            throw new RuntimeException('Shopline 接口返回 HTTP '.$response->status().'：'.Str::limit($response->body(), 500));
+            throw new RuntimeException('Shopline 接口返回 HTTP '.$response->status().'：'.Str::limit($response->body(), 500), $response->status());
         }
 
         $data = $response->json();
@@ -214,7 +249,7 @@ class ShoplineOrderSyncService
         ];
     }
 
-    /** @return array{created:bool,order:FashionLogisticsOrder} */
+    /** @return array{created:bool,changed:bool,order:FashionLogisticsOrder} */
     private function persist(AssistantDomainStore $store, array $payload): array
     {
         $externalId = (string) $payload['id'];
@@ -230,6 +265,12 @@ class ShoplineOrderSyncService
                 'external_order_id' => $externalId,
             ]);
             $created = ! $order->exists;
+            $modified = $this->date($payload['updated_at'] ?? null);
+            $previousModified = $this->date($order->source_payload['updated_at'] ?? null);
+            if (!$created && $modified && $previousModified && $modified->lt($previousModified)) {
+                return ['created' => false, 'changed' => false, 'order' => $order];
+            }
+            $previousItems = $order->source_payload['line_items'] ?? null;
             $recipient = $shipping !== [] ? $shipping : $billing;
             $customerName = $this->name($billing) ?: $this->name($customer);
 
@@ -260,14 +301,26 @@ class ShoplineOrderSyncService
                 'customer_note' => (string) ($payload['buyer_note'] ?? $payload['note'] ?? ''),
                 'order_created_at_utc' => $this->date($payload['created_at'] ?? $payload['order_at'] ?? null)?->utc(),
                 'order_created_at' => $this->date($payload['created_at'] ?? $payload['order_at'] ?? null)?->setTimezone('Asia/Shanghai'),
-                'order_modified_at' => $this->date($payload['updated_at'] ?? null),
+                'order_modified_at' => $modified,
                 'paid_at' => $this->date($payload['paid_at'] ?? $payload['processed_at'] ?? null),
                 // Keep the legacy column as China time for unified performance reporting.
                 'paid_at_utc' => $this->date($payload['paid_at'] ?? $payload['processed_at'] ?? null)?->setTimezone('Asia/Shanghai'),
                 'completed_at' => $this->date($payload['closed_at'] ?? $payload['completed_at'] ?? null),
                 'source_payload' => $payload,
-                'source_synced_at' => now(),
-            ])->save();
+            ]);
+            $changed = $created || $order->isDirty();
+            if ($changed) {
+                $order->source_synced_at = now();
+                $order->save();
+            }
+
+            if (!$created && $previousItems !== null && $previousItems === ($payload['line_items'] ?? [])) {
+                return compact('created', 'changed', 'order');
+            }
+
+            if (!$changed) {
+                return compact('created', 'changed', 'order');
+            }
 
             $order->items()->delete();
             foreach ((array) ($payload['line_items'] ?? []) as $item) {
@@ -289,7 +342,7 @@ class ShoplineOrderSyncService
                 ]);
             }
 
-            return ['created' => $created, 'order' => $order];
+            return compact('created', 'changed', 'order');
         });
     }
 
@@ -304,6 +357,13 @@ class ShoplineOrderSyncService
         if (blank($store->shopline_app_token)) {
             throw new RuntimeException('店铺未填写 Shopline App Token。');
         }
+    }
+
+    public function canSchedule(AssistantDomainStore $store): bool
+    {
+        return $store->shop_status === AssistantDomainStore::SHOP_STATUS_IN_USE
+            && $this->handle($store) !== ''
+            && filled($store->shopline_app_token);
     }
 
     private function endpoint(AssistantDomainStore $store): string

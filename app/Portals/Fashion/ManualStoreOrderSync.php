@@ -17,7 +17,8 @@ class ManualStoreOrderSync
     {
         $storeId = (int) $store->getKey();
         $id = Str::uuid()->toString();
-        $state = $this->change($storeId, function (array $current) use ($store, $id): array {
+        $usesShard = $this->platform($store) === 'shopline';
+        $state = $this->change($storeId, function (array $current) use ($store, $id, $usesShard): array {
             if ($this->active($current)) {
                 return $current;
             }
@@ -26,10 +27,10 @@ class ManualStoreOrderSync
                 return ['status' => 'failed', 'reason' => $reason];
             }
 
-            return ['status' => 'queued', 'id' => $id];
+            return ['status' => 'queued', 'id' => $id, 'shopline_shard' => $usesShard, 'requested_at' => now()->timestamp];
         });
 
-        if (($state['id'] ?? null) === $id) {
+        if (!$usesShard && ($state['id'] ?? null) === $id) {
             try {
                 Bus::dispatch(new SyncOperationStoreOrders($storeId, $id));
             } catch (Throwable $error) {
@@ -79,6 +80,18 @@ class ManualStoreOrderSync
         $cached = Cache::many(array_values($keys));
 
         return array_map(fn (string $key): array => $this->presentation($cached[$key] ?? ['status' => 'idle']), $keys);
+    }
+
+    public function shoplineRequests(iterable $storeIds): array
+    {
+        $keys = [];
+        foreach ($storeIds as $id) {
+            $keys[(int) $id] = $this->key((int) $id);
+        }
+        $cached = Cache::many(array_values($keys));
+        $requests = array_map(fn (string $key) => $cached[$key] ?? null, $keys);
+
+        return array_filter($requests, fn (?array $state): bool => ($state['shopline_shard'] ?? false) && $this->active($state));
     }
 
     public function unavailableReason(AssistantDomainStore $store): ?string
@@ -141,7 +154,7 @@ class ManualStoreOrderSync
             $current = Cache::get($key, ['status' => 'idle']);
             $next = $change($current);
             if ($next !== $current) {
-                $ttl = $next['status'] === 'running' ? self::TIMEOUT + 300 : 1800;
+                $ttl = $next['status'] === 'running' || ($next['shopline_shard'] ?? false) ? self::TIMEOUT + 300 : 1800;
                 Cache::put($key, $next, $ttl);
             }
 

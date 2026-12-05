@@ -256,8 +256,9 @@ class XShoppyOrderTimezoneSyncTest extends TestCase
         });
     }
 
-    public function test_shopline_uses_the_same_cursor_window_and_stores_china_payment_time(): void
+    public function test_shopline_reads_to_the_current_cutoff_and_stores_china_payment_time(): void
     {
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-16 05:00:00', 'UTC'));
         $store = AssistantDomainStore::query()->create([
             'site_builder' => 'shopline',
             'shop_name' => 'shopline-test',
@@ -285,10 +286,58 @@ class XShoppyOrderTimezoneSyncTest extends TestCase
         Http::assertSent(function ($request): bool {
             parse_str(parse_url($request->url(), PHP_URL_QUERY) ?: '', $query);
 
-            return ($query['updated_at_min'] ?? null) === '2026-11-07T02:31:52Z'
-                && ($query['updated_at_max'] ?? null) === '2026-11-13T02:31:52Z';
+            return ($query['updated_at_min'] ?? null) === '2026-11-10T02:26:52Z'
+                && ($query['updated_at_max'] ?? null) === '2026-11-16T05:00:00Z';
         });
         $order = FashionLogisticsOrder::query()->where('source_platform', 'shopline')->sole();
         $this->assertSame('2026-11-10 10:45:37', $order->paid_at_utc?->format('Y-m-d H:i:s'));
+    }
+
+    public function test_shopline_resumes_a_partial_window_before_advancing_the_cursor(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-05 10:00:00', 'UTC'));
+        $store = AssistantDomainStore::query()->create([
+            'site_builder' => 'shopline', 'shop_name' => 'shopline-test', 'shopline_app_token' => 'token',
+        ]);
+        $state = FashionLogisticsSyncState::query()->create([
+            'assistant_domain_store_id' => $store->getKey(),
+            'last_cursor_at' => '2026-12-01 10:00:00',
+        ]);
+        Http::fakeSequence()
+            ->push(['orders' => []], 200, ['Link' => '<https://shopline-test.myshopline.com/orders.json?page_info=next-token>; rel="next"'])
+            ->push(['orders' => []], 200)
+            ->push(['orders' => []], 200);
+
+        $sync = app(ShoplineOrderSyncService::class);
+        $this->assertFalse($sync->syncStore($store, pageLimit: 1)['complete']);
+        $this->assertSame('partial', $state->refresh()->status);
+        $this->assertSame('2026-12-01 10:00:00', $state->last_cursor_at->toDateTimeString());
+        $this->travel(1)->minute();
+        $this->assertTrue($sync->syncStore($store, pageLimit: 1)['complete']);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'page_info=next-token'));
+        $this->assertSame('2026-12-05 10:00:00', $state->refresh()->last_cursor_at->toDateTimeString());
+        $this->assertTrue($sync->syncStore($store, pageLimit: 1)['complete']);
+        $this->assertSame('2026-12-05 10:01:00', $state->refresh()->last_cursor_at->toDateTimeString());
+    }
+
+    public function test_shopline_replay_keeps_unchanged_order_items_and_ignores_older_payloads(): void
+    {
+        $store = AssistantDomainStore::query()->create([
+            'site_builder' => 'shopline', 'shop_name' => 'shopline-test', 'shopline_app_token' => 'token',
+        ]);
+        $payload = [
+            'id' => '1001', 'financial_status' => 'paid', 'updated_at' => '2026-12-05T10:00:00Z',
+            'line_items' => [['id' => '1', 'name' => 'Product', 'quantity' => 1, 'price' => '12.99']],
+        ];
+        Http::fakeSequence()->push(['orders' => [$payload]])->push(['orders' => [$payload]])
+            ->push(['orders' => [array_replace($payload, ['financial_status' => 'unpaid', 'updated_at' => '2026-12-05T09:00:00Z'])]]);
+        $sync = app(ShoplineOrderSyncService::class);
+        $this->assertSame(1, $sync->syncStore($store, allHistory: true)['created']);
+        $order = FashionLogisticsOrder::query()->sole();
+        $item = $order->items()->sole()->getKey();
+        $this->assertSame(0, $sync->syncStore($store, allHistory: true)['updated']);
+        $this->assertSame(0, $sync->syncStore($store, allHistory: true)['updated']);
+        $this->assertSame('paid', $order->refresh()->payment_status);
+        $this->assertSame($item, $order->items()->sole()->getKey());
     }
 }

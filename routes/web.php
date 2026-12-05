@@ -95,6 +95,7 @@ Route::get('/fashion-logistics/orders/test-api/{store}', [FashionOrderController
 Route::get('/fashion-logistics/orders/{order}', [FashionOrderController::class, 'show'])->whereNumber('order')->name('fashion-logistics.orders.show');
 Route::get('/fashion-logistics/shopline-orders', [ShoplineOrderController::class, 'index'])->name('fashion-logistics.shopline-orders.index');
 Route::get('/fashion-logistics/shopline-orders/sync-status', [ShoplineOrderController::class, 'syncStatus'])->name('fashion-logistics.shopline-orders.sync-status');
+Route::get('/fashion-logistics/shopline-orders/shard-status', [ShoplineOrderController::class, 'shardStatus'])->name('fashion-logistics.shopline-orders.shard-status');
 Route::get('/fashion-logistics/shopline-orders/{order}', [ShoplineOrderController::class, 'show'])->whereNumber('order')->name('fashion-logistics.shopline-orders.show');
 Route::get('/fashion-logistics/nbc-orders', [NbcOrderController::class, 'index'])->name('fashion-logistics.nbc-orders.index');
 Route::get('/fashion-logistics/nbc-orders/sync-status', [NbcOrderController::class, 'syncStatus'])->name('fashion-logistics.nbc-orders.sync-status');

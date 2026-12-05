@@ -409,6 +409,10 @@
     var syncStatusLabels = isNbc ? nbcText.sync_states : text.sync_states;
     var syncNumber = new Intl.NumberFormat();
     var activeSync = null;
+    var shardSection = syncModal.querySelector('[data-shopline-shards]');
+    var shardCopy = shardSection ? JSON.parse(shardSection.dataset.copy) : null;
+    var shardTimer = null;
+    var shardRequest = null;
 
     function interpolate(template, values) {
         return template.replace(/:([a-z_]+)/g, function (match, key) {
@@ -583,14 +587,73 @@
         }
     }
 
+    function renderShards(shards) {
+        var cards = shards.map(function (shard) {
+            var card = node('article', 'shopline-shard-card');
+            var fields = node('dl');
+            var current = shard.current;
+            var currentLabel = current ? interpolate(shardCopy.current_detail, {
+                handle: current.handle,
+                type: shardCopy.types[current.type],
+                started: current.started_at
+            }) : shardCopy.none;
+            var status = node('dd');
+            status.append(readoutBadge(shardCopy.states[shard.status], shard.status === 'running' ? 'syncing' : shard.status));
+            fields.append(
+                node('dt', null, shardCopy.status), status,
+                node('dt', null, shardCopy.heartbeat), node('dd', null, shard.last_heartbeat || shardCopy.none),
+                node('dt', null, shardCopy.current), node('dd', null, currentLabel),
+                node('dt', null, shardCopy.pending), node('dd', null, interpolate(shardCopy.store_count, {count: syncNumber.format(shard.pending)}))
+            );
+            card.append(node('h6', null, interpolate(shardCopy.card, {number: shard.number})), fields);
+            return card;
+        });
+        shardSection.querySelector('[data-shopline-shard-cards]').replaceChildren(...cards);
+    }
+
+    async function loadShards() {
+        if (!shardSection || shardRequest) return;
+        var request = new AbortController();
+        shardRequest = request;
+        var timeout = setTimeout(function () { request.abort(); }, 10000);
+        var message = shardSection.querySelector('[data-shopline-shard-message]');
+        try {
+            var response = await fetch(shardSection.dataset.shoplineShards, {
+                headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+                signal: request.signal
+            });
+            if (!response.ok) throw new Error();
+            var data = await response.json();
+            if (shardRequest !== request) return;
+            if (!Array.isArray(data.shards)) throw new Error();
+            renderShards(data.shards);
+            message.hidden = true;
+        } catch (error) {
+            if (shardRequest !== request) return;
+            shardSection.querySelector('[data-shopline-shard-cards]').replaceChildren();
+            message.textContent = shardCopy.load_failed;
+            message.hidden = false;
+        } finally {
+            clearTimeout(timeout);
+            if (shardRequest === request) {
+                shardRequest = null;
+                shardTimer = setTimeout(loadShards, 10000);
+            }
+        }
+    }
+
     syncForm.addEventListener('submit', function (event) {
         event.preventDefault();
         loadSyncPage(1);
     });
     window.jQuery(syncModal).on('shown.bs.modal', function () {
         loadSyncPage(1);
+        loadShards();
     }).on('hide.bs.modal', function () {
         if (activeSync) activeSync.abort();
         activeSync = null;
+        if (shardRequest) shardRequest.abort();
+        shardRequest = null;
+        clearTimeout(shardTimer);
     });
 }());

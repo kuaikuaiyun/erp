@@ -74,12 +74,15 @@ class SyncOperationStoreOrders implements ShouldQueue
 
     private function syncShopline(AssistantDomainStore $store): array
     {
-        // Use the same platform-wide lock as the scheduled and CLI sync.
+        // Jobs already queued before sharding still use the same per-store lock.
         $result = app(ShoplineOrderSyncService::class)->syncAll((int) $store->getKey(), full: true, allHistory: true);
         if ($result['success'] !== 1) {
             $message = $result['errors'][0] ?? '';
-            if (str_ends_with($message, '店铺未填写 Shopline 店铺 Handle。')) {
-                $message = '店铺未填写 Shopline 店铺 Handle。';
+            foreach ([ShoplineOrderSyncService::SYNC_ALREADY_RUNNING, '店铺未填写 Shopline 店铺 Handle。'] as $reason) {
+                if (str_ends_with($message, $reason)) {
+                    $message = $reason;
+                    break;
+                }
             }
             throw new RuntimeException($message);
         }
