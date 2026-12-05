@@ -26,9 +26,11 @@ class ManualDeliveryMarkService
             $workbook = new Spreadsheet();
             $sheet = $workbook->getActiveSheet();
             $sheet->setCellValueExplicit('A1', __('logistics.manual_delivery.tracking_number'), DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit('B1', __('logistics.manual_delivery.status_column'), DataType::TYPE_STRING);
             $sheet->getStyle('A1:A'.(self::MAX_ROWS + 1))->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
             $sheet->getColumnDimension('A')->setWidth(34);
-            $sheet->getStyle('A1')->getFont()->setBold(true);
+            $sheet->getColumnDimension('B')->setWidth(16);
+            $sheet->getStyle('A1:B1')->getFont()->setBold(true);
             try {
                 IOFactory::createWriter($workbook, 'Xlsx')->save('php://output');
             } finally {
@@ -39,42 +41,79 @@ class ManualDeliveryMarkService
         ]);
     }
 
-    /** @return list<array{row:int,number:string,status:string,order_id:?int}> */
+    /** @return list<array{row:int,number:string,operation:?string,status:string,order_id:?int}> */
     public function preview(UploadedFile $file, Builder $orders): array
     {
-        $rows = $this->read($file);
-        $seen = [];
+        [$hasStatusColumn, $rows] = $this->read($file);
+        $operations = [
+            __('logistics.manual_delivery.operations.mark') => 'mark',
+            __('logistics.manual_delivery.operations.clear') => 'clear',
+        ];
+        $requested = [];
         $entries = [];
-        foreach ($rows as $row => $value) {
-            $number = trim((string) $value);
-            if ($number === '') {
+        foreach ($rows as $row => [$trackingValue, $statusValue]) {
+            $number = trim((string) $trackingValue);
+            $statusValue = trim((string) $statusValue);
+            if ($number === '' && $statusValue === '') {
                 continue;
+            }
+            if (!$hasStatusColumn && $statusValue !== '') {
+                throw new DomainException(__('logistics.manual_delivery.errors.status_header'));
             }
 
             $key = strtoupper($number);
-            $status = 'ready';
+            $operation = $hasStatusColumn ? ($operations[$statusValue] ?? null) : 'mark';
             if (!preg_match('/\A[A-Z0-9][A-Z0-9._\/-]{0,190}\z/', $key)) {
                 $status = 'invalid';
-            } elseif (isset($seen[$key])) {
+            } elseif ($operation === null) {
+                $status = $statusValue === '' ? 'missing_operation' : 'invalid_operation';
+            } elseif (isset($requested[$key][$operation])) {
                 $status = 'duplicate';
             } else {
-                $seen[$key] = true;
+                $status = 'ready';
+                $requested[$key][$operation] = true;
             }
 
-            $entries[] = ['row' => $row, 'number' => mb_substr($number, 0, 191), 'status' => $status, 'order_id' => null];
+            $entries[] = [
+                'row' => $row,
+                'number' => mb_substr($number, 0, 191),
+                'operation' => $operation,
+                'status' => $status,
+                'order_id' => null,
+            ];
         }
         if ($entries === []) {
             throw new DomainException(__('logistics.manual_delivery.errors.empty'));
         }
 
-        $matches = $this->matches($orders, $seen);
+        $matches = $this->matches($orders, $requested);
+        $orderOperations = [];
+        foreach ($requested as $number => $actions) {
+            $orderId = $matches[$number]['id'] ?? null;
+            if ($orderId !== null) {
+                $orderOperations[$orderId] = ($orderOperations[$orderId] ?? []) + $actions;
+            }
+        }
+
         foreach ($entries as &$entry) {
-            if ($entry['status'] !== 'ready') {
+            if (!in_array($entry['status'], ['ready', 'duplicate'], true)) {
                 continue;
             }
-            $match = $matches[strtoupper($entry['number'])] ?? null;
-            $entry['status'] = $match['status'] ?? 'not_found';
-            $entry['order_id'] = $match['id'] ?? null;
+            $key = strtoupper($entry['number']);
+            $match = $matches[$key] ?? null;
+            $orderId = $match['id'] ?? null;
+            $entry['order_id'] = $orderId;
+            if (count($requested[$key]) > 1 || ($orderId !== null && count($orderOperations[$orderId]) > 1)) {
+                $entry['status'] = 'conflict';
+            } elseif ($entry['status'] === 'ready') {
+                $entry['status'] = match (true) {
+                    $match === null => 'not_found',
+                    $orderId === null => 'ambiguous',
+                    $match['marked'] && $entry['operation'] === 'mark' => 'already_marked',
+                    !$match['marked'] && $entry['operation'] === 'clear' => 'not_marked',
+                    default => 'ready',
+                };
+            }
         }
         unset($entry);
 
@@ -91,11 +130,14 @@ class ManualDeliveryMarkService
             $matches = $this->matches($orders, $requested);
             $targets = (clone $orders)->whereKey($ready->pluck('order_id')->unique()->all())
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $marked = [];
+            $processed = [];
+            $marked = 0;
+            $cleared = 0;
             $skipped = 0;
 
             foreach ($ready as $entry) {
                 $number = strtoupper($entry['number']);
+                $operation = $entry['operation'] ?? 'mark';
                 $match = $matches[$number] ?? null;
                 $order = $targets->get($entry['order_id']);
                 if (!$order || ($match['id'] ?? null) !== $entry['order_id']
@@ -103,20 +145,24 @@ class ManualDeliveryMarkService
                     $skipped++;
                     continue;
                 }
-                if (isset($marked[$order->getKey()])) {
+                if (isset($processed[$order->getKey()])) {
                     continue;
                 }
-                if ($order->manual_delivery_marked_at !== null) {
+                if (($order->manual_delivery_marked_at !== null) === ($operation === 'mark')) {
                     $skipped++;
                     continue;
                 }
 
-                $order->forceFill(['manual_delivery_marked_at' => now()])->save();
-                $this->log($order, $actor, 'mark', $number);
-                $marked[$order->getKey()] = true;
+                $this->updateMarker($order, $actor, $operation, $number);
+                $processed[$order->getKey()] = true;
+                if ($operation === 'mark') {
+                    $marked++;
+                } else {
+                    $cleared++;
+                }
             }
 
-            return ['marked' => count($marked), 'skipped' => $skipped];
+            return ['marked' => $marked, 'cleared' => $cleared, 'skipped' => $skipped];
         }, 3);
     }
 
@@ -128,8 +174,7 @@ class ManualDeliveryMarkService
                 return;
             }
 
-            $locked->forceFill(['manual_delivery_marked_at' => null])->save();
-            $this->log($locked, $actor, 'clear');
+            $this->updateMarker($locked, $actor, 'clear');
         }, 3);
     }
 
@@ -146,16 +191,16 @@ class ManualDeliveryMarkService
                     rewind($handle);
                 }
                 $header = fgetcsv($handle, 0, ',', '"', '');
+                $hasStatusColumn = $this->validateHeaders($header[0] ?? null, $header[1] ?? null);
                 $rows = [];
                 for ($row = 2; ($values = fgetcsv($handle, 0, ',', '"', '')) !== false; $row++) {
                     if ($row > self::MAX_ROWS + 1) {
                         throw new \LengthException(__('logistics.manual_delivery.errors.limit', ['max' => self::MAX_ROWS]));
                     }
-                    $rows[$row] = $values[0] ?? '';
+                    $rows[$row] = [$values[0] ?? '', $values[1] ?? ''];
                 }
-                $this->validateHeader($header[0] ?? null);
 
-                return $rows;
+                return [$hasStatusColumn, $rows];
             } finally {
                 fclose($handle);
             }
@@ -178,7 +223,7 @@ class ManualDeliveryMarkService
             {
                 public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
                 {
-                    return $columnAddress === 'A';
+                    return $columnAddress === 'A' || $columnAddress === 'B';
                 }
             });
             $workbook = $reader->load($file->getRealPath());
@@ -190,28 +235,38 @@ class ManualDeliveryMarkService
 
         try {
             $sheet = $workbook->getSheet(0);
-            $this->validateHeader($sheet->getCell('A1')->getValue());
+            $hasStatusColumn = $this->validateHeaders($sheet->getCell('A1')->getValue(), $sheet->getCell('B1')->getValue());
             $rows = [];
             for ($row = 2; $row <= $info['totalRows']; $row++) {
                 $cell = $sheet->getCell('A'.$row);
                 $value = $cell->getValue();
                 // Long numeric Excel values can have lost digits. Require the original text in that case.
-                $rows[$row] = $cell->getDataType() === DataType::TYPE_FORMULA
+                $trackingValue = $cell->getDataType() === DataType::TYPE_FORMULA
                     || ($cell->getDataType() === DataType::TYPE_NUMERIC && !preg_match('/\A[0-9]{1,15}\z/D', (string) $value))
                     ? '='.(string) $value : $value;
+                $statusCell = $sheet->getCell('B'.$row);
+                $statusValue = $statusCell->getDataType() === DataType::TYPE_FORMULA ? '=' : $statusCell->getValue();
+                $rows[$row] = [$trackingValue, $statusValue];
             }
 
-            return $rows;
+            return [$hasStatusColumn, $rows];
         } finally {
             $workbook->disconnectWorksheets();
         }
     }
 
-    private function validateHeader(mixed $value): void
+    private function validateHeaders(mixed $trackingHeader, mixed $statusHeader): bool
     {
-        if (!is_string($value) || trim(preg_replace('/^\xEF\xBB\xBF/', '', $value)) !== __('logistics.manual_delivery.tracking_number')) {
+        if (trim(preg_replace('/^\xEF\xBB\xBF/', '', (string) $trackingHeader)) !== __('logistics.manual_delivery.tracking_number')) {
             throw new DomainException(__('logistics.manual_delivery.errors.header'));
         }
+
+        $statusHeader = trim((string) $statusHeader);
+        if ($statusHeader !== '' && $statusHeader !== __('logistics.manual_delivery.status_column')) {
+            throw new DomainException(__('logistics.manual_delivery.errors.status_header'));
+        }
+
+        return $statusHeader !== '';
     }
 
     private function matches(Builder $orders, array $requested): array
@@ -227,8 +282,8 @@ class ManualDeliveryMarkService
                     continue;
                 }
                 $matches[$number] = isset($matches[$number])
-                    ? ['id' => null, 'status' => 'ambiguous']
-                    : ['id' => (int) $order->getKey(), 'status' => $order->manual_delivery_marked_at === null ? 'ready' : 'already_marked'];
+                    ? ['id' => null, 'marked' => false]
+                    : ['id' => (int) $order->getKey(), 'marked' => $order->manual_delivery_marked_at !== null];
             }
         }
 
@@ -240,8 +295,9 @@ class ManualDeliveryMarkService
         return array_unique(preg_split('/[\s,;，；]+/u', strtoupper((string) $order->tracking_number), -1, PREG_SPLIT_NO_EMPTY) ?: []);
     }
 
-    private function log(LogisticsOrder $order, AdminUser $actor, string $operation, ?string $number = null): void
+    private function updateMarker(LogisticsOrder $order, AdminUser $actor, string $operation, ?string $number = null): void
     {
+        $order->forceFill(['manual_delivery_marked_at' => $operation === 'mark' ? now() : null])->save();
         LogisticsSyncLog::query()->create([
             'logistics_order_id' => $order->getKey(), 'source' => 'manual', 'action' => 'manual_delivery_'.$operation,
             'status' => 'success', 'message' => __('logistics.manual_delivery.audit.'.$operation),

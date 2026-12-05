@@ -733,7 +733,9 @@ class LogisticsOrderController extends Controller
         return view('portals.logistics.orders.manual-delivery-preview', [
             ...$this->viewContext($context),
             'entries' => $entries,
-            'counts' => collect($entries)->countBy('status'),
+            'counts' => collect($entries)->countBy(fn (array $entry) => $entry['status'] === 'ready'
+                ? 'ready_'.$entry['operation']
+                : $entry['status']),
             'token' => $token,
             'returnUrl' => $this->indexRedirect($request)->getTargetUrl(),
         ]);

@@ -489,7 +489,7 @@
                         </label>
                         <div class="logistics-import-footer-note">
                             <span><i class="fa fa-info-circle" aria-hidden="true"></i> {{ __('logistics.manual_delivery.modal.rule_note') }}</span>
-                            <a href="{{ route('logistics.orders.manual-delivery.template') }}" data-loading="download"><i class="fa fa-file-excel-o" aria-hidden="true"></i> {{ __('logistics.manual_delivery.download_template') }}</a>
+                            <a href="{{ route('logistics.orders.manual-delivery.template') }}" data-loading="off"><i class="fa fa-file-excel-o" aria-hidden="true"></i> {{ __('logistics.manual_delivery.download_template') }}</a>
                         </div>
                     </div>
                     <div class="modal-footer">
