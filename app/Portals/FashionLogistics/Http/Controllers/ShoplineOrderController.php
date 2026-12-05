@@ -221,7 +221,7 @@ class ShoplineOrderController extends Controller
                 'handle' => (string) $store->shop_name,
                 'operator' => (string) ($store->user_name ?: '未绑定运营'),
                 'ready' => $hasHandle && filled($store->shopline_app_token),
-                'last_succeeded_at' => $state?->last_succeeded_at?->format('Y-m-d H:i:s'),
+                'last_succeeded_at' => $state?->last_succeeded_at?->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s'),
                 'status' => (string) ($state?->status ?: 'pending'),
                 'total_count' => (int) ($orderCounts[$store->getKey()] ?? 0),
                 'today_count' => (int) ($todayCounts[$store->getKey()] ?? 0),
