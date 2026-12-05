@@ -339,11 +339,11 @@
                                     </span>
                                 </div>
                                 @if($order->manual_delivery_marked_at !== null)
-                                    <form class="logistics-inline-form" method="post" action="{{ route('logistics.orders.manual-delivery.clear', $order) }}" data-confirm-message="{{ __('logistics.manual_delivery.confirm_clear') }}" onsubmit="return window.confirm(this.dataset.confirmMessage)">
+                                    <form class="logistics-inline-form" method="post" action="{{ route('logistics.orders.manual-delivery.clear', $order) }}">
                                         @csrf
                                         @method('DELETE')
                                         <input type="hidden" name="return_to" value="{{ request()->fullUrl() }}">
-                                        <button class="btn btn-link btn-xs" type="submit">{{ __('logistics.manual_delivery.clear') }}</button>
+                                        <button class="btn btn-link btn-xs" type="submit" data-confirm-message="{{ __('logistics.manual_delivery.confirm_clear') }}" onclick="return window.confirm(this.dataset.confirmMessage)">{{ __('logistics.manual_delivery.clear') }}</button>
                                     </form>
                                 @endif
                             </td>
