@@ -4,6 +4,7 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
+use App\Models\AssistantAdvertisingAccount;
 use App\Models\AssistantOperationMiscFee;
 use App\Models\AssistantDomainStore;
 use App\Models\Department;
@@ -147,7 +148,7 @@ class FashionOperationReportController extends Controller
             'exclude_resigned' => ['nullable', 'boolean'],
             'sort_by' => ['nullable', Rule::in(['order_count', 'revenue'])],
             'sort_order' => ['nullable', Rule::in(['asc', 'desc'])],
-            'display_mode' => ['nullable', Rule::in(['personal', 'performance', 'team'])],
+            'display_mode' => ['nullable', Rule::in(['personal', 'performance', 'team', 'timezone_roi'])],
             'personal_range' => ['nullable', Rule::in(['7', '14', 'custom'])],
             'profit_coefficient' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
         ]);
@@ -171,7 +172,9 @@ class FashionOperationReportController extends Controller
         $request->query->remove('_report_async');
         $timezone = (string) ($validated['timezone'] ?? '-08:00');
         $excludeResigned = (bool) ($validated['exclude_resigned'] ?? false);
-        $displayMode = (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
+        $selectedDataMode = (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
+        $isTimezoneRoiMode = ! $isDashboard && $selectedDataMode === 'timezone_roi';
+        $displayMode = $isTimezoneRoiMode ? 'performance' : $selectedDataMode;
         $isPersonalMode = $isDashboard && $displayMode === 'personal';
         $personalRangeMode = (string) ($validated['personal_range'] ?? '7');
         $personalRange = $personalRangeMode === '14' ? 14 : 7;
@@ -294,6 +297,42 @@ class FashionOperationReportController extends Controller
 
             return $platform === 'xshopy' ? 'xshoppy' : $platform;
         })->filter(fn ($platformStores, string $platform): bool => $platform !== '');
+        $reports = FashionAdvertisingReport::query()
+            ->where('project_code', $projectCode)
+            ->whereBetween('report_date', [$dateFrom, $dateTo])
+            ->whereIn('submitter_id', $operatorIds)
+            ->with('adSpendEntries')->get()->groupBy('submitter_id');
+        $reportsByOperatorDate = $reports->flatMap(function ($operatorReports, $operatorId) {
+            return $operatorReports->mapWithKeys(fn (FashionAdvertisingReport $report) => [
+                (int) $operatorId.'|'.$report->report_date->format('Y-m-d') => $report,
+            ]);
+        });
+        $accountNumbers = $reports->flatten()->flatMap->adSpendEntries
+            ->pluck('account_number')->map(fn ($number): string => trim((string) $number))->filter()->unique()->values();
+        $accountTimezones = $accountNumbers->isEmpty() ? collect() : AssistantAdvertisingAccount::query()
+            ->whereIn('operator_user_id', $operatorIds)->whereIn('account_number', $accountNumbers)->where('is_enabled', true)
+            ->orderBy('updated_at')->orderBy('id')->get(['id', 'operator_user_id', 'account_number', 'timezone'])
+            ->mapWithKeys(fn (AssistantAdvertisingAccount $account): array => [
+                (int) $account->operator_user_id.'|'.mb_strtolower(trim((string) $account->account_number)) => trim((string) $account->timezone),
+            ]);
+        $validTimezones = array_fill_keys(array_keys($timezones), true);
+        $timezoneDecisions = [];
+        $cursor = CarbonImmutable::parse($dateFrom, $timezone);
+        $lastDate = CarbonImmutable::parse($dateTo, $timezone);
+        foreach ($operatorIds as $operatorId) {
+            for ($date = $cursor; $date->lte($lastDate); $date = $date->addDay()) {
+                $dateString = $date->toDateString();
+                $report = $reportsByOperatorDate->get($operatorId.'|'.$dateString);
+                $includedReport = $report && in_array($report->status, [FashionAdvertisingReport::STATUS_APPROVED, FashionAdvertisingReport::STATUS_REJECTED], true)
+                    ? $report
+                    : null;
+                $decision = $isTimezoneRoiMode
+                    ? $this->advertisingTimezoneDecision($includedReport, $validTimezones, $accountTimezones->all(), (int) $operatorId)
+                    : ['timezone' => $timezone, 'account_number' => null, 'missing' => false];
+                $decision['calculation_timezone'] = $decision['timezone'] ?: $timezone;
+                $timezoneDecisions[$operatorId.'|'.$dateString] = $decision;
+            }
+        }
         $ordersQuery = FashionLogisticsOrder::query()
             ->whereIn('assistant_domain_store_id', $stores->pluck('id'))
             ->where(function ($platformQuery) use ($storeIdsByPlatform): void {
@@ -305,28 +344,34 @@ class FashionOperationReportController extends Controller
                     });
                 }
             })
-            ->whereNotNull('paid_at_utc')
-            ->whereBetween('paid_at_utc', [$storageFrom, $storageTo]);
-        $timezoneMinutes = $this->timezoneOffsetMinutes($timezone);
-        $reportDateExpression = sprintf('DATE(DATE_ADD(paid_at_utc, INTERVAL %d MINUTE))', $timezoneMinutes - 480);
-        $personalOrderMetrics = (clone $ordersQuery)
-            ->selectRaw("assistant_domain_store_id, {$reportDateExpression} report_date, COUNT(*) order_count, COALESCE(SUM(total_amount),0) revenue")
-            ->groupBy('assistant_domain_store_id')
-            ->groupByRaw($reportDateExpression)
-            ->get()
-            ->keyBy(fn (FashionLogisticsOrder $order): string => (int) $order->assistant_domain_store_id.'|'.$order->report_date);
-        $dailyMetricsByStore = $personalOrderMetrics->groupBy(fn (FashionLogisticsOrder $order): int => (int) $order->assistant_domain_store_id);
+            ->whereNotNull('paid_at_utc');
+        $metricsByTimezone = collect($timezoneDecisions)->pluck('calculation_timezone')->unique()->mapWithKeys(function (string $metricTimezone) use ($ordersQuery, $dateFrom, $dateTo): array {
+            $metricFrom = CarbonImmutable::parse($dateFrom.' 00:00:00', $metricTimezone)->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
+            $metricTo = CarbonImmutable::parse($dateTo.' 23:59:59', $metricTimezone)->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
+            $timezoneMinutes = $this->timezoneOffsetMinutes($metricTimezone);
+            $dateExpression = sprintf('DATE(DATE_ADD(paid_at_utc, INTERVAL %d MINUTE))', $timezoneMinutes - 480);
+            $metrics = (clone $ordersQuery)->whereBetween('paid_at_utc', [$metricFrom, $metricTo])
+                ->selectRaw("assistant_domain_store_id, {$dateExpression} report_date, COUNT(*) order_count, COALESCE(SUM(total_amount),0) revenue")
+                ->groupBy('assistant_domain_store_id')->groupByRaw($dateExpression)->get()
+                ->keyBy(fn (FashionLogisticsOrder $order): string => (int) $order->assistant_domain_store_id.'|'.$order->report_date);
 
-        $reports = FashionAdvertisingReport::query()
-            ->where('project_code', $projectCode)
-            ->whereBetween('report_date', [$dateFrom, $dateTo])
-            ->whereIn('submitter_id', $operatorIds)
-            ->with('adSpendEntries')->get()->groupBy('submitter_id');
-        $reportsByOperatorDate = $reports->flatMap(function ($operatorReports, $operatorId) {
-            return $operatorReports->mapWithKeys(fn (FashionAdvertisingReport $report) => [
-                (int) $operatorId.'|'.$report->report_date->format('Y-m-d') => $report,
-            ]);
+            return [$metricTimezone => $metrics];
         });
+        $personalOrderMetrics = collect();
+        foreach ($storesByOperator as $operatorId => $operatorStores) {
+            for ($date = $cursor; $date->lte($lastDate); $date = $date->addDay()) {
+                $dateString = $date->toDateString();
+                $metricTimezone = (string) ($timezoneDecisions[$operatorId.'|'.$dateString]['calculation_timezone'] ?? $timezone);
+                $timezoneMetrics = $metricsByTimezone->get($metricTimezone, collect());
+                foreach ($operatorStores as $store) {
+                    $metric = $timezoneMetrics->get((int) $store->getKey().'|'.$dateString);
+                    if ($metric) {
+                        $personalOrderMetrics->put((int) $store->getKey().'|'.$dateString, $metric);
+                    }
+                }
+            }
+        }
+        $dailyMetricsByStore = $personalOrderMetrics->groupBy(fn (FashionLogisticsOrder $order): int => (int) $order->assistant_domain_store_id);
         $miscFees = OperationProjectCatalog::supportsMiscFeeRmb($projectCode)
             ? AssistantOperationMiscFee::query()->where('project_code', $projectCode)
                 ->whereBetween('fee_date', [$dateFrom, $dateTo])->whereIn('operator_user_id', $operatorIds)
@@ -343,7 +388,7 @@ class FashionOperationReportController extends Controller
         $selectedDepartmentIds = $request->has('department_ids')
             ? collect($validated['department_ids'] ?? [])->map(fn ($id) => (int) $id)->intersect($fashionDepartmentIds)->unique()->values()->all()
             : [];
-        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate): ?array {
+        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
             $operator = $operators->get($operatorId);
             if (! $operator) {
                 return null;
@@ -399,12 +444,18 @@ class FashionOperationReportController extends Controller
             $miscFeeRmb += $legacyMiscFeeRmb;
             $miscFeeUsd += $miscExchangeRate > 0 ? round($legacyMiscFeeRmb / $miscExchangeRate, 2) : 0.0;
             $totalCostUsd = round($totalSpend + $miscFeeUsd, 2);
+            $operatorTimezoneDecisions = collect($timezoneDecisions)->filter(
+                fn (array $decision, string $key): bool => str_starts_with($key, $operatorId.'|')
+            );
+            $timezoneMissing = $isTimezoneRoiMode && $operatorTimezoneDecisions->contains('missing', true);
+            $roiTimezones = $operatorTimezoneDecisions->pluck('timezone')->filter()->unique()->values();
+            $roiTimezoneAccounts = $operatorTimezoneDecisions->pluck('account_number')->filter()->unique()->values();
             $submissionStatus = $operatorReports->isEmpty()
                 ? 'not_submitted'
                 : ($operatorReports->contains('status', FashionAdvertisingReport::STATUS_PENDING) ? 'pending' : 'submitted');
             $hireDays = $operator->hired_at ? max(1, $operator->hired_at->diffInDays(CarbonImmutable::parse($dateTo)) + 1) : null;
             $position = (string) ($department?->pivot?->position ?: Department::POSITION_MEMBER);
-            $personalDays = $isPersonalMode ? $personalDates->map(function (string $date) use ($operatorStores, $operatorId, $personalOrderMetrics, $operatorLegacy, $reportsByOperatorDate, $profitCoefficient, $department, $miscFeesByOperatorDate, $miscExchangeRate): array {
+            $personalDays = $isPersonalMode ? $personalDates->map(function (string $date) use ($operatorStores, $operatorId, $personalOrderMetrics, $operatorLegacy, $reportsByOperatorDate, $profitCoefficient, $department, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): array {
                 $dayMetrics = $operatorStores->map(function (AssistantDomainStore $store) use ($personalOrderMetrics, $date) {
                     return $personalOrderMetrics->get((int) $store->getKey().'|'.$date);
                 })->filter();
@@ -420,10 +471,17 @@ class FashionOperationReportController extends Controller
                 $dayMiscUsd = $miscFee ? (float) $miscFee->amount_usd : ($miscExchangeRate > 0 ? $dayMiscRmb / $miscExchangeRate : 0.0);
                 $dayCost = round($daySpend + $dayMiscUsd, 2);
                 $profit = round($dayRevenue / $profitCoefficient - $dayCost, 2);
+                $dayTimezoneDecision = $timezoneDecisions[$operatorId.'|'.$date] ?? [];
+                $dayTimezoneMissing = $isTimezoneRoiMode && (bool) ($dayTimezoneDecision['missing'] ?? false);
 
                 return ['date' => $date, 'order_count' => $dayOrders, 'revenue' => $dayRevenue, 'ad_spend' => $daySpend,
                     'misc_fee_rmb' => round($dayMiscRmb, 2), 'misc_fee_usd' => round($dayMiscUsd, 2), 'total_cost_usd' => $dayCost,
-                    'roi' => $dayCost > 0 ? $dayRevenue / $dayCost : null, 'roi_class' => $this->roiClass($dayCost > 0 ? $dayRevenue / $dayCost : null), 'profit' => $profit,
+                    'roi' => ! $dayTimezoneMissing && $dayCost > 0 ? $dayRevenue / $dayCost : null,
+                    'roi_class' => $this->roiClass(! $dayTimezoneMissing && $dayCost > 0 ? $dayRevenue / $dayCost : null),
+                    'roi_timezone_missing' => $dayTimezoneMissing,
+                    'roi_timezone' => $dayTimezoneDecision['timezone'] ?? null,
+                    'roi_timezone_account' => $dayTimezoneDecision['account_number'] ?? null,
+                    'profit' => $profit,
                     'profit_status' => $profit > 0 ? 'profit' : ($profit < 0 ? 'loss' : 'even')];
             })->values() : collect();
 
@@ -434,8 +492,12 @@ class FashionOperationReportController extends Controller
                 'order_count' => $orderCount, 'revenue' => $revenue, 'aov' => $orderCount > 0 ? $revenue / $orderCount : null,
                 'media' => $media, 'ad_spend' => $totalSpend, 'misc_fee_rmb' => $miscFeeRmb, 'misc_fee_usd' => $miscFeeUsd,
                 'misc_fees' => $operatorMiscFees->values(), 'total_cost_usd' => $totalCostUsd,
-                'roi' => $totalCostUsd > 0 ? $revenue / $totalCostUsd : null,
-                'roi_class' => $this->roiClass($totalCostUsd > 0 ? $revenue / $totalCostUsd : null),
+                'roi' => ! $timezoneMissing && $totalCostUsd > 0 ? $revenue / $totalCostUsd : null,
+                'roi_class' => $this->roiClass(! $timezoneMissing && $totalCostUsd > 0 ? $revenue / $totalCostUsd : null),
+                'roi_timezone_missing' => $timezoneMissing,
+                'roi_timezone' => $roiTimezones->count() === 1 ? $roiTimezones->first() : null,
+                'roi_timezones' => $roiTimezones->all(),
+                'roi_timezone_account' => $roiTimezoneAccounts->count() === 1 ? $roiTimezoneAccounts->first() : null,
                 'personal_days' => $personalDays,
                 'submission_status' => $submissionStatus,
                 'submission_label' => match ($submissionStatus) {
@@ -568,7 +630,8 @@ class FashionOperationReportController extends Controller
         $roiRevenue = (float) $rows
             ->filter(fn (array $row): bool => (float) ($row['total_cost_usd'] ?? 0) > 0)
             ->sum('revenue');
-        $summaryRoi = $summaryCost > 0 ? $roiRevenue / $summaryCost : null;
+        $summaryTimezoneMissing = $isTimezoneRoiMode && $rows->contains('roi_timezone_missing', true);
+        $summaryRoi = ! $summaryTimezoneMissing && $summaryCost > 0 ? $roiRevenue / $summaryCost : null;
         return view('portals.assistant.fashion-operation-reports.index', [
             ...$context, 'rows' => $rows, 'personalRows' => $personalRows, 'personalSummaryRows' => $personalSummaryRows, 'isPersonalMode' => $isPersonalMode,
             'personalSummary' => ['profit' => (float) $personalSummaryRows->sum('profit'),
@@ -585,7 +648,8 @@ class FashionOperationReportController extends Controller
             'operatorOptions' => $operatorOptions,
             'filters' => [...$validated, 'date_range' => $dateRange, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'timezone' => $timezone,
                 'exclude_resigned' => $excludeResigned, 'personal_range' => $personalRangeMode, 'profit_coefficient' => $profitCoefficient,
-                'department_ids' => $selectedDepartmentIds, 'sort_by' => $sortBy, 'sort_order' => $sortOrder, 'display_mode' => $displayMode],
+                'department_ids' => $selectedDepartmentIds, 'sort_by' => $sortBy, 'sort_order' => $sortOrder, 'display_mode' => $selectedDataMode],
+            'isTimezoneRoiMode' => $isTimezoneRoiMode,
             'summary' => ['people' => $rows->count(), 'stores' => $rows->sum(fn ($row) => count($row['stores'])),
                 'orders' => $rows->sum('order_count'), 'revenue' => $summaryRevenue, 'ad_spend' => $summarySpend,
                 'misc_fee_rmb' => $summaryMiscRmb, 'misc_fee_usd' => $summaryMiscUsd, 'total_cost_usd' => $summaryCost,
@@ -616,6 +680,33 @@ class FashionOperationReportController extends Controller
         if ($roi >= 1.4) return 'roi-warning';
         if ($roi >= 1.2) return 'roi-poor';
         return 'roi-danger';
+    }
+
+    /** @param array<string, bool> $validTimezones
+     *  @param array<string, string> $accountTimezones
+     *  @return array{timezone:?string,account_number:?string,missing:bool}
+     */
+    private function advertisingTimezoneDecision(?FashionAdvertisingReport $report, array $validTimezones, array $accountTimezones, int $operatorUserId): array
+    {
+        if (! $report) {
+            return ['timezone' => null, 'account_number' => null, 'missing' => false];
+        }
+        $entry = $report->adSpendEntries
+            ->filter(fn ($item): bool => (float) $item->actual_spend_usd > 0)
+            ->sort(function ($left, $right): int {
+                $spend = (float) $right->actual_spend_usd <=> (float) $left->actual_spend_usd;
+
+                return $spend !== 0 ? $spend : strcmp(trim((string) $left->account_number), trim((string) $right->account_number));
+            })->first();
+        if (! $entry) {
+            return ['timezone' => null, 'account_number' => null, 'missing' => false];
+        }
+        $accountNumber = trim((string) $entry->account_number);
+        $accountKey = $operatorUserId.'|'.mb_strtolower($accountNumber);
+        $accountTimezone = trim((string) ($accountTimezones[$accountKey] ?? $entry->timezone ?? ''));
+        $timezone = isset($validTimezones[$accountTimezone]) ? $accountTimezone : null;
+
+        return ['timezone' => $timezone, 'account_number' => $accountNumber ?: null, 'missing' => $timezone === null];
     }
 
     private function timezoneOptions(): array

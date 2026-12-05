@@ -22,10 +22,10 @@
     <div class="form-group"><label>时间范围</label><select class="form-control" name="date_range" id="ap-date-range"><option value="custom" @selected($dateRange==='custom')>自定义时间</option><option value="yesterday" @selected($dateRange==='yesterday')>昨天</option><option value="last_3" @selected($dateRange==='last_3')>近 3 天</option><option value="last_7" @selected($dateRange==='last_7')>过去 7 天</option><option value="last_15" @selected($dateRange==='last_15')>近 15 天</option><option value="last_30" @selected($dateRange==='last_30')>近 30 天</option><option value="last_60" @selected($dateRange==='last_60')>近 60 天</option><option value="last_90" @selected($dateRange==='last_90')>近 90 天</option><option value="last_6_months" @selected($dateRange==='last_6_months')>近半年</option><option value="last_year" @selected($dateRange==='last_year')>近一年</option></select></div>
     <div class="form-group ap-custom-date"><label>开始日期</label><input type="date" class="form-control" name="date_from" value="{{$dateFrom}}"></div>
     <div class="form-group ap-custom-date"><label>结束日期</label><input type="date" class="form-control" name="date_to" value="{{$dateTo}}"></div>
-    <div class="form-group"><label>统计时区</label><select class="form-control" name="timezone">@foreach($timezoneOptions as $value=>$label)<option value="{{$value}}" @selected($timezone===$value)>{{$label}}</option>@endforeach</select></div>
+    <div class="form-group" id="ap-timezone-field" @if($isAccountTimezoneMode) hidden @endif><label>统计时区</label><select class="form-control" id="ap-timezone" name="timezone" @disabled($isAccountTimezoneMode)>@foreach($timezoneOptions as $value=>$label)<option value="{{$value}}" @selected($timezone===$value)>{{$label}}</option>@endforeach</select></div>
     @include('portals.assistant.partials.operation-department-multi-filter',['departments'=>$departmentOptions,'selectedIds'=>$selectedDepartmentIds,'inputName'=>'department_ids','label'=>'运营部门'])
     <div class="form-group"><label>运营人员</label><input class="form-control" name="operator" value="{{$operator}}" placeholder="输入姓名"></div>
-    <div class="form-group"><label>数据模式</label><select class="form-control" name="display_mode"><option value="performance" @selected($displayMode==='performance')>业绩模式</option><option value="team" @selected($displayMode==='team')>团队模式</option></select></div>
+    <div class="form-group"><label>数据模式</label><select class="form-control" id="ap-data-mode" name="display_mode"><option value="performance" @selected($selectedDataMode==='performance')>业绩模式</option><option value="team" @selected($selectedDataMode==='team')>团队模式</option><option value="account_timezone" @selected($selectedDataMode==='account_timezone')>账号时区模式</option></select></div>
     <div class="form-group applovin-domain-filter"><label>店铺域名</label><select class="form-control" name="store_domain" data-filter-multiselect data-placeholder="全部店铺" data-search-placeholder="搜索店铺域名" data-no-results="没有找到匹配的店铺域名"><option value="">全部店铺</option>@foreach($domainOptions as $domain)<option value="{{$domain}}" @selected($selectedStoreDomain===$domain)>{{$domain}}</option>@endforeach</select></div>
     <div class="form-group"><label>账号编号</label><input class="form-control" name="account_number" value="{{$selectedAccountNumber}}" placeholder="输入账号编号搜索"></div>
     <div class="form-group"><label>是否有礼金</label><select class="form-control" name="gift_status"><option value="">全部</option><option value="yes" @selected($selectedGiftStatus==='yes')>有礼金</option><option value="no" @selected($selectedGiftStatus==='no')>无礼金</option></select></div>
@@ -34,6 +34,7 @@
     <div class="form-group ap-consumption-custom-field"><label>自定义最高消耗($)</label><input type="number" min="0" step="0.01" class="form-control" name="consumption_custom_max" value="{{$consumptionCustomMax}}" placeholder="最高消耗金额"></div>
     <button class="btn btn-primary"><i class="fa fa-search"></i> 查询</button><a class="btn btn-default" href="{{route($performanceResetRoute)}}">重置</a><button type="button" class="btn btn-info btn-sm report-image-download" id="apReportImageDownload"><i class="fa fa-download"></i> <span>下载列表图片</span></button>
 </form></div></div>
+@if($isAccountTimezoneMode)<div class="alert alert-info"><i class="fa fa-clock-o"></i> 按每个日期、运营和店铺中实际花费最高的 AppLovin 账号时区统计业绩；缺少时区时保留广告费，ROI 暂不计算。</div>@endif
 <div class="ap-kpis">
     <div class="ap-kpi"><span>绑定店铺数</span><strong>{{$totals['stores']}}</strong></div>
     <div class="ap-kpi"><span>首单订阅单量</span><strong>{{$totals['subscription_orders']}} 单</strong></div>
@@ -77,6 +78,7 @@
 </section>
 @endsection
 @push('scripts')
+<script>(function(){var mode=document.getElementById('ap-data-mode'),field=document.getElementById('ap-timezone-field'),timezone=document.getElementById('ap-timezone');if(!mode||!field||!timezone)return;function refresh(){var automatic=mode.value==='account_timezone';field.hidden=automatic;timezone.disabled=automatic;}mode.addEventListener('change',refresh);refresh();})();</script>
 <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261124-2"></script>
 <script src="{{ asset('js/report-table-image-export.js') }}?v=20261111-2"></script>
 <script>
