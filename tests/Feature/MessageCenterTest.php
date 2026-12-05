@@ -58,6 +58,10 @@ class MessageCenterTest extends TestCase
         DB::table('admin_roles')->insert(['id' => 41, 'name' => '系统超管', 'slug' => 'administrator']);
         DB::table('admin_users')->insert(['id' => 5, 'username' => 'tester_admin', 'name' => '系统超管', 'password' => '', 'status' => 1]);
         DB::table('admin_role_users')->insert(['role_id' => 41, 'user_id' => 5, 'position' => 'member']);
+        DB::table('admin_roles')->insert(['id' => 42, 'name' => '入录审核部门', 'slug' => 'dept-000015']);
+        DB::table('admin_roles')->insert(['id' => 43, 'name' => '审核部门', 'slug' => 'entry-review-child', 'parent_id' => 42]);
+        DB::table('admin_users')->insert(['id' => 6, 'username' => 'entry_reviewer', 'name' => '入录审核员', 'password' => '', 'status' => 1]);
+        DB::table('admin_role_users')->insert(['role_id' => 43, 'user_id' => 6, 'position' => 'member']);
         $domains = $this->mock(PortalDomainService::class);
         $domains->shouldReceive('isMainRequest')->andReturn(true);
         $domains->shouldReceive('mainAdminUrl')->andReturn('/kky');
@@ -65,7 +69,7 @@ class MessageCenterTest extends TestCase
         $domains->shouldReceive('portalUrl')->andReturnUsing(static fn ($portal, $path) => 'http://'.$portal.'.test'.$path);
     }
 
-    public function test_only_system_administrators_can_send_and_each_recipient_acknowledges_independently(): void
+    public function test_unauthorized_users_cannot_send_and_each_recipient_acknowledges_independently(): void
     {
         $payload = ['title' => '跨组通知', 'content' => '测试内容', 'popup' => true, 'recipient_ids' => [2, 3]];
         $portal = new Portal(['code' => 'caigou', 'name' => '采购']);
@@ -108,6 +112,24 @@ class MessageCenterTest extends TestCase
         $this->postJson(route('message-center.store'), array_replace($payload, ['popup' => false, 'recipient_ids' => [2]]))->assertCreated();
         $this->login(2);
         $this->getJson(route('message-center.feed'))->assertJsonPath('unread', 1)->assertJsonCount(0, 'popups');
+    }
+
+    public function test_entry_review_department_tree_members_can_send_messages(): void
+    {
+        $this->login(6);
+        $this->getJson(route('message-center.feed'))->assertOk()->assertJsonPath('canSend', true);
+        $this->getJson(route('message-center.recipients'))->assertOk()->assertJsonFragment(['username' => 'tester_2']);
+        $this->postJson(route('message-center.store'), [
+            'title' => '入录审核通知',
+            'content' => '请处理商品信息',
+            'popup' => true,
+            'recipient_ids' => [2],
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('internal_messages', [
+            'title' => '入录审核通知',
+            'sender_user_id' => 6,
+        ]);
     }
 
     public function test_sidebars_hide_legacy_message_links_while_the_original_routes_still_work(): void
