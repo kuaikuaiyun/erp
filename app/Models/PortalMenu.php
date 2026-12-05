@@ -36,6 +36,14 @@ class PortalMenu extends Model
         ];
     }
 
+    public function isLegacyInternalMessageEntry(): bool
+    {
+        $url = parse_url(trim((string) $this->path));
+
+        return is_array($url) && !isset($url['scheme']) && !isset($url['host'])
+            && in_array(trim($url['path'] ?? '', '/'), ['internal-messages', 'operation/internal-messages'], true);
+    }
+
     public function portal(): BelongsTo
     {
         return $this->belongsTo(Portal::class);

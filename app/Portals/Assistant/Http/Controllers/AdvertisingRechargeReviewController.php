@@ -262,6 +262,7 @@ class AdvertisingRechargeReviewController extends Controller
                     number_format((float) ($entry['amount'] ?? 0), 2)
                 ));
                 $message = InternalMessage::query()->create([
+                    'kind' => InternalMessage::KIND_NOTICE,
                     'title' => '广告充值处理完成通知',
                     'content' => "您提交的以下广告充值记录已处理完成：\n\n".$lines->implode("\n")."\n\n处理人：{$processorName}",
                     'sender_user_id' => $processorId,

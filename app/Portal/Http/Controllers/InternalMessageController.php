@@ -10,6 +10,7 @@ use App\Models\InternalMessageImage;
 use App\Models\InternalMessageRecipient;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Services\AiProductListingPushService;
+use App\Services\InternalMessageProcessingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -136,6 +137,7 @@ class InternalMessageController extends Controller
         $status = $isDailyReport ? 'all' : (string) ($filters['status'] ?? 'pending');
         $recipients = InternalMessageRecipient::query()
             ->where('recipient_user_id', $context['user']->getKey())
+            ->when($status !== 'all', fn ($query) => $query->whereHas('message', fn ($message) => $message->actionable()))
             ->when($status === 'pending', fn ($query) => $query->whereNull('processed_at'))
             ->when($status === 'processed', fn ($query) => $query->whereNotNull('processed_at'))
             ->with(['message.images', 'processedByUser', 'managerListingTask.product', 'managerListingTask.department', 'assigneeListingTask.product'])
@@ -156,6 +158,7 @@ class InternalMessageController extends Controller
             'isDailyReport' => $isDailyReport,
             'pendingCount' => InternalMessageRecipient::query()
                 ->where('recipient_user_id', $context['user']->getKey())
+                ->whereHas('message', fn ($message) => $message->actionable())
                 ->whereNull('processed_at')->count(),
             'listingTaskAssignees' => $listingTaskAssignees,
         ]);
@@ -178,30 +181,13 @@ class InternalMessageController extends Controller
         return back()->with('success', '上架任务已推送给 '.$assignee->name.'。');
     }
 
-    public function markProcessed(Request $request, InternalMessage $message): RedirectResponse
+    public function markProcessed(Request $request, InternalMessage $message, InternalMessageProcessingService $processing): RedirectResponse
     {
         $context = $this->operationContext($request);
         if ($context instanceof Response) abort($context->getStatusCode());
-        $recipient = InternalMessageRecipient::query()
-            ->where('internal_message_id', $message->getKey())
-            ->where('recipient_user_id', $context['user']->getKey())
-            ->with(['managerListingTask', 'assigneeListingTask'])
-            ->firstOrFail();
-        if ($recipient->managerListingTask && $recipient->managerListingTask->status === AiProductListingTask::STATUS_PENDING_ASSIGNMENT) {
-            return back()->withErrors(['message' => '请先选择具体运营并推送必须上架任务，不能直接标记为已处理。']);
-        }
-        if ($recipient->assigneeListingTask && $recipient->assigneeListingTask->status !== AiProductListingTask::STATUS_PROCESSED) {
-            return back()->withErrors(['message' => '这是必须上架任务，请先在 AI 产品库完成 Shopify 上架，成功后系统会自动标记为已处理。']);
-        }
-        if ($recipient->processed_at === null) {
-            $recipient->update([
-                'read_at' => $recipient->read_at ?: now(),
-                'processed_at' => now(),
-                'processed_by' => $context['user']->getKey(),
-            ]);
-        }
+        $processing->complete($message, $context['user']);
 
-        return back()->with('success', '站内消息已标记为已处理。');
+        return back()->with('success', __('message_center.processed_success', [], 'zh-CN'));
     }
 
     public function pendingCount(Request $request): Response|JsonResponse
@@ -210,6 +196,7 @@ class InternalMessageController extends Controller
         if ($context instanceof Response) return $context;
         $query = InternalMessageRecipient::query()
             ->where('recipient_user_id', $context['user']->getKey())
+            ->whereHas('message', fn ($message) => $message->actionable())
             ->whereNull('processed_at');
 
         return response()->json([
@@ -241,11 +228,15 @@ class InternalMessageController extends Controller
         if ($context instanceof Response) return $context;
         $isSender = in_array($context['portal']->code, self::SENDER_PORTALS, true)
             && $message->sender_portal_code === $context['portal']->code;
+        if ($image->storageDisk() === 'local') {
+            $isSender = (int) $message->sender_user_id === (int) $context['user']->getKey();
+        }
         $isRecipient = InternalMessageRecipient::query()
             ->where('internal_message_id', $message->getKey())->where('recipient_user_id', $context['user']->getKey())->exists();
         abort_unless($isSender || $isRecipient, 403);
-        abort_unless(Storage::disk('public')->exists($image->path), 404);
-        return Storage::disk('public')->response($image->path);
+        $disk = Storage::disk($image->storageDisk());
+        abort_unless($disk->exists($image->path), 404);
+        return $disk->response($image->path, headers: ['Cache-Control' => 'private, no-store']);
     }
 
     private function operationUsers()

@@ -60,6 +60,7 @@
                         </a>
                     </li>
                     @include('work-orders.trigger', ['workOrderUser' => $user])
+                    @include('message-center.bell', ['messageUser' => $user])
                     <li class="portal-header-user" aria-label="{{ $greeting }}">
                         <span>
                             <span class="hidden-xs">{{ $greeting }}</span>
@@ -73,10 +74,11 @@
     <aside class="main-sidebar">
         <section class="sidebar">
             <ul class="sidebar-menu">
-                @foreach ($portal->menus->where('parent_id', 0)->where('is_enabled', true) as $menu)
+                @php($sidebarMenus = $portal->menus->reject(fn ($menu) => $menu->isLegacyInternalMessageEntry()))
+                @foreach ($sidebarMenus->where('parent_id', 0)->where('is_enabled', true) as $menu)
                     @include('portals.review-center.partials.menu', [
                         'menu' => $menu,
-                        'menus' => $portal->menus,
+                        'menus' => $sidebarMenus,
                         'portalOrigin' => $portalOrigin,
                         'canManagePortalMenus' => $user->isAdministrator(),
                         'reviewCenterPendingCounts' => $reviewCenterPendingCounts,

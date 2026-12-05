@@ -32,12 +32,16 @@ class AbnormalOrderController extends Controller
             'status' => ['nullable', Rule::in(['pending', 'processed'])],
             'abnormal_type' => ['nullable', Rule::in(['non_runnable', 'missing_sku'])],
             'keyword' => ['nullable', 'string', 'max:100'],
+            'order_id' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', Rule::in([20, 50, 100])],
         ]);
         $status = (string) ($validated['status'] ?? '');
         $abnormalType = (string) ($validated['abnormal_type'] ?? '');
         $keyword = trim((string) ($validated['keyword'] ?? ''));
         $query = $this->abnormalOrders->query()->with(['items', 'store', 'abnormalRecord']);
+        if (isset($validated['order_id'])) {
+            $query->whereKey($validated['order_id']);
+        }
         if ($context['portal']->code === 'yunying' && ! $context['user']->isAdministrator()) {
             $this->abnormalOrders->scopeForOwner($query, $context['user']);
         }
@@ -98,17 +102,25 @@ class AbnormalOrderController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
         abort_unless($context['portal']->code === 'yunying', 403);
-        $order->loadMissing('store');
-        $owner = $this->abnormalOrders->effectiveOwner($order);
-        abort_unless($context['user']->isAdministrator() || (int) $owner['user_id'] === (int) $context['user']->getKey(), 403);
-        abort_unless($this->abnormalOrders->query()->whereKey($order->getKey())->exists(), 404);
         $status = $request->validate(['status' => ['required', Rule::in(['pending', 'processed'])]])['status'];
-        AbnormalOrderRecord::query()->updateOrCreate(['logistics_order_id' => $order->getKey()], [
-            'status' => $status,
-            'processed_by_user_id' => $status === 'processed' ? $context['user']->getKey() : null,
-            'processed_by_name' => $status === 'processed' ? ($context['user']->name ?: $context['user']->username) : null,
-            'processed_at' => $status === 'processed' ? now() : null,
-        ]);
+        DB::connection($order->getConnectionName())->transaction(function () use ($order, $status, $context): void {
+            $order = $this->abnormalOrders->query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+            $order->loadMissing('store');
+            $owner = $this->abnormalOrders->effectiveOwner($order);
+            abort_unless($context['user']->isAdministrator() || (int) $owner['user_id'] === (int) $context['user']->getKey(), 403);
+            $processedAt = $status === 'processed' ? now() : null;
+            $processor = $processedAt ? $context['user'] : null;
+
+            AbnormalOrderRecord::query()->updateOrCreate(['logistics_order_id' => $order->getKey()], [
+                'status' => $status,
+                'processed_by_user_id' => $processor?->getKey(),
+                'processed_by_name' => $processor ? ($processor->name ?: $processor->username) : null,
+                'processed_at' => $processedAt,
+            ]);
+            InternalMessageRecipient::query()->whereHas('message', fn ($message) => $message
+                ->where('kind', InternalMessage::KIND_ABNORMAL_ORDER)->where('logistics_order_id', $order->getKey()))
+                ->update(['processed_at' => $processedAt, 'processed_by' => $processor?->getKey()]);
+        });
         return back()->with('success', $status === 'processed' ? '该异常订单已标记为已处理。' : '该异常订单已恢复为未处理。');
     }
 
@@ -117,15 +129,17 @@ class AbnormalOrderController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
         abort_unless($context['portal']->code === 'caigou', 403);
-        $order->load(['items', 'store', 'abnormalRecord']);
-        abort_unless($this->abnormalOrders->query()->whereKey($order->getKey())->exists(), 404);
-        abort_if($order->abnormalRecord?->status === AbnormalOrderRecord::STATUS_PROCESSED, 422, '已处理订单无需再次通知。');
-        $owner = $this->abnormalOrders->effectiveOwner($order);
-        $recipientId = (int) $owner['user_id'];
-        abort_if($recipientId <= 0, 422, '该订单尚未匹配真实归属人，无法发送通知。');
-        $details = $this->abnormalOrders->details($order);
-        DB::connection(config('admin.database.connection') ?: config('database.default'))->transaction(function () use ($order, $details, $context, $recipientId): void {
+        $recipientName = DB::connection($order->getConnectionName())->transaction(function () use ($order, $context): string {
+            $order = $this->abnormalOrders->query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+            $order->load(['items', 'store', 'abnormalRecord']);
+            abort_if($order->abnormalRecord?->status === AbnormalOrderRecord::STATUS_PROCESSED, 422, '已处理订单无需再次通知。');
+            $owner = $this->abnormalOrders->effectiveOwner($order);
+            $recipientId = (int) $owner['user_id'];
+            abort_if($recipientId <= 0, 422, '该订单尚未匹配真实归属人，无法发送通知。');
+            $details = $this->abnormalOrders->details($order);
             $message = InternalMessage::query()->create([
+                'kind' => InternalMessage::KIND_ABNORMAL_ORDER,
+                'logistics_order_id' => $order->getKey(),
                 'title' => '异常订单通知：'.($order->shopify_order_number ?: $order->id),
                 'content' => $this->abnormalOrders->messageContent($order, $details),
                 'sender_user_id' => $context['user']->getKey(),
@@ -141,8 +155,10 @@ class AbnormalOrderController extends Controller
                 'last_notified_by_name' => $context['user']->name ?: $context['user']->username,
                 'last_notified_at' => now(),
             ]);
+
+            return $owner['name'] ?: ('用户 #'.$recipientId);
         });
-        return back()->with('success', '异常订单已通知运营：'.($owner['name'] ?: ('用户 #'.$recipientId)).'。');
+        return back()->with('success', '异常订单已通知运营：'.$recipientName.'。');
     }
 
     private function context(Request $request): array|Response

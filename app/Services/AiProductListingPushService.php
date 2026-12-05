@@ -172,16 +172,12 @@ class AiProductListingPushService
 
     public function assign(AiProductListingTask $task, AdminUser $assignee, AdminUser $actor): void
     {
-        if (! $actor->isAdministrator() && (int) $task->manager_user_id !== (int) $actor->getKey()) abort(403);
-        if ($task->status !== AiProductListingTask::STATUS_PENDING_ASSIGNMENT) {
-            throw ValidationException::withMessages(['assignee_id' => '该商品已经分配，不能重复推送。']);
-        }
-        if (! $this->eligibleAssignees($task)->contains(fn (AdminUser $user): bool => (int) $user->getKey() === (int) $assignee->getKey())) {
-            throw ValidationException::withMessages(['assignee_id' => '请选择当前部门内的有效运营人员。']);
-        }
-
-        $task->loadMissing(['product', 'department']);
         DB::connection($task->getConnectionName())->transaction(function () use ($task, $assignee, $actor): void {
+            $task = $this->lockPendingAssignment($task, $actor);
+            if (! $this->eligibleAssignees($task)->contains($assignee)) {
+                throw ValidationException::withMessages(['assignee_id' => __('message_center.invalid_assignee', [], 'zh-CN')]);
+            }
+
             $message = $this->createMessage(
                 '必须上架商品：'.$task->product->product_code,
                 "负责人 {$actor->name} 已将商品【{$task->product->name}】（{$task->product->product_code}）分配给你。请进入 AI 产品库完成 Shopify 上架；成功上架后本消息会自动标记为已处理。",
@@ -206,18 +202,13 @@ class AiProductListingPushService
 
     public function assignAll(AiProductListingTask $task, AdminUser $actor): int
     {
-        if (! $actor->isAdministrator() && (int) $task->manager_user_id !== (int) $actor->getKey()) abort(403);
-        if ($task->status !== AiProductListingTask::STATUS_PENDING_ASSIGNMENT) {
-            throw ValidationException::withMessages(['assignee_id' => '该商品已经分配，不能重复推送。']);
-        }
+        return DB::connection($task->getConnectionName())->transaction(function () use ($task, $actor): int {
+            $task = $this->lockPendingAssignment($task, $actor);
+            $assignees = $this->eligibleAssignees($task);
+            if ($assignees->isEmpty()) {
+                throw ValidationException::withMessages(['assignee_id' => __('message_center.no_assignees', [], 'zh-CN')]);
+            }
 
-        $assignees = $this->eligibleAssignees($task);
-        if ($assignees->isEmpty()) {
-            throw ValidationException::withMessages(['assignee_id' => '当前部门没有可以接收任务的运营人员。']);
-        }
-
-        $task->loadMissing(['product', 'department']);
-        DB::connection($task->getConnectionName())->transaction(function () use ($task, $assignees, $actor): void {
             foreach ($assignees->values() as $index => $assignee) {
                 $target = $index === 0 ? $task : AiProductListingTask::query()->create([
                     'aikaipin_product_id' => $task->aikaipin_product_id,
@@ -246,9 +237,20 @@ class AiProductListingPushService
                     'read_at' => now(), 'processed_at' => now(), 'processed_by' => $actor->getKey(), 'updated_at' => now(),
                 ]);
             }
-        });
 
-        return $assignees->count();
+            return $assignees->count();
+        });
+    }
+
+    private function lockPendingAssignment(AiProductListingTask $task, AdminUser $actor): AiProductListingTask
+    {
+        $task = $task->newQuery()->lockForUpdate()->findOrFail($task->getKey());
+        abort_unless($actor->isAdministrator() || (int) $task->manager_user_id === (int) $actor->getKey(), 403);
+        if ($task->status !== AiProductListingTask::STATUS_PENDING_ASSIGNMENT) {
+            throw ValidationException::withMessages(['assignee_id' => __('message_center.assignment_already_done', [], 'zh-CN')]);
+        }
+
+        return $task->load('product');
     }
 
     public function completeForPublication(AikaipinProduct $product, AdminUser $operator, AiProductShopifyPublication $publication): int

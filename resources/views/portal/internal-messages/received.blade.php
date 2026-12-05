@@ -26,6 +26,7 @@
 
     @forelse($recipients as $recipient)
         @php($message = $recipient->message)
+        @php($notice = $message->isNotice())
         @php($managerTask = $recipient->managerListingTask)
         @php($assigneeTask = $recipient->assigneeListingTask)
         <div id="message-{{ $message->getKey() }}" class="box received-message {{ $recipient->read_at ? '' : 'unread' }} {{ $isDailyReport ? '' : ($recipient->processed_at ? 'processed' : 'pending') }}">
@@ -37,11 +38,13 @@
             @if($message->images->isNotEmpty())<div class="received-images">@foreach($message->images as $image)<img class="erp-zoomable" src="{{ route('internal-messages.images.show',[$message,$image]) }}" alt="{{ $image->original_name }}">@endforeach</div>@endif
             <div class="received-process-info">
                 <span><strong>阅读状态：</strong>{{ $recipient->read_at ? '已读（'.$recipient->read_at->copy()->timezone('Asia/Shanghai')->format('Y-m-d H:i').'）' : '未读' }}</span>
-                @unless($isDailyReport)<span><strong>处理结果：</strong>{{ $recipient->processed_at ? '已处理' : '待处理' }}</span>@endunless
+                @unless($isDailyReport || $notice)<span><strong>处理结果：</strong>{{ $recipient->processed_at ? '已处理' : '待处理' }}</span>@endunless
                 @if($recipient->processed_at)<span><strong>处理人：</strong>{{ $recipient->processedByUser?->name ?: $recipient->processedByUser?->username ?: $user->name }}</span><span><strong>处理时间：</strong>{{ $recipient->processed_at->copy()->timezone('Asia/Shanghai')->format('Y-m-d H:i') }}</span>@endif
             </div>
-            @unless($isDailyReport)<div class="received-actions">
+            @unless($isDailyReport || $notice)<div class="received-actions">
                 @if($recipient->processed_at)<span class="received-processed-time"><i class="fa fa-check-circle"></i> 处理时间：{{ $recipient->processed_at->copy()->timezone('Asia/Shanghai')->format('Y-m-d H:i') }}</span>
+                @elseif($message->kind === \App\Models\InternalMessage::KIND_ABNORMAL_ORDER)
+                    <a class="btn btn-primary btn-sm" href="{{ route('abnormal-orders.index', ['order_id' => $message->logistics_order_id]) }}">{{ __('message_center.go_order', [], 'zh-CN') }}</a>
                 @elseif($managerTask && $managerTask->status === \App\Models\AiProductListingTask::STATUS_PENDING_ASSIGNMENT)
                     <form method="post" action="{{ route('operation.internal-messages.listing-tasks.assign',$managerTask) }}" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                         @csrf
@@ -79,7 +82,7 @@
         if(!card.hasClass('unread'))return;
         $.ajax({url:head.data('read-url'),type:'POST',headers:{'X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')}}).done(function(){
             card.removeClass('unread');state.text('已读');card.find('.received-process-info span:first').html('<strong>阅读状态：</strong>已读（刚刚）');
-            var badge=$('#portal-message-unread-count'),count=Math.max(0,(parseInt(badge.text(),10)||0)-1);badge.text(count).toggle(count>0);$('#portal-message-summary').text(count>0?count+' 条未读':'暂无未读');
+            document.dispatchEvent(new Event('erp:message-read'));
         });
     });
 })(jQuery);

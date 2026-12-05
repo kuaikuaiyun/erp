@@ -1,0 +1,348 @@
+.erp-message-bell { position: relative; }
+.erp-message-bell [hidden] { display: none !important; }
+.erp-message-badge { position: absolute; top: 6px; right: 3px; padding: 1px 5px; border-radius: 9px; color: white; background: #c84b47; font-size: 10px; }
+.erp-message-panel {
+    position: absolute; top: 100%; right: 0; z-index: 1050; width: min(360px, calc(100vw - 20px));
+    color: #24455b; background: #fff; border: 1px solid #dbe7ef; border-radius: 8px; box-shadow: 0 9px 26px #263c5333;
+}
+.erp-message-panel header, .erp-message-panel footer, .erp-message-dialog header, .erp-message-dialog footer {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 12px 16px; background: #edf6fc;
+}
+.erp-message-panel footer { justify-content: center; }
+.erp-message-panel nav { display: flex; border-bottom: 1px solid #dbe7ef; }
+.erp-message-panel nav button { flex: 1; border: 0; background: #fff; padding: 10px 5px; color: #45667c; }
+.erp-message-panel nav button[aria-pressed="true"] { color: #146d9f; box-shadow: inset 0 -2px #2188be; }
+.erp-message-items { max-height: 340px; overflow: auto; }
+.erp-message-items > a { display: block; padding: 11px 16px; color: #24455b; border-bottom: 1px solid #edf2f6; overflow-wrap: anywhere; }
+.erp-message-items > a:hover { background: #f2f8fc; }
+.erp-message-items small { display: block; color: #61778a; margin-top: 4px; }
+.erp-message-items > p { padding: 26px 12px; text-align: center; color: #61778a; }
+.erp-message-dialog {
+    width: min(590px, calc(100vw - 24px)); max-height: 88vh; max-height: 88dvh; overflow: auto;
+    padding: 0; border: 1px solid #dbe7ef; border-radius: 9px; color: #24455b; background: #fff;
+}
+.erp-message-dialog::backdrop { background: #172b4870; }
+.erp-message-dialog h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.erp-message-dialog-body { padding: 16px; }
+.erp-message-dialog footer { justify-content: flex-end; flex-wrap: wrap; }
+.erp-message-icon { border: 0; background: none; font-size: 24px; }
+.erp-message-button { border: 1px solid #c7d9e7; background: white; color: #2776a2; border-radius: 5px; padding: 6px 11px; line-height: 1.5; }
+.erp-message-primary { background: #217eae; color: white; border-color: #217eae; }
+.erp-message-button:disabled { opacity: .5; }
+.erp-message-dialog label { display: block; margin: 0 0 9px; }
+.erp-message-dialog label > :is(input:not([type=checkbox]), select, textarea) {
+    display: block; width: 100%; padding: 6px 9px; border: 1px solid #c7d9e7; border-radius: 5px; margin-top: 4px;
+}
+.erp-message-people { max-height: 190px; overflow: auto; padding: 7px; border: 1px solid #dbe7ef; border-radius: 5px; }
+.erp-message-people details > details, .erp-message-people details > label { margin-left: 12px; }
+.erp-message-people summary { padding: 4px 0; cursor: pointer; }
+.erp-message-people label { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+.erp-message-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.erp-message-meta { color: #61778a; }
+.erp-message-dialog [role="alert"] { color: #a43838; }
+.erp-message-toast { position: fixed; right: 18px; top: 65px; z-index: 1060; border-radius: 6px; padding: 10px 14px; color: #fff; background: #267b61; }
+.erp-message-page { margin: 0; background: #f2f6fa; }
+.erp-message-page-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; background: #23435b; color: #fff; }
+.erp-message-page-header > a, .erp-message-page-header .erp-message-bell > a { color: white; }
+.erp-message-page-header ul { margin: 0; padding: 0; list-style: none; }
+.erp-message-page-header .erp-message-bell > a { display: block; padding: 10px 16px; }
+.erp-message-main { max-width: 1380px; margin: auto; padding: 16px; }
+.erp-message-main .flt-table-scroll table { min-width: 800px; }
+.erp-message-main .flt-table-scroll th { width: auto; }
+.erp-message-main .flt-table-scroll th:first-child { width: 44%; }
+.erp-message-main .flt-table-scroll th:last-child { width: 110px; }
+.erp-message-main .erp-message-active { font-weight: 700; border-color: #2188be; }
+.erp-message-detail { margin-bottom: 16px; padding: 16px; }
+.erp-message-detail h2 { margin: 0 0 8px; font-size: 18px; overflow-wrap: anywhere; }
+.erp-message-detail img { width: 120px; height: 85px; object-fit: contain; border: 1px solid #dbe7ef; border-radius: 4px; }
+.erp-message-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.erp-message-detail-actions form { margin: 0; }
+.erp-message-assignment { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.erp-message-assignment label { display: grid; gap: 4px; min-width: min(220px, 100%); }
+.erp-message-detail-actions [role="alert"] { flex-basis: 100%; color: #9a3028; }
+.erp-message-pagination form { flex-wrap: wrap; }
+
+.erp-message-history {
+    width: min(1160px, calc(100vw - 28px));
+    height: min(750px, calc(100vh - 32px));
+    height: min(750px, calc(100dvh - 32px));
+    max-height: none;
+    overflow: hidden;
+}
+.erp-message-history[open] { display: flex; flex-direction: column; }
+.erp-message-history > header {
+    flex: 0 0 auto;
+    border-bottom: 1px solid #dbe7ef;
+}
+.erp-message-history [data-mc-history-body] {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-gutter: stable;
+}
+.erp-message-history-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin: 0 0 14px;
+}
+.erp-message-history-tabs .erp-message-active { background: #eaf5fc; color: #176d9b; }
+.erp-message-filters .flt-filter-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+[data-mc-history-results] { position: relative; }
+.erp-message-history-loading,
+.erp-message-history-error {
+    position: absolute;
+    z-index: 10;
+    top: 7px;
+    right: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    border: 1px solid #cfe2ee;
+    border-radius: 6px;
+    background: #f5fbff;
+    color: #235e81;
+    padding: 6px 10px;
+    box-shadow: 0 2px 8px #24455b14;
+}
+.erp-message-history .erp-message-main .flt-name strong {
+    overflow-wrap: anywhere;
+}
+.erp-message-history .erp-message-detail { margin: 0; }
+.erp-message-history .flt-filter-grid > label { min-width: 0; }
+.erp-message-editor { width: min(840px, calc(100vw - 28px)); overflow: hidden; }
+.erp-message-editor > form { display: flex; flex-direction: column; max-height: 88vh; max-height: 88dvh; margin: 0; }
+.erp-message-editor > form > header, .erp-message-editor > form > footer {
+    flex: 0 0 auto;
+    padding: 15px 20px;
+}
+.erp-message-editor > form > header { border-bottom: 1px solid #dbe7ef; }
+.erp-message-editor > form > footer { border-top: 1px solid #dbe7ef; }
+.erp-message-editor-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 16px;
+    overflow: auto;
+    padding: 20px;
+}
+.erp-message-compose-fields, .erp-message-recipient-picker {
+    min-width: 0;
+    padding: 15px;
+    border: 1px solid #dce8f1;
+    border-radius: 8px;
+    background: #fbfdff;
+}
+.erp-message-editor label > :is(input:not([type=checkbox]):not([type=radio]), textarea) {
+    min-height: 36px;
+    margin: 6px 0 12px;
+    background: #fff;
+    outline: none;
+}
+.erp-message-editor label > :is(input, textarea):focus-visible,
+.erp-message-delivery label:focus-within {
+    border-color: #2188be;
+    box-shadow: 0 0 0 3px #2188be22;
+}
+.erp-message-compose-fields textarea { resize: vertical; }
+.erp-message-delivery {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    margin: 0;
+}
+.erp-message-delivery legend {
+    width: auto;
+    color: inherit;
+    font: inherit;
+    margin: 0 0 7px;
+    border: 0;
+}
+.erp-message-delivery label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 145px;
+    background: #fff;
+    border: 1px solid #dbe7ef;
+    border-radius: 6px;
+    padding: 9px 10px;
+    margin: 0;
+    white-space: normal;
+    cursor: pointer;
+}
+.erp-message-delivery label:has(input:checked) {
+    border-color: #81b9da;
+    background: #edf6fc;
+    color: #176d9b;
+}
+.erp-message-recipient-picker .erp-message-people {
+    min-height: 120px;
+    max-height: 230px;
+    background: #fff;
+}
+.erp-message-recipient-picker .erp-message-people details {
+    min-width: 0;
+}
+.erp-message-recipient-picker .erp-message-people summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 6px 7px;
+    border-radius: 5px;
+    overflow-wrap: anywhere;
+    color: #315873;
+}
+.erp-message-people summary::-webkit-details-marker { display: none; }
+.erp-message-people summary::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    flex: 0 0 6px;
+    border-right: 1px solid #617d92;
+    border-bottom: 1px solid #617d92;
+    transform: rotate(-45deg);
+}
+.erp-message-people details[open] > summary::before { transform: rotate(45deg); }
+.erp-message-people details[open] > summary { background: #edf6fc; }
+.erp-message-people :is(summary, label):hover { background: #f1f7fc; }
+.erp-message-recipient-picker .erp-message-people label {
+    gap: 9px;
+    min-height: 32px;
+    padding: 4px 8px;
+    margin-bottom: 0;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.erp-message-people label > input { margin: 0; flex-shrink: 0; accent-color: #217eae; }
+.erp-message-person {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    overflow-wrap: anywhere;
+}
+.erp-message-person small { color: #60788b; }
+.erp-message-recipient-picker [data-mc-selected] { margin: 9px 0 6px; font-size: 12px; }
+.erp-message-recipient-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 0;
+    margin: 0;
+    max-height: 66px;
+    overflow: auto;
+    list-style: none;
+}
+.erp-message-recipient-chips li {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    padding: 3px 8px;
+    border: 1px solid #d6e8f5;
+    border-radius: 12px;
+    background: #edf6fc;
+    color: #226c96;
+    font-size: 12px;
+}
+.erp-message-recipient-chips button {
+    border: 0;
+    padding: 0 2px;
+    background: transparent;
+    color: #226c96;
+    cursor: pointer;
+    line-height: 1;
+    font-size: 15px;
+}
+.erp-message-delivery label input[type=radio] { margin: 0; width: auto; padding: 0; accent-color: #217eae; }
+.erp-message-delivery-copy { font-size: 12px; line-height: 1.5; }
+.erp-message-upload > small { color: #526c80; font-size: 11px; font-weight: 400; }
+.erp-message-upload { margin: 4px 0 15px; }
+.erp-message-field-title { display: block; margin-bottom: 6px; font-weight: 600; }
+.erp-message-drop {
+    width: 100%;
+    min-height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 7px;
+    border: 1px dashed #a8c8dd;
+    border-radius: 6px;
+    background: #f5faff;
+    color: #2577a6;
+    cursor: pointer;
+}
+.erp-message-drop:hover, .erp-message-drop.is-dragging { background: #e8f5fc; border-color: #4899c7; }
+.erp-message-upload > small { display: block; margin-top: 5px; }
+.erp-message-attachment-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+.erp-message-attachment-list > li { position: relative; }
+.erp-message-thumbnail {
+    display: block;
+    border: 1px solid #dbe7ef;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #f6f9fb;
+    cursor: zoom-in;
+}
+.erp-message-attachment-list .erp-message-thumbnail img {
+    display: block;
+    width: 96px;
+    height: 72px;
+    object-fit: contain;
+    border: 0;
+}
+.erp-message-upload .erp-message-thumbnail img { width: 74px; height: 60px; }
+.erp-message-image-remove {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 20px;
+    height: 20px;
+    line-height: 17px;
+    border: 1px solid #dbe7ef;
+    border-radius: 50%;
+    padding: 0;
+    background: #fff;
+    color: #315873;
+}
+.erp-message-image-dialog { width: min(1040px, calc(100vw - 28px)); }
+.erp-message-image-stage {
+    display: grid;
+    place-items: center;
+    min-height: 100px;
+    padding: 12px;
+    background: #f4f7fa;
+}
+.erp-message-image-stage img {
+    display: block;
+    max-width: 100%;
+    max-height: 73vh;
+    max-height: 73dvh;
+    object-fit: contain;
+}
+.erp-message-send-error { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 700px) {
+    .erp-message-editor-grid { grid-template-columns: 1fr; gap: 11px; padding: 12px; }
+    .erp-message-compose-fields, .erp-message-recipient-picker { padding: 11px; }
+    .erp-message-history .erp-message-main { padding: 10px; }
+}
+@media (max-width: 520px) {
+    .erp-message-panel { position: fixed; top: var(--erp-message-bell-bottom, 50px); left: 10px; right: 10px; width: auto; }
+    .erp-message-filters .flt-filter-grid { grid-template-columns: minmax(0, 1fr); }
+}

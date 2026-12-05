@@ -5,6 +5,7 @@ use App\Http\Middleware\RedirectFinanceDomain;
 use App\Http\Controllers\AiProductPlacementTrackingController;
 use App\Portal\Http\Controllers\AbnormalOrderController;
 use App\Portal\Http\Controllers\InternalMessageController;
+use App\Portal\Http\Controllers\InternalMessagePreviewController;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portal\Http\Controllers\PortalMenuConfigurationController;
 use App\Portals\Aikaipin\Http\Controllers\ProductLibraryController;
@@ -72,6 +73,7 @@ require __DIR__.'/asset_manager.php';
 require __DIR__.'/assistant_assets.php';
 require __DIR__.'/aliexpress.php';
 require __DIR__.'/work_orders.php';
+require __DIR__.'/message_center.php';
 
 Route::get('/fashion/advertising-expenses', [AdvertisingExpenseController::class, 'index'])->name('fashion.advertising-expenses.index');
 Route::get('/fashion/applovin-spends', [FashionAppLovinSpendController::class, 'index'])->name('fashion.applovin-spends.index');
@@ -182,6 +184,9 @@ Route::get('/internal-messages/unread', [InternalMessageController::class, 'unre
 Route::post('/internal-messages/{message}/read', [InternalMessageController::class, 'markRead'])->whereNumber('message')->name('internal-messages.read');
 Route::get('/internal-messages/{message}/images/{image}', [InternalMessageController::class, 'image'])->whereNumber(['message', 'image'])->name('internal-messages.images.show');
 Route::get('/operation/internal-messages', [InternalMessageController::class, 'receivedIndex'])->name('operation.internal-messages.index');
+if (app()->environment('local', 'testing') && class_exists(InternalMessagePreviewController::class)) {
+    Route::get('/operation/internal-messages/preview', InternalMessagePreviewController::class)->name('operation.internal-messages.preview');
+}
 Route::post('/operation/internal-messages/{message}/process', [InternalMessageController::class, 'markProcessed'])->whereNumber('message')->name('operation.internal-messages.process');
 Route::post('/operation/internal-messages/listing-tasks/{task}/assign', [InternalMessageController::class, 'assignListingTask'])->whereNumber('task')->name('operation.internal-messages.listing-tasks.assign');
 Route::get('/api/operation/internal-messages/pending-count', [InternalMessageController::class, 'pendingCount'])->name('operation.internal-messages.pending-count');
