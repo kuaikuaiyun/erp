@@ -146,6 +146,13 @@
     overflow-wrap: anywhere;
 }
 
+.shopify-orders-list .logistics-shipping-status {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
 .shopify-orders-list .logistics-orders-table tr[data-selected="1"]:not(.has-non-runnable-product) > td {
     background: #edf7fe !important;
 }

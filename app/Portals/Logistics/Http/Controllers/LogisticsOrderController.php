@@ -82,6 +82,10 @@ class LogisticsOrderController extends Controller
 
         $filters = $this->filters($request);
         $orders = $this->orderQuery($filters)
+            ->withExists(['logs as manual_delivery_was_cancelled' => fn (Builder $query) => $query
+                ->where('source', 'manual')
+                ->where('action', 'manual_delivery_clear')
+                ->where('status', 'success')])
             ->with([
                 'items' => fn ($query) => $query->orderBy('id'),
                 'store:id,domain',

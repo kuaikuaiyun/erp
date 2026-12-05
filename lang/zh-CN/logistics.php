@@ -965,6 +965,7 @@ return [
     ],
     'manual_delivery' => [
         'label' => '手动签收',
+        'cancelled_label' => '手动签收已取消',
         'marked' => '已标记',
         'unmarked' => '未标记',
         'import' => '导入手动签收',

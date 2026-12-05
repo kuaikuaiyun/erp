@@ -41,7 +41,7 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics.css?v=20261104-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics-order-detail.css?v=20261018-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261123-19">
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/shopify-orders-list.css?v=7">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/shopify-orders-list.css?v=8">
 @endpush
 
 @section('content')
@@ -329,10 +329,12 @@
                                 <div class="logistics-shipping-information-line"><span class="logistics-shipping-information-label">{{ __('logistics.orders.shipping_identifiers.tracking_number') }}</span><span class="logistics-shipping-information-value" title="{{ $display($order->tracking_number) }}">{{ $display($order->tracking_number) }}</span></div>
                                 <div class="logistics-shipping-information-line">
                                     <span class="logistics-shipping-information-label">{{ __('logistics.orders.shipping_identifiers.status') }}</span>
-                                    <span class="logistics-shipping-information-value">
+                                    <span class="logistics-shipping-information-value logistics-shipping-status">
                                         <span class="label {{ $order->logisticsStatusClass() }} logistics-tag">{{ $order->logistics_status }}</span>
                                         @if($order->manual_delivery_marked_at !== null)
                                             <span class="label label-info logistics-tag">{{ __('logistics.manual_delivery.label') }}</span>
+                                        @elseif($order->manual_delivery_was_cancelled)
+                                            <span class="label label-default logistics-tag">{{ __('logistics.manual_delivery.cancelled_label') }}</span>
                                         @endif
                                     </span>
                                 </div>
