@@ -220,6 +220,7 @@ class ShoplineOrderSyncService
 
         try {
             $response = Http::acceptJson()
+                ->withOptions(['force_ip_resolve' => 'v4'])
                 ->withHeaders([
                     'Authorization' => trim((string) $store->shopline_app_token),
                     'Content-Type' => 'application/json; charset=utf-8',
