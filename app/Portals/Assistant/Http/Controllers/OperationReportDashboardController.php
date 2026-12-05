@@ -4,6 +4,7 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
+use App\Models\AssistantAdvertisingAccount;
 use App\Models\AssistantShopifyStoreOrder;
 use App\Models\Department;
 use App\Models\LogisticsOrder;
@@ -55,6 +56,7 @@ class OperationReportDashboardController extends Controller
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
             'timezone' => ['nullable', Rule::in(array_keys($this->timezoneOptions()))],
+            'calculation_mode' => ['nullable', Rule::in(['standard', 'timezone_roi'])],
             'operation_department_ids' => ['nullable', 'array'],
             'operation_department_ids.*' => ['integer', 'distinct'],
             'operator_user_id' => ['nullable', 'integer'],
@@ -62,7 +64,7 @@ class OperationReportDashboardController extends Controller
             'scope_user_id' => ['nullable', 'integer'],
             'sort_by' => ['nullable', Rule::in(['first_subscription_orders', 'first_total_orders'])],
             'sort_direction' => ['nullable', Rule::in(['asc', 'desc'])],
-            'display_mode' => ['nullable', Rule::in(['personal', 'performance', 'team'])],
+            'display_mode' => ['nullable', Rule::in(['personal', 'performance', 'team', 'timezone_roi'])],
             'personal_range' => ['nullable', Rule::in(['7', '14', 'custom'])],
             'profit_coefficient' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
             'export_mode' => ['nullable', Rule::in(['summary', 'detail'])],
@@ -91,9 +93,25 @@ class OperationReportDashboardController extends Controller
         }
         $request->query->remove('_report_async');
 
-        $displayMode = $isOperationPortal
+        $selectedDataMode = $isOperationPortal
             ? 'performance'
             : (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
+        // Timezone ROI is presented as a data mode in the filter. Internally it
+        // still uses the normal performance layout and only changes how the
+        // reporting timezone and ROI are calculated. Keep calculation_mode as
+        // a compatibility fallback for previously generated links.
+        if (! $isDashboard && ($validated['display_mode'] ?? null) === 'timezone_roi') {
+            $selectedDataMode = 'timezone_roi';
+        }
+        if (! $isDashboard && ($validated['calculation_mode'] ?? null) === 'timezone_roi') {
+            $selectedDataMode = 'timezone_roi';
+        }
+        $calculationMode = ($selectedDataMode === 'timezone_roi'
+            || ($validated['calculation_mode'] ?? null) === 'timezone_roi')
+            ? 'timezone_roi'
+            : 'standard';
+        $isTimezoneRoiMode = $calculationMode === 'timezone_roi';
+        $displayMode = $selectedDataMode === 'timezone_roi' ? 'performance' : $selectedDataMode;
         $isPersonalMode = $isDashboard && $displayMode === 'personal';
         $personalRangeMode = (string) ($validated['personal_range'] ?? '7');
         $personalRange = $personalRangeMode === '14' ? 14 : 7;
@@ -242,11 +260,80 @@ class OperationReportDashboardController extends Controller
                 $report->report_date->format('Y-m-d'),
                 $this->normalizeOperatorName((string) $report->operator_name),
             ]));
+        $advertisingAccountNumbers = $allReports->flatMap(fn (OperationReport $report) => collect($report->advertising_rows ?: [])
+            ->pluck('account_number')->map(fn ($number) => trim((string) $number))->filter())
+            ->unique()->values();
+        $advertisingAccountTimezones = $advertisingAccountNumbers->isEmpty()
+            ? collect()
+            : AssistantAdvertisingAccount::query()
+                ->whereIn('operator_user_id', $operatorIds->all())
+                ->whereIn('account_number', $advertisingAccountNumbers->all())
+                ->where('is_enabled', true)
+                ->orderBy('updated_at')->orderBy('id')
+                ->get(['id', 'operator_user_id', 'account_number', 'timezone'])
+                ->mapWithKeys(fn (AssistantAdvertisingAccount $account): array => [
+                    (int) $account->operator_user_id.'|'.mb_strtolower(trim((string) $account->account_number))
+                        => trim((string) $account->timezone),
+                ]);
+        $reportForOperatorDate = function (AdminUser $operator, string $date) use (
+            $reportsByOperatorDate,
+            $reportsByDepartmentNameDate,
+            $operatorDepartments,
+            $operatorFallbackNameCounts,
+            $preferredReport,
+        ): ?OperationReport {
+            $report = $reportsByOperatorDate->get((int) $operator->getKey().'|'.$date);
+            $department = $operatorDepartments->get((int) $operator->getKey());
+            if ($report || ! $department) {
+                return $report;
+            }
+
+            $nameKey = (int) $department->getKey().'|'.$this->normalizeOperatorName((string) ($operator->name ?: $operator->username));
+            if ((int) $operatorFallbackNameCounts->get($nameKey, 0) !== 1) {
+                return null;
+            }
+
+            $fallbackReports = $reportsByDepartmentNameDate->get(implode('|', [
+                (int) $department->getKey(),
+                $date,
+                $this->normalizeOperatorName((string) ($operator->name ?: $operator->username)),
+            ]), collect());
+            $fallbackOperatorIds = $fallbackReports->pluck('operator_user_id')->map(fn ($id) => (int) $id)->unique();
+
+            return $fallbackOperatorIds->count() === 1 ? $preferredReport($fallbackReports) : null;
+        };
+        $timezoneDecisions = [];
+        if ($isTimezoneRoiMode) {
+            $validTimezones = array_fill_keys(array_keys($this->timezoneOptions()), true);
+            foreach ($operators as $operator) {
+                $cursor = Carbon::createFromFormat('Y-m-d', $dateFrom);
+                $lastDate = Carbon::createFromFormat('Y-m-d', $dateTo);
+                while ($cursor->lte($lastDate)) {
+                    $date = $cursor->format('Y-m-d');
+                    $report = $reportForOperatorDate($operator, $date);
+                    $decision = $this->advertisingTimezoneDecision(
+                        $report?->status === OperationReport::STATUS_APPROVED ? $report : null,
+                        $validTimezones,
+                        $advertisingAccountTimezones->all(),
+                        (int) $operator->getKey(),
+                    );
+                    $timezoneDecisions[(int) $operator->getKey().'|'.$date] = array_merge($decision, [
+                        'operator_user_id' => (int) $operator->getKey(),
+                        'date' => $date,
+                    ]);
+                    $cursor->addDay();
+                }
+            }
+        }
         // Version only the selected range. A new order outside a historical
         // report used to invalidate every cached range and force an unnecessary
         // full recalculation.
-        $sourceStart = Carbon::createFromFormat('Y-m-d H:i:s', $dateFrom.' 00:00:00', $timezone)->utc();
-        $sourceEnd = Carbon::createFromFormat('Y-m-d H:i:s', $dateTo.' 23:59:59', $timezone)->utc();
+        $sourceStart = $isTimezoneRoiMode
+            ? Carbon::createFromFormat('Y-m-d H:i:s', $dateFrom.' 00:00:00', 'UTC')->subDay()
+            : Carbon::createFromFormat('Y-m-d H:i:s', $dateFrom.' 00:00:00', $timezone)->utc();
+        $sourceEnd = $isTimezoneRoiMode
+            ? Carbon::createFromFormat('Y-m-d H:i:s', $dateTo.' 23:59:59', 'UTC')->addDay()
+            : Carbon::createFromFormat('Y-m-d H:i:s', $dateTo.' 23:59:59', $timezone)->utc();
         $orderSourceVersion = implode('-', [
             (int) AssistantShopifyStoreOrder::query()
                 ->whereBetween('shopify_created_at', [$sourceStart, $sourceEnd])
@@ -255,8 +342,9 @@ class OperationReportDashboardController extends Controller
                 ->whereBetween('order_created_at', [$sourceStart, $sourceEnd])
                 ->max('id'),
         ]);
-        $cacheKey = 'assistant-operation-report:v6-range-source:'.$orderSourceVersion.':'.$timezone.':'.$dateFrom.':'.$dateTo.':'.sha1($operatorIds->implode(','));
-        $calculatedByOperator = Cache::remember($cacheKey, now()->addMinutes(5), function () use ($operatorIds, $dateFrom, $dateTo, $timezone): array {
+        $decisionVersion = $isTimezoneRoiMode ? sha1(json_encode($timezoneDecisions)) : $timezone;
+        $cacheKey = 'assistant-operation-report:v8-range-source:'.$orderSourceVersion.':'.$calculationMode.':'.$decisionVersion.':'.$dateFrom.':'.$dateTo.':'.sha1($operatorIds->implode(','));
+        $calculatedByOperator = Cache::remember($cacheKey, now()->addMinutes(5), function () use ($operatorIds, $dateFrom, $dateTo, $timezone, $isTimezoneRoiMode, $timezoneDecisions): array {
             $calculated = [];
             // Short dashboard ranges can safely process more operators per
             // batch. The previous fixed batch size of two repeated the same
@@ -268,15 +356,61 @@ class OperationReportDashboardController extends Controller
                 $rangeDays <= 62 => 20,
                 default => 10,
             };
-            foreach ($operatorIds->chunk($operatorBatchSize) as $operatorIdBatch) {
-                $calculated += $this->metrics->buildRangeForOperators(
-                    $dateFrom,
-                    $dateTo,
-                    $operatorIdBatch->values()->all(),
-                    $timezone,
-                    useShopifySourceMetrics: true,
+            if (! $isTimezoneRoiMode) {
+                foreach ($operatorIds->chunk($operatorBatchSize) as $operatorIdBatch) {
+                    $calculated += $this->metrics->buildRangeForOperators(
+                        $dateFrom,
+                        $dateTo,
+                        $operatorIdBatch->values()->all(),
+                        $timezone,
+                        useShopifySourceMetrics: true,
+                    );
+                    gc_collect_cycles();
+                }
+
+                return $calculated;
+            }
+
+            foreach ($operatorIds as $operatorId) {
+                $calculated[(int) $operatorId] = ['rows' => [], 'totals' => [], 'warnings' => []];
+            }
+            // Missing account timezone must not make the existing order and
+            // revenue figures disappear. Keep those rows on the report's
+            // established default timezone, while roi_timezone_missing still
+            // prevents every ROI calculation for that day.
+            $decisionGroups = collect($timezoneDecisions)
+                ->map(function (array $decision) use ($timezone): array {
+                    $decision['calculation_timezone'] = $decision['timezone'] ?: $timezone;
+
+                    return $decision;
+                })
+                ->groupBy('calculation_timezone');
+            foreach ($decisionGroups as $decisionTimezone => $decisions) {
+                $datesByOperator = $decisions->groupBy('operator_user_id')->map(
+                    fn (Collection $items): Collection => $items->pluck('date')->unique()->values()
                 );
-                gc_collect_cycles();
+                $timezoneOperatorIds = $datesByOperator->keys()->map(fn ($id): int => (int) $id)->values();
+                foreach ($timezoneOperatorIds->chunk($operatorBatchSize) as $operatorIdBatch) {
+                    $timezoneResult = $this->metrics->buildRangeForOperators(
+                        $dateFrom,
+                        $dateTo,
+                        $operatorIdBatch->values()->all(),
+                        (string) $decisionTimezone,
+                        useShopifySourceMetrics: true,
+                    );
+                    foreach ($operatorIdBatch as $operatorId) {
+                        $allowedDates = array_fill_keys($datesByOperator->get((int) $operatorId, collect())->all(), true);
+                        $rows = collect($timezoneResult[(int) $operatorId]['rows'] ?? [])
+                            ->filter(fn (array $row): bool => isset($allowedDates[(string) ($row['date'] ?? '')]))
+                            ->values()->all();
+                        $calculated[(int) $operatorId]['rows'] = array_merge($calculated[(int) $operatorId]['rows'], $rows);
+                        $calculated[(int) $operatorId]['warnings'] = array_merge(
+                            $calculated[(int) $operatorId]['warnings'],
+                            $timezoneResult[(int) $operatorId]['warnings'] ?? [],
+                        );
+                    }
+                    gc_collect_cycles();
+                }
             }
 
             return $calculated;
@@ -338,21 +472,15 @@ class OperationReportDashboardController extends Controller
             }
             $calculatedRowsByDate = $calculatedRowsByDate->sortKeys();
             foreach ($calculatedRowsByDate as $rowDate => $dateRows) {
-                $report = $reportsByOperatorDate->get((int) $operator->getKey().'|'.$rowDate);
-                if (! $report && $operationDepartment) {
-                    $fallbackKey = implode('|', [
-                        (int) $operationDepartment->getKey(),
-                        (string) $rowDate,
-                        $this->normalizeOperatorName((string) ($operator->name ?: $operator->username)),
-                    ]);
-                    $fallbackReports = $reportsByDepartmentNameDate->get($fallbackKey, collect());
-                    $fallbackOperatorIds = $fallbackReports->pluck('operator_user_id')->map(fn ($id) => (int) $id)->unique();
-                    $operatorNameKey = (int) $operationDepartment->getKey().'|'.$this->normalizeOperatorName((string) ($operator->name ?: $operator->username));
-                    if ($fallbackOperatorIds->count() === 1 && (int) $operatorFallbackNameCounts->get($operatorNameKey, 0) === 1) {
-                        $report = $preferredReport($fallbackReports);
-                    }
-                }
+                $report = $reportForOperatorDate($operator, (string) $rowDate);
                 $approvedReport = $report?->status === OperationReport::STATUS_APPROVED ? $report : null;
+                $timezoneDecision = $isTimezoneRoiMode
+                    ? ($timezoneDecisions[(int) $operator->getKey().'|'.$rowDate] ?? ['timezone' => null, 'account_number' => null, 'missing' => true])
+                    : ['timezone' => $timezone, 'account_number' => null, 'missing' => false];
+                $timezoneMissing = $isTimezoneRoiMode
+                    && $approvedReport
+                    && (float) $approvedReport->actual_ad_spend > 0
+                    && (bool) ($timezoneDecision['missing'] ?? true);
                 $isEmptyOrderDay = (int) $dateRows->sum('total_orders') === 0
                     && $dateRows->every(fn (array $row) => ($row['shop_domain'] ?? '—') === '—');
                 $advertisingMedia = collect($approvedReport?->advertising_rows ?: [])
@@ -425,14 +553,20 @@ class OperationReportDashboardController extends Controller
                     'daily_media_ad_spends' => $dailyMediaNames->map(function (string $media) use ($mediaMetrics): float {
                         return (float) ($mediaMetrics->get(mb_strtolower($media))['actual_ad_spend'] ?? 0);
                     })->all(),
-                    'daily_media_rois' => $dailyMediaNames->map(function (string $media) use ($mediaMetrics): ?float {
+                    'daily_media_rois' => $dailyMediaNames->map(function (string $media) use ($mediaMetrics, $timezoneMissing): ?float {
+                        if ($timezoneMissing) {
+                            return null;
+                        }
                         $metric = $mediaMetrics->get(mb_strtolower($media));
 
                         return isset($metric['first_roi']) ? (float) $metric['first_roi'] : null;
                     })->all(),
-                    'daily_first_roi' => $reportActualAdSpend > 0 ? $reportFirstRevenue / $reportActualAdSpend : null,
+                    'daily_first_roi' => ! $timezoneMissing && $reportActualAdSpend > 0 ? $reportFirstRevenue / $reportActualAdSpend : null,
                     'daily_renewal_orders' => (int) $dateRows->sum('renewal_orders'),
                     'daily_renewal_revenue' => (float) $dateRows->sum('renewal_revenue'),
+                    'roi_timezone' => $timezoneDecision['timezone'] ?? null,
+                    'roi_timezone_account' => $timezoneDecision['account_number'] ?? null,
+                    'roi_timezone_missing' => $timezoneMissing,
                 ];
 
                 foreach ($dateRows as $row) {
@@ -457,7 +591,7 @@ class OperationReportDashboardController extends Controller
                         'operation_department_name' => (string) ($operationDepartment?->name ?: $report?->operation_department_name ?: '未填写部门'),
                         'operation_department_id' => (int) ($operationDepartment?->getKey() ?? $report?->operation_department_id ?? 0),
                         'team_position' => (string) ($operator->departments->firstWhere('id', $operationDepartment?->getKey())?->pivot?->position ?: Department::POSITION_MEMBER),
-                        'media_roi' => $mediaMetrics->get($mediaKey)['first_roi'] ?? null,
+                        'media_roi' => $timezoneMissing ? null : ($mediaMetrics->get($mediaKey)['first_roi'] ?? null),
                         'allocated_actual_ad_spend' => $allocatedSpend,
                         'first_total_cost' => $totalCost,
                         'first_profit' => $profit,
@@ -465,7 +599,7 @@ class OperationReportDashboardController extends Controller
                         'submission_status' => $report?->status,
                         'submission_status_label' => $report?->statusLabel() ?? '未提报',
                         'report_actual_ad_spend' => $approvedReport ? (float) $approvedReport->actual_ad_spend : null,
-                        'report_first_roi' => $approvedReport && (float) $approvedReport->actual_ad_spend > 0
+                        'report_first_roi' => ! $timezoneMissing && $approvedReport && (float) $approvedReport->actual_ad_spend > 0
                             ? $reportFirstRevenue / (float) $approvedReport->actual_ad_spend
                             : null,
                     ]);
@@ -547,6 +681,7 @@ class OperationReportDashboardController extends Controller
                     $source = $operatorDailyRows->firstWhere('date', $date);
                     $revenue = (float) ($source['daily_first_total_revenue'] ?? 0);
                     $adSpend = (float) ($source['report_actual_ad_spend'] ?? 0);
+                    $timezoneMissing = (bool) ($source['roi_timezone_missing'] ?? false);
                     $profit = round($revenue / $profitCoefficient - $adSpend, 2);
 
                     return [
@@ -555,8 +690,9 @@ class OperationReportDashboardController extends Controller
                         'first_total_orders' => (int) ($source['daily_first_total_orders'] ?? 0),
                         'first_total_revenue' => $revenue,
                         'ad_spend' => $adSpend,
-                        'roi' => $adSpend > 0 ? $revenue / $adSpend : null,
-                        'roi_class' => $this->roiClass($adSpend > 0 ? $revenue / $adSpend : null),
+                        'roi' => ! $timezoneMissing && $adSpend > 0 ? $revenue / $adSpend : null,
+                        'roi_class' => $this->roiClass(! $timezoneMissing && $adSpend > 0 ? $revenue / $adSpend : null),
+                        'roi_timezone_missing' => $timezoneMissing,
                         'profit' => $profit,
                     ];
                 })->values();
@@ -573,6 +709,7 @@ class OperationReportDashboardController extends Controller
                     'media_order_counts' => $row['daily_media_order_counts'], 'media_ad_spends' => $row['daily_media_ad_spends'],
                     'media_rois' => $row['daily_media_rois'], 'media_roi_classes' => $row['daily_media_roi_classes'],
                     'first_roi' => $row['daily_first_roi'], 'first_roi_class' => $row['daily_first_roi_class'],
+                    'roi_timezone_missing' => (bool) ($row['roi_timezone_missing'] ?? false),
                     'profit' => $periodProfit,
                     'continuous_loss_7' => $this->hasConsecutiveLosses($days, 7),
                     'continuous_loss_14' => $this->hasConsecutiveLosses($days, 14),
@@ -610,6 +747,8 @@ class OperationReportDashboardController extends Controller
             'dateRange' => $dateRange,
             'timezone' => $timezone,
             'timezoneOptions' => $this->timezoneOptions(),
+            'calculationMode' => $calculationMode,
+            'isTimezoneRoiMode' => $isTimezoneRoiMode,
             'departments' => $departments,
             'selectedDepartmentIds' => $selectedDepartmentIds->all(),
             'operatorOptions' => $operatorOptions,
@@ -618,6 +757,7 @@ class OperationReportDashboardController extends Controller
             'sortBy' => $sortBy,
             'sortDirection' => $sortDirection,
             'displayMode' => $displayMode,
+            'selectedDataMode' => $selectedDataMode,
             'isDashboard' => $isDashboard,
             'isOperationPortal' => $isOperationPortal,
             'isPersonalMode' => $isPersonalMode,
@@ -838,6 +978,42 @@ class OperationReportDashboardController extends Controller
         return $user->isAdministrator() || strcasecmp((string) $user->username, 'kky_boss') === 0;
     }
 
+    /** @param array<string, bool> $validTimezones
+     * @param array<string, string> $accountTimezones
+     * @return array{timezone:?string,account_number:?string,missing:bool}
+     */
+    private function advertisingTimezoneDecision(?OperationReport $report, array $validTimezones, array $accountTimezones = [], int $operatorUserId = 0): array
+    {
+        if (! $report) {
+            return ['timezone' => null, 'account_number' => null, 'missing' => true];
+        }
+
+        $account = collect($report->advertising_rows ?: [])
+            ->values()
+            ->sort(function (array $left, array $right): int {
+                $spendComparison = (float) ($right['actual_spend'] ?? 0) <=> (float) ($left['actual_spend'] ?? 0);
+                if ($spendComparison !== 0) {
+                    return $spendComparison;
+                }
+
+                return strcmp(trim((string) ($left['account_number'] ?? '')), trim((string) ($right['account_number'] ?? '')));
+            })
+            ->first();
+        if (! is_array($account)) {
+            return ['timezone' => null, 'account_number' => null, 'missing' => true];
+        }
+
+        $accountNumber = trim((string) ($account['account_number'] ?? ''));
+        $accountKey = $operatorUserId.'|'.mb_strtolower($accountNumber);
+        $timezone = trim((string) ($accountTimezones[$accountKey] ?? ($account['timezone'] ?? '')));
+
+        return [
+            'timezone' => isset($validTimezones[$timezone]) ? $timezone : null,
+            'account_number' => $accountNumber ?: null,
+            'missing' => ! isset($validTimezones[$timezone]),
+        ];
+    }
+
     private function totals(array $rows, float $actualAdSpend): array
     {
         $fields = ['first_subscription_orders', 'first_subscription_revenue', 'first_normal_orders', 'first_normal_revenue', 'first_total_orders', 'first_total_revenue', 'first_purchase_cost', 'first_shipping_cost', 'first_return_fee', 'renewal_orders', 'renewal_revenue', 'renewal_cost', 'total_orders', 'total_revenue'];
@@ -850,9 +1026,11 @@ class OperationReportDashboardController extends Controller
         // ROI must use revenue and ad spend from the same submitted operators. Mixing revenue
         // from operators without an approved ad report would inflate the combined ROI.
         $reportedFirstRevenue = (float) $rowCollection
-            ->filter(fn (array $row): bool => (float) ($row['report_actual_ad_spend'] ?? 0) > 0)
+            ->filter(fn (array $row): bool => (float) ($row['report_actual_ad_spend'] ?? 0) > 0
+                && ! (bool) ($row['roi_timezone_missing'] ?? false))
             ->sum('first_total_revenue');
-        $totals['first_roi'] = $actualAdSpend > 0 ? $reportedFirstRevenue / $actualAdSpend : null;
+        $hasMissingTimezone = $rowCollection->contains(fn (array $row): bool => (bool) ($row['roi_timezone_missing'] ?? false));
+        $totals['first_roi'] = ! $hasMissingTimezone && $actualAdSpend > 0 ? $reportedFirstRevenue / $actualAdSpend : null;
         $totals['first_average_order_value'] = $totals['first_total_orders'] > 0
             ? $totals['first_total_revenue'] / $totals['first_total_orders']
             : null;
@@ -909,6 +1087,9 @@ class OperationReportDashboardController extends Controller
                 fn (string $field) => [$field => (float) $operatorRows->sum($field)]
             )->all();
             $reportRows = $operatorRows->unique('_report_id');
+            $timezoneMissing = $reportRows->contains(fn (array $item): bool => (bool) ($item['roi_timezone_missing'] ?? false));
+            $roiTimezones = $reportRows->pluck('roi_timezone')->filter()->unique()->values();
+            $roiTimezoneAccounts = $reportRows->pluck('roi_timezone_account')->filter()->unique()->values();
             $hasApprovedReport = $reportRows->contains(
                 fn (array $item) => ($item['report_actual_ad_spend'] ?? null) !== null
             );
@@ -935,7 +1116,7 @@ class OperationReportDashboardController extends Controller
                 $mediaNames[] = $mediaName;
                 $mediaOrderCounts[] = $mediaOrderCount;
                 $mediaAdSpends[] = $mediaSpend;
-                $mediaRois[] = $mediaSpend > 0 ? $mediaRevenue / $mediaSpend : null;
+                $mediaRois[] = ! $timezoneMissing && $mediaSpend > 0 ? $mediaRevenue / $mediaSpend : null;
             }
             $shopDomains = $operatorRows->pluck('shop_domain')
                 ->map(fn ($domain) => trim((string) $domain))
@@ -978,13 +1159,17 @@ class OperationReportDashboardController extends Controller
                 'daily_media_order_counts' => $mediaOrderCounts,
                 'daily_media_ad_spends' => $mediaAdSpends,
                 'daily_media_rois' => $mediaRois,
-                'daily_first_roi' => $actualAdSpend > 0 ? (float) $row['first_total_revenue'] / $actualAdSpend : null,
+                'daily_first_roi' => ! $timezoneMissing && $actualAdSpend > 0 ? (float) $row['first_total_revenue'] / $actualAdSpend : null,
                 'daily_renewal_orders' => (int) $row['renewal_orders'],
                 'daily_renewal_revenue' => (float) $row['renewal_revenue'],
                 'submission_status' => $hasApprovedReport ? OperationReport::STATUS_APPROVED : null,
                 'submission_status_label' => $hasApprovedReport ? '已提报' : '未提报',
                 'report_actual_ad_spend' => $actualAdSpend,
-                'report_first_roi' => $actualAdSpend > 0 ? (float) $row['first_total_revenue'] / $actualAdSpend : null,
+                'report_first_roi' => ! $timezoneMissing && $actualAdSpend > 0 ? (float) $row['first_total_revenue'] / $actualAdSpend : null,
+                'roi_timezone' => $roiTimezones->count() === 1 ? $roiTimezones->first() : null,
+                'roi_timezones' => $roiTimezones->all(),
+                'roi_timezone_account' => $roiTimezoneAccounts->count() === 1 ? $roiTimezoneAccounts->first() : null,
+                'roi_timezone_missing' => $timezoneMissing,
             ];
 
             $storeRows = $operatorRows->filter(function (array $item): bool {
@@ -1022,7 +1207,7 @@ class OperationReportDashboardController extends Controller
                         $mediaSpend = (float) $mediaItems->sum('allocated_actual_ad_spend');
                         $domainMediaNames[] = $mediaName;
                         $domainMediaOrderCounts[] = $mediaOrderCount;
-                        $domainMediaRois[] = $mediaSpend > 0 ? $mediaRevenue / $mediaSpend : null;
+                        $domainMediaRois[] = ! (bool) ($shared['roi_timezone_missing'] ?? false) && $mediaSpend > 0 ? $mediaRevenue / $mediaSpend : null;
                     }
 
                     return array_merge($domainMetrics, $shared, [
@@ -1036,7 +1221,7 @@ class OperationReportDashboardController extends Controller
                         'store_media_names' => $domainMediaNames,
                         'store_media_order_counts' => $domainMediaOrderCounts,
                         'store_media_rois' => $domainMediaRois,
-                        'store_first_roi' => $domainSpend > 0
+                        'store_first_roi' => ! (bool) ($shared['roi_timezone_missing'] ?? false) && $domainSpend > 0
                             ? (float) $domainMetrics['first_total_revenue'] / $domainSpend
                             : null,
                     ]);

@@ -74,6 +74,7 @@ class LegacyAdvertisingSpendRowsService
                     'media' => trim((string) $row->channel) ?: '其他',
                     'account_name' => trim((string) $row->store_reference),
                     'account_number' => '',
+                    'timezone' => '',
                     'book_spend' => $spend,
                     'settlement_coefficient' => 0.0,
                     'handling_fee' => 0.0,

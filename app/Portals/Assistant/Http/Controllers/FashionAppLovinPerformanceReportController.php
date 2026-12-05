@@ -12,6 +12,7 @@ use App\Models\FashionAdvertisingReport;
 use App\Models\FashionLogisticsOrder;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AppLovinHistoricalSpendService;
+use App\Portals\Assistant\AppLovinAccountTimezoneService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerAttributionService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
@@ -36,6 +37,7 @@ class FashionAppLovinPerformanceReportController extends Controller
         private readonly DepartmentAuthorizationService $departmentAuthorization,
         private readonly OperationDashboardDepartmentScopeService $dashboardScopes,
         private readonly AppLovinHistoricalSpendService $historicalSpend,
+        private readonly AppLovinAccountTimezoneService $accountTimezones,
     ) {}
 
     public function index(Request $request): Response|View
@@ -112,7 +114,7 @@ class FashionAppLovinPerformanceReportController extends Controller
             'department_ids' => ['nullable', 'array'],
             'department_ids.*' => ['integer', 'distinct', Rule::in($departmentIds)],
             'operator' => ['nullable', 'string', 'max:100'],
-            'display_mode' => ['nullable', Rule::in(['performance', 'team'])],
+            'display_mode' => ['nullable', Rule::in(['performance', 'team', 'account_timezone'])],
             'store_domain' => ['nullable', 'string', 'max:191'],
             'gift_status' => ['nullable', Rule::in(['yes', 'no'])],
             'consumption_range' => ['nullable', Rule::in(['lt_5000', '5000_10000', 'gt_10000', 'custom'])],
@@ -127,6 +129,8 @@ class FashionAppLovinPerformanceReportController extends Controller
             'per_page' => ['nullable', 'integer', Rule::in([20, 50, 100])],
         ]);
         $timezone = (string) ($filters['timezone'] ?? '-08:00');
+        $selectedDataMode = (string) ($filters['display_mode'] ?? 'performance');
+        $isAccountTimezoneMode = $selectedDataMode === 'account_timezone';
         $today = now($timezone)->startOfDay();
         $closedPeriodEnd = $today->copy()->subDays(2);
         $dateRange = (string) ($filters['date_range'] ?? ($request->hasAny(['date_from', 'date_to']) ? 'custom' : 'last_7'));
@@ -166,6 +170,10 @@ class FashionAppLovinPerformanceReportController extends Controller
             ->when($filters['operator'] ?? null, fn ($query, $name) => $query->where('submitter_name', 'like', '%'.$name.'%'));
         $accountSpendReports = (clone $reportQuery)->orderBy('report_date')->orderBy('id')->get();
         $reports = (clone $reportQuery)->whereBetween('report_date', [$dateFrom, $dateTo])->orderBy('report_date')->get();
+        $reportOperatorIds = $reports->pluck('submitter_id')->map(fn ($id): int => (int) $id)->filter()->unique()->values();
+        $reportAccountNumbers = $reports->flatMap->adSpendEntries->pluck('account_number');
+        $currentAccountTimezones = $this->accountTimezones->currentTimezones($reportOperatorIds, $reportAccountNumbers);
+        $validTimezones = array_fill_keys(array_keys($timezoneOptions), true);
 
         $accountBindings = AppLovinAccountStoreBinding::query()->pluck('assistant_domain_store_id', 'account_key');
         $accountIdentity = static function (int $operatorId, string $agency, string $accountNumber): string {
@@ -239,7 +247,7 @@ class FashionAppLovinPerformanceReportController extends Controller
         $giftAccountNumbers = AppLovinSpendScreenshot::query()->whereNotNull('account_number')->pluck('account_number')
             ->map(fn ($number): string => AppLovinHistoricalSpendService::normalizeAccountNumber((string) $number))
             ->filter()->unique()->values();
-        $historicalRevenueByAccount = $accountSpendReports->reduce(function (array $totals, FashionAdvertisingReport $report) use ($stores, $accountBindings, $accountIdentity, $bindingByIdentity, $timezone, $performanceMetrics): array {
+        $historicalRevenueByAccount = $accountSpendReports->reduce(function (array $totals, FashionAdvertisingReport $report) use ($stores, $accountBindings, $accountIdentity, $bindingByIdentity, $timezone, $performanceMetrics, $currentAccountTimezones, $validTimezones, $isAccountTimezoneMode): array {
             $groups = $report->adSpendEntries->map(function ($entry) use ($report, $stores, $accountBindings, $accountIdentity, $bindingByIdentity): array {
                 $accountKey = AppLovinSpendScreenshot::accountKey((int) $report->submitter_id, (string) $entry->agency, (string) $entry->media, (string) $entry->account_name, (string) $entry->account_number);
                 $identity = $accountIdentity((int) $report->submitter_id, (string) $entry->agency, (string) $entry->account_number);
@@ -256,6 +264,8 @@ class FashionAppLovinPerformanceReportController extends Controller
                         (string) $entry->account_number,
                         $accountKey,
                     ),
+                    'account_number' => (string) $entry->account_number,
+                    'timezone' => (string) $entry->timezone,
                     'spend' => (float) $entry->actual_spend_usd,
                 ];
             })->filter(fn (array $entry): bool => $entry['store_id'] > 0)->groupBy('store_id');
@@ -263,8 +273,12 @@ class FashionAppLovinPerformanceReportController extends Controller
             foreach ($groups as $entriesForStore) {
                 $storeId = (int) $entriesForStore->first()['store_id'];
                 $store = $stores->get($storeId);
-                $from = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 00:00:00', $timezone)->utc();
-                $to = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 23:59:59', $timezone)->utc();
+                $decision = $isAccountTimezoneMode
+                    ? $this->accountTimezones->resolve((int) $report->submitter_id, $entriesForStore, $currentAccountTimezones, $validTimezones, 'spend')
+                    : ['timezone' => $timezone];
+                $metricTimezone = $decision['timezone'] ?: $timezone;
+                $from = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 00:00:00', $metricTimezone)->utc();
+                $to = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 23:59:59', $metricTimezone)->utc();
                 $platform = $store && mb_strtolower(trim((string) $store->site_builder)) === 'shopline' ? 'shopline' : 'xshoppy';
                 $revenue = (float) $performanceMetrics($storeId, $platform, $from, $to, (int) $report->submitter_id)['revenue'];
                 $accounts = $entriesForStore->groupBy('account_identity')->map(fn ($rows): float => (float) $rows->sum('spend'));
@@ -279,7 +293,7 @@ class FashionAppLovinPerformanceReportController extends Controller
 
             return $totals;
         }, []);
-        $dailyRows = $reports->flatMap(function (FashionAdvertisingReport $report) use ($stores, $accountBindings, $accountSpendTotals, $accountIdentity, $bindingByIdentity, $timezone, $departments, $performanceMetrics): array {
+        $dailyRows = $reports->flatMap(function (FashionAdvertisingReport $report) use ($stores, $accountBindings, $accountSpendTotals, $accountIdentity, $bindingByIdentity, $timezone, $departments, $performanceMetrics, $currentAccountTimezones, $validTimezones, $isAccountTimezoneMode): array {
             $reportDepartment = $report->submitter?->departments?->first(fn ($department) => $departments->contains('id', $department->id));
 
             return $report->adSpendEntries->map(function ($entry) use ($report, $accountBindings, $accountIdentity, $bindingByIdentity) {
@@ -296,11 +310,15 @@ class FashionAppLovinPerformanceReportController extends Controller
                 $entry->setAttribute('resolved_group_key', $storeId > 0 ? 'store:'.$storeId : 'identity:'.$identity);
 
                 return $entry;
-            })->groupBy('resolved_group_key')->map(function ($entries) use ($report, $stores, $accountSpendTotals, $timezone, $reportDepartment, $performanceMetrics): array {
+            })->groupBy('resolved_group_key')->map(function ($entries) use ($report, $stores, $accountSpendTotals, $timezone, $reportDepartment, $performanceMetrics, $currentAccountTimezones, $validTimezones, $isAccountTimezoneMode): array {
                 $storeId = (int) $entries->first()->resolved_store_id;
                 $store = $stores->get((int) $storeId);
-                $from = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 00:00:00', $timezone)->utc();
-                $to = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 23:59:59', $timezone)->utc();
+                $decision = $isAccountTimezoneMode
+                    ? $this->accountTimezones->resolve((int) $report->submitter_id, $entries, $currentAccountTimezones, $validTimezones, 'actual_spend_usd')
+                    : ['timezone' => $timezone, 'account_number' => null, 'missing' => false];
+                $metricTimezone = $decision['timezone'] ?: $timezone;
+                $from = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 00:00:00', $metricTimezone)->utc();
+                $to = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 23:59:59', $metricTimezone)->utc();
                 $platform = $store && mb_strtolower(trim((string) $store->site_builder)) === 'shopline' ? 'shopline' : 'xshoppy';
                 $metrics = $storeId > 0
                     ? $performanceMetrics($storeId, $platform, $from, $to, (int) $report->submitter_id)
@@ -324,7 +342,10 @@ class FashionAppLovinPerformanceReportController extends Controller
                     'orders' => $orders,
                     'revenue' => $revenue,
                     'ad_spend' => $spend,
-                    'roi' => $spend > 0 ? $revenue / $spend : null,
+                    'roi' => ! $decision['missing'] && $spend > 0 ? $revenue / $spend : null,
+                    'account_timezone' => $decision['timezone'],
+                    'account_timezone_number' => $decision['account_number'],
+                    'account_timezone_missing' => (bool) $decision['missing'],
                     'total_consumption' => round((float) $entries->pluck('resolved_account_identity')->filter()->unique()->sum(fn ($key) => (float) ($accountSpendTotals->get($key) ?? 0)), 2),
                 ];
             })->filter()->values()->all();
@@ -357,9 +378,13 @@ class FashionAppLovinPerformanceReportController extends Controller
                     (float) $accountKeys->sum(fn ($key) => (float) ($historicalRevenueByAccount[$key] ?? 0)),
                     $revenue,
                 ), 2);
+                $timezoneMissing = $group->contains('account_timezone_missing', true);
 
                 return [...$first, 'date_label' => $group->min('date') === $group->max('date') ? $group->min('date') : $group->min('date').' 至 '.$group->max('date'),
-                    'orders' => $orders, 'revenue' => $revenue, 'ad_spend' => $spend, 'roi' => $spend > 0 ? $revenue / $spend : null,
+                    'orders' => $orders, 'revenue' => $revenue, 'ad_spend' => $spend, 'roi' => ! $timezoneMissing && $spend > 0 ? $revenue / $spend : null,
+                    'account_timezone_missing' => $timezoneMissing,
+                    'account_timezones' => $group->pluck('account_timezone')->filter()->unique()->values()->all(),
+                    'account_timezone_numbers' => $group->pluck('account_timezone_number')->filter()->unique()->values()->all(),
                     'account_numbers' => $group->pluck('account_numbers')->flatten()->filter()->unique()->implode('、'),
                     'account_number_values' => $accountNumberValues->all(),
                     'account_keys' => $accountKeys->all(),
@@ -372,7 +397,7 @@ class FashionAppLovinPerformanceReportController extends Controller
                     'gift_calculations' => $segmentMetrics['calculations'],
                     'segment_keys' => $segmentMetrics['segment_keys'],
                     'historical_revenue' => $historicalRevenue,
-                    'estimated_total_roi' => $deductedConsumption > 0 ? $historicalRevenue / $deductedConsumption : null,
+                    'estimated_total_roi' => ! $timezoneMissing && $deductedConsumption > 0 ? $historicalRevenue / $deductedConsumption : null,
                     'gift_status' => $giftStatus,
                     'details' => $group->sortByDesc('date')->map(function (array $detail): array {
                         $detail['account_numbers'] = implode('、', $detail['account_numbers']);
@@ -402,7 +427,7 @@ class FashionAppLovinPerformanceReportController extends Controller
             $rows = $rows->filter(fn (array $row): bool => (float) $row['total_consumption'] >= $minimumConsumption
                 && (float) $row['total_consumption'] <= $maximumConsumption)->values();
         }
-        $displayMode = (string) ($filters['display_mode'] ?? 'performance');
+        $displayMode = $selectedDataMode === 'account_timezone' ? 'performance' : $selectedDataMode;
         $sortBy = (string) ($filters['sort_by'] ?? 'ad_spend');
         $sortDirection = (string) ($filters['sort_direction'] ?? 'desc');
         $rows = $rows->sort(function (array $left, array $right) use ($sortBy, $sortDirection): int {
@@ -430,14 +455,15 @@ class FashionAppLovinPerformanceReportController extends Controller
             $globalSpendTotals,
             $rows->pluck('account_number_values')->flatten()->filter()->unique(),
         );
-        $totals['roi'] = $totals['ad_spend'] > 0 ? $totals['revenue'] / $totals['ad_spend'] : null;
+        $totals['account_timezone_missing'] = $isAccountTimezoneMode && $rows->contains('account_timezone_missing', true);
+        $totals['roi'] = ! $totals['account_timezone_missing'] && $totals['ad_spend'] > 0 ? $totals['revenue'] / $totals['ad_spend'] : null;
         $totals['pre_takeover_consumption'] = round((float) $rows->sum('pre_takeover_consumption'), 2);
         $totals['deducted_consumption'] = round((float) $rows->sum('deducted_consumption'), 2);
         $totals['historical_revenue'] = round(max(
             (float) $totalAccountKeys->sum(fn ($key) => (float) ($historicalRevenueByAccount[$key] ?? 0)),
             (float) $totals['revenue'],
         ), 2);
-        $totals['estimated_total_roi'] = $totals['deducted_consumption'] > 0
+        $totals['estimated_total_roi'] = ! $totals['account_timezone_missing'] && $totals['deducted_consumption'] > 0
             ? $totals['historical_revenue'] / $totals['deducted_consumption']
             : null;
         $exportRows = $rows->map(fn (array $row): array => [
@@ -467,6 +493,8 @@ class FashionAppLovinPerformanceReportController extends Controller
             'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'], 'rows' => $rows, 'exportRows' => $exportRows, 'totals' => $totals,
             'dateFrom' => $dateFrom, 'dateTo' => $dateTo, 'operator' => $filters['operator'] ?? '',
             'displayMode' => $displayMode,
+            'selectedDataMode' => $selectedDataMode,
+            'isAccountTimezoneMode' => $isAccountTimezoneMode,
             'sortBy' => $sortBy,
             'sortDirection' => $sortDirection,
             'timezone' => $timezone, 'timezoneOptions' => $timezoneOptions,

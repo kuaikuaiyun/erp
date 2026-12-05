@@ -92,6 +92,7 @@ class AdvertisingSpendSummaryController extends Controller
                     'media' => trim((string) ($advertising['media_source'] ?? '')) ?: '其他',
                     'account_name' => trim((string) ($advertising['account_name'] ?? '')),
                     'account_number' => trim((string) ($advertising['account_number'] ?? '')),
+                    'timezone' => trim((string) ($advertising['timezone'] ?? '')),
                     'book_spend' => $bookSpend,
                     'settlement_coefficient' => $coefficient,
                     'handling_fee' => $handlingFee,
@@ -123,6 +124,7 @@ class AdvertisingSpendSummaryController extends Controller
                     'media' => trim((string) $entry->media) ?: '其他',
                     'account_name' => trim((string) $entry->account_name),
                     'account_number' => trim((string) $entry->account_number),
+                    'timezone' => trim((string) $entry->timezone),
                     'book_spend' => $bookSpend,
                     'settlement_coefficient' => (float) $entry->settlement_coefficient,
                     'handling_fee' => max(0, $actualSpend - $bookSpend),
@@ -215,7 +217,7 @@ class AdvertisingSpendSummaryController extends Controller
     {
         $columns = collect([
             ['项目类型', 20], ['日期', 14], ['运营名称', 18], ['广告代理', 20], ['广告社媒', 16],
-            ['账户名称', 24], ['账户编号', 24], ['账面广告费($)', 18], ['结算系数', 14],
+            ['账户名称', 24], ['账户编号', 24], ['时区', 14], ['账面广告费($)', 18], ['结算系数', 14],
             ['手续费($)', 16], ['实际广告费($)', 18],
         ])->map(static fn (array $column): array => ['label' => $column[0], 'width' => $column[1]])->all();
 
@@ -236,6 +238,7 @@ class AdvertisingSpendSummaryController extends Controller
                             ['value' => $row['media'], 'type' => 'string'],
                             ['value' => $row['account_name'], 'type' => 'string'],
                             ['value' => $row['account_number'], 'type' => 'string'],
+                            ['value' => $row['timezone'] !== '' ? 'UTC'.$row['timezone'] : '—', 'type' => 'string', 'align' => 'center'],
                             ['value' => (float) $row['book_spend'], 'type' => 'money', 'align' => 'right'],
                             ['value' => (float) $row['settlement_coefficient'], 'type' => 'decimal', 'align' => 'right'],
                             ['value' => (float) $row['handling_fee'], 'type' => 'money', 'align' => 'right'],

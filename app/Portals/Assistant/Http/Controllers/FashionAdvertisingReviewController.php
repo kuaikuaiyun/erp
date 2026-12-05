@@ -177,55 +177,11 @@ class FashionAdvertisingReviewController extends Controller
             ->orderByDesc('report_date')->orderByDesc('id')->paginate($filters['per_page'])->withQueryString();
 
         $projectDepartmentIds = OperationProjectCatalog::departmentIds($project['code'])->all();
-        $performanceCache = [];
-        $reports->setCollection($reports->getCollection()->map(function (FashionAdvertisingReport $report) use (&$performanceCache, $project, $projectDepartmentIds): FashionAdvertisingReport {
+        $reports->setCollection($reports->getCollection()->map(function (FashionAdvertisingReport $report) use ($project, $projectDepartmentIds): FashionAdvertisingReport {
             $report->setAttribute('review_team_names', $report->submitter?->departments
                 ?->whereIn('id', $projectDepartmentIds)
                 ->pluck('name')->filter()->unique()->implode('、') ?: '—');
-            if ($report->project_code !== 'fuzhuang') {
-                $this->loadPerformanceMetrics($report, $project);
-
-                return $report;
-            }
-            $cacheKey = (int) $report->submitter_id.'|'.$report->report_date->format('Y-m-d');
-            if (! isset($performanceCache[$cacheKey])) {
-                $submitterNames = collect([$report->submitter?->name, $report->submitter?->username])
-                    ->filter()->map(fn ($name) => mb_strtolower(trim((string) $name)))->unique()->values();
-                $storeIds = AssistantDomainStore::query()
-                    ->where(function ($owner) use ($report, $submitterNames): void {
-                        $owner->where('owner_user_id', $report->submitter_id);
-                        if ($submitterNames->isNotEmpty()) {
-                            $owner->orWhereIn(DB::raw('LOWER(TRIM(user_name))'), $submitterNames->all());
-                        }
-                    })
-                    ->whereRaw("LOWER(TRIM(site_builder)) IN ('xshoppy','xshopy','shopline')")
-                    ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($project))
-                    ->pluck('id');
-                $from = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 00:00:00', '-08:00')
-                    ->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
-                $to = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 23:59:59', '-08:00')
-                    ->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
-                $metrics = FashionLogisticsOrder::query()
-                    ->whereIn('assistant_domain_store_id', $storeIds)
-                    ->whereIn('source_platform', ['xshoppy', 'shopline'])
-                    ->whereNotNull('paid_at_utc')
-                    ->whereBetween('paid_at_utc', [$from, $to])
-                    ->selectRaw('source_platform, COUNT(*) order_count, COALESCE(SUM(total_amount),0) revenue')
-                    ->groupBy('source_platform')->get();
-                $platformRows = $metrics->map(fn ($metric): array => [
-                    'platform' => mb_strtolower((string) $metric->source_platform) === 'shopline' ? 'Shopline' : 'XShoppy',
-                    'orders' => (int) $metric->order_count,
-                    'revenue' => round((float) $metric->revenue, 2),
-                ])->values();
-                $orders = (int) $platformRows->sum('orders');
-                $revenue = round((float) $platformRows->sum('revenue'), 2);
-                $spend = (float) $report->total_ad_spend_usd;
-                $performanceCache[$cacheKey] = ['orders' => $orders, 'revenue' => $revenue, 'roi' => $spend > 0 ? $revenue / $spend : null, 'platform_rows' => $platformRows];
-            }
-            $report->setAttribute('fashion_order_count', $performanceCache[$cacheKey]['orders']);
-            $report->setAttribute('fashion_revenue', $performanceCache[$cacheKey]['revenue']);
-            $report->setAttribute('fashion_roi', $performanceCache[$cacheKey]['roi']);
-            $report->setAttribute('fashion_platform_rows', $performanceCache[$cacheKey]['platform_rows']);
+            $this->loadPerformanceMetrics($report, $project);
 
             return $report;
         }));
@@ -507,6 +463,12 @@ class FashionAdvertisingReviewController extends Controller
     /** @param array{code:string,name:string,route:string,path:string,departments:list<string>,store_projects:list<string>} $project */
     private function loadPerformanceMetrics(FashionAdvertisingReport $report, array $project): void
     {
+        $report->loadMissing('adSpendEntries');
+        $timezoneEntry = $report->adSpendEntries
+            ->filter(fn ($entry): bool => preg_match('/^[+-](?:0\d|1[0-4]):[0-5]\d$/', trim((string) $entry->timezone)) === 1)
+            ->sortByDesc(fn ($entry): float => (float) $entry->actual_spend_usd)
+            ->first();
+        $performanceTimezone = trim((string) ($timezoneEntry?->timezone ?: '-08:00'));
         $submitterNames = collect([$report->submitter?->name, $report->submitter?->username])
             ->filter()->map(fn ($name) => mb_strtolower(trim((string) $name)))->unique()->values();
         $cacheKey = 'assistant:fashion-review-metrics:'.sha1(implode('|', [
@@ -514,8 +476,9 @@ class FashionAdvertisingReviewController extends Controller
             (string) $project['code'],
             $report->report_date->format('Y-m-d'),
             $submitterNames->implode(','),
+            $performanceTimezone,
         ]));
-        $platformRows = Cache::remember($cacheKey, now()->addMinute(), function () use ($report, $project, $submitterNames) {
+        $platformRows = Cache::remember($cacheKey, now()->addMinute(), function () use ($report, $project, $submitterNames, $performanceTimezone) {
             $storeIds = AssistantDomainStore::query()
                 ->where(function ($owner) use ($report, $submitterNames): void {
                     $owner->where('owner_user_id', $report->submitter_id);
@@ -525,9 +488,9 @@ class FashionAdvertisingReviewController extends Controller
                 })->whereRaw("LOWER(TRIM(site_builder)) IN ('xshoppy','xshopy','shopline')")
                 ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($project))
                 ->pluck('id');
-            $from = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 00:00:00', '-08:00')
+            $from = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 00:00:00', $performanceTimezone)
                 ->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
-            $to = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 23:59:59', '-08:00')
+            $to = CarbonImmutable::parse($report->report_date->format('Y-m-d').' 23:59:59', $performanceTimezone)
                 ->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
 
             return FashionLogisticsOrder::query()->whereIn('assistant_domain_store_id', $storeIds)
@@ -542,5 +505,8 @@ class FashionAdvertisingReviewController extends Controller
         $report->setAttribute('fashion_revenue', $revenue);
         $report->setAttribute('fashion_roi', $spend > 0 ? $revenue / $spend : null);
         $report->setAttribute('fashion_platform_rows', $platformRows);
+        $report->setAttribute('fashion_performance_timezone', $performanceTimezone);
+        $report->setAttribute('fashion_performance_timezone_account', $timezoneEntry?->account_number);
+        $report->setAttribute('fashion_performance_timezone_fallback', $timezoneEntry === null);
     }
 }
