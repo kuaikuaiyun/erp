@@ -145,7 +145,7 @@ class AdvertisingAccountController extends Controller
         $data = $request->validate([
             'advertising_agency_id'=>['required','integer'], 'advertising_media_id'=>['required','integer'],
             'account_name'=>['required','string','max:191'], 'account_number'=>['required','string','max:191'],
-            'assistant_domain_store_id'=>['nullable','integer'],
+            'assistant_domain_store_id'=>['nullable','integer'], 'timezone'=>['nullable',Rule::in(self::TIMEZONES)],
         ], ['advertising_agency_id.required'=>'请选择代理。','advertising_media_id.required'=>'请选择社媒。','account_name.required'=>'请填写账号名称。','account_number.required'=>'请填写账号编号。']);
 
         $duplicate = AssistantAdvertisingAccount::query()
@@ -165,7 +165,7 @@ class AdvertisingAccountController extends Controller
             'advertising_agency_id'=>$agency->id,'advertising_media_id'=>$media->id,
             'agency'=>$agency->name,'media'=>$media->name,'account_name'=>trim($data['account_name']),
             'account_number'=>trim($data['account_number']),'assistant_domain_store_id'=>$store?->id,
-            'store_domain'=>$store?->domain,
+            'store_domain'=>$store?->domain,'timezone'=>$data['timezone'] ?? null,
         ]);
 
         return redirect()->route('assistant.advertising-accounts.index', ['assistant_department_id'=>$department->id])->with('success', '广告账号已更新。');
