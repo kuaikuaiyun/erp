@@ -32,9 +32,19 @@ class CreditCardAnalysisTest extends TestCase
                     if (str_ends_with($field, 'amount_usd')) $table->decimal($field, 16, 4)->nullable();
                     else $table->text($field)->nullable();
                 }
+                if ($model instanceof LogisticsOrder) {
+                    $table->timestamp('manual_delivery_marked_at')->nullable();
+                }
                 $table->timestamps();
             });
         }
+        Schema::create('logistics_sync_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('logistics_order_id');
+            $table->string('source');
+            $table->string('action');
+            $table->string('status');
+        });
         Schema::create((new AssistantDomainStore())->getTable(),function (Blueprint $table): void {
             $table->increments('id'); $table->string('shop_name'); $table->string('store_prefix')->nullable();
         });
@@ -290,5 +300,31 @@ class CreditCardAnalysisTest extends TestCase
         self::assertStringNotContainsString('credit_card_analysis.',$html);
         self::assertStringNotContainsString('发生时物流',$html);
         Http::assertNothingSent();
+    }
+
+    public function test_manual_delivery_filter_shows_the_linked_orders_current_marker(): void
+    {
+        $cancelled = $this->record();
+        $unmarked = $this->record(null, ['logistics_order_id' => 2]);
+        $unmatched = $this->record(null, ['logistics_order_id' => 999]);
+        DB::table('logistics_sync_logs')->insert([
+            'logistics_order_id' => 1, 'source' => 'manual', 'action' => 'manual_delivery_clear', 'status' => 'success',
+        ]);
+
+        self::assertSame([$cancelled->id, $unmarked->id, $unmatched->id], $this->ids());
+        self::assertSame([$unmarked->id], $this->ids(['manual_delivery' => 'no']));
+        self::assertSame([$cancelled->id], $this->ids(['manual_delivery' => 'cancelled', 'logistics_status' => '已签收']));
+        self::assertSame([], $this->ids(['manual_delivery' => 'cancelled', 'logistics_status' => '待发货']));
+
+        $request = Request::create('/credit-card-analysis', 'GET', ['manual_delivery' => 'cancelled']);
+        $view = app(CreditCardAnalysisController::class)->index($request);
+        $source = str_replace("@extends('portal.layout')", '', file_get_contents(resource_path('views/portals/logistics/credit-card-analysis/index.blade.php')));
+        $html = Blade::render($source.'@yield("content")', [...$view->getData(), 'errors' => new ViewErrorBag()]);
+        self::assertStringContainsString('name="manual_delivery"', $html);
+        self::assertStringContainsString('label-default logistics-tag">手动签收已取消', $html);
+
+        LogisticsOrder::query()->whereKey(1)->update(['manual_delivery_marked_at' => now()]);
+        self::assertSame([$cancelled->id], $this->ids(['manual_delivery' => 'yes']));
+        self::assertSame([], $this->ids(['manual_delivery' => 'cancelled']));
     }
 }

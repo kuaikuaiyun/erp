@@ -17,10 +17,14 @@
         'post_upsell'=>$choices, 'repurchase'=>$choices, 'subscription_cancelled'=>$choices, 'add_on_cancelled'=>$choices,
         'handled'=>['yes'=>$t('handled'),'no'=>$t('unhandled')], 'shipped'=>$choices,
         'logistics_status'=>\App\Models\LogisticsOrder::logisticsStatusOptions(),
+        'manual_delivery'=>array_map(
+            fn ($label) => __('logistics.manual_delivery.'.$label),
+            \App\Models\LogisticsOrder::MANUAL_DELIVERY_FILTERS,
+        ),
     ];
     $filterKeys = ['store_id','keyword','collection_account','category','reason','matched','customer_email','refund_amount','order_amount',
         'subscription_type','post_upsell','repurchase','subscription_cancelled','add_on_cancelled','handled',
-        'shipped','logistics_status','tracking_number','tongtu_order_number','item_keyword','note'];
+        'shipped','logistics_status','manual_delivery','tracking_number','tongtu_order_number','item_keyword','note'];
     $hasFilters = collect($filters)->except('per_page')->contains(fn ($value) => $value !== '' && $value !== []);
     $columns = ['basic','order','amount','subscription','refund','logistics','product','handling','actions'];
 @endphp
@@ -47,7 +51,7 @@
                     <div class="ca-filter-section"><div class="logistics-filter-grid flt-filter-grid">
                     @foreach($filterKeys as $key)
                         <div class="logistics-filter-field {{ in_array($key,['refund_amount','order_amount'],true) ? 'ca-amount-range' : '' }}">
-                            <label for="ca-filter-{{ $key }}">{{ $t('fields.'.$key) }}</label>
+                            <label for="ca-filter-{{ $key }}">{{ $key === 'manual_delivery' ? __('logistics.manual_delivery.label') : $t('fields.'.$key) }}</label>
                             @if(isset($selects[$key]))
                                 <select id="ca-filter-{{ $key }}" class="form-control" name="{{ $key }}{{ $key === 'subscription_type' ? '[]' : '' }}" @if($key === 'subscription_type') multiple @endif @if(in_array($key, ['store_id', 'collection_account', 'reason', 'subscription_type'], true)) data-filter-searchable @endif><option value="" @disabled($key === 'subscription_type')>{{ $t('all') }}</option>@foreach($selects[$key] as $value=>$label)<option value="{{ $value }}" @selected($key === 'subscription_type' ? in_array((string) $value, $filters[$key], true) : (string) $filters[$key] === (string) $value)>{{ $label }}</option>@endforeach</select>
                             @elseif(in_array($key,['refund_amount','order_amount'],true))
@@ -96,7 +100,12 @@
                         <td><div class="ca-block"><b>{{ $t('fields.refund_amount') }}：</b>{{ $money($record->refund_amount_usd) }}<br><b>{{ $t('fields.order_amount') }}：</b>{{ $money($order?->paid_amount_usd) }}</div></td>
                         <td><div class="ca-block"><b>{{ $t('fields.subscription_type') }}：</b>{{ $text($order?->subscription_type) }}<br><b>{{ $t('fields.post_upsell') }}：</b>{{ $order ? $flag($order->is_add_on === '已加购') : $t('unmatched') }}<br><b>{{ $t('fields.repurchase') }}：</b>{{ $order ? $flag(filled($order->subscription_origin_order_id)) : $t('unmatched') }}<br><b>{{ $t('fields.subscription_cancelled') }}：</b><span class="ca-manual">{{ $flag($record->subscription_cancelled) }}</span><br><b>{{ $t('fields.add_on_cancelled') }}：</b><span class="ca-manual">{{ $flag($record->add_on_cancelled) }}</span></div></td>
                         <td><div class="ca-block"><b>{{ $t('fields.category') }}：</b><span class="ca-category ca-category-{{ $category }}">{{ $categories[$category] }}</span><br><b>{{ $t('fields.reason') }}：</b>{{ $text($record->refund_reason) }}<br><b>{{ $t('fields.imported_at') }}：</b>{{ $date($record->last_imported_at) }}<br><b>{{ $t('fields.imported_by') }}：</b>{{ $text($record->imported_by_name) }}</div></td>
-                        <td><div class="ca-block"><b>{{ $t('current_logistics') }}：</b>{{ $text($order?->logistics_status) }}<br><b>{{ $t('fields.shipped') }}：</b>{{ $order ? $flag($shipped) : $t('unmatched') }}<br><b>{{ $t('fields.tracking_number') }}：</b><span class="ca-mono">{{ $text($order?->tracking_number) }}</span></div></td>
+                        <td><div class="ca-block">
+                            <b>{{ $t('current_logistics') }}：</b>{{ $text($order?->logistics_status) }}
+                            @include('portals.logistics.orders.partials.manual-delivery-label', ['order' => $order])
+                            <br><b>{{ $t('fields.shipped') }}：</b>{{ $order ? $flag($shipped) : $t('unmatched') }}
+                            <br><b>{{ $t('fields.tracking_number') }}：</b><span class="ca-mono">{{ $text($order?->tracking_number) }}</span>
+                        </div></td>
                         <td><div class="ca-block ca-product-block"><b>{{ $t('fields.tongtu_order_number') }}：</b>{{ $text($order?->tongtu_order_number) }}<br><b>{{ $t('fields.sku') }}：</b>{{ $text($items->pluck('tongtu_sku')->filter()->unique()->implode(' | ')) }}<br><b>{{ $t('fields.product_name') }}：</b>{{ $text($items->map(fn ($item) => $item->tongtu_product_name ?: $item->product_title)->filter()->unique()->implode(' | ')) }}</div></td>
                         <td><div class="ca-block"><b>{{ $t('fields.handled') }}：</b>{{ $record->first_handled_at ? $t('handled') : $t('unhandled') }}<br><b>{{ $t('fields.first_handled_at') }}：</b>{{ $date($record->first_handled_at) }}<br><b>{{ $t('fields.first_handled_by') }}：</b>{{ $text($record->first_handled_by_name) }}<hr><b>{{ $t('fields.latest_note') }}：</b><div class="ca-latest-note">{{ $text($latestNote) }}</div>@if($record->operations->isNotEmpty())<button class="ca-operation-history-link" type="button" data-toggle="modal" data-target="#ca-history-{{ $record->id }}">{{ $t('history') }} ({{ $record->operations->count() }})</button>@endif</div></td>
                         <td><button class="btn btn-primary btn-sm" type="button" data-toggle="modal" data-target="#ca-handle-{{ $record->id }}" data-logistics-handling-open><i class="fa fa-pencil"></i> {{ $t('handle') }}</button></td>

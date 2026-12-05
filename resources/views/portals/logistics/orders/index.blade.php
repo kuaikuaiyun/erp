@@ -123,8 +123,9 @@
                             <label class="orders-field-label" for="orders-filter-manual-delivery">{{ __('logistics.manual_delivery.label') }}</label>
                             <select class="form-control" name="manual_delivery" id="orders-filter-manual-delivery">
                                 <option value="">{{ __('logistics.common.all') }}</option>
-                                <option value="yes" @selected(($filters['manual_delivery'] ?? '') === 'yes')>{{ __('logistics.manual_delivery.marked') }}</option>
-                                <option value="no" @selected(($filters['manual_delivery'] ?? '') === 'no')>{{ __('logistics.manual_delivery.unmarked') }}</option>
+                                @foreach(\App\Models\LogisticsOrder::MANUAL_DELIVERY_FILTERS as $value => $label)
+                                    <option value="{{ $value }}" @selected($filters['manual_delivery'] === $value)>{{ __('logistics.manual_delivery.'.$label) }}</option>
+                                @endforeach
                             </select>
                         </div>
                     </div>
@@ -331,11 +332,7 @@
                                     <span class="logistics-shipping-information-label">{{ __('logistics.orders.shipping_identifiers.status') }}</span>
                                     <span class="logistics-shipping-information-value logistics-shipping-status">
                                         <span class="label {{ $order->logisticsStatusClass() }} logistics-tag">{{ $order->logistics_status }}</span>
-                                        @if($order->manual_delivery_marked_at !== null)
-                                            <span class="label label-info logistics-tag">{{ __('logistics.manual_delivery.label') }}</span>
-                                        @elseif($order->manual_delivery_was_cancelled)
-                                            <span class="label label-default logistics-tag">{{ __('logistics.manual_delivery.cancelled_label') }}</span>
-                                        @endif
+                                        @include('portals.logistics.orders.partials.manual-delivery-label', ['order' => $order])
                                     </span>
                                 </div>
                                 @if($order->manual_delivery_marked_at !== null)

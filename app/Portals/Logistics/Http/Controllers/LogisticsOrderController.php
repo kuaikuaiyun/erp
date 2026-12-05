@@ -82,10 +82,7 @@ class LogisticsOrderController extends Controller
 
         $filters = $this->filters($request);
         $orders = $this->orderQuery($filters)
-            ->withExists(['logs as manual_delivery_was_cancelled' => fn (Builder $query) => $query
-                ->where('source', 'manual')
-                ->where('action', 'manual_delivery_clear')
-                ->where('status', 'success')])
+            ->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled')
             ->with([
                 'items' => fn ($query) => $query->orderBy('id'),
                 'store:id,domain',
@@ -1074,7 +1071,7 @@ class LogisticsOrderController extends Controller
         $paymentType = $request->input('payment_type', '');
         $filters['payment_type'] = in_array($paymentType, ['paypal', 'credit_card', 'unidentified'], true) ? $paymentType : '';
         $manualDelivery = $request->input('manual_delivery', '');
-        $filters['manual_delivery'] = in_array($manualDelivery, ['yes', 'no'], true) ? $manualDelivery : '';
+        $filters['manual_delivery'] = in_array($manualDelivery, array_keys(LogisticsOrder::MANUAL_DELIVERY_FILTERS), true) ? $manualDelivery : '';
         $filters['subscription_type'] = array_values(array_unique(array_filter(
             array_map(static fn ($value): string => is_scalar($value) ? trim((string) $value) : '', (array) $subscriptionTypes),
             static fn (string $value): bool => $value !== '',
@@ -1105,12 +1102,7 @@ class LogisticsOrderController extends Controller
     /** @param array<string, string|int|list<string>> $filters */
     private function orderQuery(array $filters): Builder
     {
-        $query = $this->listedOrders();
-        if ($filters['manual_delivery'] === 'yes') {
-            $query->whereNotNull('manual_delivery_marked_at');
-        } elseif ($filters['manual_delivery'] === 'no') {
-            $query->whereNull('manual_delivery_marked_at');
-        }
+        $query = $this->listedOrders()->manualDelivery($filters['manual_delivery']);
         $textColumns = [
             'id', 'shopify_order_id', 'shopify_order_number', 'tongtu_order_number', 'store_name',
             'group_names', 'staff_status', 'buyer_name', 'buyer_email',

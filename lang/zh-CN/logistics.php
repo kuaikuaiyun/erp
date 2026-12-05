@@ -968,6 +968,7 @@ return [
         'cancelled_label' => '手动签收已取消',
         'marked' => '已标记',
         'unmarked' => '未标记',
+        'cancelled' => '已取消',
         'import' => '导入手动签收',
         'tracking_number' => '物流单号',
         'status_column' => '状态',

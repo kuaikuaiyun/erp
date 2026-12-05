@@ -34,6 +34,8 @@ class CreditCardAnalysisController extends Controller
         if ($context instanceof Response) return $context;
         $filters = $this->analysis->filters($request);
         $records = $this->analysis->query($filters)->with(CreditCardAnalysisService::RELATIONS)
+            ->with('order', fn ($order) => $order->select(explode(',', CreditCardAnalysisService::ORDER_COLUMNS))
+                ->addSelect('manual_delivery_marked_at')->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled'))
             ->orderByDesc('occurred_at')->orderByDesc('id')->paginate($filters['per_page'])->withQueryString();
         $context['portal']->loadMissing('menus');
         $reasons = array_values(array_unique([...LogisticsCreditCardRefundReason::allowed(), ...LogisticsCreditCardRefund::query()

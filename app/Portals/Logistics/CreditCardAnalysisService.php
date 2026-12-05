@@ -9,12 +9,15 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class CreditCardAnalysisService
 {
+    public const ORDER_COLUMNS = 'id,assistant_domain_store_id,store_name,collection_account,buyer_email,shopify_order_number,paid_amount_usd,order_created_at,subscription_type,subscription_origin_order_id,is_add_on,logistics_status,tracking_number,tongtu_order_number';
+
     public const RELATIONS = [
-        'order:id,assistant_domain_store_id,store_name,collection_account,buyer_email,shopify_order_number,paid_amount_usd,order_created_at,subscription_type,subscription_origin_order_id,is_add_on,logistics_status,tracking_number,tongtu_order_number',
+        'order:'.self::ORDER_COLUMNS,
         'order.items:id,logistics_order_id,tongtu_sku,tongtu_product_name,product_title', 'operations',
     ];
 
@@ -27,6 +30,7 @@ class CreditCardAnalysisService
         $rules['store_id'] = ['nullable','integer','min:1'];
         $rules['category'] = ['nullable','in:alert,customer_service,dispute,uncategorized'];
         foreach (['matched','handled','post_upsell','repurchase','subscription_cancelled','add_on_cancelled','shipped'] as $key) $rules[$key] = ['nullable','in:yes,no'];
+        $rules['manual_delivery'] = ['nullable', Rule::in(array_keys(LogisticsOrder::MANUAL_DELIVERY_FILTERS))];
         foreach (['date_from','date_to','order_from','order_to','handled_from','handled_to'] as $key) $rules[$key] = ['nullable','date_format:Y-m-d'];
         foreach (['refund_amount_min','refund_amount_max','order_amount_min','order_amount_max'] as $key) $rules[$key] = ['nullable','numeric','min:0','max:99999999999999'];
         $rules['per_page'] = ['nullable','integer','in:20,50,100'];
@@ -34,7 +38,7 @@ class CreditCardAnalysisService
         foreach ($rules as $key => $_) {
             $label = preg_replace('/_(min|max|from|to)$/', '', $key);
             $label = match ($label) { 'handled' => str_starts_with($key,'handled_') ? 'handled_date' : 'handled', 'order'=>'order_date', default=>$label };
-            $attributes[$key] = __('credit_card_analysis.fields.'.$label);
+            $attributes[$key] = $key === 'manual_delivery' ? __('logistics.manual_delivery.label') : __('credit_card_analysis.fields.'.$label);
         }
         $request->merge(['subscription_type' => (array) $request->input('subscription_type', [])]);
         $data = $request->validate($rules + [
@@ -104,9 +108,10 @@ class CreditCardAnalysisService
                     ->whereRaw($grammar->wrap($table.'.payload->note')." LIKE ? ESCAPE '!'", [$this->like($f['note'])]);
             });
         }
-        $orderKeys = ['store_id','collection_account','customer_email','subscription_type','post_upsell','repurchase','shipped','logistics_status','tracking_number','tongtu_order_number','item_keyword','order_from','order_to','order_amount_min','order_amount_max'];
+        $orderKeys = ['store_id','collection_account','customer_email','subscription_type','post_upsell','repurchase','shipped','logistics_status','manual_delivery','tracking_number','tongtu_order_number','item_keyword','order_from','order_to','order_amount_min','order_amount_max'];
         if (array_filter(array_intersect_key($f, array_flip($orderKeys)), fn ($value) => $value !== '' && $value !== []) !== []) {
             $q->whereHas('order', function (Builder $order) use ($f): void {
+                $order->manualDelivery($f['manual_delivery']);
                 if ($f['store_id'] !== '') $order->where('assistant_domain_store_id',$f['store_id']);
                 foreach (['collection_account'=>'collection_account','customer_email'=>'buyer_email','tracking_number'=>'tracking_number','tongtu_order_number'=>'tongtu_order_number'] as $key=>$column) {
                     if ($f[$key] !== '') $order->whereRaw($column." LIKE ? ESCAPE '!'",[$this->like($f[$key])]);

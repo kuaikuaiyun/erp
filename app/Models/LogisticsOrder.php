@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,6 +10,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class LogisticsOrder extends Model
 {
+    public const MANUAL_DELIVERY_FILTERS = [
+        'yes' => 'marked',
+        'no' => 'unmarked',
+        'cancelled' => 'cancelled',
+    ];
+
     public const MEDIA_SOURCE_OTHER = '其他';
 
     public const MEDIA_SOURCES = [
@@ -186,6 +193,24 @@ class LogisticsOrder extends Model
     public function logs(): HasMany
     {
         return $this->hasMany(LogisticsSyncLog::class, 'logistics_order_id');
+    }
+
+    public function manualDeliveryCancellations(): HasMany
+    {
+        return $this->logs()
+            ->where('source', 'manual')
+            ->where('action', 'manual_delivery_clear')
+            ->where('status', 'success');
+    }
+
+    public function scopeManualDelivery(Builder $query, string $status): Builder
+    {
+        return match ($status) {
+            'yes' => $query->whereNotNull('manual_delivery_marked_at'),
+            'no' => $query->whereNull('manual_delivery_marked_at')->whereDoesntHave('manualDeliveryCancellations'),
+            'cancelled' => $query->whereNull('manual_delivery_marked_at')->whereHas('manualDeliveryCancellations'),
+            default => $query,
+        };
     }
 
     public function items(): HasMany

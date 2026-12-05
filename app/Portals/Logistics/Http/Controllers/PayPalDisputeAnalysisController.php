@@ -33,7 +33,10 @@ class PayPalDisputeAnalysisController extends Controller
         $filters = $this->filters($request);
         $disputes = $this->query($filters)->with([
             'account:id,account_name',
-            'order:id,buyer_email,subscription_type,subscription_origin_order_id,is_add_on,subscription_status,logistics_status,tracking_number,order_created_at,paid_amount_usd,tongtu_order_number',
+            'order' => fn ($order) => $order->select([
+                'id', 'buyer_email', 'subscription_type', 'subscription_origin_order_id', 'is_add_on', 'subscription_status',
+                'logistics_status', 'tracking_number', 'order_created_at', 'paid_amount_usd', 'tongtu_order_number', 'manual_delivery_marked_at',
+            ])->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled'),
             'order.items:id,logistics_order_id,tongtu_sku,tongtu_product_name,product_title',
             'refundLinks.refund:id,refund_amount_usd,original_amount,currency_code',
             'operations' => fn ($query) => $query->latest('id'),
@@ -141,11 +144,12 @@ class PayPalDisputeAnalysisController extends Controller
             'order_amount_min' => $filters['order_amount_min'], 'order_amount_max' => $filters['order_amount_max'],
             'subscription_type' => $filters['subscription_type'], 'post_upsell' => $filters['post_upsell'], 'repurchase' => $filters['repurchase'],
             'shipped' => $filters['shipped'], 'logistics_status' => $filters['logistics_status'], 'tracking_number' => $filters['tracking_number'], 'tongtu_order_number' => $filters['tongtu_order_number'],
-            'item_keyword' => $filters['item_keyword'],
+            'item_keyword' => $filters['item_keyword'], 'manual_delivery' => $filters['manual_delivery'],
         ], static fn ($value): bool => $value !== '' && $value !== []);
         if ($orderFilters === []) return;
 
         $query->whereHas('order', function (Builder $order) use ($filters): void {
+            $order->manualDelivery($filters['manual_delivery']);
             if ($filters['customer_email'] !== '') $order->where('buyer_email', 'like', $this->like($filters['customer_email']));
             if ($filters['order_from'] !== '') $order->where('order_created_at', '>=', $filters['order_from'].' 00:00:00');
             if ($filters['order_to'] !== '') $order->where('order_created_at', '<=', $filters['order_to'].' 23:59:59');
@@ -194,6 +198,7 @@ class PayPalDisputeAnalysisController extends Controller
             'subscription_cancelled' => $choice('subscription_cancelled', ['yes', 'no']), 'add_on_cancelled' => $choice('add_on_cancelled', ['yes', 'no']),
             'type' => $choice('type', ['INTERNAL', 'EXTERNAL', 'ALERT', 'INQUIRY']), 'reason' => $text('reason'), 'outcome' => $text('outcome'),
             'shipped' => $choice('shipped', ['yes', 'no']), 'logistics_status' => $text('logistics_status'), 'tracking_number' => $text('tracking_number'), 'tongtu_order_number' => $text('tongtu_order_number'), 'item_keyword' => $text('item_keyword'),
+            'manual_delivery' => $choice('manual_delivery', array_keys(LogisticsOrder::MANUAL_DELIVERY_FILTERS)),
             'per_page' => in_array((int) $request->input('per_page', 20), [20, 50, 100], true) ? (int) $request->input('per_page', 20) : 20,
         ];
     }

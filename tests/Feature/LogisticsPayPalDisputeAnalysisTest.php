@@ -8,6 +8,7 @@ use App\Portals\Logistics\Http\Controllers\PayPalDisputeAnalysisController;
 use Illuminate\Http\Request;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -63,6 +64,45 @@ class LogisticsPayPalDisputeAnalysisTest extends TestCase
         }
         $zero = $this->disputeWithNotes(['0', null]);
         self::assertContains($zero->id, $this->filteredDisputeIds(['note' => '0']));
+    }
+
+    public function test_manual_delivery_filter_only_matches_the_linked_orders_current_marker(): void
+    {
+        Schema::create('logistics_orders', function (Blueprint $table): void {
+            $table->id();
+            $table->timestamp('manual_delivery_marked_at')->nullable();
+            $table->string('logistics_status');
+        });
+        Schema::create('logistics_sync_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('logistics_order_id');
+            $table->string('source');
+            $table->string('action');
+            $table->string('status');
+        });
+        DB::table('logistics_orders')->insert([
+            ['id' => 1, 'manual_delivery_marked_at' => null, 'logistics_status' => '已签收'],
+            ['id' => 2, 'manual_delivery_marked_at' => null, 'logistics_status' => '待发货'],
+            ['id' => 3, 'manual_delivery_marked_at' => now(), 'logistics_status' => '已签收'],
+        ]);
+        DB::table('logistics_sync_logs')->insert([
+            ['logistics_order_id' => 1, 'source' => 'manual', 'action' => 'manual_delivery_clear', 'status' => 'success'],
+            ['logistics_order_id' => 2, 'source' => 'manual', 'action' => 'manual_delivery_clear', 'status' => 'failed'],
+            ['logistics_order_id' => 3, 'source' => 'manual', 'action' => 'manual_delivery_clear', 'status' => 'success'],
+        ]);
+        $cancelled = $this->disputeWithNotes([]);
+        $cancelled->forceFill(['logistics_order_id' => 1])->save();
+        $unmarked = $this->disputeWithNotes([]);
+        $unmarked->forceFill(['logistics_order_id' => 2])->save();
+        $remarked = $this->disputeWithNotes([]);
+        $remarked->forceFill(['logistics_order_id' => 3])->save();
+        $unmatched = $this->disputeWithNotes([]);
+
+        self::assertSame([$cancelled->id, $unmarked->id, $remarked->id, $unmatched->id], $this->filteredDisputeIds([]));
+        self::assertSame([$cancelled->id], $this->filteredDisputeIds(['manual_delivery' => 'cancelled', 'logistics_status' => '已签收']));
+        self::assertSame([], $this->filteredDisputeIds(['manual_delivery' => 'cancelled', 'logistics_status' => '待发货']));
+        self::assertSame([$unmarked->id], $this->filteredDisputeIds(['manual_delivery' => 'no']));
+        self::assertSame([$remarked->id], $this->filteredDisputeIds(['manual_delivery' => 'yes']));
     }
 
     private function disputeWithNotes(array $notes, int $accountId = 1): LogisticsPayPalDispute
