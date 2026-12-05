@@ -454,7 +454,7 @@
                             <i class="fa fa-cloud-upload"></i>
                             <strong>{{ __('logistics.refund_import.modal.dropzone') }}</strong>
                             <span>{{ __('logistics.refund_import.modal.file_hint') }}</span>
-                            <em id="logistics-refund-import-file-name"></em>
+                            <em data-import-file-name aria-live="polite"></em>
                         </label>
                         <div class="logistics-import-footer-note">
                             <span><i class="fa fa-info-circle"></i> {{ __('logistics.refund_import.modal.rule_note') }}</span>
@@ -472,17 +472,29 @@
                     <input type="hidden" name="return_to" value="{{ request()->fullUrl() }}">
                     <div class="modal-header">
                         <button type="button" class="close" data-dismiss="modal" aria-label="{{ __('logistics.common.close') }}"><span aria-hidden="true">&times;</span></button>
-                        <h4 class="modal-title" id="logistics-manual-delivery-title">{{ __('logistics.manual_delivery.import') }}</h4>
+                        <h4 class="modal-title" id="logistics-manual-delivery-title"><i class="fa fa-upload" aria-hidden="true"></i> {{ __('logistics.manual_delivery.import') }}</h4>
                     </div>
-                    <div class="modal-body">
-                        <p>{{ __('logistics.manual_delivery.instructions', ['max' => \App\Portals\Logistics\ManualDeliveryMarkService::MAX_ROWS]) }}</p>
-                        <p><a href="{{ route('logistics.orders.manual-delivery.template') }}" data-loading="download">{{ __('logistics.manual_delivery.download_template') }}</a></p>
-                        <label for="manual-delivery-file">{{ __('logistics.manual_delivery.file') }}</label>
-                        <input id="manual-delivery-file" class="form-control" name="tracking_file" type="file" accept=".csv,.xlsx" required>
+                    <div class="modal-body logistics-refund-import-body">
+                        <p class="text-muted">{{ __('logistics.manual_delivery.preview_hint') }}</p>
+                        <div class="logistics-import-header-rule">
+                            <i class="fa fa-list-alt" aria-hidden="true"></i>
+                            <span>{{ __('logistics.manual_delivery.modal.headers') }}</span>
+                        </div>
+                        <label class="logistics-import-dropzone" for="manual-delivery-file" data-file-selected-template="{{ __('logistics.manual_delivery.modal.file_selected', ['name' => '__name__']) }}">
+                            <input id="manual-delivery-file" name="tracking_file" type="file" accept=".csv,.xlsx" aria-label="{{ __('logistics.manual_delivery.file') }}" aria-describedby="manual-delivery-file-hint" required>
+                            <i class="fa fa-cloud-upload" aria-hidden="true"></i>
+                            <strong>{{ __('logistics.manual_delivery.modal.dropzone') }}</strong>
+                            <span id="manual-delivery-file-hint">{{ __('logistics.manual_delivery.modal.file_hint', ['max' => \App\Portals\Logistics\ManualDeliveryMarkService::MAX_ROWS]) }}</span>
+                            <em data-import-file-name aria-live="polite"></em>
+                        </label>
+                        <div class="logistics-import-footer-note">
+                            <span><i class="fa fa-info-circle" aria-hidden="true"></i> {{ __('logistics.manual_delivery.modal.rule_note') }}</span>
+                            <a href="{{ route('logistics.orders.manual-delivery.template') }}" data-loading="download"><i class="fa fa-file-excel-o" aria-hidden="true"></i> {{ __('logistics.manual_delivery.download_template') }}</a>
+                        </div>
                     </div>
                     <div class="modal-footer">
                         <button class="btn btn-default" type="button" data-dismiss="modal">{{ __('logistics.common.cancel') }}</button>
-                        <button class="btn btn-primary" type="submit">{{ __('logistics.manual_delivery.preview') }}</button>
+                        <button class="btn btn-primary" type="submit"><i class="fa fa-search" aria-hidden="true"></i> {{ __('logistics.manual_delivery.preview') }}</button>
                     </div>
                 </form>
             </div>
@@ -520,42 +532,42 @@
             };
 
             formatFinancialCells();
-            var refundImportZone = document.querySelector('.logistics-import-dropzone');
-            var refundImportInput = document.getElementById('logistics-refund-import-file');
-                var refundImportFilename = document.getElementById('logistics-refund-import-file-name');
-            if (refundImportZone && refundImportInput && refundImportFilename) {
-                var showRefundImportFilename = function (file) {
-                    var template = refundImportZone.dataset.fileSelectedTemplate || '__name__';
-                    refundImportFilename.textContent = file ? template.replace('__name__', file.name) : '';
-                    refundImportZone.classList.toggle('is-filled', Boolean(file));
-                };
-                refundImportInput.addEventListener('change', function () {
-                    showRefundImportFilename(this.files && this.files[0]);
-                });
+            document.querySelectorAll('.logistics-import-dropzone[data-file-selected-template]').forEach(function (zone) {
+                var input = zone.querySelector('input[type="file"]');
+                var filename = zone.querySelector('[data-import-file-name]');
+                if (!input || !filename) return;
+
+                function showFilename() {
+                    var file = input.files[0];
+                    filename.textContent = file ? zone.dataset.fileSelectedTemplate.replace('__name__', file.name) : '';
+                    zone.classList.toggle('is-filled', Boolean(file));
+                }
+
+                input.addEventListener('change', showFilename);
                 ['dragenter', 'dragover'].forEach(function (eventName) {
-                    refundImportZone.addEventListener(eventName, function (event) {
+                    zone.addEventListener(eventName, function (event) {
                         event.preventDefault();
                         event.stopPropagation();
-                        refundImportZone.classList.add('is-dragover');
+                        zone.classList.add('is-dragover');
                     });
                 });
                 ['dragleave', 'dragend'].forEach(function (eventName) {
-                    refundImportZone.addEventListener(eventName, function (event) {
+                    zone.addEventListener(eventName, function (event) {
                         event.preventDefault();
                         event.stopPropagation();
-                        refundImportZone.classList.remove('is-dragover');
+                        zone.classList.remove('is-dragover');
                     });
                 });
-                refundImportZone.addEventListener('drop', function (event) {
+                zone.addEventListener('drop', function (event) {
                     event.preventDefault();
                     event.stopPropagation();
-                    refundImportZone.classList.remove('is-dragover');
+                    zone.classList.remove('is-dragover');
                     var files = event.dataTransfer && event.dataTransfer.files;
                     if (!files || !files.length) return;
-                    refundImportInput.files = files;
-                    showRefundImportFilename(files[0]);
+                    input.files = files;
+                    showFilename();
                 });
-            }
+            });
             var trackingProgressBox = document.getElementById('tracking-sync-progress');
             if (trackingProgressBox && trackingProgressBox.dataset.completed !== '1' && window.fetch) {
                 var trackingProgressUrl = trackingProgressBox.dataset.url;
