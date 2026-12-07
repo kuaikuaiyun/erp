@@ -104,6 +104,52 @@
 .daily-submission-template-page table.table > tbody > tr:hover > td {
     background: #f3f9fd;
 }
+.daily-submission-template-page .daily-long-cell {
+    min-width: 220px;
+    max-width: 360px;
+}
+.daily-submission-template-page .daily-long-content {
+    position: relative;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    line-height: 1.65;
+    white-space: pre-wrap;
+}
+.daily-submission-template-page .daily-long-content.is-collapsed {
+    max-height: 92px;
+    overflow: hidden;
+}
+.daily-submission-template-page .daily-long-content.is-collapsed::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 32px;
+    background: linear-gradient(180deg, rgba(255,255,255,0), #fff 85%);
+    content: '';
+    pointer-events: none;
+}
+.daily-submission-template-page table.table > tbody > tr:nth-child(even) .daily-long-content.is-collapsed::after {
+    background: linear-gradient(180deg, rgba(252,253,255,0), #fcfdff 85%);
+}
+.daily-submission-template-page table.table > tbody > tr:hover .daily-long-content.is-collapsed::after {
+    background: linear-gradient(180deg, rgba(243,249,253,0), #f3f9fd 85%);
+}
+.daily-submission-template-page .daily-long-toggle {
+    margin-top: 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #258dc3;
+    font-size: 12px;
+    line-height: 1.5;
+}
+.daily-submission-template-page .daily-long-toggle:hover,
+.daily-submission-template-page .daily-long-toggle:focus {
+    color: #176f9e;
+    text-decoration: underline;
+    outline: none;
+}
 .daily-submission-template-page .entry-detail > thead > tr > th,
 .daily-submission-template-page .entry-detail > tbody > tr > td {
     background: #fff !important;
