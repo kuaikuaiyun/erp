@@ -4,7 +4,6 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
-use App\Models\AssistantAdvertisingAccount;
 use App\Models\AssistantShopifyStoreOrder;
 use App\Models\Department;
 use App\Models\LogisticsOrder;
@@ -263,18 +262,8 @@ class OperationReportDashboardController extends Controller
         $advertisingAccountNumbers = $allReports->flatMap(fn (OperationReport $report) => collect($report->advertising_rows ?: [])
             ->pluck('account_number')->map(fn ($number) => trim((string) $number))->filter())
             ->unique()->values();
-        $advertisingAccountTimezones = $advertisingAccountNumbers->isEmpty()
-            ? collect()
-            : AssistantAdvertisingAccount::query()
-                ->whereIn('operator_user_id', $operatorIds->all())
-                ->whereIn('account_number', $advertisingAccountNumbers->all())
-                ->where('is_enabled', true)
-                ->orderBy('updated_at')->orderBy('id')
-                ->get(['id', 'operator_user_id', 'account_number', 'timezone'])
-                ->mapWithKeys(fn (AssistantAdvertisingAccount $account): array => [
-                    (int) $account->operator_user_id.'|'.mb_strtolower(trim((string) $account->account_number))
-                        => trim((string) $account->timezone),
-                ]);
+        $advertisingAccountTimezones = collect(app(\App\Portals\Assistant\AppLovinAccountTimezoneService::class)
+            ->currentTimezones($operatorIds, $advertisingAccountNumbers));
         $reportForOperatorDate = function (AdminUser $operator, string $date) use (
             $reportsByOperatorDate,
             $reportsByDepartmentNameDate,

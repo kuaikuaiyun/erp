@@ -12,6 +12,7 @@ use App\Models\FashionAdvertisingReport;
 use App\Models\FashionLogisticsOrder;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantStoreOwnerService;
+use App\Portals\Assistant\AdvertisingAccountDefaultsService;
 use App\Portals\Fashion\OperationProjectCatalog;
 use App\Services\AppLovinAccountStoreBindingService;
 use Illuminate\Http\JsonResponse;
@@ -171,17 +172,8 @@ class AdvertisingExpenseController extends Controller
             'selectedOperator' => $selectedOperator,
             'operatorStores' => $operatorStores,
             'advertisingTimezoneOptions' => $this->advertisingTimezoneOptions(),
-            'advertisingAccountDefaults' => AssistantAdvertisingAccount::query()
-                ->whereIn('assistant_department_id', $this->assistantDepartmentIdsForUser($selectedOperator))
-                ->where('operator_user_id', $selectedOperator->getKey())
-                ->where('is_enabled', true)
-                ->get(['account_number', 'agency', 'media', 'account_name', 'timezone'])
-                ->mapWithKeys(fn ($account) => [trim((string) $account->account_number) => [
-                    'agency' => (string) $account->agency,
-                    'media' => (string) $account->media,
-                    'account_name' => (string) $account->account_name,
-                    'timezone' => (string) $account->timezone,
-                ]])->all(),
+            'advertisingAccountDefaults' => app(AdvertisingAccountDefaultsService::class)
+                ->forDepartments($this->assistantDepartmentIdsForUser($selectedOperator)),
             'appLovinStoreBindings' => app(AppLovinAccountStoreBindingService::class)->numberStoreMap(),
             'operationProject' => $this->project,
             // 杂费已迁移到助理系统对应项目报表中填写。
@@ -410,8 +402,8 @@ class AdvertisingExpenseController extends Controller
                 ['project_id' => $assistantProjectId ?: $existingAccount?->project_id, 'advertising_agency_id' => $agency->id, 'advertising_media_id' => $agency->advertising_media_id, 'agency' => $agency->name,
                     'media' => $agency->advertisingMedia?->name ?: $row['media'], 'account_name' => trim((string) $row['account_name']),
                     'assistant_domain_store_id' => (int) $row['assistant_domain_store_id'], 'store_domain' => $row['store_domain'],
-                    'timezone' => ($row['timezone'] ?? null) ?: $existingAccount?->timezone, 'operator_user_id' => $performanceOwnerId,
-                    'operation_department_id' => $accountOperationDepartment?->getKey(), 'is_enabled' => true]
+                    'timezone' => ($row['timezone'] ?? null) ?: $existingAccount?->timezone,
+                    'operator_user_id' => null, 'operation_department_id' => null, 'is_enabled' => true]
             );
         }
 
