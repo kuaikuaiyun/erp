@@ -1,0 +1,146 @@
+<?php
+
+namespace Tests\Feature;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+final class PaymentCollectionTest extends TestCase
+{
+    private const URL = '/api/integrations/v1/payment-collection';
+    private const TOKEN = 'local-test-token-12345678901234567890';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:',
+            'database.connections.sqlite.url' => null, 'payment_collection.token' => self::TOKEN,
+        ]);
+        (require database_path('migrations/2026_12_07_190000_create_payment_collection_tables.php'))->up();
+        CarbonImmutable::setTestNow('2026-12-07 10:00:00 UTC');
+    }
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    private function snapshot(array $overrides = []): array
+    {
+        return $overrides + [
+            'batch_id' => (string) Str::uuid(), 'project_key' => 'sample-project',
+            'project_name' => 'Test project', 'channel_name' => 'Test channel', 'provider' => 'payzl',
+            'stat_date' => '2026-12-07', 'attempted_at' => '2026-12-07T09:32:00.000000Z', 'status' => 'success',
+            'covered_until' => '2026-12-07 17:30:00', 'currency' => 'GBP',
+            'totals' => ['total_orders' => 20, 'success_orders' => 12, 'rate_orders' => 15],
+            'details' => [['site' => 'example.test', 'dimension' => 'site', 'total_orders' => 20, 'success_orders' => 12, 'rate_orders' => 15]],
+        ];
+    }
+
+    public function test_upload_auth_and_idempotency(): void
+    {
+        $payload = $this->snapshot();
+        $this->postJson(self::URL, $payload)->assertUnauthorized();
+        $this->withToken(self::TOKEN)->postJson(self::URL, $payload)->assertOk()->assertJsonPath('result', 'updated');
+        $this->postJson(self::URL, $payload)->assertOk()->assertJsonPath('result', 'duplicate');
+        $this->postJson(self::URL, ['project_name' => 'Different'] + $payload)->assertConflict();
+        $this->assertDatabaseCount('payment_collection_batches', 1);
+        $this->assertDatabaseCount('payment_collection_daily', 1);
+        $this->assertDatabaseCount('payment_collection_details', 1);
+        $this->assertDatabaseHas('payment_collection_daily', ['rate_orders' => 15, 'total_orders' => 20]);
+    }
+
+    public function test_old_coverage_cannot_replace_latest_snapshot_and_failed_attempt_preserves_counts(): void
+    {
+        $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot())->assertOk();
+        $verification = $this->snapshot(['status' => 'verification', 'attempted_at' => '2026-12-07T09:45:00.000000Z']);
+        unset($verification['covered_until'], $verification['currency'], $verification['totals'], $verification['details']);
+        $this->postJson(self::URL, $verification)->assertOk()->assertJsonPath('result', 'status_saved');
+        $this->postJson(self::URL, $this->snapshot([
+            'attempted_at' => '2026-12-07T09:10:00.000000Z', 'covered_until' => '2026-12-07 17:00:00', 'details' => [],
+        ]))->assertOk()->assertJsonPath('result', 'stale');
+        $this->assertDatabaseHas('payment_collection_daily', [
+            'status' => 'verification', 'covered_until' => '2026-12-07 17:30:00', 'rate_orders' => 15,
+        ]);
+        $this->assertDatabaseCount('payment_collection_details', 1);
+
+        $this->postJson(self::URL, $this->snapshot([
+            'attempted_at' => '2026-12-07T09:50:00.000000Z', 'covered_until' => '2026-12-07 17:45:00',
+            'totals' => ['total_orders' => 25, 'success_orders' => 20, 'rate_orders' => null, 'reported_rate' => '88.02'],
+            'details' => [],
+        ]))->assertOk()->assertJsonPath('result', 'updated');
+        $this->assertDatabaseHas('payment_collection_daily', ['status' => 'success', 'rate_orders' => null, 'reported_rate' => '88.02']);
+        $this->assertDatabaseCount('payment_collection_details', 0);
+    }
+
+    public function test_a_zero_order_snapshot_is_a_success_and_invalid_coverage_is_rejected(): void
+    {
+        $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot([
+            'totals' => ['total_orders' => 0, 'success_orders' => 0, 'rate_orders' => 0], 'details' => [],
+        ]))->assertOk();
+        $this->postJson(self::URL, $this->snapshot(['covered_until' => '2026-12-08 00:00:00']))->assertUnprocessable();
+        $this->assertDatabaseHas('payment_collection_daily', ['status' => 'success', 'rate_orders' => 0]);
+        $this->assertDatabaseCount('payment_collection_batches', 1);
+    }
+
+    public function test_dashboard_view_renders_in_the_default_locale(): void
+    {
+        $endpoint = route(config('admin.route.prefix').'.configuration.payment-collection');
+        $view = view('admin.configuration.payment-collection', [
+            'projects' => collect(), 'channels' => collect(), 'day' => '2026-12-07', 'today' => '2026-12-07',
+        ])->render();
+        $this->assertStringContainsString('data-payment-collection', $view);
+        $this->assertStringContainsString($endpoint, $view);
+        $this->assertStringContainsString('data-payment-all', $view);
+        $this->assertStringContainsString('data-payment-jump', $view);
+    }
+
+    public function test_menu_migration_adds_only_the_payment_collection_entry_to_configuration_center(): void
+    {
+        config(['admin.database.connection' => null]);
+        $menus = config('admin.database.menu_table');
+        $roles = config('admin.database.roles_table');
+        $roleMenu = config('admin.database.role_menu_table');
+        Schema::create($menus, function (Blueprint $table): void {
+            $table->id();
+            $table->integer('parent_id');
+            $table->integer('order')->default(0);
+            $table->string('title');
+            $table->string('icon')->nullable();
+            $table->string('uri');
+            $table->string('permission')->nullable();
+            $table->timestamps();
+        });
+        Schema::create($roles, function (Blueprint $table): void {
+            $table->id();
+            $table->string('slug');
+        });
+        Schema::create($roleMenu, function (Blueprint $table): void {
+            $table->unsignedBigInteger('role_id');
+            $table->unsignedBigInteger('menu_id');
+            $table->timestamps();
+        });
+        $role = DB::table($roles)->insertGetId(['slug' => 'administrator']);
+        DB::table($menus)->insert(['parent_id' => 42, 'title' => 'Basic configuration', 'uri' => 'configuration/basic']);
+
+        $migration = require database_path('migrations/2026_12_07_190001_add_payment_collection_menu.php');
+        $migration->up();
+        $migration->up();
+        $entry = DB::table($menus)->where('uri', 'configuration/payment-collection')->firstOrFail();
+        $this->assertSame(42, $entry->parent_id);
+        $this->assertDatabaseHas($roleMenu, ['role_id' => $role, 'menu_id' => $entry->id]);
+        $this->assertDatabaseCount($menus, 2);
+
+        $migration->down();
+        $this->assertDatabaseHas($menus, ['uri' => 'configuration/basic']);
+        $this->assertDatabaseCount($menus, 1);
+        $this->assertDatabaseCount($roleMenu, 0);
+    }
+}
