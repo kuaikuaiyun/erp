@@ -94,6 +94,12 @@
 .erp-wo-status[data-status="inReview"], .erp-wo-status[data-status="returned"] { background: #fff3db; color: #805c16; }
 .erp-wo-status[data-status="closed"] { background: #e4f5e9; color: #326747; }
 .erp-wo-status[data-status="failed"] { background: #fdece8; color: #a74635; }
+.erp-wo-status[data-priority="medium"] { background: #fff3db; color: #805c16; }
+.erp-wo-status[data-priority="high"] { background: #fdece8; color: #a74635; }
+.erp-wo-classification { display: flex; flex-wrap: wrap; gap: 6px; }
+.erp-wo-row .erp-wo-classification { grid-column: 1 / -1; }
+.erp-wo-summary .erp-wo-classification { margin-bottom: 8px; }
+.erp-wo-classification-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 0 12px; }
 .erp-wo-empty { margin: 20px 12px; text-align: center; }
 .erp-wo-card, .erp-wo-form {
     background: #fff;

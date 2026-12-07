@@ -101,6 +101,20 @@
         return chip;
     }
 
+    function classification(ticket) {
+        const tags = element('div', 'erp-wo-classification');
+        if (strings.priorities[ticket.priority]) {
+            const chip = element('span', 'erp-wo-status', strings.fields.priority + ' · ' + strings.priorities[ticket.priority]);
+            chip.dataset.priority = ticket.priority;
+            tags.append(chip);
+        }
+        if (strings.ticket_types[ticket.ticketType]) {
+            tags.append(element('span', 'erp-wo-status', strings.ticket_types[ticket.ticketType]));
+        }
+        tags.hidden = !tags.childElementCount;
+        return tags;
+    }
+
     function drawList() {
         list.replaceChildren();
         if (!items.length) list.append(element('p', 'erp-wo-empty', strings.empty));
@@ -111,6 +125,7 @@
             row.append(element('strong', '', ticket.title), status(ticket));
             const requester = ticket.requesterName ? strings.requester + ' ' + ticket.requesterName : null;
             row.append(element('small', '', [requester, ticket.number, date(ticket.requestedAt)].filter(Boolean).join(' · ')));
+            row.append(classification(ticket));
             row.addEventListener('click', () => select(ticket.id));
             list.append(row);
         }
@@ -185,7 +200,7 @@
             parties.append(element('strong', 'erp-wo-estimate', strings.estimate + ' · ' + duration(ticket.estimatedMinutes)));
         }
         if (ticket.dueAt) parties.append(element('span', '', strings.due + ' · ' + date(ticket.dueAt)));
-        card.append(heading, meta, parties, element('p', 'erp-wo-copy', ticket.description));
+        card.append(heading, meta, parties, classification(ticket), element('p', 'erp-wo-copy', ticket.description));
         const blocks = [card];
         for (const delivery of deliveries) {
             const deliveryCard = element('div', 'erp-wo-card erp-wo-delivery');

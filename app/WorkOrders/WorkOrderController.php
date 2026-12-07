@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 final class WorkOrderController extends Controller
@@ -82,6 +83,8 @@ final class WorkOrderController extends Controller
             'request_id' => 'required|uuid',
             'title' => 'required|string|max:160',
             'description' => 'required|string|max:8000',
+            'priority' => ['nullable', Rule::in(WorkOrder::PRIORITIES)],
+            'ticket_type' => ['required', Rule::in(WorkOrder::TICKET_TYPES)],
             ...$this->fileRules(),
         ], $this->validationMessages());
         $source = 'erp-'.hash('sha256', $user->getKey().':'.strtolower($input['request_id']));
@@ -89,14 +92,21 @@ final class WorkOrderController extends Controller
             return $this->json(['id' => $order->getKey()], 202);
         }
 
+        $priority = $input['priority'] ?? 'low';
+        $description = $this->processorDescription($input['description'], $priority, $input['ticket_type']);
+        if (strlen(mb_convert_encoding($description, 'UTF-16LE', 'UTF-8')) > 16000) {
+            throw ValidationException::withMessages(['description' => __('work_orders.validation.processor_length')]);
+        }
+
         $name = Str::limit(trim((string) $user->name) ?: $user->username, 100, '');
         $files = $this->files->stage($request->file('attachments', []));
         $committed = false;
         try {
-            $order = DB::transaction(function () use ($user, $name, $source, $input, $files): WorkOrder {
+            $order = DB::transaction(function () use ($user, $name, $source, $input, $files, $priority, $description): WorkOrder {
                 $order = WorkOrder::query()->createOrFirst(['source_id' => $source], [
                     'owner_id' => $user->getKey(), 'requester_name' => $name,
                     'title' => $input['title'], 'description' => $input['description'],
+                    'priority' => $priority, 'ticket_type' => $input['ticket_type'],
                 ]);
                 if ($order->wasRecentlyCreated) {
                     $this->queue($order, 'create:'.$source, 'create', [
@@ -104,7 +114,7 @@ final class WorkOrderController extends Controller
                         'requesterId' => WorkOrder::requesterId((int) $user->getKey()),
                         'requesterName' => $name,
                         'title' => $order->title,
-                        'description' => $order->description,
+                        'description' => $description,
                         'requestedAt' => $order->created_at->toIso8601String(),
                     ], $files);
                 }
@@ -133,6 +143,16 @@ final class WorkOrderController extends Controller
             try {
                 $history = $this->client->timeline($ticket);
                 $this->updateSnapshot($ticket, $history['ticket']);
+                if ($ticket->priority !== null && $ticket->ticket_type !== null) {
+                    $sentDescription = $this->processorDescription($ticket->description, $ticket->priority, $ticket->ticket_type);
+                    foreach ($history['items'] as &$item) {
+                        if (($item['kind'] ?? null) === 'created' && ($item['text'] ?? null) === $sentDescription) {
+                            $item['text'] = $ticket->description;
+                            break;
+                        }
+                    }
+                    unset($item);
+                }
             } catch (RemoteWorkOrderException $exception) {
                 $error = __('work_orders.errors.'.$exception->reason);
             }
@@ -287,8 +307,17 @@ final class WorkOrderController extends Controller
         return [
             'id' => $order->getKey(), 'title' => $order->title, 'number' => $order->remote_number,
             'status' => $order->remote_status, 'deliveryState' => $create?->state,
+            'priority' => $order->priority, 'ticketType' => $order->ticket_type,
             'requestedAt' => $order->created_at->toIso8601String(),
         ];
+    }
+
+    private function processorDescription(string $description, string $priority, string $type): string
+    {
+        return __('work_orders.processor_classification', [
+            'priority' => __('work_orders.priorities.'.$priority, [], 'zh-CN'),
+            'type' => __('work_orders.ticket_types.'.$type, [], 'zh-CN'),
+        ], 'zh-CN')."\n\n".$description;
     }
 
     private function canRetry(WorkOrderEvent $event): bool
@@ -311,6 +340,9 @@ final class WorkOrderController extends Controller
     {
         return [
             'required' => __('work_orders.validation.required'),
+            'ticket_type.required' => __('work_orders.validation.ticket_type'),
+            'priority.in' => __('work_orders.validation.invalid'),
+            'ticket_type.in' => __('work_orders.validation.invalid'),
             'required_if' => __('work_orders.validation.reason'),
             'max' => __('work_orders.validation.invalid'),
             'attachments.max' => __('work_orders.validation.file_count'),

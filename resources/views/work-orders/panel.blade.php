@@ -3,7 +3,7 @@
         $workOrderTitle = __('work_orders.'.($workOrderUser->isAdministrator() ? 'all_title' : 'title'));
         $workOrderSearch = __('work_orders.'.($workOrderUser->isAdministrator() ? 'search_all' : 'search'));
     @endphp
-    <link rel="stylesheet" href="/css/erp-work-orders.css?v=2">
+    <link rel="stylesheet" href="/css/erp-work-orders.css?v=3">
     <dialog id="erp-work-orders-dialog" class="erp-wo-dialog" aria-labelledby="erp-wo-title"
         data-work-orders-base="{{ route('work-orders.index', [], false) }}">
         <div hidden data-wo-text>{{ json_encode(__('work_orders'), JSON_UNESCAPED_UNICODE) }}</div>
@@ -43,6 +43,23 @@
             <form class="erp-wo-form" data-loading="off">
                 <h3>{{ __('work_orders.new') }}</h3>
                 <label>{{ __('work_orders.fields.title') }}<input name="title" required maxlength="160"></label>
+                <div class="erp-wo-classification-fields">
+                    <label>{{ __('work_orders.fields.priority') }}
+                        <select name="priority" required>
+                            @foreach (__('work_orders.priorities') as $value => $label)
+                                <option value="{{ $value }}" @selected($value === 'low')>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>{{ __('work_orders.fields.ticket_type') }}
+                        <select name="ticket_type" required>
+                            <option value="">{{ __('work_orders.choose_ticket_type') }}</option>
+                            @foreach (__('work_orders.ticket_types') as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </div>
                 <label>{{ __('work_orders.fields.description') }}<textarea name="description" required rows="6" maxlength="8000"></textarea></label>
                 <label>{{ __('work_orders.fields.attachments') }}<input type="file" name="attachments[]" multiple accept="image/png,image/jpeg,image/webp">
                     <small>{{ __('work_orders.attachments_hint') }}</small>
@@ -76,5 +93,5 @@
             </form>
         </template>
     </dialog>
-    <script defer src="/js/erp-work-orders.js?v=3"></script>
+    <script defer src="/js/erp-work-orders.js?v=4"></script>
 @endif

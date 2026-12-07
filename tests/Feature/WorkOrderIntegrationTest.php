@@ -34,6 +34,7 @@ final class WorkOrderIntegrationTest extends TestCase
         ]);
         $this->withoutMiddleware([UseEnterpriseSessionDomain::class, EnforceDingTalkSession::class]);
         (require database_path('migrations/2026_12_03_000001_create_erp_work_order_tables.php'))->up();
+        (require database_path('migrations/2026_12_07_000002_add_classification_to_erp_work_orders.php'))->up();
         Storage::fake('local');
         Http::preventStrayRequests();
     }
@@ -118,6 +119,7 @@ final class WorkOrderIntegrationTest extends TestCase
         $this->artisan('work-orders:deliver')->assertSuccessful();
         Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request->url() === self::HOST.'/tickets'
             && $request['requesterId'] === 'erp-user-11' && $request['requesterName'] === 'User 11'
+            && $request['description'] === "处理优先级：低 · 工单类型：Bug 修复\n\nExample request"
             && $request['attachmentIds'] === [$image] && $request->hasHeader('Authorization', 'Bearer '.self::OUTBOUND));
         $this->assertSame('unassigned', $order->fresh()->remote_status);
         $this->assertSame([], Storage::disk('local')->allFiles('work-orders/outgoing'));
@@ -258,6 +260,30 @@ final class WorkOrderIntegrationTest extends TestCase
         return $user->forceFill(['id' => $id, 'name' => 'User '.$id, 'username' => 'user'.$id, 'status' => 1]);
     }
 
+    public function test_classification_is_validated_and_displayed_with_compatible_processor_payload(): void
+    {
+        $user = $this->account(11, false);
+        $this->actingAs($user, 'admin');
+        $base = ['request_id' => (string) Str::uuid(), 'title' => 'New report', 'description' => 'Please add a report'];
+        $this->postJson('/work-orders', $base)->assertUnprocessable()->assertJsonValidationErrors('ticket_type');
+        $this->postJson('/work-orders', [...$base, 'priority' => 'urgent', 'ticket_type' => 'other'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['priority', 'ticket_type']);
+        $this->postJson('/work-orders', [...$base, 'description' => str_repeat('a', 8000), 'ticket_type' => 'bugFix'])
+            ->assertUnprocessable()->assertJsonValidationErrors('description');
+
+        $id = $this->postJson('/work-orders', [...$base, 'priority' => 'high', 'ticket_type' => 'newFeature'])
+            ->assertAccepted()->json('id');
+        $this->getJson('/work-orders')->assertOk()->assertJsonPath('items.0.priority', 'high')
+            ->assertJsonPath('items.0.ticketType', 'newFeature');
+        $this->getJson('/work-orders/'.$id)->assertOk()->assertJsonPath('ticket.description', $base['description']);
+        $payload = WorkOrder::findOrFail($id)->events()->firstOrFail()->payload['request'];
+        $this->assertSame("处理优先级：高 · 工单类型：新功能开发\n\nPlease add a report", $payload['description']);
+        $this->assertArrayNotHasKey('priority', $payload);
+        $this->assertArrayNotHasKey('ticketType', $payload);
+        $panel = view('work-orders.panel', ['workOrderUser' => $user])->render();
+        $this->assertMatchesRegularExpression('/<option value="low"\s+selected\b/', $panel);
+    }
+
     private function createOrder(?string $requestId = null): int
     {
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jgS8AAAAASUVORK5CYII=');
@@ -265,6 +291,7 @@ final class WorkOrderIntegrationTest extends TestCase
             'request_id' => $requestId ?? (string) Str::uuid(),
             'title' => 'Check order',
             'description' => 'Example request',
+            'ticket_type' => 'bugFix',
             'attachments' => [UploadedFile::fake()->createWithContent('source.png', $png)],
         ])->assertAccepted()->json('id');
     }

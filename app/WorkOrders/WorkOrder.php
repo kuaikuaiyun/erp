@@ -14,6 +14,10 @@ final class WorkOrder extends Model
 
     public const STATUSES = ['unassigned', 'awaitingEstimate', 'inProgress', 'inReview', 'returned', 'closed'];
 
+    public const PRIORITIES = ['low', 'medium', 'high'];
+
+    public const TICKET_TYPES = ['bugFix', 'newFeature'];
+
     public static function requesterId(int $userId): string
     {
         return 'erp-user-'.$userId;

@@ -1,0 +1,115 @@
+B 系统工单接口开发说明
+工单优先级与类型扩展
+2026-12-07
+
+一、对接目标
+
+A 是 Laravel ERP，负责发单和验收。B 是工单处理系统，负责派单、填写工时、提交结果和保存完整历史。
+
+ERP 已支持独立保存「处理优先级」和「工单类型」。当前 ERP 通过事项说明首行把分类传给 B。B 本次需让这两项成为可校验、可保存、可查询的独立字段。B 部署并验收后，再由 ERP 将新工单切换为结构化发单。
+
+二、发单接口
+
+POST /api/integrations/v1/tickets
+Authorization: Bearer <VBEN_ERP_A_INBOUND_TOKEN>
+Content-Type: application/json
+
+沿用现有服务端 Bearer 鉴权和 HTTPS 部署方式。请求成功仍返回 {"code":0,"data":{...}}。现有字段 sourceTicketId、requesterName、description 必填，requesterId、title、requestedAt、attachmentIds 可选。requestedAt 使用带时区的 ISO 8601 时间。
+
+新增字段
+
+priority
+  类型    字符串，可省略。
+  枚举    low（低）、medium（中）、high（高），区分大小写。
+  默认    新建外部工单省略时按 low 保存。
+
+ticketType
+  类型    字符串，可省略。
+  枚举    bugFix（Bug 修复）、newFeature（新功能开发），区分大小写。
+  默认    外部请求省略时保存 null。ERP 新表单会要求发起人选择。
+
+请求中显式提供的字段必须是有效枚举字符串。空字符串、null、数字和未知枚举按 HTTP 400 返回，业务错误码沿用 INVALID_FIELDS。接口输出允许 null，用于历史未分类记录和省略类型的旧请求。
+
+请求示例
+
+{
+  "sourceTicketId": "erp-77368c24-024e-4a14-9f55-24249b655b38",
+  "requesterId": "erp-user-42",
+  "requesterName": "张三",
+  "title": "开发支付成功率看板",
+  "description": "按支付渠道展示成功率。",
+  "requestedAt": "2026-12-07T16:42:00+08:00",
+  "priority": "low",
+  "ticketType": "newFeature"
+}
+
+成功响应示例节选
+
+{
+  "code": 0,
+  "data": {
+    "id": 42,
+    "number": "WO-000042",
+    "sourceTicketId": "erp-77368c24-024e-4a14-9f55-24249b655b38",
+    "status": "unassigned",
+    "duplicate": false,
+    "priority": "low",
+    "ticketType": "newFeature"
+  }
+}
+
+三、字段保存与查询
+
+1. 给 B 的 SQLite work_orders 表增加可空字段 priority、ticket_type。新库的建表定义和老库的升级逻辑均需处理，升级操作应可重复执行。历史记录保留原样，两个字段可以为 null。新外部单的 low 默认值在发单逻辑里赋予。
+2. 建单时校验字段，在现有工单写入事务里保存。API 用 ticketType，数据库列用 ticket_type。
+3. 在下列接口的既有响应中补充 priority、ticketType，沿用原响应结构和原字段。
+
+   POST /api/integrations/v1/tickets
+     返回 data.priority、data.ticketType，包括 duplicate 为 true 的响应。
+   GET /api/integrations/v1/tickets
+     每项返回 data.items[n].priority、data.items[n].ticketType。
+   GET /api/integrations/v1/tickets/{sourceTicketId}
+     返回 data.priority、data.ticketType。
+   GET /api/integrations/v1/tickets/{sourceTicketId}/history
+     返回 data.ticket.priority、data.ticket.ticketType，时间线 items 结构沿用现行契约。
+
+4. B 的工单列表和详情可显示中文标签，未知分类可留空。现有状态、工时、回调、附件和审核流程继续按现行接口运行。队列排序和分类筛选可另行确认。
+
+四、幂等与历史请求
+
+1. 两个新字段都省略时，保持现有发单指纹计算方式。先按原逻辑查重，再在首次落库时填默认优先级。这样上线前已成功接收的请求，升级后重发仍能匹配旧指纹。
+2. 请求显式携带任一新字段时，把规范化后的 priority 和 ticketType 纳入该请求的指纹。首次请求和重发使用同一套规则，并保留原有标题、说明、附件 ID 等参与指纹的内容。
+3. 同一 sourceTicketId 重发相同请求，返回原工单及 duplicate=true。同一 sourceTicketId 修改原内容、分类或切换请求格式后重发，沿用 HTTP 409 和 ORDER_DUPLICATE_CONFLICT。
+4. 升级时保留历史 create_hash。ERP 已进入发送队列的记录会用原请求重试。切换结构化接口时，新请求的 description 发送原事项说明，分类走独立字段。过去已写入事项说明的首行分类作为历史内容保留。
+
+五、B 端实现位置
+
+以下路径相对于 B 系统仓库根目录。
+
+apps/web-antd/server/work-order-schema.ts
+  更新 work_orders 建表定义及历史 SQLite 升级逻辑。
+apps/web-antd/server/work-orders.ts
+  更新 OrderRecord、createOrder 和 orderRow，处理校验、幂等、写入与通用投影。
+apps/web-antd/server/work-order-queries.ts
+  更新 listExternalOrders 的字段投影，确保外部列表返回两个字段。
+apps/web-antd/server/work-order-api.ts
+  沿用 A/B 发单、详情和历史入口，核对返回结构。
+apps/web-antd/shared/work-orders.ts
+  补充枚举类型及 OrderRow 字段。界面标签使用 B 的现有翻译资源。
+apps/web-antd/scripts/verify-work-orders.mjs
+  在现有 A/B 验收脚本中加入新旧契约和幂等兼容用例。
+apps/web-antd/docs/work-orders.md
+  更新发单字段、默认值、错误和返回结构。
+
+六、上线顺序与联调验收
+
+1. B 在测试环境先升级数据库并部署兼容接口。用旧格式发单，验证 priority=low、ticketType=null。用升级前已经入库的工单原样重试，验证原工单编号一致且 duplicate=true。
+2. 用新格式分别验证三档优先级和两种类型。检查建单响应、外部列表、详情、历史摘要与 B 界面显示。
+3. 验证非法值返回 HTTP 400 和 INVALID_FIELDS。对同一 sourceTicketId 原样重试，确认只生成一条工单。分别修改优先级、类型后用原编号重发，确认 HTTP 409。
+4. 跑完原有工单验收，包括发单、派单、工时、提交结果、退回、补交、验收通过及附件读取。B 从仓库根目录执行以下命令。
+
+   node apps/web-antd/scripts/verify-work-orders.mjs
+   pnpm --filter @vben/web-antd run typecheck
+   pnpm run build:antd
+
+5. B 验收通过后通知 ERP 侧。两边用测试凭证跑通一笔从 ERP 发起、在 B 处理、回 ERP 验收的完整工单，再切换 ERP 新工单的发单格式。
