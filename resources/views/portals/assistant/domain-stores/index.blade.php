@@ -112,7 +112,6 @@
         [
             'label' => $t('sections.team_usage'),
             'fields' => [
-                ['key' => 'team', 'label' => $t('fields.team')],
                 ['key' => 'project', 'label' => $t('fields.project')],
             ],
         ],
@@ -151,6 +150,7 @@
 @push('styles')
     @if ($canManageDepartmentAccess)
         <link rel="stylesheet" href="{{ asset('css/assistant-domain-store-permissions.css') }}?v=20261204-1">
+        <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
     @endif
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-20261008-5.css">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-index-20261009-1.css">
@@ -162,7 +162,7 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-1.css?v=20261102-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-form-20261021-1.css?v=20261021-3">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.css?v=20261023-1">
-    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-template-controls.css') }}?v=20261204-1">
+    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-template-controls.css') }}?v=20261207-2">
     <style>
         .assistant-domain-stores-table tbody tr.assistant-shop-status-stopped > td {
             background-color: #f8d7da !important;
@@ -256,6 +256,7 @@
                             @endif
                             @if ($canManageDepartmentAccess)
                                 <button type="button" class="btn btn-default" data-toggle="modal" data-target="#assistant-department-permissions-modal"><i class="fa fa-lock" aria-hidden="true"></i> {{ $t('operation_permissions.title') }}</button>
+                                <button type="button" class="btn btn-default" data-toggle="modal" data-target="#assistant-team-mapping-modal"><i class="fa fa-sitemap" aria-hidden="true"></i> {{ $t('team_mapping.title') }}</button>
                             @endif
                             @if ($storeActions['export'])
                                 <button type="button" class="btn btn-default" data-toggle="modal" data-target="#assistant-export-modal"><i class="fa fa-download"></i> {{ $t('common.export') }}</button>
@@ -524,7 +525,7 @@
                                     </span>
                                 </span>
                             </td>
-                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'team', 'value' => \App\Models\AssistantDomainStore::displayMultiValue($store->team)])
+                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'team', 'value' => \App\Models\AssistantDomainStore::displayMultiValue($store->team) ?: $t('team_mapping.unassigned')])
                             @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'project', 'value' => $store->project, 'showPreviousValue' => false])
                             <td>
                                 <span class="assistant-owner-history-value">
@@ -696,6 +697,7 @@
                             <em id="assistant-import-file-name"></em>
                         </label>
                         <p class="text-muted assistant-import-tag-hint">{{ $t('import.multi_value_hint') }}</p>
+                        <p class="text-muted">{{ $t('team_mapping.import_hint') }}</p>
                         <a href="{{ route('assistant.domain-stores.import-template') }}" class="assistant-template-download" data-loading="download"><i class="fa fa-file-excel-o"></i> {{ $t('import.template') }}</a>
                     </div>
                     <div class="modal-footer">
@@ -714,6 +716,24 @@
 
     @if ($canManageDepartmentAccess)
         @include('portals.assistant.domain-stores.partials.department-permissions-modal')
+        <div id="assistant-team-mapping-modal" class="modal fade assistant-domain-stores-page" tabindex="-1" role="dialog" aria-labelledby="assistant-team-mapping-title"
+            data-team-mapping-url="{{ route('assistant.domain-stores.teams') }}" data-team-mapping-loading="{{ __('frontend_list_template.loading') }}"
+            data-team-mapping-error="{{ $t('team_mapping.request_failed') }}" data-team-mapping-autoload="{{ request()->has('configure_team') ? '1' : '0' }}"
+            data-team-mapping-initial="{{ is_string(request('configure_team')) ? request('configure_team') : '' }}">
+            <div class="modal-dialog modal-lg" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <button type="button" class="close" data-dismiss="modal" aria-label="{{ $t('common.close') }}"><span aria-hidden="true">&times;</span></button>
+                        <h4 class="modal-title" id="assistant-team-mapping-title">{{ $t('team_mapping.title') }}</h4>
+                    </div>
+                    <div class="modal-body">
+                        <p data-team-mapping-status role="status" hidden></p>
+                        <div data-team-mapping-feedback class="alert alert-danger" role="alert" hidden></div>
+                        <div class="flt" data-team-mapping-body></div>
+                    </div>
+                </div>
+            </div>
+        </div>
     @endif
 
     @if ($canManageDepartmentAccess)
@@ -887,11 +907,14 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-access-guide-20261009-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-quick-options-20261008-2.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261119-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261207-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-modal-20261009-1.js?v=20261121-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-3.js?v=20261102-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.js?v=20261023-1"></script>
-    <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261124-2"></script>
+    <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261207-3"></script>
+    @if ($canManageDepartmentAccess)
+        <script src="{{ asset('js/assistant-store-team-mapping.js') }}?v=20261207-2"></script>
+    @endif
     @if (session('success'))
         <script>
             window.ErpAdminNotifier.notify({

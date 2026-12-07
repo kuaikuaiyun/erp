@@ -6,8 +6,10 @@ use App\Models\AdminUser;
 use App\Models\Department;
 use App\Portals\Assistant\AssistantDomainStoreSpreadsheetService;
 use App\Portals\Assistant\Http\Controllers\DomainStoreController;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
@@ -31,9 +33,8 @@ class AssistantDomainStoreRequiredFieldsTest extends TestCase
         $fields = (new \ReflectionClass($service))->getConstant('IMPORT_FIELDS');
         $headers = $service->importHeaders();
         if ($legacy) {
-            foreach (['team', 'project'] as $field) {
-                $headers[array_search($field, $fields, true)] = __('assistant.domain_stores.fields.'.$field);
-            }
+            $headers[array_search('team', $fields, true)] = '团队（必填）';
+            $headers[array_search('project', $fields, true)] = '项目';
         }
         $rows = [$headers];
         foreach ($records as $record) {
@@ -67,6 +68,36 @@ class AssistantDomainStoreRequiredFieldsTest extends TestCase
     {
         parent::setUp();
         app()->setLocale('zh-CN');
+        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'admin.database.connection' => null]);
+        DB::purge('sqlite');
+        Schema::create(config('admin.database.roles_table'), function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('slug');
+            $table->unsignedBigInteger('parent_id')->nullable();
+            $table->integer('sort')->default(0);
+            $table->timestamps();
+        });
+        Schema::create(config('admin.database.users_table'), function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('username');
+            $table->string('password');
+            $table->string('status');
+            $table->timestamps();
+        });
+        Schema::create(config('admin.database.role_users_table'), function (Blueprint $table): void {
+            $table->unsignedBigInteger('role_id');
+            $table->unsignedBigInteger('user_id');
+            $table->string('position');
+            $table->unsignedInteger('position_slot')->nullable();
+            $table->boolean('is_primary')->default(false);
+            $table->timestamps();
+        });
+        Schema::create('assistant_domain_store_quick_options', function (Blueprint $table): void {
+            $table->string('field');
+            $table->string('value');
+        });
     }
 
     public function test_new_and_legacy_headers_both_read_valid_csv_and_xlsx_rows(): void
@@ -80,7 +111,8 @@ class AssistantDomainStoreRequiredFieldsTest extends TestCase
             }
         }
         $service = app(AssistantDomainStoreSpreadsheetService::class);
-        self::assertContains('团队（必填）', $service->importHeaders());
+        self::assertContains('团队', $service->importHeaders());
+        self::assertNotContains('团队（必填）', $service->importHeaders());
         self::assertContains('项目（必填）', $service->importHeaders());
         $exportHeaders = (new \ReflectionMethod($service, 'exportHeaders'))->invoke($service);
         self::assertContains('团队', $exportHeaders);
@@ -98,22 +130,26 @@ class AssistantDomainStoreRequiredFieldsTest extends TestCase
             $validator = Validator::make($row['data'], $this->rules('importRules'));
             if ($validator->fails()) $invalid[$row['row']] = array_keys($validator->failed());
         }
-        self::assertSame([3 => ['team'], 4 => ['project'], 5 => ['project'], 6 => ['team']], $invalid);
+        self::assertSame([4 => ['project'], 5 => ['project']], $invalid);
         self::assertCount(6, $rows);
     }
 
-    public function test_normal_save_and_import_both_require_team_and_project(): void
+    public function test_normal_save_and_import_require_project_without_a_manual_team(): void
     {
         $row = $this->readRows([['team' => '', 'project' => '']])[0]['data'];
         self::assertTrue(Validator::make($row, $this->rules('storeRules'))->fails());
         self::assertTrue(Validator::make($row, $this->rules('importRules'))->fails());
+        $row['project'] = 'Project A';
+        self::assertFalse(Validator::make($row, $this->rules('storeRules'))->fails());
+        self::assertFalse(Validator::make($row, $this->rules('importRules'))->fails());
+        self::assertArrayNotHasKey('team', Validator::make($row, $this->rules('importRules'))->validated());
     }
 
     public function test_import_matches_create_requirements_but_allows_empty_ownership(): void
     {
         foreach ([
             'site_builder', 'shop_name', 'domain', 'domain_expires_at',
-            'domain_check_status', 'email_bound', 'team', 'project', 'shop_status',
+            'domain_check_status', 'email_bound', 'project', 'shop_status',
         ] as $field) {
             $row = $this->readRows([[$field => '']])[0]['data'];
             $validator = Validator::make($row, $this->rules('importRules'));
@@ -252,10 +288,7 @@ class AssistantDomainStoreRequiredFieldsTest extends TestCase
             self::assertFalse($siteBuilder->getAllowBlank());
             self::assertStringStartsWith('DomainStoreImportOption', $siteBuilder->getFormula1());
 
-            $team = $sheet->getDataValidation('H2');
-            self::assertSame(DataValidation::TYPE_LIST, $team->getType());
-            self::assertSame(DataValidation::STYLE_INFORMATION, $team->getErrorStyle());
-            self::assertFalse($team->getAllowBlank());
+            self::assertSame(DataValidation::TYPE_NONE, $sheet->getDataValidation('H2')->getType());
 
             $domainExpiry = $sheet->getDataValidation('D2');
             self::assertSame(DataValidation::TYPE_DATE, $domainExpiry->getType());

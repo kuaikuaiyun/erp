@@ -15,7 +15,8 @@
     $emailBoundChoice = $isCreate && ($emailBoundValue === null || $emailBoundValue === '')
         ? ''
         : ((bool) $emailBoundValue ? '1' : '0');
-    $teamValues = $tagValues('team');
+    $teamFallback = \App\Models\AssistantDomainStore::displayMultiValue($store->team) ?: $t('team_mapping.unassigned');
+    $displayTeam = $teamByOperationDepartment->get($ownerOperationDepartmentId) ?? $teamFallback;
     $erpValues = $tagValues('erp');
     $domainCheckStoredStatus = (string) $value('domain_check_status', \App\Models\AssistantDomainStore::DOMAIN_CHECK_NOT_CHECKED);
     $domainCheckChoice = in_array($domainCheckStoredStatus, [
@@ -176,41 +177,10 @@
             <div class="box box-solid assistant-form-section assistant-form-team-section">
                 <div class="box-header with-border"><h3 class="box-title">{{ $t('sections.team_usage') }}</h3></div>
                 <div class="box-body row assistant-form-grid">
-                    <div class="form-group col-md-4 @error('team') has-error @enderror" data-store-required-field="team" data-store-required-message="{{ $t('validation.required_field', ['field' => $t('fields.team')]) }}">
-                        <label for="team">{{ $t('fields.team') }} <span class="text-red">*</span></label>
-                        <div class="assistant-quick-option-group assistant-tag-input-group" data-tag-input-group data-team-quick-option-group data-quick-option-field="team">
-                            <div class="assistant-quick-option-input-row assistant-tag-editor-row">
-                                <div @class(['assistant-tag-editor', 'is-readonly' => ! $canManageQuickOptions]) data-tag-editor data-field-name="team[]">
-                                    @foreach ($teamValues as $tag)
-                                        <span class="assistant-tag-chip" data-tag-value="{{ $tag }}">
-                                            <span class="assistant-tag-chip-label">{{ $tag }}</span>
-                                            <input type="hidden" name="team[]" value="{{ $tag }}">
-                                            <button type="button" class="assistant-tag-remove" aria-label="{{ $t('javascript.remove_tag', ['name' => $tag]) }}" title="{{ $t('javascript.remove') }}"><i class="fa fa-times"></i></button>
-                                        </span>
-                                    @endforeach
-                                    @if ($canManageQuickOptions)
-                                        <input id="team" type="text" class="assistant-tag-entry" maxlength="100" placeholder="{{ $t('form.team_placeholder') }}">
-                                    @else
-                                        <input id="team" type="text" class="assistant-tag-entry" placeholder="{{ $t('form.team_placeholder') }}" readonly tabindex="-1">
-                                    @endif
-                                </div>
-                                @if ($canManageQuickOptions)
-                                    <button type="button" class="btn btn-default assistant-add-team-project-quick-option"><i class="fa fa-plus"></i> {{ $t('form.add_quick_option') }}</button>
-                                @endif
-                            </div>
-                            <div class="assistant-option-group assistant-tag-presets">
-                                @foreach ($quickOptions['team'] ?? [] as $option)
-                                    <span class="assistant-custom-quick-option-wrap">
-                                        <button type="button" class="btn btn-default btn-sm assistant-tag-preset" data-tag-value="{{ $option }}">{{ $option }}</button>
-                                        @if ($canManageQuickOptions)
-                                            <button type="button" class="assistant-remove-team-project-quick-option" data-option-value="{{ $option }}" aria-label="{{ $t('form.delete_quick_option') }}" title="{{ $t('form.delete_quick_option') }}"><i class="fa fa-times"></i></button>
-                                        @endif
-                                    </span>
-                                @endforeach
-                            </div>
-                        </div>
-                        @error('team')<span class="help-block">{{ $message }}</span>@enderror
-                        @error('team.*')<span class="help-block">{{ $message }}</span>@enderror
+                    <div class="form-group col-md-4">
+                        <label for="team">{{ $t('fields.team') }}</label>
+                        <input id="team" class="form-control" value="{{ $displayTeam }}" data-store-team-preview data-team-fallback="{{ $teamFallback }}" readonly>
+                        <span class="help-block">{{ $t('team_mapping.form_hint') }}</span>
                     </div>
                     <div class="form-group col-md-4 @error('project') has-error @enderror" data-store-required-field="project" data-store-required-message="{{ $t('validation.required_field', ['field' => $t('fields.project')]) }}">
                         <label for="project">{{ $t('fields.project') }} <span class="text-red">*</span></label>
@@ -606,7 +576,7 @@
                                 <option value="">{{ $t('form.owner_department_choose') }}</option>
                                 <option value="reserve" @selected($ownerIsReserve ?? false)>{{ $t('form.owner_reserve') }}</option>
                                 @foreach ($ownerOperationDepartments as $department)
-                                    <option value="{{ $department->getKey() }}" @selected((int) $ownerOperationDepartmentId === (int) $department->getKey())>{{ str_repeat('-- ', (int) ($department->tree_depth ?? 0)) }}{{ $department->name }}</option>
+                                    <option value="{{ $department->getKey() }}" data-store-team="{{ $teamByOperationDepartment->get((int) $department->getKey()) }}" @selected((int) $ownerOperationDepartmentId === (int) $department->getKey())>{{ str_repeat('-- ', (int) ($department->tree_depth ?? 0)) }}{{ $department->name }}</option>
                                 @endforeach
                             </select>
                             @error('operation_department_id')<span class="help-block">{{ $message }}</span>@enderror
@@ -693,5 +663,5 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-domain-check-20261008-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-email-purchase-20261013-1.js?v=20261013-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261119-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261207-1"></script>
 @endpush

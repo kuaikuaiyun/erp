@@ -85,6 +85,12 @@
             return;
         }
 
+        var teamPreview = form.querySelector('[data-store-team-preview]');
+        if (teamPreview) {
+            var option = departmentSelect.options[departmentSelect.selectedIndex];
+            teamPreview.value = (option && option.dataset.storeTeam) || teamPreview.dataset.teamFallback;
+        }
+
         var config = formConfig(form);
         if (departmentSelect.value === 'reserve' || config.selectedDepartmentId === 'reserve') {
             var effectiveAt = form.querySelector('[name="owner_effective_at"]');

@@ -416,7 +416,7 @@
                                 </td>
                             @endforeach
                             <td title="{{ $timezone }}"><span class="assistant-shopify-value-tag assistant-shopify-value-tag-timezone">{{ $timezone }}</span></td>
-                            <td>{{ \App\Models\AssistantDomainStore::displayMultiValue($store->team) ?: $t('card.not_available') }}</td>
+                            <td>{{ \App\Models\AssistantDomainStore::displayMultiValue($store->team) ?: __('assistant.domain_stores.team_mapping.unassigned') }}</td>
                             <td>{{ \App\Models\AssistantDomainStore::shopStatusLabels()[$store->shop_status] ?? $store->shop_status }}</td>
                             <td>{{ $store->ownerUser?->name ?: $store->ownerUser?->username ?: $t('table.owner_unassigned') }}</td>
                             <td class="assistant-shopify-action-column">

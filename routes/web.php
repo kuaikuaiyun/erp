@@ -27,6 +27,7 @@ use App\Portals\Assistant\Http\Controllers\AssistantProjectController;
 use App\Portals\Assistant\Http\Controllers\AssistantWebsiteSystemController;
 use App\Portals\Assistant\Http\Controllers\DailyReportDepartmentSettingController;
 use App\Portals\Assistant\Http\Controllers\DomainStoreController;
+use App\Portals\Assistant\Http\Controllers\DomainStoreTeamController;
 use App\Portals\Assistant\Http\Controllers\FashionAdvertisingReviewController;
 use App\Portals\Assistant\Http\Controllers\FashionAppLovinPerformanceReportController;
 use App\Portals\Assistant\Http\Controllers\FashionOperationReportController;
@@ -191,6 +192,8 @@ Route::post('/operation/internal-messages/{message}/process', [InternalMessageCo
 Route::post('/operation/internal-messages/listing-tasks/{task}/assign', [InternalMessageController::class, 'assignListingTask'])->whereNumber('task')->name('operation.internal-messages.listing-tasks.assign');
 Route::get('/api/operation/internal-messages/pending-count', [InternalMessageController::class, 'pendingCount'])->name('operation.internal-messages.pending-count');
 Route::get('/domain-stores', [DomainStoreController::class, 'index'])->name('assistant.domain-stores.index');
+Route::get('/domain-stores/teams', [DomainStoreTeamController::class, 'index'])->name('assistant.domain-stores.teams');
+Route::post('/domain-stores/teams', [DomainStoreTeamController::class, 'update'])->name('assistant.domain-stores.teams.update');
 Route::get('/advertising-media', [AdvertisingMediaController::class, 'index'])->name('assistant.advertising-media.index');
 Route::post('/advertising-media', [AdvertisingMediaController::class, 'store'])->name('assistant.advertising-media.store');
 Route::patch('/advertising-media/{advertisingMedium}', [AdvertisingMediaController::class, 'update'])->name('assistant.advertising-media.update');

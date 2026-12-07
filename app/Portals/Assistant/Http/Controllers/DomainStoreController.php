@@ -18,6 +18,7 @@ use App\Portals\Assistant\AssistantEmailPurchaseSyncService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\AssistantStoreOwnerTimelineService;
+use App\Portals\Assistant\AssistantStoreTeamService;
 use App\Portals\Assistant\AssistantDomainStoreSpreadsheetService;
 use App\Portals\Logistics\ShopifyOrderSyncService;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,6 +47,7 @@ class DomainStoreController extends Controller
         private readonly AssistantEmailPurchaseSyncService $emailPurchases,
         private readonly AssistantStoreOwnerService $storeOwners,
         private readonly AssistantStoreOwnerTimelineService $ownerTimeline,
+        private readonly AssistantStoreTeamService $storeTeams,
         private readonly ShopifyOrderSyncService $shopify,
         private readonly AssistantDomainStorePermissions $permissions,
     ) {
@@ -380,6 +382,7 @@ class DomainStoreController extends Controller
                     $store = new AssistantDomainStore($data);
                     $store->owner_user_id = $ownerUserId;
                     $store->owner_operation_department_id = $ownerOperationDepartmentId;
+                    $this->storeTeams->populate($store);
                     $store->owner_department_id = $departmentAccess['owner_department_id'];
                     $this->setLastOperator($store, $context['user']);
                     $store->save();
@@ -431,7 +434,7 @@ class DomainStoreController extends Controller
         }
 
         $validated = $request->validate([
-            'field' => ['required', 'string', Rule::in(AssistantDomainStoreQuickOption::supportedFields())],
+            'field' => ['required', 'string', Rule::in(array_diff(AssistantDomainStoreQuickOption::supportedFields(), ['team']))],
             'value' => ['required', 'string', 'max:100'],
         ]);
 
@@ -465,7 +468,7 @@ class DomainStoreController extends Controller
         }
 
         $validated = $request->validate([
-            'field' => ['required', 'string', Rule::in(AssistantDomainStoreQuickOption::supportedFields())],
+            'field' => ['required', 'string', Rule::in(array_diff(AssistantDomainStoreQuickOption::supportedFields(), ['team']))],
             'value' => ['required', 'string', 'max:100'],
         ]);
 
@@ -538,6 +541,7 @@ class DomainStoreController extends Controller
                 $store->owner_department_id = $departmentAccess['owner_department_id'];
                 $store->owner_user_id = $ownerUserId;
                 $store->owner_operation_department_id = $ownerOperationDepartmentId;
+                $this->storeTeams->populate($store);
                 $this->setLastOperator($store, $context['user']);
                 DomainStoreSaveDiagnostic::mark($request, 'store_write');
                 $store->save();
@@ -654,6 +658,7 @@ class DomainStoreController extends Controller
                 DomainStoreSaveDiagnostic::mark($request, 'owner_history_assignment_and_order_refresh');
                 $this->ownerTimeline->assign($domainStore, $newOwner, $operationDepartment, $ownerEffectiveAt, $context['user']);
             }
+            $this->storeTeams->sync($domainStore, $context['user']);
         });
 
         DomainStoreSaveDiagnostic::mark($request, 'webhook_registration');
@@ -1114,11 +1119,12 @@ class DomainStoreController extends Controller
         }
 
         try {
-            DB::connection($domainStore->getConnectionName())->transaction(function () use ($domainStore, $ownerHistory, $effectiveAt): void {
+            DB::connection($domainStore->getConnectionName())->transaction(function () use ($domainStore, $ownerHistory, $effectiveAt, $context): void {
                 $lockedHistory = AssistantDomainStoreOwnerHistory::query()
                     ->lockForUpdate()
                     ->findOrFail($ownerHistory->getKey());
                 $this->ownerTimeline->reschedule($domainStore, $lockedHistory, $effectiveAt);
+                $this->storeTeams->sync($domainStore, $context['user']);
             });
         } catch (\InvalidArgumentException $exception) {
             throw ValidationException::withMessages([
@@ -1515,6 +1521,9 @@ class DomainStoreController extends Controller
         return [
             'canAssignStoreOwner' => $canAssignStoreOwner,
             'ownerOperationDepartments' => $departments,
+            'teamByOperationDepartment' => $departments->isEmpty()
+                ? collect()
+                : $this->storeTeams->mappings()->only($departments->pluck('id')->all()),
             'ownerCandidatesByDepartment' => $candidatesByDepartment,
             'ownerOperationDepartmentId' => $operationDepartmentId,
             'ownerUserId' => $ownerUserId,
@@ -1887,6 +1896,7 @@ class DomainStoreController extends Controller
                     $this->ownerTimeline->ensureBaseline($store, $context['user']);
                     $newOwner = $ownerUserId === null ? null : AdminUser::query()->findOrFail($ownerUserId);
                     $this->ownerTimeline->assign($store, $newOwner, $operationDepartment, $effectiveAt, $context['user']);
+                    $this->storeTeams->populate($store);
                     $this->setLastOperator($store, $context['user']);
                     $store->save();
                     $this->history->recordUpdated($store, $before, $store->historySnapshot(), $context['user']);
@@ -2000,7 +2010,6 @@ class DomainStoreController extends Controller
             'paypal' => [...array_keys(AssistantDomainStore::paypalOptions()), ...($quickOptions['paypal'] ?? [])],
             'other_payment' => [...array_keys(AssistantDomainStore::otherPaymentOptions()), ...($quickOptions['other_payment'] ?? [])],
             'project' => $quickOptions['project'] ?? [],
-            'team' => $quickOptions['team'] ?? [],
             'erp' => [...array_keys(AssistantDomainStore::erpOptions()), ...($quickOptions['erp'] ?? [])],
         ];
         $existingValues = [
@@ -2010,7 +2019,6 @@ class DomainStoreController extends Controller
             'paypal' => (string) ($existingStore?->paypal ?? ''),
             'other_payment' => (string) ($existingStore?->other_payment ?? ''),
             'project' => (string) ($existingStore?->project ?? ''),
-            'team' => AssistantDomainStore::normalizeMultiValue($existingStore?->team),
             'erp' => AssistantDomainStore::normalizeMultiValue($existingStore?->erp),
         ];
         $errors = [];
@@ -2021,13 +2029,6 @@ class DomainStoreController extends Controller
                 $errors[$fieldPrefix.$field] = '请从已有快捷选项中选择。';
             }
         }
-        foreach (AssistantDomainStore::normalizeMultiValue($data['team'] ?? null) as $value) {
-            if (!in_array($value, [...$allowed['team'], ...$existingValues['team']], true)) {
-                $errors[$fieldPrefix.'team'] = '请从已有快捷选项中选择。';
-                break;
-            }
-        }
-
         foreach (AssistantDomainStore::normalizeMultiValue($data['erp'] ?? null) as $value) {
             if (!in_array($value, [...$allowed['erp'], ...$existingValues['erp']], true)) {
                 $errors[$fieldPrefix.'erp'] = '请从已有快捷选项中选择。';
@@ -2045,10 +2046,8 @@ class DomainStoreController extends Controller
      */
     private function normalizeValidatedData(array $data): array
     {
-        foreach (['team', 'erp'] as $field) {
-            $values = AssistantDomainStore::normalizeMultiValue($data[$field] ?? null);
-            $data[$field] = $values === [] ? null : $values;
-        }
+        $erp = AssistantDomainStore::normalizeMultiValue($data['erp'] ?? null);
+        $data['erp'] = $erp === [] ? null : $erp;
 
         $data['email_purchased'] = $this->emailPurchases->isPurchased($data['email'] ?? null);
 
@@ -2241,7 +2240,7 @@ class DomainStoreController extends Controller
     {
         return [
             'shop_name', 'domain', 'shop_login_url', 'email', 'domain_expires_at', 'domain_check_status', 'email_bound',
-            'team', 'project', 'user_name',
+            'project', 'user_name',
             'site_builder', 'erp', 'credit_card', 'wallet', 'paypal', 'other_payment', 'payment_card',
             'store_prefix', 'tongtu_prefix', 'shopify_client_id', 'shopify_client_secret',
             'shop_status', 'plan_expires_at', 'remark',
@@ -2393,8 +2392,6 @@ class DomainStoreController extends Controller
             'domain_check_status' => ['required', 'in:'.implode(',', array_keys(AssistantDomainStore::domainCheckLabels()))],
             'email' => ['nullable', 'email', 'max:191'],
             'email_bound' => ['required', 'boolean'],
-            'team' => ['required', 'array', 'min:1', 'max:20'],
-            'team.*' => ['required', 'string', 'max:100'],
             'project' => ['required', 'string', 'max:100'],
             'user_name' => ['nullable', 'string', 'max:100'],
             'erp' => ['nullable', 'array', 'max:20'],

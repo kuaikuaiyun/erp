@@ -90,7 +90,6 @@ class AssistantDomainStoreSpreadsheetService
 
     private const REQUIRED_IMPORT_FIELDS = [
         'site_builder',
-        'team',
         'project',
         'shop_name',
         'domain',
@@ -478,7 +477,6 @@ class AssistantDomainStoreSpreadsheetService
             $this->importHeaderLabel('site_builder') => $this->availableOptionLabels('site_builder', AssistantDomainStore::siteBuilderOptions(), $quickOptions),
             $this->importHeaderLabel('domain_check_status') => $this->templateDomainCheckOptions(),
             $this->importHeaderLabel('email_bound') => [__('assistant.domain_stores.common.yes'), __('assistant.domain_stores.common.no')],
-            $this->importHeaderLabel('team') => $this->availableOptionLabels('team', [], $quickOptions),
             $this->importHeaderLabel('project') => $this->availableOptionLabels('project', [], $quickOptions),
             $this->importHeaderLabel('erp') => $this->availableOptionLabels('erp', AssistantDomainStore::erpOptions(), $quickOptions),
             $this->importHeaderLabel('credit_card') => $this->availableOptionLabels('credit_card', AssistantDomainStore::creditCardOptions(), $quickOptions),

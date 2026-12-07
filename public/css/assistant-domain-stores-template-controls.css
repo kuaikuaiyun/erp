@@ -273,6 +273,191 @@
     white-space: nowrap;
 }
 
+#assistant-team-mapping-modal .modal-dialog {
+    width: min(840px, calc(100% - 24px));
+    margin-inline: auto;
+}
+
+#assistant-team-mapping-modal .modal-content {
+    border-radius: 10px;
+}
+
+#assistant-team-mapping-modal .modal-header {
+    background: #f5f9fc;
+    border-radius: 10px 10px 0 0;
+}
+
+#assistant-team-mapping-modal [data-team-mapping-body] {
+    padding-bottom: 0;
+}
+
+#assistant-team-mapping-modal [data-team-mapping-body][aria-busy="true"] {
+    opacity: .6;
+    pointer-events: none;
+}
+
+#assistant-team-mapping-modal .assistant-team-create {
+    margin-bottom: 14px;
+}
+
+#assistant-team-mapping-modal .assistant-team-create form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
+    padding: 12px;
+}
+
+#assistant-team-mapping-modal .assistant-team-create .form-group {
+    flex: 1 1 240px;
+    margin-bottom: 0;
+}
+
+#assistant-team-mapping-modal .assistant-team-mapping-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+#assistant-team-mapping-modal .flt .table {
+    min-width: min(100%, 480px);
+    table-layout: auto;
+}
+
+#assistant-team-mapping-modal .flt .table th {
+    width: auto;
+    text-align: start;
+}
+
+#assistant-team-mapping-modal [data-team-mapping-preview],
+#assistant-team-mapping-modal [data-team-mapping-content] > .box {
+    margin-top: 14px;
+    margin-bottom: 0;
+}
+
+#assistant-team-mapping-modal .flt-picker-tree-toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 4px;
+    background: #edf5fa;
+    color: #28536e;
+    font-weight: 600;
+    text-align: start;
+}
+
+#assistant-team-mapping-modal .flt-picker-tree-toggle::before {
+    width: 0;
+    height: 0;
+    border-block: 4px solid transparent;
+    border-inline-start: 5px solid currentColor;
+    content: '';
+}
+
+#assistant-team-mapping-modal .flt-picker-tree-toggle[aria-expanded="true"]::before {
+    transform: rotate(90deg);
+}
+
+#assistant-team-mapping-modal .flt-picker-tree-group + .flt-picker-tree-group {
+    margin-top: 4px;
+}
+
+#assistant-team-mapping-modal .flt-picker-tree-children {
+    margin-inline-start: 13px;
+    padding-inline-start: 4px;
+    border-inline-start: 1px solid #d8e7f1;
+}
+
+#assistant-team-mapping-modal .flt-picker-tree label:has(input:disabled) {
+    background: transparent;
+    color: #657484;
+    cursor: default;
+}
+
+.assistant-team-bindings {
+    margin-top: 16px;
+    border: 1px solid #dce7ef;
+    border-radius: 7px;
+}
+
+.assistant-team-bindings > h3 {
+    padding: 11px 14px;
+    border-bottom: 1px solid #e5edf4;
+    background: #f6faff;
+    border-radius: 7px 7px 0 0;
+}
+
+.assistant-team-bindings-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.assistant-team-binding-row {
+    display: grid;
+    grid-template-columns: minmax(110px, .8fr) minmax(0, 2.8fr) auto;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 11px 14px;
+}
+
+.assistant-team-binding-row + .assistant-team-binding-row {
+    border-top: 1px solid #e5edf4;
+}
+
+.assistant-team-binding-row.is-selected {
+    background: #f5faff;
+}
+
+.assistant-team-binding-name {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-wrap: anywhere;
+}
+
+.assistant-team-binding-name > span {
+    color: #5f7284;
+    font-size: 12px;
+}
+
+.assistant-team-binding-departments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.assistant-team-binding-departments > span {
+    padding: 3px 7px;
+    border-radius: 4px;
+    background: #edf4fa;
+    color: #315972;
+    overflow-wrap: anywhere;
+}
+
+.assistant-team-bindings-empty {
+    padding: 12px 14px;
+}
+
+@media (max-width: 640px) {
+    #assistant-team-mapping-modal .assistant-team-mapping-fields {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    .assistant-team-binding-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .assistant-team-binding-departments {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+}
+
 .assistant-domain-stores-list .assistant-domain-stores-table > thead > tr > th:not(.assistant-selection-column, .assistant-action-column),
 .assistant-domain-stores-list .assistant-domain-stores-table > tbody > tr.assistant-store-row > td:not(.assistant-record-selection-cell, .assistant-actions) {
     padding-inline: 8px;
