@@ -45,6 +45,7 @@ trait AssetRemindersEnvironment
         (require database_path('migrations/2026_11_20_000200_add_asset_reminder_group_owners.php'))->up();
         (require database_path('migrations/2026_11_20_000300_add_asset_reminder_calendars.php'))->up();
         (require database_path('migrations/2026_11_21_000100_add_asset_advertising_reminder_days.php'))->up();
+        (require database_path('migrations/2026_12_07_000100_add_exempt_users_to_asset_reminder_rules.php'))->up();
         foreach (['operation_reports' => 'operator_user_id', 'fashion_advertising_reports' => 'submitter_id'] as $table => $owner) {
             Schema::create($table, function (Blueprint $t) use ($owner, $table) {
                 $t->id(); $t->unsignedBigInteger($owner); $t->date('report_date'); $t->string('status')->default('pending');

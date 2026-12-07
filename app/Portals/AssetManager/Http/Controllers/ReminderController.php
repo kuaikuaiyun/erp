@@ -5,6 +5,7 @@ namespace App\Portals\AssetManager\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Portal\Http\Controllers\PortalEntryController;
+use App\Portals\AssetManager\ReminderAdvertisingService;
 use App\Portals\AssetManager\ReminderAttendanceService;
 use App\Portals\AssetManager\ReminderCheckException;
 use App\Portals\AssetManager\ReminderService;
@@ -63,8 +64,20 @@ class ReminderController extends Controller
     {
         $c = $this->context($request, true);
         $actor = $c['user'];
+        $departmentIds = $this->service->ids($actor, true);
+        $members = $request->boolean('advertising_members') && $departmentIds !== []
+            ? app(ReminderAdvertisingService::class)->membersInDepartments($departmentIds)
+                ->orderBy('name')->orderBy('id')->get(['id', 'name', 'username'])
+                ->map(fn ($user) => [
+                    'id' => (int) $user->id,
+                    'name' => $user->name ?: $user->username,
+                    'username' => $user->username,
+                    'department_ids' => $user->departments->pluck('id')->map(fn ($id) => (int) $id)->all(),
+                ])
+            : [];
         return response()->json([
-            'departments' => Department::whereIn('id', $this->service->ids($actor, true))->with('parent:id,name')->withExists('children')->get()->map(fn ($d) => ['id' => $d->id, 'name' => ($d->parent ? $d->parent->name.' / ' : '').$d->name, 'short_name' => $d->name, 'parent_id' => $d->parent_id, 'parent_name' => $d->parent?->name, 'has_children' => (bool) $d->children_exists]),
+            'departments' => Department::whereIn('id', $departmentIds)->with('parent:id,name')->withExists('children')->get()->map(fn ($d) => ['id' => $d->id, 'name' => ($d->parent ? $d->parent->name.' / ' : '').$d->name, 'short_name' => $d->name, 'parent_id' => $d->parent_id, 'parent_name' => $d->parent?->name, 'has_children' => (bool) $d->children_exists]),
+            'advertising_members' => $members,
             'companies' => $this->service->companies($actor),
             'groups' => $this->service->query($actor, 'groups', true)->whereIn('company_id', $this->service->companies($actor)->pluck('id'))->get()->map(fn ($group) => $this->service->publicGroup($group, $actor)),
             'today' => now('Asia/Shanghai')->toDateString(), 'yesterday' => now('Asia/Shanghai')->subDay()->toDateString(),

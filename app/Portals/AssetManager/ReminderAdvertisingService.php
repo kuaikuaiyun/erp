@@ -6,6 +6,7 @@ use App\Models\AdminUser;
 use App\Models\FashionAdvertisingReport;
 use App\Models\OperationReport;
 use App\Portals\Fashion\OperationProjectCatalog;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 class ReminderAdvertisingService
@@ -15,28 +16,46 @@ class ReminderAdvertisingService
         return array_map('intval', json_decode($rule->department_ids ?? 'null', true) ?: [$rule->department_id]);
     }
 
+    public function membersInDepartments(array $departmentIds): Builder
+    {
+        $departmentColumn = config('admin.database.roles_table').'.id';
+        $selectedDepartments = fn ($query) => $query->whereIn($departmentColumn, $departmentIds);
+
+        return AdminUser::query()->with(['departments' => $selectedDepartments])
+            ->where('status', AdminUser::STATUS_ACTIVE)
+            ->where('employment_status', 'employed')
+            ->whereHas('departments', $selectedDepartments);
+    }
+
     public function summary(array $rules, Carbon $reminderDate): array
     {
         $reminderDate = $reminderDate->copy()->setTimezone('Asia/Shanghai');
         $reminderDay = $reminderDate->toDateString();
         $reportDay = $reminderDate->subDay()->toDateString();
 
-        $departmentIds = [];
+        $exemptByDepartment = [];
         foreach ($rules as $rule) {
-            if ($reminderDay >= $rule->starts_on) {
-                array_push($departmentIds, ...$this->departmentIds($rule));
+            if ($reminderDay < $rule->starts_on) {
+                continue;
+            }
+            $exemptions = array_fill_keys(json_decode($rule->exempt_user_ids ?? '[]', true) ?? [], true);
+            foreach ($this->departmentIds($rule) as $departmentId) {
+                $exemptByDepartment[$departmentId] = isset($exemptByDepartment[$departmentId])
+                    ? array_intersect_key($exemptByDepartment[$departmentId], $exemptions)
+                    : $exemptions;
             }
         }
-        $departmentIds = array_values(array_unique($departmentIds));
-        $departmentColumn = config('admin.database.roles_table').'.id';
-        $selectedDepartments = fn ($query) => $query->whereIn($departmentColumn, $departmentIds);
-        $members = AdminUser::query()->with(['departments' => $selectedDepartments])
-            ->where('status', AdminUser::STATUS_ACTIVE)
-            ->where('employment_status', 'employed')
-            ->whereHas('departments', $selectedDepartments)
+        $members = $this->membersInDepartments(array_keys($exemptByDepartment))
             ->where(fn ($query) => $query->whereNull('hired_at')->orWhereDate('hired_at', '<=', $reportDay))
             ->where(fn ($query) => $query->whereNull('resigned_at')->orWhereDate('resigned_at', '>', $reportDay))
-            ->orderBy('id')->get(['id', 'name', 'username']);
+            ->orderBy('id')->get(['id', 'name', 'username'])
+            ->filter(function (AdminUser $member) use ($exemptByDepartment): bool {
+                $departments = $member->departments
+                    ->reject(fn ($department) => isset($exemptByDepartment[$department->id][$member->id]));
+                $member->setRelation('departments', $departments);
+
+                return $departments->isNotEmpty();
+            });
 
         $submitted = [];
         foreach ($members->pluck('id')->chunk(500) as $memberIds) {

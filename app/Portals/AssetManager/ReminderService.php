@@ -160,6 +160,10 @@ class ReminderService
             $rules['submission_types'] = ['required', 'array', 'min:1', 'max:3'];
             $rules['submission_types.*'] = ['required', 'distinct', Rule::in(SubmissionNotificationService::TYPES)];
         }
+        if ($kind === 'rules' && ($input['type'] ?? '') === 'advertising') {
+            $rules['exempt_user_ids'] = ['sometimes', 'array', 'list'];
+            $rules['exempt_user_ids.*'] = ['required', 'integer', 'min:1', 'distinct'];
+        }
         if ($kind === 'groups') unset($common['department_id']);
         $data = Validator::make($input, $common + $rules, __('asset_reminders.validation'), __('asset_reminders.fields'))->validate();
         unset($data['version']);
@@ -208,6 +212,15 @@ class ReminderService
             $selected = $input['department_ids'] ?? ($old ? $this->ruleDepartments($old) : [(int) $data['department_id']]);
             $data['department_id'] = $selected[0];
             $data['department_ids'] = json_encode($selected);
+            if (array_key_exists('exempt_user_ids', $data)) {
+                $exemptIds = array_map('intval', $data['exempt_user_ids']);
+                $validCount = $exemptIds === [] ? 0 : app(ReminderAdvertisingService::class)
+                    ->membersInDepartments($selected)->whereKey($exemptIds)->count();
+                if ($validCount !== count($exemptIds)) {
+                    throw ValidationException::withMessages(['exempt_user_ids' => __('asset_reminders.exempt_people_invalid')]);
+                }
+                $data['exempt_user_ids'] = json_encode($exemptIds, JSON_THROW_ON_ERROR);
+            }
             foreach ($this->db()->table('asset_reminder_rules')->whereNull('deleted_at')->where('type', $data['type'])->when($id, fn ($q) => $q->where('id', '!=', $id))->get() as $existing) {
                 if (array_intersect($selected, $this->ruleDepartments($existing))) { throw ValidationException::withMessages(['department_ids' => __('asset_reminders.rule_duplicate')]); }
             }

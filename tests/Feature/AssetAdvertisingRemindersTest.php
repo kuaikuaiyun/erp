@@ -61,6 +61,53 @@ class AssetAdvertisingRemindersTest extends TestCase
         $this->assertSame(0, $completed['count']); $this->assertSame([], $completed['departments']);
     }
 
+    public function test_exempt_people_follow_rule_scope_in_preview_and_scheduled_delivery(): void
+    {
+        $group = $this->reminderGroup();
+        $exempt = $this->hrMember($this->teamA);
+        $missing = $this->hrMember($this->teamA);
+        $otherTeam = $this->hrMember($this->teamB);
+        $outsideScope = $this->hrMember($this->outside);
+
+        $options = collect($this->getJson($this->remindersUrl.'/options?advertising_members=1')
+            ->assertOk()->json('advertising_members'))->keyBy('id');
+        $this->assertSame([$this->teamA->id], $options[$exempt->id]['department_ids']);
+        $this->assertFalse($options->has($outsideScope->id));
+
+        $this->postJson($this->remindersUrl.'/rules', $this->ruleValues($group, ['exempt_user_ids' => [$otherTeam->id]]))
+            ->assertUnprocessable()->assertJsonValidationErrors('exempt_user_ids');
+        $id = $this->postJson($this->remindersUrl.'/rules', $this->ruleValues($group, ['exempt_user_ids' => [$exempt->id]]))
+            ->assertOk()->json('id');
+        $message = $this->getJson($this->remindersUrl.'/rules/'.$id.'/preview')->assertOk()->json('message');
+        $this->assertStringContainsString('本次未填写：1 人', $message);
+        $this->assertStringContainsString($missing->name, $message);
+        $this->assertStringNotContainsString($exempt->name, $message);
+
+        $update = $this->ruleValues($group, ['version' => 1, 'exempt_user_ids' => [$exempt->id, $missing->id]]);
+        $this->putJson($this->remindersUrl.'/rules/'.$id, $update)->assertOk();
+        $this->assertSame(0, app(ReminderService::class)->process(now('Asia/Shanghai')));
+        $this->assertSame('skipped', DB::table('asset_reminder_runs')->first()->status);
+        Http::assertNothingSent();
+
+        $update = $this->ruleValues($group, ['version' => 2, 'exempt_user_ids' => []]);
+        $this->putJson($this->remindersUrl.'/rules/'.$id, $update)->assertOk();
+        $this->assertSame(2, $this->summary(DB::table('asset_reminder_rules')->find($id))['count']);
+    }
+
+    public function test_person_exempt_from_one_rule_still_counts_in_the_other_department(): void
+    {
+        $group = $this->reminderGroup();
+        $shared = $this->hrMember($this->teamA);
+        $shared->roles()->attach($this->teamB->id, ['position' => 'member']);
+        $a = $this->reminderRule($group, ['exempt_user_ids' => [$shared->id]]);
+        $b = $this->reminderRule($group, ['department_id' => $this->teamB->id]);
+
+        $summary = app(ReminderAdvertisingService::class)->summary([$a, $b], now('Asia/Shanghai'));
+        $this->assertSame(1, $summary['count']);
+        $this->assertSame([$this->teamB->id], array_keys($summary['departments']));
+        $this->assertSame([$shared->id], array_column($summary['departments'][$this->teamB->id], 'id'));
+    }
+
     public function test_one_rule_lists_member_in_each_selected_department_but_not_unselected_memberships(): void
     {
         $rule = $this->reminderRule($this->reminderGroup(), ['department_ids' => [$this->teamA->id, $this->teamB->id]]);

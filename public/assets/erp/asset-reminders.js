@@ -32,6 +32,59 @@
         return input;
     }
     function choices(map) { return Object.entries(map || {}).map(function (e) { return {id: e[0], name: e[1]}; }); }
+    function exemptionPicker(grid, members, selectedIds) {
+        var selected = new Set(selectedIds.map(Number));
+        var section = node('section', null, 'ar-wide ar-department-picker');
+        var heading = node('div', null, 'ar-heading'), count = node('span', '', 'ar-badge');
+        var search = node('input', null, 'form-control'), list = node('div', null, 'ar-department-list');
+        var empty = node('p', null, 'ar-hint');
+        search.type = 'search';
+        search.id = 'ar-exempt-user-search';
+        search.placeholder = t.exempt_people_search;
+        var label = node('label', t.fields.exempt_user_ids);
+        label.htmlFor = search.id;
+        heading.append(label, count);
+        section.append(heading, node('p', t.exempt_people_hint, 'ar-hint'), search, list, empty);
+        grid.appendChild(section);
+
+        function filter() {
+            var keyword = search.value.trim().toLowerCase();
+            Array.from(list.children).forEach(function (option) {
+                option.hidden = !option.textContent.toLowerCase().includes(keyword);
+            });
+            empty.hidden = Array.from(list.children).some(function (option) { return !option.hidden; });
+        }
+        function updateCount() {
+            count.textContent = t.exempt_people_selected.replace(':count', list.querySelectorAll(':checked').length);
+        }
+        search.oninput = filter;
+
+        return function (departmentIds) {
+            list.replaceChildren();
+            search.disabled = departmentIds.length === 0;
+            empty.textContent = search.disabled ? t.exempt_people_choose_departments : t.exempt_people_no_match;
+            members.filter(function (member) {
+                return member.department_ids.some(function (id) { return departmentIds.includes(id); });
+            }).forEach(function (member) {
+                var option = node('label', null, 'ar-department-option'), checkbox = node('input');
+                var name = member.username && member.username !== member.name ? member.name + ' (' + member.username + ')' : member.name;
+                checkbox.type = 'checkbox';
+                checkbox.dataset.exemptUser = member.id;
+                checkbox.checked = selected.has(member.id);
+                option.classList.toggle('is-selected', checkbox.checked);
+                checkbox.onchange = function () {
+                    if (checkbox.checked) selected.add(member.id);
+                    else selected.delete(member.id);
+                    option.classList.toggle('is-selected', checkbox.checked);
+                    updateCount();
+                };
+                option.append(checkbox, node('span', name));
+                list.appendChild(option);
+            });
+            filter();
+            updateCount();
+        };
+    }
     function times(grid, key, values) {
         var section = node('section', null, 'ar-time-section'), heading = node('label', t.fields[key]), rows = node('div'), add = node('button', t.time_add, 'btn btn-default btn-sm');
         section.dataset.times = key; add.type = 'button';
@@ -53,7 +106,7 @@
     function viewRecord(row) {
         var grid = node('div', null, 'ar-form-grid');
         Object.keys(t.fields).forEach(function (key) {
-            if (row[key] == null || key === 'version') return;
+            if (row[key] == null || key === 'version' || key === 'exempt_user_ids') return;
             var value = row[key];
             if (key === 'department_id' && (row.department_ids || row.owner_source_ids != null)) return;
             if (key === 'department_ids') value = JSON.parse(value).map(function (id) { return c.departments[id] || id; }).join(' / ');
@@ -77,10 +130,12 @@
         var requestSeq = show(readonly ? t.view : id ? t.edit : t[notification ? 'add_notification' : type === 'groups' ? 'add_group' : 'add_rule'], readonly ? 'view' : 'edit');
         fields.appendChild(node('p', t.loading));
         try {
-            var result = await Promise.all([readonly ? Promise.resolve(null) : api('/options'), id ? api('/' + type + '/' + id) : Promise.resolve({record: {}})]);
+            var optionsPath = type === 'rules' && !notification ? '/options?advertising_members=1' : '/options';
+            var result = await Promise.all([readonly ? Promise.resolve(null) : api(optionsPath), id ? api('/' + type + '/' + id) : Promise.resolve({record: {}})]);
             if (seq !== requestSeq) return;
             fields.replaceChildren(); var options = result[0], row = result[1].record; version = row.version || null;
             if (readonly) { viewRecord(row); return; }
+            var selectedType = row.type || (notification ? 'submission' : 'advertising');
             var grid = node('div', null, 'ar-form-grid'); fields.appendChild(grid);
             var department = field(grid, 'department_id', row.department_id, options.departments);
             if (type === 'groups') { department.removeAttribute('name'); department.parentElement.remove(); grid.appendChild(node('p', t.group_owner_hint, 'ar-hint ar-wide')); }
@@ -91,6 +146,9 @@
                 var top = node('div', null, 'ar-heading'), count = node('span', '', 'ar-badge'), chips = node('div', null, 'ar-department-chips'), empty = node('p', t.department_no_match, 'ar-hint');
                 search.className = 'form-control'; search.placeholder = t.department_search; search.setAttribute('aria-label', t.department_search);
                 top.append(node('label', t.fields.department_ids), count); section.append(top, search, chips, list, empty); grid.appendChild(section);
+                var refreshExemptions = selectedType === 'advertising'
+                    ? exemptionPicker(grid, options.advertising_members || [], JSON.parse(row.exempt_user_ids || '[]'))
+                    : null;
                 var selected = row.department_ids ? JSON.parse(row.department_ids) : row.department_id ? [row.department_id] : [];
                 var groups = new Map();
                 options.departments.forEach(function (d) {
@@ -115,6 +173,7 @@
                         });
                     });
                     chips.hidden = !checked.length; empty.hidden = Array.from(list.children).some(function (group) { return !group.hidden; });
+                    if (refreshExemptions) refreshExemptions(Array.from(checked, function (input) { return Number(input.dataset.department); }));
                 }
                 groups.forEach(function (data, key) {
                     var group = node('section', null, 'ar-department-group'), heading = node('div', null, 'ar-department-parent'), parent = node('input'), children = node('div', null, 'ar-department-children');
@@ -153,7 +212,6 @@
                 var hint = node('p', t.config_hint, 'ar-hint ar-wide'); grid.appendChild(hint);
                 if (!options.companies.length) grid.appendChild(node('p', t.no_company, 'ar-hint ar-wide'));
             } else {
-                var selectedType = row.type || (notification ? 'submission' : 'advertising');
                 var typeSelect = field(grid, 'type', selectedType, choices(t.types).filter(function (choice) { return choice.id === selectedType; }));
                 typeSelect.disabled = !!id || !!notification;
                 if (selectedType === 'advertising') grid.appendChild(node('p', t.advertising_scope_hint, 'ar-hint ar-wide'));
@@ -239,6 +297,7 @@
         var data = {version: version}; fields.querySelectorAll('[name]').forEach(function (e) { data[e.name] = e.value; }); data.enabled = data.enabled === '1';
         if (kind === 'rules') data.department_ids = Array.from(fields.querySelectorAll('[data-department]:checked')).map(function (input) { return Number(input.dataset.department); });
         if (data.type === 'submission') data.submission_types = Array.from(fields.querySelectorAll('[data-submission-type]:checked')).map(function (input) { return input.dataset.submissionType; });
+        if (data.type === 'advertising') data.exempt_user_ids = Array.from(fields.querySelectorAll('[data-exempt-user]:checked'), function (input) { return Number(input.dataset.exemptUser); });
         var clearSecret = fields.querySelector('[name=clear_webhook_secret]'); if (clearSecret) data.clear_webhook_secret = clearSecret.checked;
         fields.querySelectorAll('[data-times]').forEach(function (section) { data[section.dataset.times] = Array.from(section.querySelectorAll('input[type=time]')).map(function (input) { return input.value; }); });
         busy = true; fail(''); save.textContent = t.saving; form.setAttribute('aria-busy', 'true');
