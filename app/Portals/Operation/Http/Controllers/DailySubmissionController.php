@@ -204,6 +204,7 @@ class DailySubmissionController extends Controller
             'email' => [Rule::requiredIf(in_array($mediaType, ['facebook', 'email'], true)), 'nullable', 'string', 'max:191'],
             'profile_link' => [Rule::requiredIf($mediaType === 'facebook'), 'nullable', 'string', 'max:2000'],
             'bcid' => [Rule::requiredIf($mediaType === 'tiktok'), 'nullable', 'string', 'max:191'],
+            'remark' => ['nullable', 'string', 'max:2000'],
         ], [
             'agency_id.required' => '请先选择广告代理，再选择对应社媒。',
             'agency_id.in' => '所选广告代理和社媒不属于当前运营部门可用范围。',
@@ -227,6 +228,9 @@ class DailySubmissionController extends Controller
             'email' => isset($validated['email']) ? trim((string) $validated['email']) : null,
             'profile_link' => isset($validated['profile_link']) ? trim((string) $validated['profile_link']) : null,
             'bcid' => isset($validated['bcid']) ? trim((string) $validated['bcid']) : null,
+            'remark' => isset($validated['remark']) && trim((string) $validated['remark']) !== ''
+                ? trim((string) $validated['remark'])
+                : null,
             'status' => DailyAccountOpening::STATUS_PENDING,
         ]);
 
