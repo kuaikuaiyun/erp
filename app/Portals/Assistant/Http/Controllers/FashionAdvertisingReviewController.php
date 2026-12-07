@@ -4,6 +4,7 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
+use App\Models\AssistantAdvertisingAccount;
 use App\Models\AssistantDomainStore;
 use App\Models\Department;
 use App\Models\FashionAdvertisingReport;
@@ -250,7 +251,11 @@ class FashionAdvertisingReviewController extends Controller
         abort_unless($report->status === FashionAdvertisingReport::STATUS_APPROVED, 422, '只有审核通过的报表可以重新编辑广告信息。');
         $report->load(['adSpendEntries', 'submitter.departments']);
 
-        return view('portals.assistant.fashion-advertising-reviews.edit', [...$context, 'report' => $report]);
+        return view('portals.assistant.fashion-advertising-reviews.edit', [
+            ...$context,
+            'report' => $report,
+            'timezoneOptions' => $this->advertisingTimezoneOptions(),
+        ]);
     }
 
     public function update(Request $request, FashionAdvertisingReport $report): RedirectResponse
@@ -269,6 +274,7 @@ class FashionAdvertisingReviewController extends Controller
             'entries.*.account_name' => ['required', 'string', 'max:191'],
             'entries.*.account_number' => ['required', 'string', 'max:191', 'regex:/^\d+(?:-\d+)*$/'],
             'entries.*.store_domain' => ['nullable', 'string', 'max:191'],
+            'entries.*.timezone' => ['required', Rule::in(array_keys($this->advertisingTimezoneOptions()))],
             'entries.*.book_spend_usd' => ['required', 'numeric', 'min:0'],
             'entries.*.settlement_coefficient' => ['required', 'numeric', 'min:0'],
             'entries.*.screenshot' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -299,6 +305,7 @@ class FashionAdvertisingReviewController extends Controller
                     'account_name' => trim((string) $row['account_name']),
                     'account_number' => trim((string) $row['account_number']),
                     'store_domain' => trim((string) ($row['store_domain'] ?? '')) ?: null,
+                    'timezone' => (string) $row['timezone'],
                     'book_spend_usd' => $bookSpend,
                     'settlement_coefficient' => $coefficient,
                     'actual_spend_usd' => round($bookSpend * (1 + $coefficient), 2),
@@ -307,6 +314,10 @@ class FashionAdvertisingReviewController extends Controller
                     $values['screenshot_path'] = $file->storeAs('fashion-advertising/'.now()->format('Ym'), Str::uuid().'.'.$file->extension(), 'local');
                 }
                 $entry->update($values);
+                AssistantAdvertisingAccount::query()
+                    ->where('account_number', $values['account_number'])
+                    ->when($entry->assistant_domain_store_id, fn ($query, $storeId) => $query->where('assistant_domain_store_id', $storeId))
+                    ->update(['timezone' => $values['timezone']]);
             }
             foreach ($report->adSpendEntries->whereIn('id', $deletedEntryIds) as $entry) {
                 if ($entry->screenshot_path) {
@@ -417,6 +428,18 @@ class FashionAdvertisingReviewController extends Controller
     private function date(mixed $value): string
     {
         return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? $value : '';
+    }
+
+    /** @return array<string,string> */
+    private function advertisingTimezoneOptions(): array
+    {
+        $options = [];
+        for ($offset = -12; $offset <= 14; $offset++) {
+            $value = sprintf('%s%02d:00', $offset < 0 ? '-' : '+', abs($offset));
+            $options[$value] = 'UTC'.($offset >= 0 ? '+' : '').$offset;
+        }
+
+        return $options;
     }
 
     /** @return array{code:string,name:string,route:string,path:string,departments:list<string>,store_projects:list<string>} */

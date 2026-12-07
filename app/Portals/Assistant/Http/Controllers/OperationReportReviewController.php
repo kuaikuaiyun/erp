@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\OperationReport;
 use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
+use App\Models\AssistantAdvertisingAccount;
+use App\Models\AssistantAdvertisingAgency;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
@@ -237,6 +239,7 @@ class OperationReportReviewController extends Controller
             'user' => $context['user'],
             'report' => $report,
             'advertisingRows' => $report->advertising_rows ?: [],
+            'timezoneOptions' => $this->timezoneOptions(),
         ]);
     }
 
@@ -255,6 +258,7 @@ class OperationReportReviewController extends Controller
             'ads.*.media_source' => ['required', 'string', 'max:100'],
             'ads.*.account_name' => ['required', 'string', 'max:191'],
             'ads.*.account_number' => ['required', 'string', 'max:191', 'regex:/^\d+(?:-\d+)*$/'],
+            'ads.*.timezone' => ['required', Rule::in(array_keys($this->timezoneOptions()))],
             'ads.*.book_spend' => ['required', 'numeric', 'min:0'],
             'ads.*.settlement_coefficient' => ['required', 'numeric', 'min:0'],
             'ads.*.existing_screenshot' => ['nullable', 'string', 'max:500'],
@@ -293,6 +297,7 @@ class OperationReportReviewController extends Controller
                 'media_source' => trim((string) $row['media_source']),
                 'account_name' => trim((string) $row['account_name']),
                 'account_number' => trim((string) $row['account_number']),
+                'timezone' => (string) $row['timezone'],
                 'book_spend' => $bookSpend,
                 'settlement_coefficient' => $coefficient,
                 'handling_fee' => round($bookSpend * $coefficient, 4),
@@ -315,12 +320,35 @@ class OperationReportReviewController extends Controller
             'reviewed_at' => now(),
             'review_reason' => null,
         ]);
+        foreach ($rows as $row) {
+            $agency = AssistantAdvertisingAgency::query()->find($row['agency_id'] ?? null);
+            if (! $agency) continue;
+            AssistantAdvertisingAccount::query()
+                ->where('assistant_department_id', $agency->assistant_department_id)
+                ->where('account_number', $row['account_number'])
+                ->update(['timezone' => $row['timezone']]);
+        }
         $removedScreenshotPaths->merge($replacedScreenshotPaths)->unique()->each(
             static fn (string $path) => Storage::disk('public')->delete($path),
         );
 
         return redirect()->route('assistant.operation-report-reviews.show', $report)
             ->with('success', '广告信息已修改，报表保持审核通过状态。');
+    }
+
+    /** @return array<string,string> */
+    private function timezoneOptions(): array
+    {
+        $options = [];
+        for ($offset = -12; $offset <= 14; $offset++) {
+            $value = sprintf('%s%02d:00', $offset < 0 ? '-' : '+', abs($offset));
+            $label = 'UTC'.($offset >= 0 ? '+' : '').$offset;
+            if ($value === '+08:00') $label .= '（北京时间）';
+            if ($value === OperationReportMetricsService::REPORT_TIMEZONE) $label .= '（默认）';
+            $options[$value] = $label;
+        }
+
+        return $options;
     }
 
     public function approve(Request $request, OperationReport $report): RedirectResponse
