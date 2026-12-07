@@ -549,7 +549,7 @@ class DailySubmissionController extends Controller
         $normalized = mb_strtolower((string) preg_replace('/[\s_-]+/u', '', trim($media)));
         if (str_contains($normalized, 'facebook') || str_contains($normalized, '脸书')) return 'facebook';
         if (str_contains($normalized, 'tiktok') || str_contains($normalized, '抖音')) return 'tiktok';
-        if (str_contains($normalized, 'google') || str_contains($normalized, '谷歌') || str_contains($normalized, 'bigo') || str_contains($normalized, 'mediago')) return 'email';
+        if (str_contains($normalized, 'google') || str_contains($normalized, '谷歌') || str_contains($normalized, 'bigo') || str_contains($normalized, 'mediago') || str_contains($normalized, 'applovin')) return 'email';
         return 'other';
     }
 
