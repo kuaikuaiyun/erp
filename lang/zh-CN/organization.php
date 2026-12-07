@@ -271,6 +271,7 @@ return [
         'level_two' => '二级菜单',
         'direct_count' => '直接授权 :count 项',
         'inherited_count' => '继承上级 :count 项',
+        'effective_count_breakdown' => '直接 :direct 项 · 继承 :inherited 项',
         'scope' => '授权范围',
         'scope_self' => '仅当前部门',
         'scope_descendants' => '当前部门及全部下级',

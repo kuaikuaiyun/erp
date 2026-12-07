@@ -2926,6 +2926,11 @@ class ProductRequestController extends Controller
         if ($filters['status'] !== '') {
             if ($filters['status'] === 'inspection_rejected') {
                 $query->whereNotNull('inspection_reject_reason')->where('inspection_reject_reason', '!=', '');
+            } elseif ($filters['status'] === ProductRequest::STATUS_PENDING) {
+                $query->where('status', ProductRequest::STATUS_PENDING)
+                    ->where(function (Builder $inspection): void {
+                        $inspection->whereNull('inspection_reject_reason')->orWhere('inspection_reject_reason', '');
+                    });
             } else {
                 $query->where('status', $filters['status']);
             }

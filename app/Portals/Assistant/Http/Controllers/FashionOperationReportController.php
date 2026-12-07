@@ -4,7 +4,6 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
-use App\Models\AssistantAdvertisingAccount;
 use App\Models\AssistantOperationMiscFee;
 use App\Models\AssistantDomainStore;
 use App\Models\Department;
@@ -309,12 +308,8 @@ class FashionOperationReportController extends Controller
         });
         $accountNumbers = $reports->flatten()->flatMap->adSpendEntries
             ->pluck('account_number')->map(fn ($number): string => trim((string) $number))->filter()->unique()->values();
-        $accountTimezones = $accountNumbers->isEmpty() ? collect() : AssistantAdvertisingAccount::query()
-            ->whereIn('operator_user_id', $operatorIds)->whereIn('account_number', $accountNumbers)->where('is_enabled', true)
-            ->orderBy('updated_at')->orderBy('id')->get(['id', 'operator_user_id', 'account_number', 'timezone'])
-            ->mapWithKeys(fn (AssistantAdvertisingAccount $account): array => [
-                (int) $account->operator_user_id.'|'.mb_strtolower(trim((string) $account->account_number)) => trim((string) $account->timezone),
-            ]);
+        $accountTimezones = collect(app(\App\Portals\Assistant\AppLovinAccountTimezoneService::class)
+            ->currentTimezones($operatorIds, $accountNumbers));
         $validTimezones = array_fill_keys(array_keys($timezones), true);
         $timezoneDecisions = [];
         $cursor = CarbonImmutable::parse($dateFrom, $timezone);

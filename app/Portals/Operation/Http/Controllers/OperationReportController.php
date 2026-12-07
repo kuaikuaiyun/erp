@@ -13,6 +13,7 @@ use App\Models\OperationReport;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Logistics\StreamedXlsxWriter;
 use App\Portals\Assistant\AssistantStoreOwnerService;
+use App\Portals\Assistant\AdvertisingAccountDefaultsService;
 use App\Portals\Operation\OperationReportMetricsService;
 use App\Portals\Operation\AdvertisingReportSpreadsheetService;
 use App\Portals\ProductRequests\ProductRequestAccessService;
@@ -544,17 +545,8 @@ class OperationReportController extends Controller
             'advertisingAgencyGroups' => $this->advertisingAgencyGroups($advertisingAssistantDepartmentIds),
             'operatorStores' => AssistantDomainStore::query()->where('owner_user_id', $operatorId)->whereNotNull('domain')->where('domain', '!=', '')->orderBy('domain')->get(['id','domain','shop_name']),
             'advertisingTimezoneOptions' => $this->timezoneOptions(),
-            'advertisingAccountDefaults' => AssistantAdvertisingAccount::query()
-                ->whereIn('assistant_department_id', $advertisingAssistantDepartmentIds)
-                ->where('operator_user_id', $operatorId)
-                ->where('is_enabled', true)
-                ->get(['account_number', 'agency', 'media', 'account_name', 'timezone'])
-                ->mapWithKeys(fn ($account) => [trim((string) $account->account_number) => [
-                    'agency' => (string) $account->agency,
-                    'media' => (string) $account->media,
-                    'account_name' => (string) $account->account_name,
-                    'timezone' => (string) $account->timezone,
-                ]])->all(),
+            'advertisingAccountDefaults' => app(AdvertisingAccountDefaultsService::class)
+                ->forDepartments($advertisingAssistantDepartmentIds),
             'appLovinStoreBindings' => app(AppLovinAccountStoreBindingService::class)->numberStoreMap(),
             'isBoss' => $isBoss, 'canReview' => $canReview,
             'canEditReport' => true, 'history' => $history,
@@ -934,8 +926,8 @@ class OperationReportController extends Controller
                     'agency' => $agency->name, 'media' => $agency->advertisingMedia?->name ?: $row['media_source'],
                     'account_name' => trim((string) $row['account_name']),
                     'assistant_domain_store_id' => (int) $row['assistant_domain_store_id'], 'store_domain' => $row['store_domain'],
-                    'timezone' => ($row['timezone'] ?? null) ?: $existingAccount?->timezone, 'operator_user_id' => $operatorId,
-                    'operation_department_id' => $operationDepartment->getKey(), 'is_enabled' => true]
+                    'timezone' => ($row['timezone'] ?? null) ?: $existingAccount?->timezone,
+                    'operator_user_id' => null, 'operation_department_id' => null, 'is_enabled' => true]
             );
         }
         foreach (collect($ads)->where(fn ($row) => mb_strtolower(trim((string) ($row['media_source'] ?? ''))) === 'applovin') as $row) {

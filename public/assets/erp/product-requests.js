@@ -1503,12 +1503,35 @@
         close.textContent = '\u00d7';
         var image = document.createElement('img');
         image.alt = '';
+        image.draggable = false;
         content.appendChild(close);
         content.appendChild(image);
         lightbox.appendChild(content);
         document.body.appendChild(lightbox);
+        var scale = 1;
+        var offsetX = 0;
+        var offsetY = 0;
+        var dragging = false;
+        var dragStartX = 0;
+        var dragStartY = 0;
+
+        function renderImageTransform() {
+            image.style.transform = 'translate(' + offsetX + 'px, ' + offsetY + 'px) scale(' + scale + ')';
+            image.classList.toggle('is-zoomed', scale > 1);
+        }
+
+        function resetImageTransform() {
+            scale = 1;
+            offsetX = 0;
+            offsetY = 0;
+            dragging = false;
+            image.classList.remove('is-dragging');
+            renderImageTransform();
+        }
+
         function closeLightbox() {
             lightbox.hidden = true;
+            resetImageTransform();
             document.body.classList.remove('product-request-lightbox-open');
         }
         close.addEventListener('click', closeLightbox);
@@ -1518,6 +1541,44 @@
         document.addEventListener('keydown', function (event) {
             if (event.key === 'Escape' && !lightbox.hidden) { closeLightbox(); }
         });
+        content.addEventListener('wheel', function (event) {
+            event.preventDefault();
+            var previousScale = scale;
+            var step = event.deltaY < 0 ? 0.2 : -0.2;
+            scale = Math.min(5, Math.max(0.5, Math.round((scale + step) * 10) / 10));
+            if (scale <= 1) {
+                offsetX = 0;
+                offsetY = 0;
+            } else if (previousScale !== scale) {
+                var rect = image.getBoundingClientRect();
+                var pointerX = event.clientX - (rect.left + rect.width / 2);
+                var pointerY = event.clientY - (rect.top + rect.height / 2);
+                var ratio = scale / previousScale;
+                offsetX -= pointerX * (ratio - 1) / scale;
+                offsetY -= pointerY * (ratio - 1) / scale;
+            }
+            renderImageTransform();
+        }, { passive: false });
+        image.addEventListener('mousedown', function (event) {
+            if (scale <= 1 || event.button !== 0) { return; }
+            event.preventDefault();
+            dragging = true;
+            dragStartX = event.clientX - offsetX;
+            dragStartY = event.clientY - offsetY;
+            image.classList.add('is-dragging');
+        });
+        document.addEventListener('mousemove', function (event) {
+            if (!dragging || lightbox.hidden) { return; }
+            offsetX = event.clientX - dragStartX;
+            offsetY = event.clientY - dragStartY;
+            renderImageTransform();
+        });
+        document.addEventListener('mouseup', function () {
+            dragging = false;
+            image.classList.remove('is-dragging');
+        });
+        image.addEventListener('dblclick', resetImageTransform);
+        lightbox.resetImageTransform = resetImageTransform;
         return lightbox;
     }
 
@@ -1531,6 +1592,7 @@
         if (!source) { return; }
         var lightbox = imageLightbox();
         var image = lightbox.querySelector('img');
+        if (typeof lightbox.resetImageTransform === 'function') { lightbox.resetImageTransform(); }
         image.src = source;
         image.alt = target.getAttribute('data-product-request-image-alt') || (target.querySelector('img') || {}).alt || '';
         lightbox.hidden = false;

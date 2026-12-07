@@ -257,9 +257,11 @@
 .product-request-review-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; }
 .product-request-image-lightbox { position: fixed; z-index: 2140; inset: 0; display: flex; align-items: center; justify-content: center; padding: 26px; background: rgba(12, 25, 38, .82); }
 .product-request-image-lightbox[hidden] { display: none !important; }
-.product-request-image-lightbox-content { position: relative; display: flex; max-width: min(1180px, calc(100vw - 52px)); max-height: calc(100vh - 52px); align-items: center; justify-content: center; }
-.product-request-image-lightbox-content img { display: block; max-width: 100%; max-height: calc(100vh - 52px); border-radius: 4px; background: #fff; box-shadow: 0 12px 40px rgba(0, 0, 0, .42); }
-.product-request-image-lightbox-close { position: absolute; z-index: 1; top: -13px; right: -13px; width: 32px; height: 32px; padding: 0; color: #fff; border: 1px solid rgba(255, 255, 255, .7); border-radius: 50%; background: rgba(23, 38, 52, .88); font-size: 24px; line-height: 27px; text-align: center; }
+.product-request-image-lightbox-content { position: relative; display: flex; width: min(1180px, calc(100vw - 52px)); height: calc(100vh - 52px); align-items: center; justify-content: center; overflow: hidden; }
+.product-request-image-lightbox-content img { display: block; max-width: 100%; max-height: 100%; border-radius: 4px; background: #fff; box-shadow: 0 12px 40px rgba(0, 0, 0, .42); cursor: zoom-in; transform-origin: center center; transition: transform .12s ease-out; user-select: none; }
+.product-request-image-lightbox-content img.is-zoomed { cursor: grab; }
+.product-request-image-lightbox-content img.is-dragging { cursor: grabbing; transition: none; }
+.product-request-image-lightbox-close { position: absolute; z-index: 2; top: 8px; right: 8px; width: 32px; height: 32px; padding: 0; color: #fff; border: 1px solid rgba(255, 255, 255, .7); border-radius: 50%; background: rgba(23, 38, 52, .88); font-size: 24px; line-height: 27px; text-align: center; }
 body.product-request-lightbox-open { overflow: hidden; }
 .product-request-editor-modal:has(.product-request-assign-form) .product-request-workbench-modal-dialog,
 .product-request-editor-modal.product-request-assignment-modal-active .product-request-workbench-modal-dialog {

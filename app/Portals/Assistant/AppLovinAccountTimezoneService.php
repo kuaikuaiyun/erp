@@ -14,15 +14,22 @@ class AppLovinAccountTimezoneService
             return [];
         }
 
-        return AssistantAdvertisingAccount::query()
-            ->whereIn('operator_user_id', $operatorIds->map(fn ($id): int => (int) $id)->unique()->all())
+        $timezonesByNumber = AssistantAdvertisingAccount::query()
             ->whereIn('account_number', $accountNumbers->map(fn ($number): string => trim((string) $number))->filter()->unique()->all())
             ->where('is_enabled', true)
             ->orderBy('updated_at')->orderBy('id')
-            ->get(['id', 'operator_user_id', 'account_number', 'timezone'])
-            ->mapWithKeys(fn (AssistantAdvertisingAccount $account): array => [
-                $this->key((int) $account->operator_user_id, (string) $account->account_number) => trim((string) $account->timezone),
-            ])->all();
+            ->get(['id', 'account_number', 'timezone'])
+            ->groupBy(fn (AssistantAdvertisingAccount $account): string => mb_strtolower(trim((string) $account->account_number)))
+            ->map(function (Collection $accounts): ?string {
+                $timezones = $accounts->pluck('timezone')->map(fn ($timezone): string => trim((string) $timezone))->filter()->unique();
+
+                return $timezones->count() === 1 ? $timezones->first() : null;
+            })->filter();
+
+        return $operatorIds->map(fn ($id): int => (int) $id)->unique()
+            ->flatMap(fn (int $operatorId): array => $timezonesByNumber->mapWithKeys(
+                fn (string $timezone, string $number): array => [$this->key($operatorId, $number) => $timezone]
+            )->all())->all();
     }
 
     /** @return array{timezone:?string,account_number:?string,missing:bool} */

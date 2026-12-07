@@ -13,6 +13,7 @@ use App\Models\Portal;
 use App\Portal\Services\PortalDomainService;
 use App\Services\AiProductListingPushService;
 use App\Services\InternalMessageProcessingService;
+use App\Services\InternalMessageAuthorizationService;
 use Encore\Admin\Facades\Admin;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -27,6 +28,10 @@ use Symfony\Component\HttpFoundation\Response;
 class MessageCenterController extends Controller
 {
     private const TABS = ['unread', 'read', 'pending', 'processed'];
+
+    public function __construct(private readonly InternalMessageAuthorizationService $authorization)
+    {
+    }
 
     public function index(Request $request, PortalDomainService $domains, AiProductListingPushService $listing): Response
     {
@@ -119,7 +124,7 @@ class MessageCenterController extends Controller
 
         return response()->json([
             'unread' => (clone $unread)->count(),
-            'canSend' => $user->isAdministrator(),
+            'canSend' => $this->authorization->canSend($user),
             'items' => $this->tab($inbox, $tab)->with('message')->latest('id')->limit(10)->get()
                 ->map(fn (InternalMessageRecipient $receipt) => $this->summary($receipt, $tab)),
             'popups' => $unread->whereHas('message', fn (Builder $query) => $query->where('popup', true))
@@ -136,7 +141,7 @@ class MessageCenterController extends Controller
 
     public function recipients(): JsonResponse
     {
-        abort_unless($this->user()->isAdministrator(), 403);
+        abort_unless($this->authorization->canSend($this->user()), 403);
 
         $departments = Department::business()->orderBy('sort')->orderBy('name')->with([
             'departmentMembers' => fn ($query) => $query->where('status', AdminUser::STATUS_ACTIVE)->orderBy('name')->orderBy('username'),
@@ -155,7 +160,7 @@ class MessageCenterController extends Controller
     public function store(Request $request, PortalDomainService $domains): JsonResponse
     {
         $sender = $this->user();
-        abort_unless($sender->isAdministrator(), 403);
+        abort_unless($this->authorization->canSend($sender), 403);
         $data = $request->validate([
             'title' => ['required', 'string', 'max:150'],
             'content' => ['nullable', 'required_without:images', 'string', 'max:10000'],

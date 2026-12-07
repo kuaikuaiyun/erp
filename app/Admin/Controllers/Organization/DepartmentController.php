@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Admin\Grid\Displayers\OrganizationActions;
 use App\Models\AdminUser;
 use App\Models\Department;
+use App\Models\DepartmentPermissionScope;
 use App\Services\DepartmentAuthorizationService;
 use App\Services\DepartmentOrganizationService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
@@ -456,10 +457,48 @@ class DepartmentController extends Controller
             return '<a href="'.e($url).'" class="organization-capacity-link" style="display:inline-block;color:inherit;text-decoration:none" title="查看部门成员"><div class="organization-capacity-summary">'.implode('', $statistics).'</div></a>';
         });
         if ($isSystemAdministrator) {
-            $grid->column('authorized_pages', __('organization.departments.authorized_pages'))->display(function (): string {
-                $url = admin_url('organization/departments/'.$this->getKey().'/permissions');
+            $departmentParentIds = Department::business()
+                ->pluck('parent_id', 'id')
+                ->map(fn ($parentId): ?int => $parentId ? (int) $parentId : null);
+            $descendantPermissionIds = DepartmentPermissionScope::query()
+                ->where('scope', DepartmentPermissionScope::SCOPE_DESCENDANTS)
+                ->get(['role_id', 'permission_id'])
+                ->groupBy(fn (DepartmentPermissionScope $scope): int => (int) $scope->role_id)
+                ->map(fn ($scopes) => $scopes->pluck('permission_id')->map(fn ($id): int => (int) $id)->unique()->values());
 
-                return '<a href="'.e($url).'">'.e(__('organization.common.items', ['count' => $this->permissions->count()])).'</a>';
+            $grid->column('authorized_pages', __('organization.departments.authorized_pages'))->display(function () use ($departmentParentIds, $descendantPermissionIds): string {
+                $url = admin_url('organization/departments/'.$this->getKey().'/permissions');
+                $directPermissionIds = $this->permissions
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->unique();
+                $inheritedPermissionIds = collect();
+                $ancestorId = $departmentParentIds->get((int) $this->getKey());
+                $visited = [];
+
+                while ($ancestorId && !in_array($ancestorId, $visited, true)) {
+                    $visited[] = $ancestorId;
+                    $inheritedPermissionIds = $inheritedPermissionIds->merge(
+                        $descendantPermissionIds->get($ancestorId, collect()),
+                    );
+                    $ancestorId = $departmentParentIds->get($ancestorId);
+                }
+
+                $inheritedPermissionIds = $inheritedPermissionIds
+                    ->unique()
+                    ->diff($directPermissionIds)
+                    ->values();
+                $directCount = $directPermissionIds->count();
+                $inheritedCount = $inheritedPermissionIds->count();
+                $effectiveCount = $directCount + $inheritedCount;
+                $breakdown = __('organization.page_permissions.effective_count_breakdown', [
+                    'direct' => $directCount,
+                    'inherited' => $inheritedCount,
+                ]);
+
+                return '<a href="'.e($url).'" title="'.e($breakdown).'">'
+                    .e(__('organization.common.items', ['count' => $effectiveCount])).'</a>'
+                    .'<br><small class="text-muted">'.e($breakdown).'</small>';
             });
         }
         $grid->column('updated_at', __('organization.common.updated_at'))->display(function ($updatedAt): string {

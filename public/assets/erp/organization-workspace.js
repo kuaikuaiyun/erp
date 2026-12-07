@@ -293,6 +293,17 @@
             });
         });
 
+        // Open every branch that contains a directly assigned or inherited
+        // permission so the current authorization is visible immediately.
+        Array.prototype.forEach.call(tree.querySelectorAll('[data-permission-checkbox]:checked'), function (checkbox) {
+            var node = checkbox.closest('[data-tree-node]');
+            while (node && tree.contains(node)) {
+                toggleNode(node, true);
+                var parentChildren = node.parentElement ? node.parentElement.closest('[data-tree-children]') : null;
+                node = parentChildren ? parentChildren.closest('[data-tree-node]') : null;
+            }
+        });
+
         var expandAll = section.querySelector('[data-expand-all]');
         var collapseAll = section.querySelector('[data-collapse-all]');
         if (expandAll) {
