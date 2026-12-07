@@ -14,7 +14,7 @@ class DailyAdvertisingAccountAuthorization extends Model
     protected $fillable = [
         'operator_user_id', 'operator_name', 'operation_department_id', 'operation_department_name',
         'assistant_department_id', 'agency_id', 'agency_name', 'media_name', 'account_name',
-        'account_number', 'new_email', 'old_email', 'old_email_abandoned', 'status', 'response_text',
+        'account_number', 'new_email', 'old_email', 'old_email_abandoned', 'remark', 'status', 'response_text',
         'processed_by', 'processed_by_name', 'processed_at',
     ];
 
