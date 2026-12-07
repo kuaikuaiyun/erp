@@ -29,6 +29,7 @@ class AccountOpeningReviewController extends Controller
         $filters = $request->validate([
             'operation_department_ids' => ['nullable', 'array'],
             'operation_department_ids.*' => ['integer', 'distinct'],
+            'project_id' => ['nullable', 'integer'],
             'status' => ['nullable', 'in:pending,processing,processed,rejected'],
             'agency' => ['nullable', 'string', 'max:100'],
             'media' => ['nullable', 'string', 'max:100'],
@@ -47,6 +48,7 @@ class AccountOpeningReviewController extends Controller
         $optionQuery = DailyAccountOpening::query()
             ->when($visibleIds !== null, fn ($q) => $visibleIds === [] ? $q->whereRaw('1 = 0') : $q->whereIn('operation_department_id', $visibleIds));
         $query->when($filters['operation_department_ids'] ?? [], fn ($q, $ids) => $q->whereIn('operation_department_id', $ids))
+            ->when($filters['project_id'] ?? null, fn ($q, $projectId) => $q->where('project_id', $projectId))
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->when($filters['agency'] ?? null, fn ($q, $agency) => $q->where('agency_name', $agency))
             ->when($filters['media'] ?? null, fn ($q, $media) => $q->where('media', $media))
@@ -57,6 +59,8 @@ class AccountOpeningReviewController extends Controller
             'user' => $context['user'],
             'filters' => $filters,
             'departments' => $departments,
+            'projectOptions' => (clone $optionQuery)->whereNotNull('project_id')->whereNotNull('project_name')
+                ->select(['project_id', 'project_name'])->distinct()->orderBy('project_name')->get(),
             'agencyOptions' => (clone $optionQuery)->whereNotNull('agency_name')->where('agency_name', '!=', '')->distinct()->orderBy('agency_name')->pluck('agency_name'),
             'mediaOptions' => $optionQuery->distinct()->orderBy('media')->pluck('media'),
             'submissions' => $query->orderByRaw("CASE WHEN status IN ('pending', 'processing') THEN 0 ELSE 1 END")->latest('id')->paginate((int) ($filters['per_page'] ?? 20))->withQueryString(),

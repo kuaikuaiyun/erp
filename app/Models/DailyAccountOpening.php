@@ -13,7 +13,7 @@ class DailyAccountOpening extends Model
 
     protected $fillable = [
         'operator_user_id', 'operator_name', 'operation_department_id', 'operation_department_name',
-        'agency_id', 'agency_name', 'media', 'quantity', 'email', 'profile_link', 'bcid', 'remark', 'status',
+        'project_id', 'project_name', 'agency_id', 'agency_name', 'media', 'quantity', 'email', 'profile_link', 'bcid', 'remark', 'status',
         'processed_by', 'processed_by_name', 'processed_at', 'response_text',
     ];
 
@@ -28,6 +28,7 @@ class DailyAccountOpening extends Model
         return [
             'operator_user_id' => 'integer',
             'operation_department_id' => 'integer',
+            'project_id' => 'integer',
             'quantity' => 'integer',
             'agency_id' => 'integer',
             'processed_by' => 'integer',
