@@ -22,6 +22,7 @@ use App\Portals\Operation\ShopifyProductCsvImporter;
 use App\Services\AiProductListingPushService;
 use App\Support\BrowserCompatibleVideoService;
 use App\Support\PrivateVideoResponse;
+use App\Support\ReferencePreviewContent;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -56,6 +57,7 @@ class ProductLibraryController extends Controller
         private readonly AiProductListingPushService $listingPush,
         private readonly BrowserCompatibleVideoService $browserCompatibleVideo,
         private readonly PrivateVideoResponse $privateVideoResponse,
+        private readonly ReferencePreviewContent $referencePreviewContent,
     ) {}
 
     public function index(Request $request): Response|View
@@ -1303,11 +1305,11 @@ class ProductLibraryController extends Controller
         }
 
         abort_unless($this->canViewProduct($context['user'], $product), 403);
-        $this->referencePreviewFile($product);
+        $file = $this->referencePreviewFile($product);
 
         return view('portals.aikaipin.product-library.reference-preview', [
             'product' => $product,
-            'contentUrl' => route('aikaipin.product-library.reference-preview.content', ['product' => $product, 'embedded' => 1, 'viewer' => '20261208-4']),
+            'contentUrl' => route('aikaipin.product-library.reference-preview.content', ['product' => $product, 'embedded' => 1, 'viewer' => $this->referencePreviewContent->version($file)]),
             'libraryUrl' => route('aikaipin.product-library.index'),
         ]);
     }
@@ -1424,10 +1426,19 @@ class ProductLibraryController extends Controller
         }
 
         abort_unless($this->canViewProduct($context['user'], $product), 403);
-        $file = $this->referencePreviewFile($product);
+        $file = $this->referencePreviewContent->materialize($this->referencePreviewFile($product));
         return response()->stream(function () use ($file): void {
-            $html = Storage::disk($file['disk'])->get($file['path']);
-            echo $this->withoutReferenceVideos($html);
+            $stream = Storage::disk($file['disk'])->readStream($file['path']);
+            abort_unless(is_resource($stream), 404);
+            try {
+                while (! feof($stream)) {
+                    echo fread($stream, 1024 * 1024);
+                    if (function_exists('ob_flush')) @ob_flush();
+                    flush();
+                }
+            } finally {
+                fclose($stream);
+            }
             echo <<<'HTML'
 <style>video,.erp-reference-videos,.erp-reference-video,.erp-history-video-item,.erp-reference-generated-sections,.erp-history-video-download,.erp-history-video-name{display:none!important}.erp-reference-preview-closed{display:none!important;visibility:hidden!important;pointer-events:none!important}</style>
 <script>
@@ -1479,30 +1490,13 @@ HTML;
         }, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
             'Content-Disposition' => 'inline; filename="preview.html"',
-            'Cache-Control' => 'private, no-store, no-cache, max-age=0, must-revalidate',
-            'Pragma' => 'no-cache',
+            'Cache-Control' => 'private, max-age=3600, must-revalidate',
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'no-referrer',
             'Permissions-Policy' => 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
             'X-Robots-Tag' => 'noindex, nofollow, noarchive',
             'Content-Security-Policy' => "sandbox allow-scripts allow-modals allow-downloads; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src 'none'; connect-src https: http:; frame-src https:; worker-src blob:; form-action 'none'; frame-ancestors 'self'",
         ]);
-    }
-
-    private function withoutReferenceVideos(string $html): string
-    {
-        $patterns = [
-            // Older reference pages permanently contain the former video
-            // injection assets. Remove them before the browser can execute
-            // the script and rebuild historical video players.
-            '/<style\b[^>]*\bid\s*=\s*(["\'])erp-reference-(?:video|pointer-drag)-style\1[^>]*>.*?<\/style\s*>/is',
-            '/<script\b[^>]*\bid\s*=\s*(["\'])erp-reference-video-script\1[^>]*>.*?<\/script\s*>/is',
-            '/<video\b[^>]*>.*?<\/video\s*>/is',
-            '/<video\b[^>]*\/\s*>/is',
-            '/<(?:a|button|span|div)\b[^>]*\bclass\s*=\s*(["\'])[^"\']*\berp-(?:history-video-(?:download|name)|reference-video__(?:download|delete|foot|name|size))\b[^"\']*\1[^>]*>.*?<\/\s*(?:a|button|span|div)\s*>/is',
-        ];
-
-        return preg_replace($patterns, '', $html) ?? $html;
     }
 
     public function updateProductReferencePreviewContent(Request $request, AikaipinProduct $product): JsonResponse|Response
