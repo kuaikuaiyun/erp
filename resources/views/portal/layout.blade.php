@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/session-status.css?v=2">
     <script defer src="{{ $portalOrigin }}/assets/erp/session-status.js?v=2"></script>
 </head>
-<body class="hold-transition {{ config('admin.skin', 'skin-blue-light') }} {{ implode(' ', config('admin.layout', [])) }} portal-admin-shell @yield('body_class')">
+<body class="hold-transition {{ config('admin.skin', 'skin-blue-light') }} {{ implode(' ', config('admin.layout', [])) }} portal-admin-shell portal-{{ $portal->code }} @yield('body_class')">
 @php
     $greetingHour = now('Asia/Shanghai')->hour;
     $greetingKey = $greetingHour < 12
