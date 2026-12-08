@@ -3,6 +3,7 @@
 namespace App\Portals\Logistics;
 
 use App\Models\LogisticsOrder;
+use App\Models\LogisticsPayPalRefund;
 use Illuminate\Database\Eloquent\Builder;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -58,6 +59,9 @@ class LogisticsOrderSpreadsheetService
             ['总运费（USD）', 'total_shipping_usd', self::TYPE_MONEY, 16],
             ['PayPal实际退款（逐笔）', 'paypal_actual_refunds', self::TYPE_MULTILINE, 48],
             ['信用卡实际退款（逐笔）', 'credit_card_actual_refunds', self::TYPE_MULTILINE, 52],
+            [__('logistics.orders.export.paypal_refund_reason'), 'paypal_refund_reasons', self::TYPE_MULTILINE, 50],
+            [__('logistics.orders.export.credit_card_refund_reason'), 'credit_card_refund_reasons', self::TYPE_MULTILINE, 32],
+            [__('logistics.orders.export.paypal_dispute_id'), 'paypal_dispute_ids', self::TYPE_MULTILINE, 27],
             [__('logistics.orders.export.refund_total'), 'actual_refund_total_usd', self::TYPE_MONEY, 20],
             [__('logistics.orders.export.collection_account'), 'collection_account', self::TYPE_TEXT, 30],
             ['收款账号邮箱', 'collection_account_email', self::TYPE_TEXT, 28],
@@ -84,6 +88,9 @@ class LogisticsOrderSpreadsheetService
                 static fn (string $field): bool => !in_array($field, [
                     'paypal_actual_refunds',
                     'credit_card_actual_refunds',
+                    'paypal_refund_reasons',
+                    'credit_card_refund_reasons',
+                    'paypal_dispute_ids',
                     'actual_refund_total_usd',
                 ], true),
             ),
@@ -264,11 +271,11 @@ class LogisticsOrderSpreadsheetService
         return match ($field) {
             'collection_account' => $this->collectionAccount($order),
             'actual_refund_total_usd' => round((float) $paypalRefunds->sum('refund_amount_usd') + (float) $creditCardRefunds->sum('refund_amount_usd'), 2),
-            'paypal_actual_refunds' => $paypalRefunds->map(static function ($refund): string {
+            'paypal_actual_refunds' => $paypalRefunds->map(function (LogisticsPayPalRefund $refund): string {
                 return implode(' | ', array_filter([
                     $refund->refund_transaction_id,
                     'US$'.number_format((float) $refund->refund_amount_usd, 2),
-                    $refund->manual_reason ?: $refund->refund_reason ?: $refund->eventLabel(),
+                    $this->paypalRefundReason($refund),
                     $refund->refunded_at?->timezone('Asia/Shanghai')->format('Y-m-d H:i:s'),
                 ], static fn ($value): bool => filled($value)));
             })->implode("\n"),
@@ -281,8 +288,36 @@ class LogisticsOrderSpreadsheetService
                     $refund->occurred_at?->timezone('Asia/Shanghai')->format('Y-m-d H:i:s'),
                 ], static fn ($value): bool => filled($value)));
             })->implode("\n"),
+            'paypal_refund_reasons' => $paypalRefunds->map($this->paypalRefundReason(...))->implode("\n"),
+            'credit_card_refund_reasons' => $creditCardRefunds->contains(fn ($refund) => filled($refund->refund_reason))
+                ? $creditCardRefunds->implode('refund_reason', "\n")
+                : '',
+            'paypal_dispute_ids' => $paypalRefunds->flatMap($this->paypalDisputeIds(...))->unique()->implode("\n"),
             default => $order->getAttribute($field),
         };
+    }
+
+    private function paypalRefundReason(LogisticsPayPalRefund $refund): string
+    {
+        return $refund->manual_reason ?: $refund->refund_reason ?: $refund->eventLabel();
+    }
+
+    /** @return list<string> */
+    private function paypalDisputeIds(LogisticsPayPalRefund $refund): array
+    {
+        if ($refund->relationLoaded('disputeLinks')) {
+            $linkedIds = $refund->disputeLinks
+                ->map(fn ($link): string => strtoupper(trim((string) $link->dispute?->dispute_id)))
+                ->filter()->values()->all();
+            if ($linkedIds !== []) {
+                return $linkedIds;
+            }
+        }
+
+        $notes = $refund->manual_reason."\n".$refund->refund_reason;
+        preg_match_all('/\bDispute\s+ID[\s:#：]*(PP-[A-Z0-9]+(?:-[A-Z0-9]+)+)\b/iu', $notes, $matches);
+
+        return array_map('strtoupper', $matches[1] ?? []);
     }
 
     private function collectionAccount(LogisticsOrder $order): string

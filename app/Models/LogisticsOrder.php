@@ -96,6 +96,7 @@ class LogisticsOrder extends Model
     {
         $tags = is_string($tags) ? explode(',', $tags) : (array) $tags;
         $hasPayPal = false;
+        $hasApplePay = false;
 
         foreach ($tags as $tag) {
             if (!is_string($tag)) {
@@ -107,9 +108,14 @@ class LogisticsOrder extends Model
                 return 'credit_card';
             }
             $hasPayPal = $hasPayPal || str_contains($tag, 'paypal');
+            $hasApplePay = $hasApplePay || str_contains($tag, 'applepayby');
         }
 
-        return $hasPayPal ? 'paypal' : null;
+        return match (true) {
+            $hasPayPal => 'paypal',
+            $hasApplePay => 'apple_pay',
+            default => null,
+        };
     }
 
     /** @param list<string>|null $sources */

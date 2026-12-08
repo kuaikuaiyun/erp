@@ -565,6 +565,8 @@ class LogisticsOrderController extends Controller
             ->select($this->spreadsheets->requiredOrderColumns())
             ->with([
                 'paypalRefunds' => fn ($refunds) => $refunds->orderByDesc('refunded_at')->orderByDesc('id'),
+                'paypalRefunds.disputeLinks:id,logistics_paypal_refund_id,logistics_paypal_dispute_id',
+                'paypalRefunds.disputeLinks.dispute:id,dispute_id',
                 'creditCardRefunds' => fn ($refunds) => $refunds->orderByDesc('occurred_at')->orderByDesc('id'),
             ])
             ->orderByDesc('order_created_at')
@@ -1069,7 +1071,7 @@ class LogisticsOrderController extends Controller
 
         $subscriptionTypes = $request->input('subscription_type', []);
         $paymentType = $request->input('payment_type', '');
-        $filters['payment_type'] = in_array($paymentType, ['paypal', 'credit_card', 'unidentified'], true) ? $paymentType : '';
+        $filters['payment_type'] = in_array($paymentType, ['paypal', 'credit_card', 'apple_pay', 'unidentified'], true) ? $paymentType : '';
         $manualDelivery = $request->input('manual_delivery', '');
         $filters['manual_delivery'] = in_array($manualDelivery, array_keys(LogisticsOrder::MANUAL_DELIVERY_FILTERS), true) ? $manualDelivery : '';
         $filters['subscription_type'] = array_values(array_unique(array_filter(

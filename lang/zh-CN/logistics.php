@@ -233,6 +233,9 @@ return [
         'export' => [
             'collection_account' => '收款账号',
             'refund_total' => '退款合计（USD）',
+            'paypal_refund_reason' => 'PayPal退款原因',
+            'credit_card_refund_reason' => '信用卡退款原因',
+            'paypal_dispute_id' => 'PayPal争议ID',
             'unavailable' => '—',
         ],
         'tongtu_legacy_matching_disabled' => '通途订单匹配已停用，系统改为按 Shopify SKU 自动匹配通途商品资料。',
@@ -262,7 +265,7 @@ return [
             'field_subscription_type' => '订阅类型',
             'field_payment_method' => '支付方式',
             'field_payment_type' => '支付类型',
-            'payment_types' => ['paypal' => 'PayPal', 'credit_card' => '信用卡'],
+            'payment_types' => ['paypal' => 'PayPal', 'credit_card' => '信用卡', 'apple_pay' => '苹果支付'],
             'payment_type_unidentified' => '未识别',
             'field_payment_gateway' => '支付渠道',
             'field_collection_account' => '收款账号',
