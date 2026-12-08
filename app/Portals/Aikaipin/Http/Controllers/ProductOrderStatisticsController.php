@@ -3,6 +3,7 @@
 namespace App\Portals\Aikaipin\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminUser;
 use App\Models\AiProductShopifyPublication;
 use App\Models\AikaipinProduct;
 use App\Portal\Http\Controllers\PortalEntryController;
@@ -33,12 +34,14 @@ class ProductOrderStatisticsController extends Controller
         }
         $this->authorization->assertPortal($context['portal']);
         $context['portal']->loadMissing('menus');
+        $canViewAllStatistics = $this->authorization->canViewAllOrderStatistics($context['user']);
 
         $filters = $this->filters($request);
         $timezone = (string) config('app.timezone', 'UTC');
         $from = CarbonImmutable::parse($filters['date_from'], $timezone)->startOfDay()->utc();
         $toExclusive = CarbonImmutable::parse($filters['date_to'], $timezone)->addDay()->startOfDay()->utc();
-        $query = $this->publicationQuery($filters)->where('published_at', '<', $toExclusive);
+        $query = $this->publicationQuery($filters, $context['user'], $canViewAllStatistics)
+            ->where('published_at', '<', $toExclusive);
         $publicationIndex = (clone $query)->get([
             'ai_product_shopify_publications.id', 'ai_product_shopify_publications.aikaipin_product_id',
             'ai_product_shopify_publications.assistant_domain_store_id', 'ai_product_shopify_publications.platform',
@@ -59,7 +62,13 @@ class ProductOrderStatisticsController extends Controller
         $allOrders = $this->statistics->ordersForPublications($publicationIds, $from, $toExclusive);
         $newOrders = $this->statistics->ordersForPublications($newPublicationIds, $from, $toExclusive);
         $summary = $this->cycleSummary($newProductIds, $publicationIndex, $newOrders, $allOrders, $from, $toExclusive);
-        $previous = $this->previousPeriodSummary($filters, $from, $toExclusive);
+        $previous = $this->previousPeriodSummary(
+            $filters,
+            $from,
+            $toExclusive,
+            $context['user'],
+            $canViewAllStatistics,
+        );
 
         $displayProductIds = $filters['product_scope'] === 'all'
             ? $productPublicationIds->keys()->map(fn ($id): int => (int) $id)->values()
@@ -133,9 +142,10 @@ class ProductOrderStatisticsController extends Controller
             ...$context,
             'products' => $products,
             'filters' => $filters,
-            'productCreatorOptions' => $this->productCreatorOptions(),
-            'publisherOptions' => $this->publisherOptions(),
-            'storeOptions' => $this->storeOptions(),
+            'productCreatorOptions' => $this->productCreatorOptions($context['user'], $canViewAllStatistics),
+            'publisherOptions' => $this->publisherOptions($context['user'], $canViewAllStatistics),
+            'storeOptions' => $this->storeOptions($context['user'], $canViewAllStatistics),
+            'canViewAllStatistics' => $canViewAllStatistics,
             'summary' => $summary,
             'previousSummary' => $previous,
         ]);
@@ -146,12 +156,13 @@ class ProductOrderStatisticsController extends Controller
         $context = $this->portalEntries->portalContext($request);
         if ($context instanceof Response) return $context;
         $this->authorization->assertPortal($context['portal']);
+        $canViewAllStatistics = $this->authorization->canViewAllOrderStatistics($context['user']);
 
         $filters = $this->filters($request);
         $timezone = (string) config('app.timezone', 'UTC');
         $from = CarbonImmutable::parse($filters['date_from'], $timezone)->startOfDay()->utc();
         $to = CarbonImmutable::parse($filters['date_to'], $timezone)->addDay()->startOfDay()->utc();
-        $publications = $this->publicationQuery($filters)
+        $publications = $this->publicationQuery($filters, $context['user'], $canViewAllStatistics)
             ->where('published_at', '<', $to)
             ->where('aikaipin_product_id', $product)
             ->with(['store:id,shop_name,domain', 'productPage:id,aikaipin_product_id,name'])
@@ -221,6 +232,7 @@ class ProductOrderStatisticsController extends Controller
         $this->authorization->assertPortal($context['portal']);
 
         abort_unless($publication->status === 'success' && $publication->published_at !== null, 404);
+        $this->assertPublicationVisible($publication, $context['user']);
 
         $filters = $this->filters($request);
         $timezone = (string) config('app.timezone', 'UTC');
@@ -267,11 +279,9 @@ class ProductOrderStatisticsController extends Controller
     }
 
     /** @param array{keyword:string,platform:string,created_by:string,published_by:string,store_id:int,date_from:string,date_to:string,per_page:int} $filters */
-    private function publicationQuery(array $filters): Builder
+    private function publicationQuery(array $filters, AdminUser $user, bool $canViewAllStatistics): Builder
     {
-        $query = AiProductShopifyPublication::query()
-            ->where('status', 'success')
-            ->whereNotNull('published_at');
+        $query = $this->visiblePublications($user, $canViewAllStatistics);
 
         if ($filters['keyword'] !== '') {
             $like = '%'.$filters['keyword'].'%';
@@ -299,11 +309,9 @@ class ProductOrderStatisticsController extends Controller
     }
 
     /** @return Collection<int, string> */
-    private function productCreatorOptions(): Collection
+    private function productCreatorOptions(AdminUser $user, bool $canViewAllStatistics): Collection
     {
-        $productIds = AiProductShopifyPublication::query()
-            ->where('status', 'success')
-            ->whereNotNull('published_at')
+        $productIds = $this->visiblePublications($user, $canViewAllStatistics)
             ->pluck('aikaipin_product_id')
             ->map(fn ($id): int => (int) $id)
             ->filter()
@@ -323,11 +331,9 @@ class ProductOrderStatisticsController extends Controller
     }
 
     /** @return Collection<int, string> */
-    private function publisherOptions(): Collection
+    private function publisherOptions(AdminUser $user, bool $canViewAllStatistics): Collection
     {
-        return AiProductShopifyPublication::query()
-            ->where('status', 'success')
-            ->whereNotNull('published_at')
+        return $this->visiblePublications($user, $canViewAllStatistics)
             ->orderBy('published_by_name')
             ->get(['published_by', 'published_by_name'])
             ->unique('published_by')
@@ -335,11 +341,9 @@ class ProductOrderStatisticsController extends Controller
     }
 
     /** @return Collection<int, string> */
-    private function storeOptions(): Collection
+    private function storeOptions(AdminUser $user, bool $canViewAllStatistics): Collection
     {
-        return AiProductShopifyPublication::query()
-            ->where('status', 'success')
-            ->whereNotNull('published_at')
+        return $this->visiblePublications($user, $canViewAllStatistics)
             ->with('store:id,domain,shop_name')
             ->get(['assistant_domain_store_id'])
             ->mapWithKeys(function ($row): array {
@@ -413,12 +417,19 @@ class ProductOrderStatisticsController extends Controller
         ];
     }
 
-    private function previousPeriodSummary(array $filters, CarbonImmutable $from, CarbonImmutable $toExclusive): array
+    private function previousPeriodSummary(
+        array $filters,
+        CarbonImmutable $from,
+        CarbonImmutable $toExclusive,
+        AdminUser $user,
+        bool $canViewAllStatistics,
+    ): array
     {
         $days = max(1, $from->diffInDays($toExclusive));
         $previousTo = $from;
         $previousFrom = $from->subDays($days);
-        $publications = $this->publicationQuery($filters)->where('published_at', '<', $previousTo)->get([
+        $publications = $this->publicationQuery($filters, $user, $canViewAllStatistics)
+            ->where('published_at', '<', $previousTo)->get([
             'id', 'aikaipin_product_id', 'assistant_domain_store_id', 'platform', 'published_at',
         ]);
         $productIds = $publications->pluck('aikaipin_product_id')->map(fn ($id): int => (int) $id)->unique()->values();
@@ -448,6 +459,29 @@ class ProductOrderStatisticsController extends Controller
     private function emptyStatistics(): array
     {
         return ['order_count' => 0, 'item_quantity' => 0.0, 'revenue' => 0.0, 'first_order_at' => null, 'last_order_at' => null];
+    }
+
+    private function visiblePublications(AdminUser $user, bool $canViewAllStatistics): Builder
+    {
+        $query = AiProductShopifyPublication::query()
+            ->where('status', 'success')
+            ->whereNotNull('published_at');
+
+        if (! $canViewAllStatistics) {
+            $query->whereHas('product', fn (Builder $product) => $product
+                ->where('created_by', (int) $user->getKey()));
+        }
+
+        return $query;
+    }
+
+    private function assertPublicationVisible(AiProductShopifyPublication $publication, AdminUser $user): void
+    {
+        if ($this->authorization->canViewAllOrderStatistics($user)) {
+            return;
+        }
+
+        abort_unless((int) $publication->product()->value('created_by') === (int) $user->getKey(), 404);
     }
 
 }

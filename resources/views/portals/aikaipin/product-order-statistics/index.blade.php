@@ -39,7 +39,9 @@
     <form class="flt-card flt-filters" method="get" action="{{ route('aikaipin.product-order-statistics.index') }}">
         <div class="statistics-filter-grid">
             <div class="statistics-filter-field"><label class="flt-field-label" for="stats-keyword">关键词</label><input id="stats-keyword" type="search" name="keyword" value="{{ $filters['keyword'] }}" placeholder="产品编号、名称、SKU、域名或平台商品 ID"></div>
-            @include('portals.operation.ai-product-library.partials.filter-single-picker', ['label' => '产品创建人', 'name' => 'created_by', 'selected' => $filters['created_by'], 'options' => ['' => '全部创建人'] + $productCreatorOptions->all(), 'searchable' => true])
+            @if($canViewAllStatistics)
+                @include('portals.operation.ai-product-library.partials.filter-single-picker', ['label' => '产品创建人', 'name' => 'created_by', 'selected' => $filters['created_by'], 'options' => ['' => '全部创建人'] + $productCreatorOptions->all(), 'searchable' => true])
+            @endif
             @include('portals.operation.ai-product-library.partials.filter-single-picker', ['label' => '上架用户', 'name' => 'published_by', 'selected' => $filters['published_by'], 'options' => ['' => '全部用户'] + $publisherOptions->all(), 'searchable' => true])
             @include('portals.operation.ai-product-library.partials.filter-single-picker', ['label' => '上架店铺', 'name' => 'store_id', 'selected' => $filters['store_id'], 'options' => [0 => '全部店铺'] + $storeOptions->all(), 'searchable' => true])
             @include('portals.operation.ai-product-library.partials.filter-single-picker', ['label' => '上架平台', 'name' => 'platform', 'selected' => $filters['platform'], 'options' => ['' => '全部平台', 'shopify' => 'Shopify', 'shopline' => 'Shopline']])
