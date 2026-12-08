@@ -700,4 +700,12 @@ Route::get('auth/session-status', \App\Http\Controllers\SessionStatusController:
     \App\Http\Middleware\EnforceDingTalkSession::class,
 ]);
 
+Route::prefix('uppay')->name('uppay.risk.')->controller(\App\Portals\Uppay\RiskPortalController::class)->group(function (): void {
+    Route::get('risk/{period}', 'index')->whereIn('period', ['10', '20', '30', '60', '90'])->name('index');
+    Route::get('risk/{period}/alerts/{alert}', 'detail')->whereIn('period', ['10', '20', '30', '60', '90'])
+        ->whereNumber('alert')->name('detail');
+    Route::get('risk-permissions', 'permissions')->name('permissions');
+    Route::post('risk-permissions', 'savePermissions')->name('permissions.save');
+});
+
 Route::fallback([PortalEntryController::class, 'fallback']);
