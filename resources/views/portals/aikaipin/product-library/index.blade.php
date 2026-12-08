@@ -98,12 +98,12 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261125-1">
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.css?v=20261127-5">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.css?v=20261208-1">
 @endpush
 
 @push('scripts')
     <script>window.ErpAikaipinProductLibraryConfig = @json($clientConfig);</script>
-    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261127-6"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261208-1"></script>
 @endpush
 
 @section('content')
@@ -204,6 +204,10 @@
                     <small>{{ $card['period'] }} <i class="fa fa-angle-right" aria-hidden="true"></i></small>
                 </div>
                 <strong class="aikaipin-stat-value">{{ number_format($metric['value']) }}</strong>
+                <div class="aikaipin-stat-platforms" aria-label="平台统计">
+                    <span class="is-shopify"><i class="fa fa-shopping-bag" aria-hidden="true"></i> Shopify <b>{{ number_format($metric['platforms']['shopify']['value'] ?? 0) }}</b></span>
+                    <span class="is-shopline"><i class="fa fa-shopping-cart" aria-hidden="true"></i> Shopline <b>{{ number_format($metric['platforms']['shopline']['value'] ?? 0) }}</b></span>
+                </div>
                 <div class="aikaipin-stat-comparison">
                     @if ($card['type'] === 'total_products')
                         <span>{{ $card['comparison'] }}</span>

@@ -874,7 +874,11 @@
                             var card = checkbox.closest('[data-publish-store-card]');
                             var storeNameNode = card ? card.querySelector('strong') : null;
                             var storeName = storeNameNode ? storeNameNode.textContent.trim() : ('店铺 ' + (index + 1));
-                            updateProgress('正在上架第 ' + (index + 1) + ' 家店铺', '正在处理：' + storeName + '，请勿关闭页面...');
+                            var isShopline = (publishForm.getAttribute('data-publish-platform-label') || '').toLowerCase() === 'shopline';
+                            var processingMessage = isShopline
+                                ? '正在处理：' + storeName + '。图片和视频正在复制到该店铺，可能需要几分钟，请勿关闭或刷新页面...'
+                                : '正在处理：' + storeName + '，请勿关闭页面...';
+                            updateProgress('正在上架第 ' + (index + 1) + ' 家店铺', processingMessage);
                             var formData = new FormData(publishForm);
                             formData.delete('store_ids[]');
                             formData.append('store_ids[]', checkbox.value);
@@ -884,8 +888,14 @@
                                 body: formData,
                                 headers: {'Accept':'application/json', 'X-Requested-With':'XMLHttpRequest'}
                             }).then(function (response) {
-                                return response.json().catch(function () { return {}; }).then(function (payload) {
-                                    if (!response.ok || !payload.success) throw new Error(responseMessage(payload, storeName + ' 上架失败'));
+                                return response.text().then(function (rawBody) {
+                                    var payload = {};
+                                    try { payload = rawBody ? JSON.parse(rawBody) : {}; } catch (ignore) {}
+                                    var fallback = storeName + ' 上架失败（HTTP ' + response.status + '）';
+                                    if (!payload.message && rawBody && rawBody.indexOf('<') === -1) {
+                                        fallback += '：' + rawBody.substring(0, 500);
+                                    }
+                                    if (!response.ok || !payload.success) throw new Error(responseMessage(payload, fallback));
                                     successNames.push(storeName);
                                 });
                             }).catch(function (error) {

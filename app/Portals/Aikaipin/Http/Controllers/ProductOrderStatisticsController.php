@@ -39,6 +39,8 @@ class ProductOrderStatisticsController extends Controller
         $publicationIndex = (clone $query)->get([
             'ai_product_shopify_publications.id',
             'ai_product_shopify_publications.aikaipin_product_id',
+            'ai_product_shopify_publications.assistant_domain_store_id',
+            'ai_product_shopify_publications.platform',
         ]);
         $publicationIds = $publicationIndex->pluck('id')->map(fn ($id): int => (int) $id)->all();
         $productPublicationIds = $publicationIndex
@@ -86,6 +88,10 @@ class ProductOrderStatisticsController extends Controller
 
             $productRow->setAttribute('order_statistics', $productStatistics->get($productId, $this->emptyStatistics()));
             $productRow->setAttribute('publication_count', $group->count());
+            $productRow->setAttribute('platform_publication_counts', [
+                'shopify' => $group->where('platform', 'shopify')->count(),
+                'shopline' => $group->where('platform', 'shopline')->count(),
+            ]);
             $productRow->setAttribute('product_sort_position', (int) $pagePositions->get($productId));
 
             return $productRow;
@@ -106,7 +112,7 @@ class ProductOrderStatisticsController extends Controller
             'productCreatorOptions' => $this->productCreatorOptions(),
             'publisherOptions' => $this->publisherOptions(),
             'storeOptions' => $this->storeOptions(),
-            'summary' => $this->summary($productStatistics, $orderedProductIds->count(), count($publicationIds)),
+            'summary' => $this->summary($productStatistics, $orderedProductIds->count(), $publicationIndex),
         ]);
     }
 
@@ -148,6 +154,8 @@ class ProductOrderStatisticsController extends Controller
 
                 return [
                     'id' => $publicationId,
+                    'platform' => in_array($publication->platform, ['shopify', 'shopline'], true) ? $publication->platform : 'shopify',
+                    'platform_label' => strtolower((string) $publication->platform) === 'shopline' ? 'Shopline' : 'Shopify',
                     'publisher' => (string) ($publication->published_by_name ?: '未知用户'),
                     'store_id' => (int) $publication->assistant_domain_store_id,
                     'store' => $this->storeLabel($publication->store?->shop_name, $publication->store?->domain),
@@ -199,7 +207,7 @@ class ProductOrderStatisticsController extends Controller
         ]);
     }
 
-    /** @return array{keyword:string,created_by:string,published_by:string,store_id:int,date_from:string,date_to:string,per_page:int} */
+    /** @return array{keyword:string,platform:string,created_by:string,published_by:string,store_id:int,date_from:string,date_to:string,per_page:int} */
     private function filters(Request $request): array
     {
         $today = now('Asia/Shanghai')->toDateString();
@@ -214,6 +222,7 @@ class ProductOrderStatisticsController extends Controller
 
         return [
             'keyword' => trim((string) $request->query('keyword', '')),
+            'platform' => in_array($request->query('platform'), ['shopify', 'shopline'], true) ? (string) $request->query('platform') : '',
             'created_by' => trim((string) $request->query('created_by', '')),
             'published_by' => trim((string) $request->query('published_by', '')),
             'store_id' => max(0, (int) $request->query('store_id', 0)),
@@ -223,7 +232,7 @@ class ProductOrderStatisticsController extends Controller
         ];
     }
 
-    /** @param array{keyword:string,created_by:string,published_by:string,store_id:int,date_from:string,date_to:string,per_page:int} $filters */
+    /** @param array{keyword:string,platform:string,created_by:string,published_by:string,store_id:int,date_from:string,date_to:string,per_page:int} $filters */
     private function publicationQuery(array $filters): Builder
     {
         $query = AiProductShopifyPublication::query()
@@ -235,6 +244,7 @@ class ProductOrderStatisticsController extends Controller
             $query->where(function (Builder $builder) use ($like): void {
                 $builder->where('sku', 'like', $like)
                     ->orWhere('shopify_product_id', 'like', $like)
+                    ->orWhere('external_product_id', 'like', $like)
                     ->orWhereHas('product', fn (Builder $product) => $product
                         ->where('product_code', 'like', $like)
                         ->orWhere('name', 'like', $like))
@@ -243,6 +253,7 @@ class ProductOrderStatisticsController extends Controller
                         ->orWhere('shop_name', 'like', $like));
             });
         }
+        if ($filters['platform'] !== '') $query->where('platform', $filters['platform']);
         if ($filters['created_by'] !== '') {
             $query->whereHas('product', fn (Builder $product) => $product
                 ->where('created_by', (int) $filters['created_by']));
@@ -317,11 +328,22 @@ class ProductOrderStatisticsController extends Controller
     }
 
     /** @param Collection<int, array{order_count:int,item_quantity:float,revenue:float,first_order_at:?string,last_order_at:?string}> $statistics */
-    private function summary(Collection $statistics, int $productCount, int $publicationCount): array
+    private function summary(Collection $statistics, int $productCount, Collection $publications): array
     {
+        $platformSummary = [];
+        foreach (['shopify', 'shopline'] as $platform) {
+            $rows = $publications->where('platform', $platform);
+            $platformSummary[$platform] = [
+                'product_count' => $rows->pluck('aikaipin_product_id')->unique()->count(),
+                'store_count' => $rows->pluck('assistant_domain_store_id')->filter()->unique()->count(),
+                'publication_count' => $rows->count(),
+            ];
+        }
+
         return [
             'product_count' => $productCount,
-            'publication_count' => $publicationCount,
+            'publication_count' => $publications->count(),
+            'platforms' => $platformSummary,
             'converted_count' => $statistics->filter(fn (array $row): bool => $row['order_count'] > 0)->count(),
             'order_count' => (int) $statistics->sum('order_count'),
             'item_quantity' => (float) $statistics->sum('item_quantity'),
