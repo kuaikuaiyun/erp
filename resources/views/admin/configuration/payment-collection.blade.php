@@ -35,20 +35,27 @@
                 </details>
             </div>
             <label>{{ $copy['keyword'] }}<input type="search" name="keyword" maxlength="100" placeholder="{{ $copy['keyword_placeholder'] }}"></label>
-            <label>{{ $copy['day'] }}<input type="date" name="day" value="{{ $day }}" max="{{ $today }}" required></label>
         </div>
         <div class="flt-filter-actions">
             <button type="submit" class="flt-btn flt-primary"><i class="fa fa-search" aria-hidden="true"></i> {{ $list['query'] }}</button>
             <button type="reset" class="flt-btn">{{ $list['reset'] }}</button>
         </div>
     </form>
-    <section class="flt-stat-grid" aria-label="{{ $list['stats_title'] }}">
-        @foreach (['all' => ['blue', 'list-alt'], 'fresh' => ['green', 'check-circle-o'], 'pending' => ['orange', 'clock-o'], 'selected' => ['cyan', 'check-square-o']] as $key => [$tone, $icon])
-            <article class="flt-stat" data-stat-tone="{{ $tone }}">
-                <div><h3>{{ $copy[$key.'_projects'] }}</h3><p><strong data-payment-stat="{{ $key }}">0</strong></p><small>{{ $copy[$key === 'selected' ? 'selection_scope' : 'filtered_scope'] }}</small></div>
-                <span class="flt-stat-icon"><i class="fa fa-{{ $icon }}" aria-hidden="true"></i></span>
-            </article>
-        @endforeach
+    <section class="payment-summary" aria-labelledby="payment-summary-heading">
+        <div class="payment-heading"><h3 id="payment-summary-heading">{{ $copy['overview'] }}</h3><span>{{ $copy['day'] }}</span></div>
+        <div class="payment-day-grid">
+            @foreach ($days as $period => $date)
+                <article class="flt-card payment-day-card" data-payment-summary="{{ $period }}">
+                    <div class="payment-heading"><h3>{{ $copy['periods'][$period] }}</h3><time datetime="{{ $date }}">{{ $date }}</time></div>
+                    <dl class="payment-metrics">
+                        @foreach (['total', 'success', 'denominator', 'rate'] as $metric)
+                            <div><dt>{{ $copy['columns'][$metric] }}</dt><dd data-metric="{{ $metric }}">—</dd></div>
+                        @endforeach
+                    </dl>
+                    <div class="payment-summary-scope" data-metric="scope" aria-live="polite"></div>
+                </article>
+            @endforeach
+        </div>
     </section>
     <section class="flt-card flt-records">
         <div class="flt-toolbar">
@@ -57,9 +64,11 @@
         <div class="flt-table-scroll">
             <table aria-label="{{ $copy['title'] }}">
                 <thead><tr><th class="flt-check"><input type="checkbox" data-payment-all aria-label="{{ $list['check_page'] }}"></th>
-                    @foreach (['project', 'total', 'success', 'rate', 'covered', 'received', 'status', 'actions'] as $column)
-                        <th scope="col">{{ $copy['columns'][$column] }}</th>
+                    <th scope="col">{{ $copy['columns']['project'] }}</th>
+                    @foreach ($days as $period => $date)
+                        <th scope="col">{{ $copy['periods'][$period] }} <time datetime="{{ $date }}">{{ $date }}</time></th>
                     @endforeach
+                    <th scope="col">{{ $copy['columns']['actions'] }}</th>
                 </tr></thead>
                 <tbody data-payment-rows></tbody>
             </table>
@@ -74,10 +83,17 @@
     <dialog class="flt-dialog payment-collection-detail" aria-labelledby="payment-collection-detail-title">
         <form method="dialog">
             <header><h3 id="payment-collection-detail-title"></h3><button type="submit" class="flt-icon-close" aria-label="{{ $list['close'] }}">×</button></header>
-            <div class="flt-dialog-content" data-payment-detail></div>
+            <div class="flt-dialog-content">
+                <div class="payment-period-controls" role="group" aria-label="{{ $copy['day'] }}">
+                    @foreach ($days as $period => $date)
+                        <button type="button" class="flt-btn" data-payment-period="{{ $period }}" aria-pressed="false">{{ $copy['periods'][$period] }} {{ $date }}</button>
+                    @endforeach
+                </div>
+                <div data-payment-detail></div>
+            </div>
             <footer><button type="submit" class="flt-btn">{{ $list['close'] }}</button></footer>
         </form>
     </dialog>
 </div>
-<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261207-1">
-<script src="{{ asset('js/payment-collection.js') }}?v=20261207-1"></script>
+<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261208-1">
+<script src="{{ asset('js/payment-collection.js') }}?v=20261208-1"></script>

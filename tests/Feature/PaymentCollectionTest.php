@@ -120,12 +120,47 @@ final class PaymentCollectionTest extends TestCase
     {
         $endpoint = route(config('admin.route.prefix').'.configuration.payment-collection');
         $view = view('admin.configuration.payment-collection', [
-            'projects' => collect(), 'channels' => collect(), 'day' => '2026-12-07', 'today' => '2026-12-07',
+            'projects' => collect(), 'channels' => collect(), 'days' => ['today' => '2026-12-07', 'yesterday' => '2026-12-06'],
         ])->render();
         $this->assertStringContainsString('data-payment-collection', $view);
         $this->assertStringContainsString($endpoint, $view);
         $this->assertStringContainsString('data-payment-all', $view);
         $this->assertStringContainsString('data-payment-jump', $view);
+        $this->assertStringContainsString('data-payment-summary="today"', $view);
+        $this->assertStringContainsString('data-payment-summary="yesterday"', $view);
+    }
+
+    public function test_dashboard_keeps_today_and_yesterday_on_the_same_project_without_reusing_an_older_snapshot(): void
+    {
+        $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot())->assertOk();
+        $this->postJson(self::URL, $this->snapshot([
+            'stat_date' => '2026-12-06', 'covered_until' => '2026-12-06 23:59:59',
+            'totals' => ['total_orders' => 0, 'success_orders' => 0, 'rate_orders' => 0], 'details' => [],
+        ]))->assertOk();
+        $this->postJson(self::URL, $this->snapshot([
+            'project_key' => 'older-project', 'stat_date' => '2026-12-05', 'covered_until' => '2026-12-05 23:59:59',
+        ]))->assertOk();
+
+        $content = new class extends Content
+        {
+            public $view;
+
+            public function body($content)
+            {
+                $this->view = $content;
+
+                return $this;
+            }
+        };
+        (new DashboardController)->index(Request::create('/configuration/payment-collection'), $content);
+        $data = $content->view->getData();
+        $projects = $data['projects']->keyBy('key');
+        $this->assertSame(['today' => '2026-12-07', 'yesterday' => '2026-12-06'], $data['days']);
+        $this->assertSame(20, $projects['sample-project']['periods']['today']['total']);
+        $this->assertSame(0, $projects['sample-project']['periods']['yesterday']['total']);
+        $this->assertSame('fresh', $projects['sample-project']['periods']['yesterday']['status']);
+        $this->assertNull($projects['older-project']['periods']['yesterday']['total']);
+        $this->assertSame('uncollected', $projects['older-project']['periods']['yesterday']['status']);
     }
 
     public function test_menu_migration_adds_only_the_payment_collection_entry_to_configuration_center(): void

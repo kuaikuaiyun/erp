@@ -1,15 +1,74 @@
-.payment-collection .flt-stat-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+.payment-collection .payment-summary {
+    margin-bottom: 20px;
+}
+.payment-collection .payment-day-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(350px, 100%), 1fr));
+    gap: 14px;
+}
+.payment-collection .payment-day-card {
+    padding: 14px 16px;
+}
+.payment-collection .payment-heading,
+.payment-collection .payment-period-note,
+.payment-collection .payment-period-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.payment-collection .payment-heading {
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+.payment-collection .payment-heading span,
+.payment-collection time,
+.payment-collection .payment-summary-scope,
+.payment-collection .payment-period-note {
+    color: #577184;
+    font-size: 12px;
+}
+.payment-collection .payment-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0 0 10px;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+}
+.payment-collection .payment-metrics dt {
+    color: #577184;
+    font-weight: 400;
+    font-size: 12px;
+}
+.payment-collection .payment-metrics dd {
+    color: #24455b;
+    margin: 3px 0 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.payment-collection .payment-day-card dd {
+    font-size: 19px;
 }
 .payment-collection .flt-table-scroll table {
-    min-width: 990px;
+    min-width: 820px;
     table-layout: auto;
 }
 .payment-collection .flt-table-scroll thead th:not(.flt-check) {
     width: auto;
 }
+.payment-collection .flt-table-scroll thead th:nth-child(2) {
+    min-width: 130px;
+}
+.payment-collection .payment-period-cell {
+    min-width: 264px;
+    text-align: left;
+}
+.payment-collection .flt-table-scroll thead time {
+    margin-left: 4px;
+}
 .payment-collection .payment-collection-detail {
-    width: min(720px, 92vw);
+    width: min(800px, 92vw);
 }
 .payment-collection .payment-collection-detail table {
     min-width: 480px;
@@ -21,4 +80,17 @@
 }
 .payment-collection .payment-collection-detail .flt-dialog-content {
     overflow: auto;
+}
+.payment-collection .payment-period-controls,
+.payment-collection .payment-detail-group {
+    margin-bottom: 14px;
+}
+.payment-collection .payment-detail-group h4 {
+    font-size: 14px;
+    margin: 14px 0 6px;
+}
+@media (max-width: 440px) {
+    .payment-collection .payment-day-card .payment-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
