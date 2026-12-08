@@ -14,6 +14,7 @@ use App\Models\OperationAiProductReferenceVideo;
 use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Aikaipin\AikaipinProductLibraryStorageService;
+use App\Portals\Operation\AiProductShoplinePublisher;
 use App\Portals\Operation\AiProductShopifyPublisher;
 use App\Portals\ProductRequests\ProductRequestAccessService;
 use App\Services\AiProductListingPushService;
@@ -43,6 +44,7 @@ class OperationAiProductLibraryController extends Controller
         private readonly PortalEntryController $portalEntries,
         private readonly ProductRequestAccessService $access,
         private readonly AiProductShopifyPublisher $shopifyPublisher,
+        private readonly AiProductShoplinePublisher $shoplinePublisher,
         private readonly AiProductListingPushService $listingPush,
         private readonly AiProductPlacementTrackingService $placementTracking,
         private readonly OperatorMaterialVideoNotificationService $materialVideoNotifications,
@@ -804,10 +806,13 @@ class OperationAiProductLibraryController extends Controller
         }
         $product->load('productPages');
         $defaultPage = $product->productPages->first();
+        $platform = $this->productPlatform($product);
 
         return view('portals.operation.ai-product-library.publish-form', [
             'product' => $product,
-            'stores' => $this->publishableStores($context['user']),
+            'platform' => $platform,
+            'platformLabel' => $platform === 'shopline' ? 'Shopline' : 'Shopify',
+            'stores' => $this->publishableStores($context['user'], $platform),
             'skus' => $product->skuValues(),
             'productPages' => $product->productPages,
             'shopifyData' => $defaultPage?->shopifyData() ?? $product->shopifyData(),
@@ -821,6 +826,7 @@ class OperationAiProductLibraryController extends Controller
             return $context;
         }
         $user = $context['user'];
+        $platform = $this->productPlatform($product);
 
         $data = $request->validate([
             'store_ids' => ['required', 'array', 'min:1', 'max:6'],
@@ -832,7 +838,7 @@ class OperationAiProductLibraryController extends Controller
             'status' => ['required', 'in:DRAFT,ACTIVE'],
         ]);
         $requestedStoreIds = collect($data['store_ids'])->map(fn ($id): int => (int) $id)->unique()->values();
-        $stores = $this->publishableStores($user)
+        $stores = $this->publishableStores($user, $platform)
             ->whereIn('id', $requestedStoreIds->all())
             ->keyBy(fn (AssistantDomainStore $store): int => (int) $store->getKey());
         abort_unless($stores->count() === $requestedStoreIds->count(), 422, '部分店铺不属于当前可上架范围，请刷新后重新选择。');
@@ -856,6 +862,7 @@ class OperationAiProductLibraryController extends Controller
                 'aikaipin_product_id' => $product->getKey(),
                 'aikaipin_product_page_id' => $productPage?->getKey(),
                 'assistant_domain_store_id' => $store->getKey(),
+                'platform' => $platform,
                 'published_by' => $user->getKey(),
                 'published_by_name' => $user->name ?: $user->username,
                 'status' => 'processing',
@@ -865,7 +872,8 @@ class OperationAiProductLibraryController extends Controller
             ]);
 
             try {
-                $result = $this->shopifyPublisher->publish(
+                $publisher = $platform === 'shopline' ? $this->shoplinePublisher : $this->shopifyPublisher;
+                $result = $publisher->publish(
                     $product,
                     $store,
                     $user,
@@ -879,13 +887,17 @@ class OperationAiProductLibraryController extends Controller
                 $variantGid = (string) data_get($result, 'variant.id');
                 $numericProductId = Str::afterLast($productGid, '/');
                 $shopDomain = (string) ($store->shopifyConnection()->value('shop_domain') ?: $store->domain);
+                $adminUrl = $platform === 'shopline'
+                    ? (string) ($result['admin_url'] ?? '')
+                    : ($shopDomain !== '' && $numericProductId !== '' ? 'https://'.$shopDomain.'/admin/products/'.$numericProductId : null);
                 $publication->update([
                     'status' => 'success',
-                    'shopify_product_id' => $productGid,
-                    'shopify_variant_id' => $variantGid,
-                    'shopify_admin_url' => $shopDomain !== '' && $numericProductId !== ''
-                        ? 'https://'.$shopDomain.'/admin/products/'.$numericProductId
-                        : null,
+                    'external_product_id' => $productGid,
+                    'external_variant_id' => $variantGid ?: null,
+                    'platform_admin_url' => $adminUrl ?: null,
+                    'shopify_product_id' => $platform === 'shopify' ? $productGid : null,
+                    'shopify_variant_id' => $platform === 'shopify' ? $variantGid : null,
+                    'shopify_admin_url' => $platform === 'shopify' ? $adminUrl : null,
                     'response_payload' => $result['responses'],
                     'published_at' => now(),
                 ]);
@@ -1372,11 +1384,19 @@ class OperationAiProductLibraryController extends Controller
             ->all();
     }
 
-    private function publishableStores(AdminUser $user): Collection
+    private function productPlatform(AikaipinProduct $product): string
+    {
+        $platform = strtolower(trim((string) $product->source_platform));
+        abort_unless(in_array($platform, ['shopify', 'shopline'], true), 422, '当前产品未设置有效的建站系统类型。');
+
+        return $platform;
+    }
+
+    private function publishableStores(AdminUser $user, string $platform): Collection
     {
         $query = AssistantDomainStore::query()
             ->with(['ownerUser:id,name,username', 'shopifyConnection'])
-            ->where('site_builder', 'shopify')
+            ->whereRaw('LOWER(TRIM(site_builder)) = ?', [$platform])
             ->where('shop_status', AssistantDomainStore::SHOP_STATUS_IN_USE);
 
         if ($user->isAdministrator()) {
