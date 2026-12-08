@@ -105,6 +105,18 @@ class LogisticsOrderPaymentReferenceService
         return $this->ordersForReference($referenceNumber)->count() > 1;
     }
 
+    /** @return Collection<int, LogisticsOrder> */
+    public function ordersForGatewayOrderId(string $gatewayOrderId): Collection
+    {
+        return LogisticsOrder::query()
+            ->where(function (Builder $query) use ($gatewayOrderId): void {
+                $query->where('payment_gateway_order_id', $gatewayOrderId)
+                    ->orWhereHas('paymentReferences', fn (Builder $references) => $references->where('gateway_order_id', $gatewayOrderId));
+            })
+            ->limit(2)
+            ->get();
+    }
+
     /** @return Collection<int, LogisticsOrderPaymentReference> */
     public function referencesForOrder(LogisticsOrder $order): Collection
     {

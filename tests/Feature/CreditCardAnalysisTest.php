@@ -6,8 +6,10 @@ use App\Models\{AdminUser,AssistantDomainStore,LogisticsOrder,LogisticsOrderItem
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Logistics\{CreditCardAnalysisService,CreditCardAnalysisExportService};
 use App\Portals\Logistics\Http\Controllers\CreditCardAnalysisController;
+use App\Portals\Logistics\LogisticsRefundImportService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\{Blade,DB,Http,Schema};
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
@@ -191,6 +193,59 @@ class CreditCardAnalysisTest extends TestCase
         self::assertSame('8.5000',$r->refund_amount_usd); self::assertSame('取消部分商品',$r->refund_reason);
         self::assertTrue($r->subscription_cancelled); self::assertEquals($first,$r->first_handled_at);
         self::assertCount(1,$r->operations); self::assertSame('已经处理',app(CreditCardAnalysisService::class)->latestNote($r));
+    }
+
+    public function test_apple_pay_import_updates_only_existing_refund_reasons_by_gateway_order_id(): void
+    {
+        Schema::create('logistics_order_payment_references', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('logistics_order_id');
+            $table->string('reference_number');
+            $table->string('gateway_order_id')->nullable();
+        });
+        LogisticsOrder::query()->whereKey(1)->update(['payment_gateway_order_id' => 'MAIN-APPLE']);
+        DB::table('logistics_order_payment_references')->insert([
+            ['logistics_order_id' => 1, 'reference_number' => 'BILL-MAIN', 'gateway_order_id' => 'MAIN-APPLE'],
+            ['logistics_order_id' => 1, 'reference_number' => 'BILL-UPSELL', 'gateway_order_id' => 'ADD-APPLE'],
+            ['logistics_order_id' => 1, 'reference_number' => 'BILL-SHARED-1', 'gateway_order_id' => 'SHARED-APPLE'],
+            ['logistics_order_id' => 2, 'reference_number' => 'BILL-SHARED-2', 'gateway_order_id' => 'SHARED-APPLE'],
+        ]);
+        $main = $this->record('质量问题', ['bill_number' => 'BILL-MAIN', 'refund_reference' => 'REF-MAIN']);
+        $upsell = $this->record('质量问题', ['bill_number' => 'BILL-UPSELL', 'refund_reference' => 'REF-ADD']);
+        $other = $this->record('质量问题', ['logistics_order_id' => 2, 'refund_reference' => 'REF-ELSEWHERE']);
+        $this->record('质量问题', ['refund_reference' => 'REF-DUPLICATE']);
+        $this->record('部分补偿', ['refund_reference' => 'REF-DUPLICATE']);
+
+        $csv = implode("\n", [
+            '支付方式,对应编号,退款流水号,原因,金额,发生时间',
+            'ap_pay,MAIN-APPLE,REF-MAIN,取消订单,,',
+            'ap_pay,ADD-APPLE,REF-ADD,取消加购,999,2026-12-08 11:00:00',
+            'ap_pay,BILL-UPSELL,REF-ADD,取消订单,,',
+            'ap_pay,SHARED-APPLE,REF-MAIN,取消订单,,',
+            'ap_pay,MAIN-APPLE,REF-ELSEWHERE,取消订单,,',
+            'ap_pay,MAIN-APPLE,REF-DUPLICATE,取消订单,,',
+            'ap_pay,MAIN-APPLE,,取消订单,,',
+            'ap_pay,MAIN-APPLE,REF-MAIN,无效原因,,',
+        ]);
+        $summary = app(LogisticsRefundImportService::class)->import(
+            UploadedFile::fake()->createWithContent('apple-pay.csv', $csv),
+            $this->context['user'],
+        );
+
+        self::assertSame(2, $summary['ap_pay_updated']);
+        self::assertSame(0, $summary['credit_card_added']);
+        self::assertSame(0, $summary['credit_card_updated']);
+        self::assertSame(6, $summary['invalid']);
+        self::assertSame(['对应编号', '对应编号', '退款流水号', '退款流水号', '退款流水号', '原因'], array_column($summary['errors'], 'field'));
+        self::assertSame([4, 5, 6, 7, 8, 9], array_column($summary['errors'], 'row'));
+        self::assertSame(5, LogisticsCreditCardRefund::query()->count());
+        self::assertSame('取消订单', $main->fresh()->refund_reason);
+        $updated = $upsell->fresh();
+        self::assertSame('取消加购', $updated->refund_reason);
+        self::assertSame($upsell->refund_amount_usd, $updated->refund_amount_usd);
+        self::assertSame($upsell->getRawOriginal('occurred_at'), $updated->getRawOriginal('occurred_at'));
+        self::assertSame('BILL-UPSELL', $updated->bill_number);
+        self::assertSame('质量问题', $other->fresh()->refund_reason);
     }
 
     public function test_all_new_routes_use_the_same_menu_authorization_boundary(): void

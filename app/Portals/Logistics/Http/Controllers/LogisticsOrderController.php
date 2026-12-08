@@ -685,6 +685,7 @@ class LogisticsOrderController extends Controller
             'paypal_updated' => $summary['paypal_updated'],
             'credit_card_added' => $summary['credit_card_added'],
             'credit_card_updated' => $summary['credit_card_updated'],
+            'ap_pay_updated' => $summary['ap_pay_updated'],
             'invalid' => $summary['invalid'],
         ]);
         $redirect = $this->indexRedirect($request)->with($summary['invalid'] > 0 ? 'error' : 'success', $message);
@@ -1206,7 +1207,10 @@ class LogisticsOrderController extends Controller
             $value = $this->contains((string) $filters['bill_number']);
             $query->where(function (Builder $billNumbers) use ($value): void {
                 $billNumbers->where('bill_number', 'like', $value)
-                    ->orWhereHas('paymentReferences', fn (Builder $references) => $references->where('reference_number', 'like', $value));
+                    ->orWhere('payment_gateway_order_id', 'like', $value)
+                    ->orWhereHas('paymentReferences', fn (Builder $references) => $references
+                        ->where(fn (Builder $numbers) => $numbers->where('reference_number', 'like', $value)
+                            ->orWhere('gateway_order_id', 'like', $value)));
             });
         }
 

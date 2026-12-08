@@ -27,7 +27,7 @@ class LogisticsRefundImportService
     ];
 
     /**
-     * @return array{rows:int,paypal_updated:int,credit_card_added:int,credit_card_updated:int,invalid:int,errors:list<array<string,mixed>>}
+     * @return array{rows:int,paypal_updated:int,credit_card_added:int,credit_card_updated:int,ap_pay_updated:int,invalid:int,errors:list<array<string,mixed>>}
      */
     public function import(UploadedFile $file, AdminUser $actor): array
     {
@@ -50,6 +50,7 @@ class LogisticsRefundImportService
             'paypal_updated' => 0,
             'credit_card_added' => 0,
             'credit_card_updated' => 0,
+            'ap_pay_updated' => 0,
             'invalid' => 0,
             'errors' => [],
         ];
@@ -65,6 +66,12 @@ class LogisticsRefundImportService
                 if ($data['payment_method'] === 'paypal') {
                     $this->updatePayPalRefund($data, $actor);
                     $summary['paypal_updated']++;
+                    continue;
+                }
+
+                if ($data['payment_method'] === 'ap_pay') {
+                    $this->updateApplePayRefundReason($data, $actor);
+                    $summary['ap_pay_updated']++;
                     continue;
                 }
 
@@ -93,6 +100,40 @@ class LogisticsRefundImportService
         }
 
         return $summary;
+    }
+
+    /** @param array<string,mixed> $data */
+    private function updateApplePayRefundReason(array $data, AdminUser $actor): void
+    {
+        (new LogisticsCreditCardRefund())->getConnection()->transaction(function () use ($data, $actor): void {
+            $orders = $this->paymentReferences->ordersForGatewayOrderId($data['reference_number']);
+            if ($orders->isEmpty()) {
+                throw new RefundImportRowException('reference_number', 'ap_pay_order_not_found');
+            }
+            if ($orders->count() > 1) {
+                throw new RefundImportRowException('reference_number', 'ap_pay_order_ambiguous');
+            }
+
+            $refunds = LogisticsCreditCardRefund::query()
+                ->where('logistics_order_id', $orders->first()->getKey())
+                ->where('refund_reference', $data['refund_reference'])
+                ->limit(2)
+                ->lockForUpdate()
+                ->get();
+            if ($refunds->isEmpty()) {
+                throw new RefundImportRowException('refund_reference', 'ap_pay_refund_not_found');
+            }
+            if ($refunds->count() > 1) {
+                throw new RefundImportRowException('refund_reference', 'ap_pay_refund_ambiguous');
+            }
+
+            $refunds->first()->fill([
+                'refund_reason' => $data['refund_reason'],
+                'last_updated_by' => $actor->getKey(),
+                'last_updated_by_name' => $actor->name,
+                'last_imported_at' => now(),
+            ])->save();
+        }, 3);
     }
 
     /** @param array<string,mixed> $data */
@@ -207,7 +248,10 @@ class LogisticsRefundImportService
         }
 
         $refundReference = $this->nullableText($row[$columns['refund_reference']] ?? null);
-        $amount = $this->nullableAmount($row[$columns['refund_amount_usd']] ?? null);
+        $amount = $paymentMethod === 'ap_pay' ? null : $this->nullableAmount($row[$columns['refund_amount_usd']] ?? null);
+        if ($paymentMethod === 'ap_pay' && $refundReference === null) {
+            throw new RefundImportRowException('refund_reference', 'ap_pay_refund_reference_required');
+        }
         if ($paymentMethod === 'credit_card') {
             if ($refundReference === null) {
                 throw new RefundImportRowException('refund_reference', 'credit_card_reference_required');
@@ -221,14 +265,14 @@ class LogisticsRefundImportService
         $occurredAt = $paymentMethod === 'credit_card'
             ? $this->nullableOccurredAt($row[$columns['occurred_at']] ?? null)
             : null;
-        if ($paymentMethod === 'credit_card') {
+        if ($paymentMethod !== 'paypal') {
             $refundReason = LogisticsCreditCardRefundReason::canonical($refundReason);
             if ($refundReason === null) {
-                throw new RefundImportRowException('refund_reason', 'credit_card_reason_invalid');
+                throw new RefundImportRowException('refund_reason', $paymentMethod.'_reason_invalid');
             }
-            if ($occurredAt === null) {
-                throw new RefundImportRowException('occurred_at', 'credit_card_occurred_at_required');
-            }
+        }
+        if ($paymentMethod === 'credit_card' && $occurredAt === null) {
+            throw new RefundImportRowException('occurred_at', 'credit_card_occurred_at_required');
         }
 
         return [
@@ -248,6 +292,7 @@ class LogisticsRefundImportService
         return match ($value) {
             'paypal' => 'paypal',
             'credit_card', 'credit card', '信用卡' => 'credit_card',
+            'ap_pay' => 'ap_pay',
             default => null,
         };
     }

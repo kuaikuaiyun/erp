@@ -147,7 +147,7 @@ class LogisticsOrderSpreadsheetService
                 __('logistics.refund_import.headers.refund_reference'),
                 __('logistics.refund_import.headers.refund_reason'),
                 __('logistics.refund_import.headers.refund_amount_usd'),
-                '发生时间',
+                __('logistics.refund_import.headers.occurred_at'),
             ];
             $widths = [16, 28, 28, 36, 16, 22];
 
@@ -189,7 +189,7 @@ class LogisticsOrderSpreadsheetService
                 [__('logistics.refund_import.headers.refund_reference'), __('logistics.refund_import.template.refund_reference')],
                 [__('logistics.refund_import.headers.refund_reason'), __('logistics.refund_import.template.refund_reason')],
                 [__('logistics.refund_import.headers.refund_amount_usd'), __('logistics.refund_import.template.refund_amount_usd')],
-                ['发生时间', __('logistics.refund_import.template.occurred_at')],
+                [__('logistics.refund_import.headers.occurred_at'), __('logistics.refund_import.template.occurred_at')],
                 [__('logistics.refund_import.template.overwrite_rule'), __('logistics.refund_import.template.overwrite_rule_description')],
             ];
             foreach ($instructionRows as $rowIndex => $row) {
