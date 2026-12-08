@@ -95,5 +95,5 @@
         </form>
     </dialog>
 </div>
-<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261208-2">
-<script src="{{ asset('js/payment-collection.js') }}?v=20261208-1"></script>
+<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261208-4">
+<script src="{{ asset('js/payment-collection.js') }}?v=20261208-4">

@@ -7,7 +7,9 @@ return [
     'api_disabled' => 'The upload endpoint has not been configured.',
     'unauthorized' => 'The upload credential is invalid.',
     'invalid_period' => 'The collection date or cutoff is invalid.',
+    'invalid_schedule' => 'The automatic collection interval or start time is invalid.',
     'invalid_counts' => 'The order count, successful order count, or denominator is invalid.',
+    'invalid_amounts' => 'Each amount entry must have a unique currency.',
     'batch_conflict' => 'The batch ID was already used for different content.',
     'project_conflict' => 'This project ID is assigned to another provider.',
     'day' => 'Date · Beijing time',
@@ -40,5 +42,7 @@ return [
         'project' => 'Project / channel', 'total' => 'Orders', 'success' => 'Successful orders', 'rate' => 'Success rate',
         'covered' => 'Covered through', 'received' => 'Last received', 'status' => 'Collection status', 'actions' => 'Actions',
         'site' => 'Detail', 'dimension' => 'Dimension', 'denominator' => 'Rate denominator',
+        'total_amount' => 'Total amount', 'success_amount' => 'Successful amount',
+        'average_order_value' => 'Average order value', 'reported_block_rate' => 'Interception rate',
     ],
 ];

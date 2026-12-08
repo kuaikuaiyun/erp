@@ -7,7 +7,9 @@ return [
     'api_disabled' => '回传接口尚未配置。',
     'unauthorized' => '回传凭证无效。',
     'invalid_period' => '采集日期或覆盖时间无效。',
+    'invalid_schedule' => '自动采集间隔或起始时间无效。',
     'invalid_counts' => '订单数、成功单数或有效分母无效。',
+    'invalid_amounts' => '同一条金额明细内的币种不能重复。',
     'batch_conflict' => '批次编号已用于其他内容。',
     'project_conflict' => '此项目编号属于其他采集类型。',
     'day' => '统计日期 · 北京时间',
@@ -40,5 +42,7 @@ return [
         'project' => '项目 / 通道', 'total' => '订单数', 'success' => '成功单', 'rate' => '成功率',
         'covered' => '数据覆盖至', 'received' => '最近回传', 'status' => '采集状态', 'actions' => '操作',
         'site' => '明细项', 'dimension' => '维度', 'denominator' => '有效分母',
+        'total_amount' => '总金额', 'success_amount' => '成功金额',
+        'average_order_value' => '平均客单价', 'reported_block_rate' => '拦截率',
     ],
 ];

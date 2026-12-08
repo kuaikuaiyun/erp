@@ -26,6 +26,9 @@ final class PaymentCollectionTest extends TestCase
             'database.connections.sqlite.url' => null, 'payment_collection.token' => self::TOKEN,
         ]);
         (require database_path('migrations/2026_12_07_190000_create_payment_collection_tables.php'))->up();
+        (require database_path('migrations/2026_12_08_200000_create_payment_collection_schedules.php'))->up();
+        (require database_path('migrations/2026_12_08_210000_add_payment_collection_amounts.php'))->up();
+        (require database_path('migrations/2026_12_08_220000_add_payment_collection_interception_rate.php'))->up();
         CarbonImmutable::setTestNow('2026-12-07 10:00:00 UTC');
     }
 
@@ -130,6 +133,40 @@ final class PaymentCollectionTest extends TestCase
         $this->assertStringContainsString('data-payment-summary="yesterday"', $view);
     }
 
+    public function test_amounts_keep_currency_and_precision_in_the_dashboard_and_details(): void
+    {
+        $amounts = [
+            ['currency' => 'GBP', 'total_amount' => '80.00', 'success_amount' => '55.20', 'success_orders' => 2],
+            ['currency' => 'USD', 'total_amount' => '130.40', 'success_amount' => '100.01', 'success_orders' => 10],
+        ];
+        $payload = $this->snapshot();
+        $this->withToken(self::TOKEN)->postJson(self::URL, $payload)->assertOk();
+        $this->assertSame([], $this->dashboardData()['projects']->first()['periods']['today']['amounts']);
+        $this->assertNull($this->dashboardData()['projects']->first()['periods']['today']['reported_block_rate']);
+        $payload['batch_id'] = (string) Str::uuid();
+        $payload['attempted_at'] = '2026-12-07T09:40:00.000000Z';
+        $payload['totals']['amounts'] = $amounts;
+        $payload['totals']['reported_block_rate'] = '1.2500';
+        $payload['details'][0]['amounts'] = [$amounts[1]];
+        $payload['details'][0]['reported_block_rate'] = 0;
+        $bad = $payload;
+        $bad['totals']['amounts'][] = $amounts[0];
+        $this->postJson(self::URL, $bad)->assertUnprocessable();
+        $this->postJson(self::URL, $payload)->assertOk()->assertJsonPath('result', 'updated');
+        $this->postJson(self::URL, $payload)->assertOk()->assertJsonPath('result', 'duplicate');
+        $project = $this->dashboardData()['projects']->first();
+        $this->assertSame($amounts, $project['periods']['today']['amounts']);
+        $this->assertSame(1.25, (float) $project['periods']['today']['reported_block_rate']);
+        $this->assertSame([], $project['periods']['yesterday']['amounts']);
+
+        $request = Request::create('/configuration/payment-collection', 'GET', ['detail' => $project['periods']['today']['id']]);
+        $details = (new DashboardController)->index($request, new Content)->getData(true);
+        $this->assertSame([$amounts[1]], $details[0]['amounts']);
+        $this->assertNotNull($details[0]['reported_block_rate']);
+        $this->assertSame(0.0, (float) $details[0]['reported_block_rate']);
+        $this->assertDatabaseCount('payment_collection_daily', 1);
+    }
+
     public function test_dashboard_keeps_today_and_yesterday_on_the_same_project_without_reusing_an_older_snapshot(): void
     {
         $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot())->assertOk();
@@ -141,6 +178,47 @@ final class PaymentCollectionTest extends TestCase
             'project_key' => 'older-project', 'stat_date' => '2026-12-05', 'covered_until' => '2026-12-05 23:59:59',
         ]))->assertOk();
 
+        $data = $this->dashboardData();
+        $projects = $data['projects']->keyBy('key');
+        $this->assertSame(['today' => '2026-12-07', 'yesterday' => '2026-12-06'], $data['days']);
+        $this->assertSame(20, $projects['sample-project']['periods']['today']['total']);
+        $this->assertSame(0, $projects['sample-project']['periods']['yesterday']['total']);
+        $this->assertSame('fresh', $projects['sample-project']['periods']['yesterday']['status']);
+        $this->assertNull($projects['older-project']['periods']['yesterday']['total']);
+        $this->assertSame('uncollected', $projects['older-project']['periods']['yesterday']['status']);
+    }
+
+    public function test_dashboard_respects_project_schedule_and_ignores_older_schedule_updates(): void
+    {
+        $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot([
+            'covered_until' => '2026-12-07 16:00:00',
+        ]))->assertOk();
+        $this->assertSame('stale', $this->dashboardData()['projects']->first()['periods']['today']['status']);
+
+        $schedule = [
+            'status' => 'schedule', 'project_keys' => ['sample-project'],
+            'configured_at' => '2026-12-07T07:45:00.000000Z', 'interval_minutes' => 120,
+            'anchor_at' => CarbonImmutable::parse('2026-12-07 08:00:00', 'UTC')->timestamp,
+        ];
+        $this->postJson(self::URL, $schedule)->assertOk();
+        $this->postJson(self::URL, array_replace($schedule, ['interval_minutes' => 45]))->assertUnprocessable();
+        $this->postJson(self::URL, array_replace($schedule, [
+            'interval_minutes' => null, 'anchor_at' => null, 'configured_at' => '2026-12-07T07:30:00.000000Z',
+        ]))->assertOk();
+        $this->assertDatabaseHas('payment_collection_schedules', ['project_key' => 'sample-project', 'interval_minutes' => 120]);
+        $this->assertDatabaseCount('payment_collection_daily', 1);
+        $this->assertSame('fresh', $this->dashboardData()['projects']->first()['periods']['today']['status']);
+
+        CarbonImmutable::setTestNow('2026-12-07 10:06:00 UTC');
+        $this->assertSame('stale', $this->dashboardData()['projects']->first()['periods']['today']['status']);
+        $this->postJson(self::URL, array_replace($schedule, [
+            'interval_minutes' => null, 'anchor_at' => null, 'configured_at' => '2026-12-07T10:06:00.000000Z',
+        ]))->assertOk();
+        $this->assertSame('fresh', $this->dashboardData()['projects']->first()['periods']['today']['status']);
+    }
+
+    private function dashboardData(): array
+    {
         $content = new class extends Content
         {
             public $view;
@@ -153,14 +231,7 @@ final class PaymentCollectionTest extends TestCase
             }
         };
         (new DashboardController)->index(Request::create('/configuration/payment-collection'), $content);
-        $data = $content->view->getData();
-        $projects = $data['projects']->keyBy('key');
-        $this->assertSame(['today' => '2026-12-07', 'yesterday' => '2026-12-06'], $data['days']);
-        $this->assertSame(20, $projects['sample-project']['periods']['today']['total']);
-        $this->assertSame(0, $projects['sample-project']['periods']['yesterday']['total']);
-        $this->assertSame('fresh', $projects['sample-project']['periods']['yesterday']['status']);
-        $this->assertNull($projects['older-project']['periods']['yesterday']['total']);
-        $this->assertSame('uncollected', $projects['older-project']['periods']['yesterday']['status']);
+        return $content->view->getData();
     }
 
     public function test_menu_migration_adds_only_the_payment_collection_entry_to_configuration_center(): void
