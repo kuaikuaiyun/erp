@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\DepartmentChangeLog;
 use App\Models\DingTalkCompany;
 use App\Models\DingTalkCompanyGrant;
+use App\Portals\Assistant\AssistantStoreTeamService;
 use App\Services\AccountSpreadsheetService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -61,14 +62,18 @@ class AccountTransferService
             abort_unless($company, 403);
             $accounts = $this->authorization->accounts($actor, true)->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
             if ($accounts->count() !== count($ids)) throw ValidationException::withMessages(['account_ids' => __('asset_accounts.transfer.selection_error')]);
-            $changed = 0;
+            $changedAccountIds = [];
             foreach ($accounts as $account) {
                 if ((int) $account->company_id === $companyId) continue;
-                $before = $account->company_id; $account->company_id = $companyId; $account->save(); $changed++;
+                $before = $account->company_id;
+                $account->company_id = $companyId;
+                $account->save();
+                $changedAccountIds[] = $account->id;
                 DepartmentChangeLog::create(['actor_id' => $actor->id, 'department_id' => null, 'event' => 'hr_account_company_assigned',
                     'payload' => json_encode(['user_id' => $account->id, 'before_company_id' => $before, 'company_id' => $companyId])]);
             }
-            return ['count' => count($ids), 'changed' => $changed, 'message' => __('asset_accounts.saved')];
+            app(AssistantStoreTeamService::class)->syncForAccounts($changedAccountIds, $companyId, $actor);
+            return ['count' => count($ids), 'changed' => count($changedAccountIds), 'message' => __('asset_accounts.saved')];
         });
     }
 

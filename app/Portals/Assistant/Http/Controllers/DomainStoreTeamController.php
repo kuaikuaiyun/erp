@@ -5,9 +5,9 @@ namespace App\Portals\Assistant\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AssistantDomainStoreQuickOption;
 use App\Models\Department;
+use App\Models\DingTalkCompany;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
-use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\AssistantStoreTeamService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -20,7 +20,6 @@ final class DomainStoreTeamController extends Controller
     public function __construct(
         private readonly PortalEntryController $portals,
         private readonly AssistantPortalAuthorizationService $authorization,
-        private readonly AssistantStoreOwnerService $owners,
         private readonly AssistantStoreTeamService $teams,
     ) {}
 
@@ -54,7 +53,7 @@ final class DomainStoreTeamController extends Controller
         ]);
         $team = trim($data['team']);
         $mappings = $this->teams->mappings();
-        $teamNames = $this->teamNames($mappings);
+        $teamNames = $this->teamNames($mappings, $this->teams->legacyDepartmentMappings());
 
         if ($data['action'] === 'create') {
             $existing = $teamNames->first(fn (string $name) => mb_strtolower($name) === mb_strtolower($team));
@@ -64,20 +63,19 @@ final class DomainStoreTeamController extends Controller
                 __('assistant.domain_stores.team_mapping.team_ready', ['team' => $team]));
         }
 
-        $departmentIds = $this->owners->selectableScopeConfigurationDepartments()->pluck('id')->all();
+        $companyIds = $this->companies($mappings)->keys()->all();
         $selection = $request->validate([
             'team' => ['required', Rule::in($teamNames->all())],
-            'department_ids' => ['nullable', 'array'],
-            'department_ids.*' => ['required', 'integer', 'distinct', Rule::in($departmentIds)],
+            'company_ids' => ['nullable', 'array'],
+            'company_ids.*' => ['required', 'integer', 'distinct', Rule::in($companyIds)],
             'revision' => ['required_if:action,apply', 'nullable', 'string', 'size:64'],
         ]);
-        $selected = array_map('intval', $selection['department_ids'] ?? []);
+        $selected = array_map('intval', $selection['company_ids'] ?? []);
         sort($selected);
 
         if ($data['action'] === 'apply') {
-            // Mappings created before the team picker may not have a reusable name yet.
-            $this->rememberTeam($team);
             $updated = $this->teams->replaceTeam($team, $selected, $selection['revision'], $context['user']);
+            $this->rememberTeam($team);
             $message = __('assistant.domain_stores.team_mapping.saved', ['count' => $updated]);
             if ($request->ajax()) {
                 session()->flash('success', $message);
@@ -97,26 +95,33 @@ final class DomainStoreTeamController extends Controller
 
     private function settings(Collection $mappings, string $team, ?array $selected = null, ?array $preview = null): View
     {
-        $departments = $this->owners->selectableScopeConfigurationDepartments();
-        $departmentIds = $mappings->keys()
-            ->merge(($preview['unmapped'] ?? collect())->keys())
-            ->merge($departments->pluck('parent_id')->filter())
-            ->unique();
+        $companies = $this->companies($mappings);
+        $legacyMappings = $this->teams->legacyDepartmentMappings();
+        $missingCompanyIds = ($preview['unmapped'] ?? collect())->keys()->diff($companies->keys());
 
         return view('portals.assistant.domain-stores.team-mapping', [
             'mappings' => $mappings,
-            'departmentGroups' => $departments->groupBy('parent_id'),
-            'departmentNames' => Department::query()->whereKey($departmentIds->all())->pluck('name', 'id'),
-            'teamNames' => $this->teamNames($mappings),
+            'companies' => $companies,
+            'companyNames' => $companies->union(DingTalkCompany::withTrashed()->whereKey($missingCompanyIds->all())->pluck('name', 'id')),
+            'legacyMappings' => $legacyMappings,
+            'departmentNames' => Department::query()->whereKey($legacyMappings->keys()->all())->pluck('name', 'id'),
+            'teamNames' => $this->teamNames($mappings, $legacyMappings),
             'team' => $team,
             'selected' => $selected ?? $mappings->filter(fn (string $name) => $name === $team)->keys()->all(),
             'preview' => $preview,
         ]);
     }
 
-    private function teamNames(Collection $mappings): Collection
+    private function companies(Collection $mappings): Collection
     {
-        return $mappings->values()->merge(AssistantDomainStoreQuickOption::query()
+        return DingTalkCompany::withTrashed()
+            ->where(fn ($companies) => $companies->whereNull('deleted_at')->orWhereIn('id', $mappings->keys()->all()))
+            ->orderBy('name')->orderBy('id')->pluck('name', 'id');
+    }
+
+    private function teamNames(Collection $mappings, Collection $legacyMappings): Collection
+    {
+        return $mappings->values()->merge($legacyMappings->values())->merge(AssistantDomainStoreQuickOption::query()
             ->where('field', AssistantDomainStoreQuickOption::FIELD_TEAM)->pluck('value'))
             ->unique()->sort()->values();
     }

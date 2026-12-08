@@ -213,6 +213,15 @@ class LogisticsOrder extends Model
         };
     }
 
+    public function manualDeliveryStatusLabel(): string
+    {
+        return __(match (true) {
+            $this->manual_delivery_marked_at !== null => 'logistics.manual_delivery.label',
+            (bool) $this->manual_delivery_was_cancelled => 'logistics.manual_delivery.cancelled_label',
+            default => 'logistics.manual_delivery.unmarked',
+        });
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(LogisticsOrderItem::class, 'logistics_order_id');

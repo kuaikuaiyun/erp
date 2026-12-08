@@ -39,7 +39,7 @@ final class ReceiveSnapshotController
             'details' => 'present_if:status,success|prohibited_unless:status,success|array|list|max:3000',
             'details.*' => 'array:site,dimension,total_orders,success_orders,rate_orders,reported_rate',
             'details.*.site' => 'required|string|max:255',
-            'details.*.dimension' => ['required', Rule::in(['site', 'cardType', 'country'])],
+            'details.*.dimension' => ['required', Rule::in(['site', 'cardType', 'country', 'hppPaymentMethod'])],
             'details.*.total_orders' => 'required|integer|between:0,4294967295',
             'details.*.success_orders' => 'required|integer|between:0,4294967295',
             'details.*.rate_orders' => 'present|nullable|integer|between:0,4294967295',

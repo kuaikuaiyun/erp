@@ -14,15 +14,20 @@ class CreditCardAnalysisExportService
     {
         $fields = ['store_id','collection_account','refund_reference','bill_number','customer_email','shopify_order_number',
             'date','order_date','refund_amount','order_amount','category','reason','subscription_type','post_upsell','repurchase',
-            'subscription_cancelled','add_on_cancelled','logistics_status','shipped','tracking_number','tongtu_order_number',
+            'subscription_cancelled','add_on_cancelled','logistics_status','manual_delivery','shipped','tracking_number','tongtu_order_number',
             'sku','product_name','handled','first_handled_at','first_handled_by','latest_note','imported_at','imported_by'];
         return response()->streamDownload(function () use ($query,$fields): void {
             set_time_limit(0);
             $output = fopen('php://output','wb');
             try {
                 fwrite($output,"\xEF\xBB\xBF");
-                fputcsv($output,array_map(fn ($key) => __('credit_card_analysis.fields.'.$key),$fields));
-                $query->with(CreditCardAnalysisService::RELATIONS)->reorder()->chunkById(300,function ($records) use ($output): void {
+                fputcsv($output, array_map(fn ($key) => __($key === 'manual_delivery'
+                    ? 'logistics.manual_delivery.export_status'
+                    : 'credit_card_analysis.fields.'.$key), $fields));
+                $query->with(CreditCardAnalysisService::RELATIONS)
+                    ->with('order', fn ($order) => $order->select(explode(',', CreditCardAnalysisService::ORDER_COLUMNS))
+                        ->addSelect('manual_delivery_marked_at')->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled'))
+                    ->reorder()->chunkById(300, function ($records) use ($output): void {
                     foreach ($records as $record) {
                         $order = $record->order;
                         $items = $order?->items ?? collect();
@@ -32,7 +37,8 @@ class CreditCardAnalysisExportService
                             $this->date($record->occurred_at),$this->date($order?->order_created_at),$this->money($record->refund_amount_usd),$this->money($order?->paid_amount_usd),
                             __('credit_card_analysis.categories.'.$this->analysis->category($record->refund_reason)),$record->refund_reason,$order?->subscription_type,
                             $order ? $this->flag($order->is_add_on === '已加购') : '',$order ? $this->flag(filled($order->subscription_origin_order_id)) : '',
-                            $this->flag($record->subscription_cancelled),$this->flag($record->add_on_cancelled),$order?->logistics_status,$order ? $this->flag($shipped) : '',
+                            $this->flag($record->subscription_cancelled),$this->flag($record->add_on_cancelled),$order?->logistics_status,
+                            $order?->manualDeliveryStatusLabel() ?? __('logistics.manual_delivery.unmatched_order'), $order ? $this->flag($shipped) : '',
                             $order?->tracking_number,$order?->tongtu_order_number,$items->pluck('tongtu_sku')->filter()->unique()->implode(' | '),
                             $items->map(fn ($item) => $item->tongtu_product_name ?: $item->product_title)->filter()->unique()->implode(' | '),
                             __($record->first_handled_at ? 'credit_card_analysis.handled' : 'credit_card_analysis.unhandled'),

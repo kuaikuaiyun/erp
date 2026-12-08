@@ -29,7 +29,7 @@ return [
     'detail_empty' => 'This batch has no site-level details',
     'detail_error' => 'Could not load details. Close and try again.',
     'reported' => 'Provider reported',
-    'dimensions' => ['site' => 'Website', 'cardType' => 'Card type', 'country' => 'Country'],
+    'dimensions' => ['site' => 'Website', 'cardType' => 'Card type', 'country' => 'Country', 'hppPaymentMethod' => 'Payment method'],
     'statuses' => ['fresh' => 'Up to date', 'verification' => 'Verification needed', 'failed' => 'Collection failed', 'stale' => 'Awaiting update', 'uncollected' => 'Uncollected'],
     'columns' => [
         'project' => 'Project / channel', 'total' => 'Orders', 'success' => 'Successful orders', 'rate' => 'Success rate',

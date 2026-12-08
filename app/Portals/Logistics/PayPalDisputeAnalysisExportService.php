@@ -24,13 +24,18 @@ class PayPalDisputeAnalysisExportService
                 'PP账户', '事件ID', '交易ID', '客户邮箱', '发起日期', '首次处理日期', '下单日期',
                 '纠纷申诉金额', '申诉币种', '订单金额', '订单币种', '退款金额', '退款币种', '纠纷费',
                 '订阅/定期', 'PostUpsell', '是否复购单', '是否取消订阅', '是否取消加购',
-                '类型', '纠纷理由', '事件时物流状态', '事件时是否发货', '事件时物流单号', '当前物流状态', '当前是否发货', '当前物流单号', '通途订单号', '通途SKU', '中文品名',
+                '类型', '纠纷理由', '事件时物流状态', '事件时是否发货', '事件时物流单号', '当前物流状态',
+                __('logistics.manual_delivery.export_status'), '当前是否发货', '当前物流单号', '通途订单号', '通途SKU', '中文品名',
                 '解决方案', '状态', '首次操作人',
             ]);
 
             $disputes->with([
                 'account:id,account_name',
-                'order:id,buyer_email,subscription_type,subscription_origin_order_id,is_add_on,logistics_status,tracking_number,order_created_at,paid_amount_usd,tongtu_order_number',
+                'order' => fn ($order) => $order->select([
+                    'id', 'buyer_email', 'subscription_type', 'subscription_origin_order_id', 'is_add_on',
+                    'logistics_status', 'tracking_number', 'order_created_at', 'paid_amount_usd', 'tongtu_order_number',
+                    'manual_delivery_marked_at',
+                ])->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled'),
                 'order.items:id,logistics_order_id,tongtu_sku,tongtu_product_name,product_title',
                 'refundLinks.refund:id,refund_amount_usd,original_amount,currency_code',
             ])->orderBy('id')->chunkById(300, function ($rows) use ($output): void {
@@ -57,7 +62,8 @@ class PayPalDisputeAnalysisExportService
                         $this->text($order?->subscription_type), $order ? ($order->is_add_on === '已加购' ? '是' : '否') : '', $order ? (filled($order->subscription_origin_order_id) ? '是' : '否') : '',
                         $this->flag($dispute->subscription_cancelled), $this->flag($dispute->add_on_cancelled), $this->text($dispute->typeLabel()), $this->text($dispute->reasonLabel()),
                         $this->text($dispute->event_logistics_status), $dispute->event_logistics_captured_at ? ($dispute->event_shipped ? '是' : '否') : '', $this->text($dispute->event_tracking_number),
-                        $this->text($order?->logistics_status), $order ? ($shipped ? '是' : '否') : '', $this->text($order?->tracking_number), $this->text($order?->tongtu_order_number),
+                        $this->text($order?->logistics_status), $order?->manualDeliveryStatusLabel() ?? __('logistics.manual_delivery.unmatched_order'),
+                        $order ? ($shipped ? '是' : '否') : '', $this->text($order?->tracking_number), $this->text($order?->tongtu_order_number),
                         $this->text($items->pluck('tongtu_sku')->filter()->unique()->implode(' | ')), $this->text($items->map(fn ($item) => $item->tongtu_product_name ?: $item->product_title)->filter()->unique()->implode(' | ')),
                         $this->text($dispute->outcomeLabel()), $this->text($dispute->statusLabel()), $this->text($dispute->first_handled_by_name),
                     ]);

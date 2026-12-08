@@ -1452,11 +1452,12 @@ class DomainStoreController extends Controller
             ? $this->assignableOperationDepartments($user)
             : collect();
         $candidatesByDepartment = [];
+        $teamsByCompany = $departments->isEmpty() ? collect() : $this->storeTeams->mappings();
 
         foreach ($departments as $department) {
             $candidatesByDepartment[(int) $department->getKey()] = $this->storeOwners
                 ->eligibleUsersForOperationDepartment((int) $department->getKey())
-                ->map(static function (AdminUser $candidate): array {
+                ->map(static function (AdminUser $candidate) use ($teamsByCompany): array {
                     $departmentNames = $candidate->departments
                         ->pluck('name')
                         ->filter()
@@ -1469,6 +1470,7 @@ class DomainStoreController extends Controller
                         'name' => (string) ($candidate->name ?: $candidate->username),
                         'username' => (string) $candidate->username,
                         'departments' => $departmentNames,
+                        'team' => $candidate->company_id === null ? null : $teamsByCompany->get($candidate->company_id),
                     ];
                 })
                 ->values()
@@ -1521,9 +1523,8 @@ class DomainStoreController extends Controller
         return [
             'canAssignStoreOwner' => $canAssignStoreOwner,
             'ownerOperationDepartments' => $departments,
-            'teamByOperationDepartment' => $departments->isEmpty()
-                ? collect()
-                : $this->storeTeams->mappings()->only($departments->pluck('id')->all()),
+            'ownerTeam' => $ownerIsReserve ? null
+                : collect($candidatesByDepartment[$operationDepartmentId] ?? [])->firstWhere('id', $ownerUserId)['team'] ?? null,
             'ownerCandidatesByDepartment' => $candidatesByDepartment,
             'ownerOperationDepartmentId' => $operationDepartmentId,
             'ownerUserId' => $ownerUserId,

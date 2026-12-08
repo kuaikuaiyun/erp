@@ -5,6 +5,8 @@ namespace Tests\Feature;
 require_once __DIR__.'/DingTalkLoginTest.php';
 
 use App\Admin\Controllers\Organization\AccountController;
+use App\Models\AssistantDomainStore;
+use App\Models\AssistantDomainStoreChangeLog;
 use Encore\Admin\Facades\Admin;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -45,6 +47,40 @@ class AccountCompanyAssignmentTest extends TestCase
         try { app(AccountController::class)->assignCompany($request); self::fail('Missing account accepted'); }
         catch (ValidationException $e) { self::assertArrayHasKey('account_ids', $e->errors()); }
         self::assertNull($a->fresh()->company_id);
+    }
+
+    public function test_changing_company_syncs_only_the_selected_owners_stores_and_records_the_change(): void
+    {
+        foreach ([
+            '2026_09_30_000013_create_assistant_domain_store_tables.php',
+            '2026_10_20_000002_add_assistant_store_ownership.php',
+            '2026_12_08_000002_create_assistant_store_team_company_mappings.php',
+        ] as $migration) {
+            (require database_path('migrations/'.$migration))->up();
+        }
+
+        $actor = $this->account(true);
+        $owner = $this->account();
+        $otherOwner = $this->account();
+        $store = AssistantDomainStore::create([
+            'shop_name' => 'First shop', 'domain' => 'one.example.test', 'owner_user_id' => $owner->id, 'team' => ['Original team'],
+        ]);
+        $otherStore = AssistantDomainStore::create([
+            'shop_name' => 'Second shop', 'domain' => 'two.example.test', 'owner_user_id' => $otherOwner->id, 'team' => ['Original team'],
+        ]);
+        DB::table('assistant_store_team_company_mappings')->insert(['company_id' => $this->company->id, 'team' => 'Company team']);
+
+        $request = $this->browser();
+        Admin::guard()->login($actor);
+        $request->merge(['account_ids' => [$owner->id], 'company_id' => $this->company->id]);
+        app(AccountController::class)->assignCompany($request);
+
+        self::assertSame(['Company team'], $store->fresh()->team);
+        self::assertSame(['Original team'], $otherStore->fresh()->team);
+        self::assertSame($owner->id, $store->fresh()->owner_user_id);
+        $change = AssistantDomainStoreChangeLog::query()->sole();
+        self::assertSame($actor->id, $change->actor_id);
+        self::assertSame(['before' => ['Original team'], 'after' => ['Company team']], $change->changes['team']);
     }
 
     public function test_disabled_archived_and_nonexistent_targets_are_rejected(): void

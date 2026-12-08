@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\PaymentCollection\DashboardController;
 use Carbon\CarbonImmutable;
+use Encore\Admin\Layout\Content;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -88,6 +91,29 @@ final class PaymentCollectionTest extends TestCase
         $this->postJson(self::URL, $this->snapshot(['covered_until' => '2026-12-08 00:00:00']))->assertUnprocessable();
         $this->assertDatabaseHas('payment_collection_daily', ['status' => 'success', 'rate_orders' => 0]);
         $this->assertDatabaseCount('payment_collection_batches', 1);
+    }
+
+    public function test_fortunex_payment_method_is_accepted_and_exposed_with_its_own_dashboard_label(): void
+    {
+        $method = [
+            'site' => 'Wallet', 'dimension' => 'hppPaymentMethod',
+            'total_orders' => 20, 'success_orders' => 12, 'rate_orders' => 15,
+        ];
+        $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot([
+            'provider' => 'fortunex',
+            'details' => [array_replace($method, ['dimension' => 'invalid'])],
+        ]))->assertUnprocessable()->assertJsonValidationErrors('details.0.dimension');
+        $this->postJson(self::URL, $this->snapshot([
+            'provider' => 'fortunex', 'details' => [$method, array_replace($method, ['dimension' => 'cardType'])],
+        ]))->assertOk()->assertJsonPath('result', 'updated');
+
+        $id = DB::table('payment_collection_daily')->value('id');
+        $request = Request::create('/configuration/payment-collection', 'GET', ['detail' => $id]);
+        $details = (new DashboardController)->index($request, new Content)->getData(true);
+        $this->assertSame('hppPaymentMethod', $details[0]['dimension']);
+        $this->assertSame('cardType', $details[1]['dimension']);
+        $this->assertSame('支付方式', __('payment_collection.dimensions.hppPaymentMethod', [], 'zh-CN'));
+        $this->assertSame('Payment method', __('payment_collection.dimensions.hppPaymentMethod', [], 'en'));
     }
 
     public function test_dashboard_view_renders_in_the_default_locale(): void

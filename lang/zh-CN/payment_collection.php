@@ -29,7 +29,7 @@ return [
     'detail_empty' => '此批次暂无站点明细',
     'detail_error' => '加载明细失败，请关闭后重试。',
     'reported' => '通道报送',
-    'dimensions' => ['site' => '站点', 'cardType' => '卡种', 'country' => '国家'],
+    'dimensions' => ['site' => '站点', 'cardType' => '卡种', 'country' => '国家', 'hppPaymentMethod' => '支付方式'],
     'statuses' => ['fresh' => '已更新', 'verification' => '待验证', 'failed' => '采集失败', 'stale' => '待更新', 'uncollected' => '未采集'],
     'columns' => [
         'project' => '项目 / 通道', 'total' => '订单数', 'success' => '成功单', 'rate' => '成功率',

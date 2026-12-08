@@ -86,7 +86,7 @@
     modal.addEventListener('change', function (event) {
         if (event.target.matches('[data-team-mapping-picker]')) {
             load(event.target.value);
-        } else if (event.target.matches('[name="department_ids[]"]')) {
+        } else if (event.target.matches('[name="company_ids[]"]')) {
             body.querySelector('[data-team-mapping-preview]')?.remove();
         }
     });

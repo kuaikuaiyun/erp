@@ -8,6 +8,7 @@ use App\Admin\Grid\Displayers\OrganizationActions;
 use App\Models\AdminUser;
 use App\Models\Department;
 use App\Models\DingTalkCompany;
+use App\Portals\Assistant\AssistantStoreTeamService;
 use App\Services\DepartmentAuthorizationService;
 use App\Services\DepartmentOrganizationService;
 use Encore\Admin\Facades\Admin;
@@ -117,6 +118,10 @@ class AccountController extends Controller
             }
 
             $account->save();
+
+            if ($account->wasChanged('company_id')) {
+                app(AssistantStoreTeamService::class)->syncForAccounts([$account->id], $account->company_id, $this->administrator());
+            }
 
             if (!$account->isAdministrator()) {
                 $this->organization->syncAccountMemberships(
@@ -390,14 +395,15 @@ class AccountController extends Controller
             $company = DingTalkCompany::query()->assignable()->whereKey($data['company_id'])->lockForUpdate()->first();
             if (!$company) throw ValidationException::withMessages(['company_id'=>__('organization.accounts.company_invalid')]);
             $accounts = $this->assignmentAccounts($data['account_ids'], true);
-            $changed = 0;
+            $changedAccountIds = [];
             foreach ($accounts as $account) {
                 if ((int) $account->company_id === (int) $company->id) continue;
                 $account->company_id = $company->id;
                 $account->save();
-                $changed++;
+                $changedAccountIds[] = $account->id;
             }
-            return ['count'=>$accounts->count(), 'changed'=>$changed, 'company'=>$company->name,
+            app(AssistantStoreTeamService::class)->syncForAccounts($changedAccountIds, (int) $company->id, $this->administrator());
+            return ['count'=>$accounts->count(), 'changed'=>count($changedAccountIds), 'company'=>$company->name,
                 'account_ids'=>$accounts->pluck('id')->all()];
         }, 3);
         return response()->json($result + ['message'=>__('organization.company_assignment.saved', ['count'=>$result['count'], 'changed'=>$result['changed']])]);

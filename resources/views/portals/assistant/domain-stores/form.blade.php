@@ -16,7 +16,7 @@
         ? ''
         : ((bool) $emailBoundValue ? '1' : '0');
     $teamFallback = \App\Models\AssistantDomainStore::displayMultiValue($store->team) ?: $t('team_mapping.unassigned');
-    $displayTeam = $teamByOperationDepartment->get($ownerOperationDepartmentId) ?? $teamFallback;
+    $displayTeam = $ownerTeam ?? $teamFallback;
     $erpValues = $tagValues('erp');
     $domainCheckStoredStatus = (string) $value('domain_check_status', \App\Models\AssistantDomainStore::DOMAIN_CHECK_NOT_CHECKED);
     $domainCheckChoice = in_array($domainCheckStoredStatus, [
@@ -576,7 +576,7 @@
                                 <option value="">{{ $t('form.owner_department_choose') }}</option>
                                 <option value="reserve" @selected($ownerIsReserve ?? false)>{{ $t('form.owner_reserve') }}</option>
                                 @foreach ($ownerOperationDepartments as $department)
-                                    <option value="{{ $department->getKey() }}" data-store-team="{{ $teamByOperationDepartment->get((int) $department->getKey()) }}" @selected((int) $ownerOperationDepartmentId === (int) $department->getKey())>{{ str_repeat('-- ', (int) ($department->tree_depth ?? 0)) }}{{ $department->name }}</option>
+                                    <option value="{{ $department->getKey() }}" @selected((int) $ownerOperationDepartmentId === (int) $department->getKey())>{{ str_repeat('-- ', (int) ($department->tree_depth ?? 0)) }}{{ $department->name }}</option>
                                 @endforeach
                             </select>
                             @error('operation_department_id')<span class="help-block">{{ $message }}</span>@enderror
@@ -587,7 +587,7 @@
                                 <option value="">{{ ($ownerIsReserve ?? false) ? $t('form.owner_reserve') : $t('form.owner_user_placeholder') }}</option>
                                 @if ($ownerOperationDepartmentId !== null)
                                     @foreach (($ownerCandidatesByDepartment[$ownerOperationDepartmentId] ?? []) as $candidate)
-                                        <option value="{{ $candidate['id'] }}" @selected((int) $ownerUserId === (int) $candidate['id'])>
+                                        <option value="{{ $candidate['id'] }}" data-store-team="{{ $candidate['team'] }}" @selected((int) $ownerUserId === (int) $candidate['id'])>
                                             {{ $candidate['name'] }}@if ($candidate['username']) ({{ $candidate['username'] }})@endif @if ($candidate['departments']) - {{ $candidate['departments'] }}@endif
                                         </option>
                                     @endforeach
@@ -663,5 +663,5 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-domain-check-20261008-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-email-purchase-20261013-1.js?v=20261013-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261207-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261208-1"></script>
 @endpush

@@ -49,6 +49,7 @@ class AssistantFullDataAccessTest extends TestCase
         });
         Schema::create('admin_users', function (Blueprint $t): void {
             $t->id(); $t->string('name'); $t->string('username'); $t->timestamps();
+            $t->unsignedBigInteger('company_id')->nullable();
         });
         Schema::create('admin_role_users', function (Blueprint $t): void {
             $t->unsignedBigInteger('role_id'); $t->unsignedBigInteger('user_id'); $t->string('position');
@@ -169,7 +170,7 @@ class AssistantFullDataAccessTest extends TestCase
         foreach ([
             '2026_12_04_000003_create_assistant_store_department_permissions.php',
             '2026_12_04_000004_add_assign_owner_to_assistant_store_department_permissions.php',
-            '2026_12_07_000001_create_assistant_store_team_department_mappings.php',
+            '2026_12_08_000002_create_assistant_store_team_company_mappings.php',
         ] as $migrationFile) {
             (require database_path('migrations/'.$migrationFile))->up();
         }
@@ -191,10 +192,10 @@ class AssistantFullDataAccessTest extends TestCase
         self::assertSame([...$disabled, 'assign_owner' => true], $permissions->forUser($this->user));
 
         DB::table('admin_roles')->insert(['id' => 100, 'name' => 'Operations', 'slug' => 'ops-root']);
-        DB::table('assistant_store_team_department_mappings')->insert(['operation_department_id' => 100, 'team' => 'Team A']);
+        DB::table('assistant_store_team_company_mappings')->insert(['company_id' => 200, 'team' => 'Team A']);
         $department = Department::query()->findOrFail(100);
         $candidate = new AdminUser;
-        $candidate->forceFill(['name' => 'Operator', 'username' => 'operator'])->save();
+        $candidate->forceFill(['name' => 'Operator', 'username' => 'operator', 'company_id' => 200])->save();
         $candidate->setRelation('departments', collect([$department]));
 
         $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
@@ -232,10 +233,12 @@ class AssistantFullDataAccessTest extends TestCase
         $controller->edit(Request::create('/domain-stores/3/edit'), AssistantDomainStore::query()->findOrFail(3));
     }
 
-    public function test_team_mapping_previews_and_syncs_only_matching_current_store_departments(): void
+    public function test_team_mapping_previews_and_syncs_only_current_owners_of_matching_companies(): void
     {
         (require database_path('migrations/2026_12_07_000001_create_assistant_store_team_department_mappings.php'))->up();
+        (require database_path('migrations/2026_12_08_000002_create_assistant_store_team_company_mappings.php'))->up();
         Schema::table('assistant_domain_stores', function (Blueprint $table): void {
+            $table->unsignedBigInteger('owner_user_id')->nullable();
             $table->unsignedBigInteger('owner_operation_department_id')->nullable();
             $table->string('team')->nullable();
             $table->string('shop_name')->nullable();
@@ -248,21 +251,33 @@ class AssistantFullDataAccessTest extends TestCase
             $table->timestamps();
             $table->unique(['field', 'value']);
         });
-        DB::table('admin_roles')->insert([
-            ['id' => 130, 'name' => 'Operations', 'slug' => 'operations-parent', 'parent_id' => null],
-            ['id' => 100, 'name' => 'Operations A', 'slug' => 'operations-a', 'parent_id' => 130],
-            ['id' => 101, 'name' => 'Operations B', 'slug' => 'operations-b', 'parent_id' => 130],
+        Schema::create('dingtalk_companies', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->softDeletes();
+        });
+        DB::table('dingtalk_companies')->insert([
+            ['id' => 100, 'name' => 'Company A'],
+            ['id' => 101, 'name' => 'Company B'],
+            ['id' => 200, 'name' => 'Company C'],
         ]);
+        DB::table('admin_users')->insert([
+            ['id' => 10, 'name' => 'Operator A', 'username' => 'operator-a', 'company_id' => 100],
+            ['id' => 11, 'name' => 'Operator B', 'username' => 'operator-b', 'company_id' => 200],
+        ]);
+        DB::table('assistant_store_team_department_mappings')->insert(['operation_department_id' => 35, 'team' => 'Former team']);
         DB::table('assistant_domain_stores')->where('id', 1)->update([
-            'owner_operation_department_id' => 100, 'team' => json_encode(['Legacy A', 'Legacy B']),
+            'owner_user_id' => 10, 'owner_operation_department_id' => 35, 'team' => json_encode(['Legacy A', 'Legacy B']),
         ]);
         DB::table('assistant_domain_stores')->where('id', 2)->update([
-            'owner_operation_department_id' => 200, 'team' => json_encode(['Legacy C']),
+            'owner_user_id' => 11, 'owner_operation_department_id' => 35, 'team' => json_encode(['Legacy C']),
         ]);
-        DB::table('assistant_domain_stores')->where('id', 3)->update(['owner_operation_department_id' => 101]);
+        DB::table('assistant_domain_stores')->where('id', 3)->update([
+            'owner_user_id' => 10, 'owner_operation_department_id' => 13,
+        ]);
 
         $history = $this->mock(AssistantDomainStoreHistoryService::class);
-        $history->shouldReceive('recordUpdated')->twice();
+        $history->shouldReceive('recordUpdated')->times(3);
         $this->user->systemAdministrator = true;
         $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
             ->andReturn(['portal' => new Portal(['code' => 'zhuli']), 'user' => $this->user]);
@@ -276,13 +291,15 @@ class AssistantFullDataAccessTest extends TestCase
         self::assertTrue($teams->mappings()->isEmpty());
         $ajax = ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'];
         $settingsRequest = Request::create('/domain-stores/teams?team=Team%20A', 'GET', [], [], [], $ajax);
-        self::assertSame(['Team A'], $controller->index($settingsRequest)->getData()['teamNames']->all());
+        self::assertSame(['Former team', 'Team A'], $controller->index($settingsRequest)->getData()['teamNames']->all());
         self::assertSame([], $controller->index($settingsRequest)->getData()['selected']);
         $settings = $controller->index($settingsRequest)->getData();
-        self::assertSame([100, 101], $settings['departmentGroups'][130]->pluck('id')->all());
-        self::assertSame('Operations', $settings['departmentNames'][130]);
+        self::assertSame([100 => 'Company A', 101 => 'Company B', 200 => 'Company C'], $settings['companies']->all());
+        self::assertSame([35 => 'Former team'], $settings['legacyMappings']->all());
+        self::assertSame('Team A', $controller->index($settingsRequest)->getData()['team']);
+        self::assertStringContainsString('name="company_ids[]"', $controller->index($settingsRequest)->render());
 
-        $payload = ['team' => 'Team A', 'department_ids' => [100, 101]];
+        $payload = ['team' => 'Team A', 'company_ids' => [100, 101]];
         $previewRequest = Request::create('/domain-stores/teams', 'POST', [...$payload, 'action' => 'preview']);
         $preview = $controller->update($previewRequest)->getData()['preview'];
 
@@ -297,20 +314,35 @@ class AssistantFullDataAccessTest extends TestCase
         self::assertSame(['Legacy C'], AssistantDomainStore::query()->findOrFail(2)->team);
 
         $newStore = new AssistantDomainStore;
+        $newStore->owner_operation_department_id = 35;
         $teams->populate($newStore);
         self::assertSame([], $newStore->team);
-        $newStore->owner_operation_department_id = 101;
+        $newStore->owner_user_id = 10;
         $teams->populate($newStore);
         self::assertSame(['Team A'], $newStore->team);
 
-        DB::table('assistant_store_team_department_mappings')->insert(['operation_department_id' => 200, 'team' => 'Legacy team']);
+        DB::table('assistant_store_team_company_mappings')->insert(['company_id' => 200, 'team' => 'Legacy team']);
+        DB::transaction(function () use ($teams): void {
+            DB::table('admin_users')->where('id', 11)->update(['company_id' => 101]);
+            $teams->syncForAccounts([11], 101, $this->user);
+        });
+        self::assertSame(['Team A'], AssistantDomainStore::query()->findOrFail(2)->team);
+
         $removeRequest = Request::create('/domain-stores/teams', 'POST', [
-            'team' => 'Legacy team', 'action' => 'apply',
-            'revision' => $teams->revision($teams->mappings(), 'Legacy team', []),
+            'team' => 'Team A', 'action' => 'apply', 'company_ids' => [100],
+            'revision' => $teams->revision($teams->mappings(), 'Team A', [100]),
         ], [], [], $ajax);
         self::assertSame(['refresh' => true], $controller->update($removeRequest)->getData(true));
-        self::assertFalse($teams->mappings()->has(200));
-        self::assertTrue(DB::table('assistant_domain_store_quick_options')->where('field', 'team')->where('value', 'Legacy team')->exists());
+        self::assertFalse($teams->mappings()->has(101));
+        self::assertTrue(DB::table('assistant_domain_store_quick_options')->where('field', 'team')->where('value', 'Team A')->exists());
+        $store = AssistantDomainStore::query()->findOrFail(2);
+        $teams->sync($store, $this->user);
+        self::assertSame(['Team A'], $store->fresh()->team);
+        $teams->populate($newStore);
+        self::assertSame(['Team A'], $newStore->team);
+        $newStore->owner_user_id = 11;
+        $teams->populate($newStore);
+        self::assertSame([], $newStore->team);
 
         $this->user->systemAdministrator = false;
         $this->memberships([[35, 'manager']]);

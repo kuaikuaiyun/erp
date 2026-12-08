@@ -38,30 +38,21 @@
                 </select>
             </div>
             <div class="form-group">
-                <label for="store-team-departments">{{ $t('departments') }}</label>
+                <label for="store-team-companies">{{ $t('companies') }}</label>
                 @if ($team === '')
-                    <input id="store-team-departments" class="form-control" value="{{ $t('choose_team') }}" disabled>
+                    <input id="store-team-companies" class="form-control" value="{{ $t('choose_team') }}" disabled>
                 @else
-                    <select id="store-team-departments" name="department_ids[]" class="form-control" multiple data-filter-multiselect data-filter-tree
-                        data-placeholder="{{ $t('choose_departments') }}" data-search-placeholder="{{ $t('search_departments') }}"
+                    <select id="store-team-companies" name="company_ids[]" class="form-control" multiple data-filter-multiselect
+                        data-placeholder="{{ $t('choose_companies') }}" data-search-placeholder="{{ $t('search_companies') }}"
                         data-no-results="{{ __('frontend_list_template.no_options') }}" data-select-all-text="{{ __('frontend_list_template.select_all_options') }}"
                         data-clear-text="{{ __('frontend_list_template.clear_choice') }}">
-                        @foreach ($departmentGroups as $parentId => $departments)
-                            @if ($parentId !== '')
-                                <optgroup label="{{ $departmentNames[$parentId] ?? '#'.$parentId }}">
-                            @endif
-                            @foreach ($departments as $department)
-                                @php
-                                    $id = (int) $department->getKey();
-                                    $otherTeam = $mappings->has($id) && $mappings[$id] !== $team;
-                                @endphp
-                                <option value="{{ $id }}" @selected(in_array($id, $selected, true)) @disabled($otherTeam)>
-                                    {{ $department->name }}@if ($otherTeam) · {{ $t('bound_to_team', ['team' => $mappings[$id]]) }}@endif
-                                </option>
-                            @endforeach
-                            @if ($parentId !== '')
-                                </optgroup>
-                            @endif
+                        @foreach ($companies as $id => $name)
+                            @php
+                                $otherTeam = $mappings->has($id) && $mappings[$id] !== $team;
+                            @endphp
+                            <option value="{{ $id }}" @selected(in_array((int) $id, $selected, true)) @disabled($otherTeam)>
+                                {{ $name }}@if ($otherTeam) · {{ $t('bound_to_team', ['team' => $mappings[$id]]) }}@endif
+                            </option>
                         @endforeach
                     </select>
                 @endif
@@ -82,10 +73,13 @@
             </div>
             <div class="box-body">
                 @if ($removedIds->isNotEmpty())
-                    <p>{{ $t('removed_departments', ['departments' => $removedIds->map(fn ($id) => $departmentNames[$id] ?? '#'.$id)->implode('、')]) }}</p>
+                    <p>{{ $t('removed_companies', ['companies' => $removedIds->map(fn ($id) => $companyNames[$id] ?? '#'.$id)->implode('、')]) }}</p>
                 @endif
                 @if ($preview['count'] > count($preview['changes']))
                     <p>{{ $t('preview_limit', ['count' => count($preview['changes'])]) }}</p>
+                @endif
+                @if ($preview['count'] === 0)
+                    <p>{{ $t('preview_no_changes') }}</p>
                 @endif
                 @if ($preview['changes'] !== [])
                     <div class="table-responsive">
@@ -112,10 +106,10 @@
                     </div>
                 @endif
                 @if ($preview['unmapped']->isNotEmpty())
-                    <p><strong>{{ $t('unmapped_departments') }}</strong></p>
+                    <p><strong>{{ $t('unmapped_companies') }}</strong></p>
                     <ul>
                         @foreach ($preview['unmapped'] as $id => $count)
-                            <li>{{ $departmentNames[$id] ?? '#'.$id }} · {{ $t('store_count', ['count' => $count]) }}</li>
+                            <li>{{ $companyNames[$id] ?? '#'.$id }} · {{ $t('store_count', ['count' => $count]) }}</li>
                         @endforeach
                     </ul>
                 @endif
@@ -125,7 +119,7 @@
                     <input type="hidden" name="action" value="apply">
                     <input type="hidden" name="revision" value="{{ $preview['revision'] }}">
                     @foreach ($selected as $id)
-                        <input type="hidden" name="department_ids[]" value="{{ $id }}">
+                        <input type="hidden" name="company_ids[]" value="{{ $id }}">
                     @endforeach
                     <button type="submit" class="flt-btn flt-primary">{{ $t('apply') }}</button>
                 </form>
@@ -140,11 +134,11 @@
                 <li class="assistant-team-binding-row{{ $name === $team ? ' is-selected' : '' }}">
                     <div class="assistant-team-binding-name">
                         <strong>{{ $name }}</strong>
-                        <span>{{ $t('department_count', ['count' => $mapping->count()]) }}</span>
+                        <span>{{ $t('company_count', ['count' => $mapping->count()]) }}</span>
                     </div>
                     <div class="assistant-team-binding-departments">
                         @foreach ($mapping->keys() as $id)
-                            <span>{{ $departmentNames[$id] ?? '#'.$id }}</span>
+                            <span>{{ $companyNames[$id] ?? '#'.$id }}</span>
                         @endforeach
                     </div>
                     <button type="button" class="flt-btn assistant-team-binding-edit" data-team-mapping-select="{{ $name }}"
@@ -157,4 +151,22 @@
             @endforelse
         </ul>
     </section>
+
+    @if ($legacyMappings->isNotEmpty())
+        <details class="flt-guidance assistant-team-create">
+            <summary>{{ $t('legacy_department_mappings') }}</summary>
+            <ul class="assistant-team-bindings-list">
+                @foreach ($legacyMappings->groupBy(fn (string $name) => $name, preserveKeys: true) as $name => $mapping)
+                    <li class="assistant-team-binding-row">
+                        <div class="assistant-team-binding-name"><strong>{{ $name }}</strong></div>
+                        <div class="assistant-team-binding-departments">
+                            @foreach ($mapping->keys() as $id)
+                                <span>{{ $departmentNames[$id] ?? '#'.$id }}</span>
+                            @endforeach
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        </details>
+    @endif
 </div>

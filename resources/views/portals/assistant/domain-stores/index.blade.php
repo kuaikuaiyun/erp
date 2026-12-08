@@ -913,7 +913,7 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.js?v=20261023-1"></script>
     <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261207-3"></script>
     @if ($canManageDepartmentAccess)
-        <script src="{{ asset('js/assistant-store-team-mapping.js') }}?v=20261207-2"></script>
+        <script src="{{ asset('js/assistant-store-team-mapping.js') }}?v=20261208-1"></script>
     @endif
     @if (session('success'))
         <script>

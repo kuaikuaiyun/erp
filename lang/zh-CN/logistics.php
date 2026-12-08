@@ -966,6 +966,8 @@ return [
     'manual_delivery' => [
         'label' => '手动签收',
         'cancelled_label' => '手动签收已取消',
+        'export_status' => '手动签收状态',
+        'unmatched_order' => '未匹配订单',
         'marked' => '已标记',
         'unmarked' => '未标记',
         'cancelled' => '已取消',
