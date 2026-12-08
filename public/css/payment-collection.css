@@ -74,6 +74,22 @@
 .payment-collection .flt-table-scroll td.flt-name {
     text-align: center;
 }
+.payment-collection .payment-project-companies {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+}
+.payment-collection .payment-project-companies > span {
+    padding: 1px 6px;
+    border: 1px solid #d6e5ee;
+    border-radius: 4px;
+    background: #f2f7fa;
+    color: #3a6078;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
 .payment-collection .flt-table-scroll th:nth-child(3),
 .payment-collection .flt-table-scroll td:nth-child(3) {
     border-inline-end: 1px solid #c5d8e5;
@@ -202,6 +218,76 @@
     margin: 0;
     padding: 10px 12px;
     border-bottom: 1px solid #dbe6ee;
+}
+.payment-collection .payment-binding-dialog header {
+    padding: 10px 18px;
+}
+.payment-collection .payment-binding-dialog .flt-dialog-content {
+    padding: 16px 18px;
+}
+.payment-collection .payment-binding-fields {
+    min-inline-size: 0;
+}
+.payment-collection .payment-binding-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+    gap: 10px;
+}
+.payment-collection .payment-binding-controls label {
+    margin: 0;
+}
+.payment-collection .payment-binding-controls select,
+.payment-collection .payment-binding-controls input {
+    margin-top: 5px;
+}
+.payment-collection .payment-binding-projects {
+    max-height: min(340px, 40vh);
+    overflow: auto;
+    margin-top: 12px;
+    border: 1px solid #dbe6ee;
+    border-radius: 7px;
+    overscroll-behavior: contain;
+}
+.payment-collection label.payment-binding-project {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 28%);
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    margin: 0;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.payment-collection .payment-binding-project + .payment-binding-project {
+    border-top: 1px solid #e4edf5;
+}
+.payment-collection .payment-binding-project:has(input:checked) {
+    background: #edf6fc;
+}
+.payment-collection .payment-binding-project input {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+}
+.payment-collection .payment-binding-project small,
+.payment-collection .payment-binding-meta,
+.payment-collection .payment-binding-empty {
+    color: #577184;
+}
+.payment-collection .payment-binding-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 5px 10px;
+    margin-top: 10px;
+}
+.payment-collection .payment-binding-meta [data-error="1"] {
+    color: #9f4134;
+}
+.payment-collection .payment-binding-empty {
+    margin: 0;
+    padding: 14px 10px;
+    text-align: center;
 }
 @media (max-width: 630px) {
     .payment-collection [data-payment-detail] > .payment-metrics {

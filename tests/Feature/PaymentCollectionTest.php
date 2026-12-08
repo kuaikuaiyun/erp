@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\PaymentCollection\DashboardController;
+use App\Http\Middleware\RequireSystemAdministrator;
 use Carbon\CarbonImmutable;
 use Encore\Admin\Layout\Content;
 use Illuminate\Database\Schema\Blueprint;
@@ -29,6 +30,14 @@ final class PaymentCollectionTest extends TestCase
         (require database_path('migrations/2026_12_08_200000_create_payment_collection_schedules.php'))->up();
         (require database_path('migrations/2026_12_08_210000_add_payment_collection_amounts.php'))->up();
         (require database_path('migrations/2026_12_08_220000_add_payment_collection_interception_rate.php'))->up();
+        Schema::create('dingtalk_companies', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('corp_id')->nullable();
+            $table->boolean('enabled')->default(true);
+            $table->softDeletes();
+        });
+        (require database_path('migrations/2026_12_08_230000_create_payment_collection_company_bindings.php'))->up();
         CarbonImmutable::setTestNow('2026-12-07 10:00:00 UTC');
     }
 
@@ -124,6 +133,7 @@ final class PaymentCollectionTest extends TestCase
         $endpoint = route(config('admin.route.prefix').'.configuration.payment-collection');
         $view = view('admin.configuration.payment-collection', [
             'projects' => collect(), 'channels' => collect(), 'days' => ['today' => '2026-12-07', 'yesterday' => '2026-12-06'],
+            'companies' => collect(),
         ])->render();
         $this->assertStringContainsString('data-payment-collection', $view);
         $this->assertStringContainsString($endpoint, $view);
@@ -131,6 +141,51 @@ final class PaymentCollectionTest extends TestCase
         $this->assertStringContainsString('data-payment-jump', $view);
         $this->assertStringContainsString('data-payment-summary="today"', $view);
         $this->assertStringContainsString('data-payment-summary="yesterday"', $view);
+        $this->assertStringContainsString('data-payment-bind-open', $view);
+    }
+
+    public function test_company_bindings_are_many_to_many_and_saves_only_change_the_selected_company(): void
+    {
+        $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot())->assertOk();
+        $this->postJson(self::URL, $this->snapshot(['project_key' => 'other-project']))->assertOk();
+        $first = DB::table('dingtalk_companies')->insertGetId(['name' => 'First company']);
+        $second = DB::table('dingtalk_companies')->insertGetId(['name' => 'Second company']);
+        $route = config('admin.route.prefix').'.configuration.payment-collection.company-bindings';
+        $this->assertContains(RequireSystemAdministrator::class, app('router')->getRoutes()->getByName($route)->gatherMiddleware());
+        $url = route($route);
+        $this->withoutMiddleware();
+
+        $firstBatch = ['company_id' => $first, 'add' => ['sample-project', 'other-project'], 'remove' => []];
+        $this->putJson($url, $firstBatch)->assertOk()->assertJsonPath('project_keys', ['other-project', 'sample-project']);
+        $this->putJson($url, $firstBatch)->assertOk();
+        $this->putJson($url, ['company_id' => $second, 'add' => ['sample-project'], 'remove' => []])->assertOk();
+        $this->assertDatabaseCount('payment_collection_company_bindings', 3);
+        $this->assertSame(['sample-project'], $this->dashboardData()['companies']->firstWhere('id', (string) $second)['project_keys']);
+
+        $this->putJson($url, ['company_id' => $first, 'add' => [], 'remove' => ['sample-project']])
+            ->assertOk()->assertJsonPath('project_keys', ['other-project']);
+        $this->assertDatabaseHas('payment_collection_company_bindings', ['company_id' => $second, 'project_key' => 'sample-project']);
+        $this->assertDatabaseCount('payment_collection_company_bindings', 2);
+        $this->assertDatabaseCount('payment_collection_daily', 2);
+    }
+
+    public function test_invalid_binding_changes_leave_existing_bindings_intact(): void
+    {
+        $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot())->assertOk();
+        $company = DB::table('dingtalk_companies')->insertGetId(['name' => 'Company']);
+        $disabled = DB::table('dingtalk_companies')->insertGetId(['name' => 'Disabled', 'corp_id' => 'disabled', 'enabled' => false]);
+        $url = route(config('admin.route.prefix').'.configuration.payment-collection.company-bindings');
+        $this->withoutMiddleware();
+        $binding = ['company_id' => $company, 'add' => ['sample-project'], 'remove' => []];
+        $this->putJson($url, $binding)->assertOk();
+        $this->putJson($url, array_replace($binding, ['company_id' => $disabled]))
+            ->assertUnprocessable()->assertJsonValidationErrors('company_id');
+        $this->putJson($url, array_replace($binding, ['add' => ['unknown-project'], 'remove' => ['sample-project']]))
+            ->assertUnprocessable()->assertJsonValidationErrors('add');
+        $this->putJson($url, array_replace($binding, ['remove' => ['sample-project']]))
+            ->assertUnprocessable()->assertJsonValidationErrors('add');
+        $this->assertDatabaseCount('payment_collection_company_bindings', 1);
+        $this->assertDatabaseHas('payment_collection_company_bindings', ['company_id' => $company, 'project_key' => 'sample-project']);
     }
 
     public function test_amounts_keep_currency_and_precision_in_the_dashboard_and_details(): void

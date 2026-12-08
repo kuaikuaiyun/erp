@@ -92,6 +92,7 @@ Route::group([
     $router->post('configuration/watermark', [WatermarkController::class, 'save'])->middleware('admin.permission:check,configuration.watermark')->name('configuration.watermark.save');
     $router->get('configuration/frontend-list-template', [\App\Admin\Controllers\ConfigurationCenter\FrontendListTemplateController::class, 'index'])->middleware(RequireSystemAdministrator::class)->name('configuration.frontend-list-template');
     $router->get('configuration/payment-collection', [\App\PaymentCollection\DashboardController::class, 'index'])->middleware(RequireSystemAdministrator::class)->name('configuration.payment-collection');
+    $router->put('configuration/payment-collection/company-bindings', [\App\PaymentCollection\DashboardController::class, 'saveCompanyBindings'])->middleware(RequireSystemAdministrator::class)->name('configuration.payment-collection.company-bindings');
     $router->get('configuration/basic', [BasicConfigurationController::class, 'index'])->middleware('admin.permission:check,configuration.basic')->name('configuration.basic');
     $router->post('configuration/basic', [BasicConfigurationController::class, 'save'])->middleware('admin.permission:check,configuration.basic')->name('configuration.basic.save');
 });

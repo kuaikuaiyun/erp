@@ -5,9 +5,11 @@
     }
     $copy = __('payment_collection');
     $endpoint = route(config('admin.route.prefix').'.configuration.payment-collection');
+    $bindingEndpoint = route(config('admin.route.prefix').'.configuration.payment-collection.company-bindings');
 @endphp
 <div class="flt payment-collection" data-payment-collection data-endpoint="{{ $endpoint }}">
     <div hidden data-payment-projects>{{ $projects->toJson() }}</div>
+    <div hidden data-payment-companies>{{ $companies->toJson() }}</div>
     <div hidden data-payment-copy>{{ json_encode($copy + ['check_page' => $list['check_page'], 'loading' => $list['loading']], JSON_UNESCAPED_UNICODE) }}</div>
     <form class="flt-card flt-filters">
         <div class="flt-filter-grid">
@@ -60,6 +62,9 @@
     <section class="flt-card flt-records">
         <div class="flt-toolbar">
             <div class="flt-selection" aria-live="polite"><span data-payment-total></span><span class="flt-toolbar-divider" aria-hidden="true"></span><span data-payment-selected></span><button type="button" data-payment-clear>{{ $list['clear_selected'] }}</button></div>
+            <div class="flt-toolbar-actions">
+                <button type="button" class="flt-btn" data-payment-bind-open>{{ $copy['company_binding']['title'] }}</button>
+            </div>
         </div>
         <div class="flt-table-scroll">
             <table aria-label="{{ $copy['title'] }}">
@@ -94,6 +99,41 @@
             <footer><button type="submit" class="flt-btn">{{ $list['close'] }}</button></footer>
         </form>
     </dialog>
+    <dialog class="flt-dialog payment-binding-dialog" aria-labelledby="payment-binding-title" data-payment-bind-dialog>
+        <form action="{{ $bindingEndpoint }}" method="post" data-loading="off">
+            @csrf
+            <header>
+                <h3 id="payment-binding-title">{{ $copy['company_binding']['title'] }}</h3>
+                <button type="button" class="flt-icon-close" data-payment-bind-close aria-label="{{ $list['close'] }}">×</button>
+            </header>
+            <div class="flt-dialog-content">
+                <fieldset class="payment-binding-fields">
+                    <div class="payment-binding-controls">
+                        <label>{{ $copy['company_binding']['company'] }}
+                            <select name="company_id" autofocus required>
+                                <option value="">{{ $copy['company_binding']['choose_company'] }}</option>
+                                @foreach ($companies->where('assignable', true) as $company)
+                                    <option value="{{ $company['id'] }}">{{ $company['name'] }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label>{{ $copy['company_binding']['projects'] }}
+                            <input type="search" name="project_search" maxlength="100" placeholder="{{ $copy['company_binding']['search'] }}" disabled>
+                        </label>
+                    </div>
+                    <div class="payment-binding-projects" data-payment-bind-projects hidden></div>
+                </fieldset>
+                <div class="payment-binding-meta">
+                    <span data-payment-bind-summary></span>
+                    <span data-payment-bind-status role="status"></span>
+                </div>
+            </div>
+            <footer>
+                <button type="button" class="flt-btn" data-payment-bind-close>{{ $list['cancel'] }}</button>
+                <button type="submit" class="flt-btn flt-primary" disabled>{{ $list['save'] }}</button>
+            </footer>
+        </form>
+    </dialog>
 </div>
-<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261208-6">
-<script src="{{ asset('js/payment-collection.js') }}?v=20261208-5"></script>
+<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261208-7">
+<script src="{{ asset('js/payment-collection.js') }}?v=20261208-7"></script>
