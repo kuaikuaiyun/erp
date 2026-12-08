@@ -3,6 +3,7 @@
 use App\Http\Middleware\MonitorPaymentPerformance;
 use App\Http\Middleware\RedirectFinanceDomain;
 use App\Http\Controllers\AiProductPlacementTrackingController;
+use App\PaymentCollection\PortalDashboardController;
 use App\Portal\Http\Controllers\AbnormalOrderController;
 use App\Portal\Http\Controllers\InternalMessageController;
 use App\Portal\Http\Controllers\InternalMessagePreviewController;
@@ -90,6 +91,10 @@ Route::get('/fashion/applovin-performance-reports', [FashionAppLovinPerformanceR
 Route::get('/fashion/performance-report', [PerformanceReportController::class, 'index'])->name('fashion.performance-report.index');
 Route::get('/fashion/performance-report/orders', [PerformanceReportController::class, 'orders'])->name('fashion.performance-report.orders');
 Route::get('/fashion/stores', [FashionStoreController::class, 'index'])->name('fashion.stores.index');
+Route::get('/fashion/payment-dashboard', [PortalDashboardController::class, 'index'])
+    ->defaults('operation_project', 'fuzhuang')->name('fashion.payment-dashboard.index');
+Route::get('/danbao-general/payment-dashboard', [PortalDashboardController::class, 'index'])
+    ->defaults('operation_project', 'danbao-general')->name('danbao-general.payment-dashboard.index');
 Route::post('/fashion/stores/{store}/order-sync', [FashionStoreController::class, 'startOrderSync'])->whereNumber('store')->name('fashion.stores.order-sync.start');
 Route::get('/fashion/stores/{store}/order-sync', [FashionStoreController::class, 'orderSyncStatus'])->whereNumber('store')->name('fashion.stores.order-sync.status');
 Route::patch('/fashion/stores/{store}/xshoppy-credentials', [FashionStoreController::class, 'updateCredentials'])->whereNumber('store')->name('fashion.stores.credentials.update');

@@ -9,7 +9,7 @@
     root.dataset.ready = '1';
     const find = selector => root.querySelector(selector);
     const projects = JSON.parse(find('[data-payment-projects]').textContent);
-    const companies = new Map(JSON.parse(find('[data-payment-companies]').textContent).map(company => [
+    const companies = new Map(JSON.parse(find('[data-payment-companies]')?.textContent ?? '[]').map(company => [
         company.id, { ...company, projectKeys: new Set(company.project_keys) },
     ]));
     const copy = JSON.parse(find('[data-payment-copy]').textContent);
@@ -121,18 +121,20 @@
 
     function renderSummary() {
         for (const day of days) {
-            const periods = filtered.map(record => record.periods[day]);
-            const included = periods.filter(period => period.status === 'fresh' && period.total !== null);
-            const rated = included.filter(period => Number(period.rate_orders) > 0 && period.success !== null);
+            const periods = projects.map(record => record.periods[day]);
+            const included = periods.filter(period => period.covered !== null && period.total !== null);
+            const withDenominator = included.filter(period => period.rate_orders !== null && period.success !== null);
+            const rated = withDenominator.filter(period => Number(period.rate_orders) > 0);
+            const older = included.filter(period => period.status !== 'fresh').length;
             const sum = (rows, key) => rows.reduce((value, row) => value + Number(row[key]), 0);
             const denominator = sum(rated, 'rate_orders');
             const values = {
                 total: included.length ? sum(included, 'total') : '—',
                 success: included.length ? sum(included, 'success') : '—',
-                denominator: rated.length ? denominator : '—',
+                denominator: withDenominator.length ? denominator : '—',
                 rate: rated.length ? rate(sum(rated, 'success'), denominator, null) : '—',
                 scope: copy.summary_scope.replace('{included}', included.length).replace('{total}', periods.length)
-                    .replace('{rated}', rated.length),
+                    .replace('{older}', older).replace('{missing}', periods.length - included.length).replace('{rated}', rated.length),
             };
             const card = find('[data-payment-summary="' + day + '"]');
             Object.entries(values).forEach(([key, value]) => { card.querySelector('[data-metric="' + key + '"]').textContent = value; });
@@ -169,7 +171,6 @@
             row.append(mark, name, ...days.map(day => periodCell(record, day)), actions);
             return row;
         }));
-        renderSummary();
         find('[data-payment-total]').textContent = copy.projects_count.replace('{count}', filtered.length);
         find('[data-payment-page]').textContent = copy.page_label.replace('{page}', pages ? page : 0).replace('{pages}', pages);
         find('[data-payment-empty]').hidden = !!pages;
@@ -272,6 +273,8 @@
 
     function initCompanyBindings() {
         const binding = find('[data-payment-bind-dialog]');
+        if (!binding) return;
+
         const bindingForm = binding.querySelector('form');
         const companySelect = bindingForm.elements.company_id;
         const search = bindingForm.elements.project_search;
@@ -433,5 +436,6 @@
     find('[data-payment-jump]').onsubmit = event => { event.preventDefault(); page = Number(jump.value); render(); };
     dialog.addEventListener('close', () => detailRequest?.abort());
     initCompanyBindings();
+    renderSummary();
     query();
 });

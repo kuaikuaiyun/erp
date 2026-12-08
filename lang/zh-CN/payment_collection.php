@@ -2,6 +2,16 @@
 
 return [
     'title' => '支付采集看板',
+    'portal' => [
+        'title' => '支付看板',
+        'permissions' => [
+            'fuzhuang' => '[单包服装运营系统] 支付看板',
+            'danbao-general' => '[单包百货运营系统] 支付看板',
+        ],
+        'forbidden' => '您没有访问支付看板的权限。',
+        'no_company' => '当前账号未分配可用企业，请联系管理员。',
+        'no_projects' => '所属企业暂无可查看的支付项目。',
+    ],
     'menu_missing' => '无法定位配置中心菜单或管理员角色。',
     'https_required' => '回传接口要求使用 HTTPS。',
     'api_disabled' => '回传接口尚未配置。',
@@ -49,7 +59,7 @@ return [
     'reported' => '通道报送',
     'overview' => '总体汇总',
     'periods' => ['today' => '今日', 'yesterday' => '昨日'],
-    'summary_scope' => '纳入已更新项目 {included} / {total} 个 · 成功率按其中 {rated} 个有有效订单的项目计算',
+    'summary_scope' => '已有数据 {included}/{total} 个 · 沿用当日此前回传 {older} 个 · 缺少当日数据 {missing} 个 · 成功率按 {rated} 个有有效分母的项目计算',
     'covered_at' => '覆盖至 {time}',
     'received_at' => '回传于 {time}',
     'dimensions' => ['site' => '站点', 'cardType' => '卡种', 'country' => '国家', 'hppPaymentMethod' => '支付方式'],

@@ -2,10 +2,16 @@
 
 namespace Tests\Feature;
 
-use App\PaymentCollection\DashboardController;
+use App\Http\Middleware\EnforceDingTalkSession;
 use App\Http\Middleware\RequireSystemAdministrator;
+use App\Models\AdminUser;
+use App\Models\Department;
+use App\Models\Portal;
+use App\PaymentCollection\DashboardController;
+use App\Services\OperationTaskPendingCountService;
 use Carbon\CarbonImmutable;
 use Encore\Admin\Layout\Content;
+use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -121,7 +127,7 @@ final class PaymentCollectionTest extends TestCase
 
         $id = DB::table('payment_collection_daily')->value('id');
         $request = Request::create('/configuration/payment-collection', 'GET', ['detail' => $id]);
-        $details = (new DashboardController)->index($request, new Content)->getData(true);
+        $details = app(DashboardController::class)->index($request, new Content)->getData(true);
         $this->assertSame('hppPaymentMethod', $details[0]['dimension']);
         $this->assertSame('cardType', $details[1]['dimension']);
         $this->assertSame('支付方式', __('payment_collection.dimensions.hppPaymentMethod', [], 'zh-CN'));
@@ -188,6 +194,142 @@ final class PaymentCollectionTest extends TestCase
         $this->assertDatabaseHas('payment_collection_company_bindings', ['company_id' => $company, 'project_key' => 'sample-project']);
     }
 
+    public function test_operation_portals_use_the_signed_in_company_for_dashboard_and_details(): void
+    {
+        $operator = $this->installOperationDashboard();
+        $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot([
+            'project_name' => 'Company A project', 'channel_name' => 'Company A channel',
+        ]))->assertOk();
+        $this->postJson(self::URL, $this->snapshot([
+            'project_key' => 'other-project', 'project_name' => 'Company B project', 'channel_name' => 'Company B channel',
+            'details' => [[
+                'site' => 'private.example.test', 'dimension' => 'site',
+                'total_orders' => 20, 'success_orders' => 12, 'rate_orders' => 15,
+            ]],
+        ]))->assertOk();
+        $projectA = DB::table('payment_collection_daily')->where('project_key', 'sample-project')->value('id');
+        $projectB = DB::table('payment_collection_daily')->where('project_key', 'other-project')->value('id');
+        $companyA = DB::table('dingtalk_companies')->insertGetId(['name' => 'Company A', 'enabled' => false]);
+        $companyB = DB::table('dingtalk_companies')->insertGetId(['name' => 'Company B']);
+        DB::table('payment_collection_company_bindings')->insert([
+            ['company_id' => $companyA, 'project_key' => 'sample-project'],
+            ['company_id' => $companyB, 'project_key' => 'other-project'],
+        ]);
+
+        $operator->company_id = $companyA;
+        $operator->save();
+        $this->actingAs($operator, config('admin.auth.guard'));
+
+        $fashion = 'http://fuzhuang.erp.test/fashion/payment-dashboard';
+        $general = 'http://danbao-general.erp.test/danbao-general/payment-dashboard';
+        foreach ([$fashion, $general] as $url) {
+            $this->get($url.'?company_id='.$companyB)->assertOk()
+                ->assertSee(__('payment_collection.portal.title'))
+                ->assertSee('data-endpoint="'.$url.'"', false)
+                ->assertSee('data-payment-all')
+                ->assertSee('data-payment-jump')
+                ->assertSee('Company A project')
+                ->assertSee('Company A channel')
+                ->assertDontSee('Company B project')
+                ->assertDontSee('Company B channel')
+                ->assertDontSee('data-payment-companies')
+                ->assertDontSee('data-payment-bind-open');
+            $this->getJson($url.'?detail='.$projectA)->assertOk()->assertJsonPath('0.site', 'example.test');
+            $this->getJson($url.'?detail='.$projectB.'&company_id='.$companyB)->assertNotFound();
+        }
+
+        $this->getJson('http://danbao-general.erp.test/fashion/payment-dashboard?detail='.$projectA)->assertNotFound();
+        $this->getJson('http://baokuan-general.erp.test/danbao-general/payment-dashboard?detail='.$projectA)->assertNotFound();
+        $this->getJson($general.'?detail=invalid')->assertUnprocessable();
+
+        $operator->company_id = $companyB;
+        $operator->save();
+        $this->get($general)->assertOk()->assertSee('Company B project')->assertDontSee('Company A project');
+        $this->getJson($general.'?detail='.$projectA)->assertNotFound();
+        $this->getJson($general.'?detail='.$projectB)->assertOk()->assertJsonPath('0.site', 'private.example.test');
+
+        DB::table('payment_collection_company_bindings')->where('company_id', $companyB)->delete();
+        $this->get($general)->assertOk()->assertSee(__('payment_collection.portal.no_projects'));
+        $this->getJson($general.'?detail='.$projectB)->assertNotFound();
+
+        $operator->company_id = null;
+        $operator->save();
+        $this->get($general)->assertOk()->assertSee(__('payment_collection.portal.no_company'));
+        $this->getJson($general.'?detail='.$projectA)->assertNotFound();
+
+        $operator->company_id = $companyA;
+        $operator->save();
+        DB::table('dingtalk_companies')->where('id', $companyA)->update(['deleted_at' => now()]);
+        $this->get($general)->assertOk()->assertSee(__('payment_collection.portal.no_company'));
+        $this->getJson($general.'?detail='.$projectA)->assertNotFound();
+    }
+
+    public function test_payment_dashboard_menu_grants_are_required_and_limited_to_the_two_portals(): void
+    {
+        $operator = $this->installOperationDashboard();
+        $this->assertDatabaseCount('portal_menus', 2);
+        $generalPermission = DB::table('admin_permissions')->where('slug', 'portal.danbao-general.payment_dashboard')->value('id');
+        DB::table('admin_role_permissions')->where('permission_id', $generalPermission)->delete();
+        $this->actingAs($operator, config('admin.auth.guard'));
+
+        $fashion = 'http://fuzhuang.erp.test/fashion/payment-dashboard';
+        $general = 'http://danbao-general.erp.test/danbao-general/payment-dashboard';
+        $this->get($fashion)->assertOk();
+        $this->get($general)->assertForbidden();
+        $this->getJson($general.'?detail=1')->assertForbidden();
+
+        DB::table('portal_menus')->where('path', '/fashion/payment-dashboard')->update(['is_enabled' => false]);
+        $this->get($fashion)->assertForbidden();
+        $this->getJson($fashion.'?detail=1')->assertForbidden();
+
+        $this->operationDashboardMigration()->down();
+        $this->assertDatabaseCount('portal_menus', 0);
+        $this->assertDatabaseMissing('admin_permissions', ['slug' => 'portal.fuzhuang.payment_dashboard']);
+    }
+
+    private function installOperationDashboard(): AdminUser
+    {
+        $this->withoutMiddleware(EnforceDingTalkSession::class);
+        config([
+            'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+            'admin.database.connection' => 'sqlite',
+            'portals.main_domain' => 'www.erp.test',
+            'portals.root_domain' => 'erp.test',
+        ]);
+        require_once database_path('migrations/2016_01_04_173148_create_admin_tables.php');
+        (new \CreateAdminTables)->up();
+        DB::table('admin_roles')->insert(['name' => 'Administrator', 'slug' => 'administrator']);
+        (require database_path('migrations/2026_09_28_000004_create_system_settings_tables.php'))->up();
+        (require database_path('migrations/2026_09_28_000008_install_department_organization_management.php'))->up();
+        (require database_path('migrations/2026_09_29_000010_install_portal_platform.php'))->up();
+        (require database_path('migrations/2026_10_29_000003_add_portal_menu_page_permissions.php'))->up();
+        Schema::table('admin_users', fn (Blueprint $table) => $table->unsignedBigInteger('company_id')->nullable());
+
+        $department = Department::create(['name' => 'Test ops', 'slug' => 'test-ops']);
+        foreach (['fuzhuang', 'danbao-general', 'baokuan-general'] as $code) {
+            $portal = Portal::create(['code' => $code, 'name' => $code, 'status' => Portal::STATUS_ENABLED]);
+            $portal->departmentGrants()->create(['department_id' => $department->id, 'includes_descendants' => true]);
+        }
+        $this->operationDashboardMigration()->up();
+        $this->operationDashboardMigration()->up();
+        foreach (DB::table('admin_permissions')->where('slug', 'like', 'portal.%.payment_dashboard')->pluck('id') as $id) {
+            DB::table('admin_role_permissions')->insert(['role_id' => $department->id, 'permission_id' => $id]);
+        }
+
+        $operator = AdminUser::create(['username' => 'test-ops', 'name' => 'Test ops', 'password' => 'unused']);
+        $operator->roles()->attach($department);
+        $this->mock(OperationTaskPendingCountService::class)->shouldReceive('forUser')->andReturn([
+            'recaps' => 0, 'tests' => 0, 'rejected_recaps' => 0, 'rejected_tests' => 0,
+        ]);
+
+        return $operator;
+    }
+
+    private function operationDashboardMigration(): Migration
+    {
+        return require database_path('migrations/2026_12_08_230001_add_operation_payment_dashboard_menus.php');
+    }
+
     public function test_amounts_keep_currency_and_precision_in_the_dashboard_and_details(): void
     {
         $amounts = [
@@ -215,7 +357,7 @@ final class PaymentCollectionTest extends TestCase
         $this->assertSame([], $project['periods']['yesterday']['amounts']);
 
         $request = Request::create('/configuration/payment-collection', 'GET', ['detail' => $project['periods']['today']['id']]);
-        $details = (new DashboardController)->index($request, new Content)->getData(true);
+        $details = app(DashboardController::class)->index($request, new Content)->getData(true);
         $this->assertSame([$amounts[1]], $details[0]['amounts']);
         $this->assertNotNull($details[0]['reported_block_rate']);
         $this->assertSame(0.0, (float) $details[0]['reported_block_rate']);
@@ -285,7 +427,7 @@ final class PaymentCollectionTest extends TestCase
                 return $this;
             }
         };
-        (new DashboardController)->index(Request::create('/configuration/payment-collection'), $content);
+        app(DashboardController::class)->index(Request::create('/configuration/payment-collection'), $content);
         return $content->view->getData();
     }
 

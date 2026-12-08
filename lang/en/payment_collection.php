@@ -2,6 +2,16 @@
 
 return [
     'title' => 'Payment collection',
+    'portal' => [
+        'title' => 'Payment dashboard',
+        'permissions' => [
+            'fuzhuang' => '[Single-package fashion] Payment dashboard',
+            'danbao-general' => '[Single-package general] Payment dashboard',
+        ],
+        'forbidden' => 'You do not have access to the payment dashboard.',
+        'no_company' => 'Your account has no available company. Contact an administrator.',
+        'no_projects' => 'Your company has no payment projects to display.',
+    ],
     'menu_missing' => 'The Configuration Center menu or administrator role could not be found.',
     'https_required' => 'Uploads require HTTPS.',
     'api_disabled' => 'The upload endpoint has not been configured.',
@@ -49,7 +59,7 @@ return [
     'reported' => 'Provider reported',
     'overview' => 'Overview',
     'periods' => ['today' => 'Today', 'yesterday' => 'Yesterday'],
-    'summary_scope' => '{included} of {total} projects up to date · Rate uses {rated} with eligible orders',
+    'summary_scope' => '{included}/{total} projects with data · {older} using an earlier snapshot for the day · {missing} missing data · Rate uses {rated} projects with a positive denominator',
     'covered_at' => 'Covered through {time}',
     'received_at' => 'Received at {time}',
     'dimensions' => ['site' => 'Website', 'cardType' => 'Card type', 'country' => 'Country', 'hppPaymentMethod' => 'Payment method'],
