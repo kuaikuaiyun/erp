@@ -4,9 +4,8 @@
 
 @php
     $portalOrigin = rtrim(request()->getSchemeAndHttpHost(), '/');
-    $conversionRate = $summary['product_count'] > 0
-        ? $summary['converted_count'] / $summary['product_count'] * 100
-        : 0;
+    $rateDelta = $summary['conversion_rate'] !== null && $previousSummary['conversion_rate'] !== null
+        ? $summary['conversion_rate'] - $previousSummary['conversion_rate'] : null;
 @endphp
 
 @push('styles')
@@ -21,8 +20,9 @@
         .order-detail-modal .modal-dialog{width:min(1060px,calc(100% - 30px))}.order-detail-modal .modal-content{overflow:hidden;border:0;border-radius:10px;box-shadow:0 12px 38px rgba(22,60,82,.24)}.order-detail-modal .modal-header{padding:15px 18px;border-bottom:1px solid #dce8ef;background:#f5fafc}.order-detail-modal .modal-title{color:#244d66;font-weight:700}.order-detail-modal .modal-body{max-height:70vh;padding:0;overflow:auto}.order-detail-filter{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid #e3edf2;background:#f8fbfd}.order-detail-filter label{margin:0;color:#42657a;font-size:12px;font-weight:600;white-space:nowrap}.order-detail-filter select{width:min(360px,100%);height:34px;padding:6px 30px 6px 10px;border:1px solid #cbdde8;border-radius:5px;background:#fff;color:#34586e}.order-detail-summary{display:flex;gap:22px;padding:12px 18px;border-bottom:1px solid #e3edf2;background:#fff;color:#728895;font-size:12px}.order-detail-summary strong{margin-left:4px;color:#24536f;font-size:14px}.order-detail-table{width:100%;min-width:920px;margin:0;border-collapse:collapse}.order-detail-table th{position:sticky;top:0;z-index:2;padding:10px 9px;border-bottom:1px solid #d5e4ec;background:#eaf4fa;color:#355e76;font-size:12px;text-align:center;white-space:nowrap}.order-detail-table td{padding:10px 9px;border-right:1px solid #e6eef3;border-bottom:1px solid #e6eef3;color:#486779;font-size:12px;text-align:center;vertical-align:top}.order-detail-table tbody tr:nth-child(even) td{background:#f6fafc}.order-detail-product{text-align:left!important}.order-detail-product strong,.order-detail-product small{display:block}.order-detail-product small{margin-top:3px;color:#8599a6}.order-detail-sku{font-family:Consolas,monospace;word-break:break-all}.order-detail-loading,.order-detail-empty{padding:50px 20px;color:#8497a4;text-align:center}.order-detail-loading i{margin-right:6px}.order-detail-error{padding:18px;color:#c04b46;text-align:center}
         .publication-detail-section{padding:14px 18px;border-bottom:1px solid #e1ebf1;background:#fbfdfe}.publication-detail-section h5{margin:0 0 9px;color:#355e76;font-weight:700}.publication-detail-table{width:100%;border:1px solid #dce8ef;border-radius:6px;border-collapse:separate;border-spacing:0;overflow:hidden;background:#fff}.publication-detail-table th,.publication-detail-table td{padding:8px 9px;border-right:1px solid #e4edf2;border-bottom:1px solid #e4edf2;font-size:12px;text-align:center}.publication-detail-table th{background:#edf6fb;color:#42677c;font-weight:600}.publication-detail-table tr:last-child td{border-bottom:0}.publication-detail-table th:last-child,.publication-detail-table td:last-child{border-right:0}.publication-detail-table .is-money{color:#d66726;font-weight:700}.publication-detail-table .is-sku{font-family:Consolas,monospace;word-break:break-all}
         .statistics-pagination{border-top:1px solid #dfe9f0}.statistics-pagination .is-disabled{pointer-events:none;opacity:.42}.statistics-pagination .statistics-page-label{min-width:68px;text-align:center}
+        .statistics-summary{grid-template-columns:repeat(4,minmax(180px,1fr))}.cycle-metrics{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}.cycle-metric{padding:17px 20px;border-top:3px solid #2494c8}.cycle-metric.is-all{border-top-color:#667eaa}.cycle-metric h3{margin:0 0 12px;color:#315a72;font-size:15px}.cycle-metric-values{display:flex;gap:42px}.cycle-metric-values span{color:#8497a4;font-size:12px}.cycle-metric-values strong{display:block;margin-top:3px;color:#224e68;font-size:25px}.cycle-metric-values .money{color:#d66b2e}.cycle-note{margin-top:9px;color:#8395a2;font-size:11px}.statistics-card-copy .comparison{margin-top:5px;color:#7890a0}.statistics-card-copy .comparison.is-up{color:#158960}.statistics-card-copy .comparison.is-down{color:#b66d32}.statistics-toolbar-left{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.statistics-view-tabs,.statistics-sold-tabs{display:flex;gap:5px}.statistics-view-tabs .flt-btn,.statistics-sold-tabs .flt-btn{padding:5px 10px}.statistics-view-tabs .is-active,.statistics-sold-tabs .is-active{border-color:#2494c8;background:#e8f5fb;color:#187cae}.quick-ranges{display:inline-flex;gap:6px;margin-left:10px}.quick-ranges button{padding:5px 9px}.product-type{display:inline-flex;padding:3px 8px;border-radius:10px;background:#e7f7ef;color:#15865c;font-size:11px}.product-type.is-old{background:#edf1f5;color:#6f8492}.listing-link,.product-cell .link{border:0;padding:0;background:none;color:#1789bd;font-weight:700;text-align:left}.statistics-table{min-width:1240px}.statistics-table .col-date{width:125px}.statistics-table .col-type{width:90px}.statistics-table .col-listing{width:105px}.statistics-method-note{margin:-2px 0 14px;padding:10px 14px;border:1px solid #cfe6f3;border-radius:6px;background:#edf8fd;color:#4d748b;font-size:12px}
         @media(min-width:1281px){.ai-order-statistics .statistics-filter-grid{grid-template-columns:minmax(240px,1.5fr) minmax(150px,.8fr) minmax(150px,.8fr) minmax(200px,1.1fr) minmax(140px,.7fr) minmax(140px,.7fr)}}
-        @media(max-width:1280px){.ai-order-statistics .statistics-filter-grid{grid-template-columns:repeat(3,minmax(180px,1fr))}.statistics-summary{grid-template-columns:repeat(3,1fr)}}@media(max-width:820px){.ai-order-statistics{padding:10px}.ai-order-statistics .stats-page-head{align-items:flex-start;flex-direction:column}.ai-order-statistics .statistics-filter-grid,.statistics-summary{grid-template-columns:1fr}.statistics-toolbar{align-items:flex-start;flex-direction:column}.statistics-toolbar-meta{align-items:flex-start;flex-direction:column;gap:5px}.statistics-match-tip{padding-left:0;border-left:0}}
+        @media(max-width:1280px){.ai-order-statistics .statistics-filter-grid{grid-template-columns:repeat(3,minmax(180px,1fr))}.statistics-summary{grid-template-columns:repeat(2,1fr)}}@media(max-width:820px){.ai-order-statistics{padding:10px}.ai-order-statistics .stats-page-head{align-items:flex-start;flex-direction:column}.ai-order-statistics .statistics-filter-grid,.statistics-summary,.cycle-metrics{grid-template-columns:1fr}.cycle-metric-values{gap:22px}.statistics-toolbar{align-items:flex-start;flex-direction:column}.statistics-toolbar-meta{align-items:flex-start;flex-direction:column;gap:5px}.statistics-match-tip{padding-left:0;border-left:0}}
     </style>
 @endpush
 
@@ -31,7 +31,7 @@
     <header class="stats-page-head">
         <div class="stats-title-wrap">
             <span class="stats-title-icon"><i class="fa fa-line-chart"></i></span>
-            <div><h2>出单统计</h2><p>分别统计产品资料库商品在 Shopify 和 Shopline 的上架及出单表现</p></div>
+            <div><h2>出单统计 · 新品周期分析</h2><p>按首次成功上架日期识别新品，复盘新品与全部产品的期间产出</p></div>
         </div>
         <span class="stats-range-chip"><i class="fa fa-calendar"></i> {{ $filters['date_from'] }} 至 {{ $filters['date_to'] }}</span>
     </header>
@@ -39,34 +39,39 @@
     <form class="flt-card flt-filters" method="get" action="{{ route('aikaipin.product-order-statistics.index') }}">
         <div class="statistics-filter-grid">
             <div class="statistics-filter-field"><label class="flt-field-label" for="stats-keyword">关键词</label><input id="stats-keyword" type="search" name="keyword" value="{{ $filters['keyword'] }}" placeholder="产品编号、名称、SKU、域名或平台商品 ID"></div>
-            @include('portals.operation.ai-product-library.partials.filter-single-picker', ['label' => '产品创建人', 'name' => 'created_by', 'selected' => $filters['created_by'], 'options' => ['' => '全部创建人'] + $productCreatorOptions->all(), 'searchable' => true])
+            @if($canViewAllStatistics)
+                @include('portals.operation.ai-product-library.partials.filter-single-picker', ['label' => '产品创建人', 'name' => 'created_by', 'selected' => $filters['created_by'], 'options' => ['' => '全部创建人'] + $productCreatorOptions->all(), 'searchable' => true])
+            @endif
             @include('portals.operation.ai-product-library.partials.filter-single-picker', ['label' => '上架用户', 'name' => 'published_by', 'selected' => $filters['published_by'], 'options' => ['' => '全部用户'] + $publisherOptions->all(), 'searchable' => true])
             @include('portals.operation.ai-product-library.partials.filter-single-picker', ['label' => '上架店铺', 'name' => 'store_id', 'selected' => $filters['store_id'], 'options' => [0 => '全部店铺'] + $storeOptions->all(), 'searchable' => true])
             @include('portals.operation.ai-product-library.partials.filter-single-picker', ['label' => '上架平台', 'name' => 'platform', 'selected' => $filters['platform'], 'options' => ['' => '全部平台', 'shopify' => 'Shopify', 'shopline' => 'Shopline']])
-            <div class="statistics-filter-field"><label class="flt-field-label" for="stats-from">订单开始日期</label><input id="stats-from" type="date" name="date_from" value="{{ $filters['date_from'] }}"></div>
-            <div class="statistics-filter-field"><label class="flt-field-label" for="stats-to">订单结束日期</label><input id="stats-to" type="date" name="date_to" value="{{ $filters['date_to'] }}"></div>
+            <div class="statistics-filter-field"><label class="flt-field-label" for="stats-from">统计开始日期</label><input id="stats-from" type="date" name="date_from" value="{{ $filters['date_from'] }}"></div>
+            <div class="statistics-filter-field"><label class="flt-field-label" for="stats-to">统计结束日期</label><input id="stats-to" type="date" name="date_to" value="{{ $filters['date_to'] }}"></div>
         </div>
-        <div class="flt-filter-actions"><button class="flt-btn flt-primary" type="submit"><i class="fa fa-search"></i> 查询</button><a class="flt-btn" href="{{ route('aikaipin.product-order-statistics.index') }}"><i class="fa fa-refresh"></i> 重置</a></div>
+        <div class="flt-filter-actions"><button class="flt-btn flt-primary" type="submit"><i class="fa fa-search"></i> 查询</button><a class="flt-btn" href="{{ route('aikaipin.product-order-statistics.index') }}"><i class="fa fa-refresh"></i> 重置</a><span class="quick-ranges"><button class="flt-btn" type="button" data-stat-days="7">近 7 天</button><button class="flt-btn" type="button" data-stat-days="15">近 15 天</button><button class="flt-btn" type="button" data-stat-days="30">近 30 天</button></span></div>
     </form>
 
     <div class="statistics-summary">
-        <div class="flt-card statistics-card"><span class="statistics-card-icon"><i class="fa fa-cloud-upload"></i></span><div class="statistics-card-copy"><span>成功上架产品</span><strong>{{ number_format($summary['product_count']) }}</strong><small>{{ number_format($summary['publication_count']) }} 条上架记录</small></div></div>
-        <div class="flt-card statistics-card is-shopify"><span class="statistics-card-icon"><i class="fa fa-shopping-bag"></i></span><div class="statistics-card-copy"><span>Shopify 上架</span><strong>{{ number_format($summary['platforms']['shopify']['product_count']) }}</strong><small>{{ number_format($summary['platforms']['shopify']['store_count']) }} 家店铺 / {{ number_format($summary['platforms']['shopify']['publication_count']) }} 条记录</small></div></div>
-        <div class="flt-card statistics-card is-shopline"><span class="statistics-card-icon"><i class="fa fa-shopping-cart"></i></span><div class="statistics-card-copy"><span>Shopline 上架</span><strong>{{ number_format($summary['platforms']['shopline']['product_count']) }}</strong><small>{{ number_format($summary['platforms']['shopline']['store_count']) }} 家店铺 / {{ number_format($summary['platforms']['shopline']['publication_count']) }} 条记录</small></div></div>
-        <div class="flt-card statistics-card is-converted"><span class="statistics-card-icon"><i class="fa fa-check-circle"></i></span><div class="statistics-card-copy"><span>已出单产品</span><strong>{{ number_format($summary['converted_count']) }}</strong><small>出单率 {{ number_format($conversionRate, 1) }}%</small></div></div>
-        <div class="flt-card statistics-card is-orders"><span class="statistics-card-icon"><i class="fa fa-file-text-o"></i></span><div class="statistics-card-copy"><span>订单数</span><strong>{{ number_format($summary['order_count']) }} 单</strong><small>按店铺订单去重</small></div></div>
-        <div class="flt-card statistics-card is-items"><span class="statistics-card-icon"><i class="fa fa-cubes"></i></span><div class="statistics-card-copy"><span>商品件数</span><strong>{{ number_format($summary['item_quantity'], 0) }} 件</strong><small>按订单商品数量累计</small></div></div>
-        <div class="flt-card statistics-card is-revenue"><span class="statistics-card-icon"><i class="fa fa-usd"></i></span><div class="statistics-card-copy"><span>商品营业额</span><strong>${{ number_format($summary['revenue'], 2) }}</strong><small>匹配商品行营业额</small></div></div>
+        <div class="flt-card statistics-card"><span class="statistics-card-icon"><i class="fa fa-cube"></i></span><div class="statistics-card-copy"><span>本期上新产品数</span><strong>{{ number_format($summary['new_product_count']) }}</strong><small class="comparison">上期 {{ number_format($previousSummary['new_product_count']) }} 个</small></div></div>
+        <div class="flt-card statistics-card is-converted"><span class="statistics-card-icon"><i class="fa fa-check-circle"></i></span><div class="statistics-card-copy"><span>新品已出单 / 出单率</span><strong>{{ number_format($summary['converted_new_product_count']) }} / {{ $summary['conversion_rate'] === null ? '—' : number_format($summary['conversion_rate'], 1).'%' }}</strong><small class="comparison {{ $rateDelta !== null && $rateDelta >= 0 ? 'is-up' : 'is-down' }}">较上期 {{ $rateDelta === null ? '—' : (($rateDelta >= 0 ? '+' : '').number_format($rateDelta, 1).' 个百分点') }}</small></div></div>
+        <div class="flt-card statistics-card is-shopify"><span class="statistics-card-icon"><i class="fa fa-cloud-upload"></i></span><div class="statistics-card-copy"><span>新品上架记录数</span><strong>{{ number_format($summary['new_publication_count']) }}</strong><small class="comparison">产品 × 平台 × 店铺去重</small></div></div>
+        <div class="flt-card statistics-card is-orders"><span class="statistics-card-icon"><i class="fa fa-balance-scale"></i></span><div class="statistics-card-copy"><span>平均每品上架数</span><strong>{{ $summary['average_publications'] === null ? '—' : number_format($summary['average_publications'], 1) }}</strong><small class="comparison">上期 {{ $previousSummary['average_publications'] === null ? '—' : number_format($previousSummary['average_publications'], 1) }}</small></div></div>
     </div>
+
+    <div class="cycle-metrics">
+        <div class="flt-card cycle-metric"><h3>本期新品产出</h3><div class="cycle-metric-values"><span>期间订单数<strong>{{ number_format($summary['new_order_count']) }} 单</strong></span><span>商品营业额<strong class="money">${{ number_format($summary['new_revenue'], 2) }}</strong></span></div><div class="cycle-note">仅统计本期新品匹配的订单商品行</div></div>
+        <div class="flt-card cycle-metric is-all"><h3>全部产品产出（新品＋老品）</h3><div class="cycle-metric-values"><span>期间总订单数<strong>{{ number_format($summary['all_order_count']) }} 单</strong></span><span>总商品营业额<strong class="money">${{ number_format($summary['all_revenue'], 2) }}</strong></span></div><div class="cycle-note">本区域已包含新品产出，两组数据不能相加</div></div>
+    </div>
+    <div class="statistics-method-note"><i class="fa fa-info-circle"></i> 新品按系统完整历史中的首次成功上架日期判定；订单按当前筛选范围和业务时区统计。上一期：{{ $previousSummary['date_from'] }} 至 {{ $previousSummary['date_to'] }}。出单率变化仅用于周期观察，不代表选品质量的因果结论。</div>
 
     <div class="flt-card flt-records statistics-records">
         <div class="statistics-toolbar">
-            <h3><i class="fa fa-th-list"></i> 产品出单明细</h3>
+            <div class="statistics-toolbar-left"><h3><i class="fa fa-th-list"></i> 产品明细</h3><div class="statistics-view-tabs"><a class="flt-btn {{ $filters['product_scope'] === 'new' ? 'is-active' : '' }}" href="{{ request()->fullUrlWithQuery(['product_scope' => 'new', 'page' => 1]) }}">本期新品</a><a class="flt-btn {{ $filters['product_scope'] === 'all' ? 'is-active' : '' }}" href="{{ request()->fullUrlWithQuery(['product_scope' => 'all', 'page' => 1]) }}">全部产品</a></div><div class="statistics-sold-tabs"><a class="flt-btn {{ $filters['sold_status'] === '' ? 'is-active' : '' }}" href="{{ request()->fullUrlWithQuery(['sold_status' => null, 'page' => 1]) }}">全部</a><a class="flt-btn {{ $filters['sold_status'] === 'sold' ? 'is-active' : '' }}" href="{{ request()->fullUrlWithQuery(['sold_status' => 'sold', 'page' => 1]) }}">已出单</a><a class="flt-btn {{ $filters['sold_status'] === 'unsold' ? 'is-active' : '' }}" href="{{ request()->fullUrlWithQuery(['sold_status' => 'unsold', 'page' => 1]) }}">未出单</a></div></div>
             <div class="statistics-toolbar-meta"><span>共 <strong>{{ number_format($products->total()) }}</strong> 个产品</span><span class="statistics-match-tip"><i class="fa fa-info-circle"></i> 同一产品的上架店铺与订单已合并统计</span></div>
         </div>
         <div class="statistics-table-wrap">
             <table class="statistics-table">
-                <thead><tr><th class="col-image">产品图片</th><th class="col-product">产品信息</th><th class="col-creator">产品创建人</th><th class="col-number">订单数</th><th class="col-number">商品件数</th><th class="col-money">营业额($)</th><th class="col-action">操作</th></tr></thead>
+                <thead><tr><th class="col-image">产品图片</th><th class="col-product">产品名称 / 编号</th><th class="col-creator">产品创建人</th><th class="col-date">首次成功上架</th><th class="col-type">类型</th><th class="col-listing">期间上架记录</th><th class="col-number">期间订单数</th><th class="col-money">商品营业额($)</th><th class="col-action">操作</th></tr></thead>
                 <tbody>
                 @forelse($products as $publication)
                     @php
@@ -81,15 +86,17 @@
                     @endphp
                     <tr>
                         <td>@if($productThumbnailUrl)<a class="statistics-product-image" href="{{ $productImageUrl }}" target="_blank" rel="noopener noreferrer" title="查看产品图片"><img src="{{ $productThumbnailUrl }}" alt="{{ $publication->product?->name ?: '产品图片' }}" loading="lazy" decoding="async" width="56" height="56"></a>@else<span class="statistics-product-image" title="暂无产品图片"><i class="fa fa-picture-o" aria-hidden="true"></i></span>@endif</td>
-                        <td class="product-cell"><span class="product-name">{{ $publication->product?->name ?: '产品已删除' }}</span><span class="product-meta"><span class="product-code">{{ $publication->product?->product_code ?: '—' }}</span><span>· {{ number_format($publication->publication_count) }} 条上架记录</span><span class="platform-count is-shopify">Shopify {{ number_format($publication->platform_publication_counts['shopify'] ?? 0) }}</span><span class="platform-count is-shopline">Shopline {{ number_format($publication->platform_publication_counts['shopline'] ?? 0) }}</span></span></td>
+                        <td class="product-cell"><button class="link product-name order-detail-trigger" type="button" data-order-detail-url="{{ route('aikaipin.product-order-statistics.products.details', ['product' => $publication->aikaipin_product_id] + $filters) }}" data-order-detail-title="{{ $publication->product?->name ?: $publication->sku ?: '产品详情' }}">{{ $publication->product?->name ?: '产品已删除' }}</button><span class="product-meta"><span class="product-code">{{ $publication->product?->product_code ?: '—' }}</span><span class="platform-count is-shopify">Shopify {{ number_format($publication->platform_publication_counts['shopify'] ?? 0) }}</span><span class="platform-count is-shopline">Shopline {{ number_format($publication->platform_publication_counts['shopline'] ?? 0) }}</span></span></td>
                         <td>{{ $publication->product?->created_by_name ?: '—' }}</td>
+                        <td>{{ $publication->first_published_at?->setTimezone(config('app.timezone'))->format('Y-m-d') ?: '待修复' }}</td>
+                        <td><span class="product-type {{ $publication->is_new_product ? '' : 'is-old' }}">{{ $publication->is_new_product ? '本期新品' : '老品' }}</span></td>
+                        <td><button class="listing-link order-detail-trigger" type="button" data-order-detail-url="{{ route('aikaipin.product-order-statistics.products.details', ['product' => $publication->aikaipin_product_id] + $filters) }}" data-order-detail-title="{{ $publication->product?->name ?: '产品详情' }}">{{ number_format($publication->publication_count) }} 条</button></td>
                         <td><span class="order-badge {{ $stats['order_count'] > 0 ? '' : 'is-zero' }}">{{ number_format($stats['order_count']) }}</span></td>
-                        <td><span class="quantity-value">{{ number_format($stats['item_quantity'], 0) }}</span></td>
                         <td><span class="money-value">${{ number_format($stats['revenue'], 2) }}</span></td>
                         <td><button class="flt-btn flt-primary statistics-detail-button order-detail-trigger" type="button" data-order-detail-url="{{ route('aikaipin.product-order-statistics.products.details', ['product' => $publication->aikaipin_product_id, 'date_from' => $filters['date_from'], 'date_to' => $filters['date_to'], 'keyword' => $filters['keyword'], 'platform' => $filters['platform'], 'created_by' => $filters['created_by'], 'published_by' => $filters['published_by'], 'store_id' => $filters['store_id']]) }}" data-order-detail-title="{{ $publication->product?->name ?: $publication->sku ?: '产品详情' }}"><i class="fa fa-eye" aria-hidden="true"></i> 查看详情</button></td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="empty-cell"><i class="fa fa-inbox"></i>暂无符合筛选条件的成功上架产品</td></tr>
+                    <tr><td colspan="9" class="empty-cell"><i class="fa fa-inbox"></i>当前统计周期暂无符合条件的产品</td></tr>
                 @endforelse
                 </tbody>
             </table>
@@ -137,6 +144,20 @@
 @push('scripts')
 <script>
 (function () {
+    document.querySelectorAll('[data-stat-days]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var days = Math.max(1, Number(button.getAttribute('data-stat-days')) || 7);
+            var end = new Date();
+            var start = new Date(end);
+            start.setDate(start.getDate() - days + 1);
+            function localDate(value) {
+                var offset = value.getTimezoneOffset();
+                return new Date(value.getTime() - offset * 60000).toISOString().slice(0, 10);
+            }
+            document.querySelector('#stats-from').value = localDate(start);
+            document.querySelector('#stats-to').value = localDate(end);
+        });
+    });
     var filterPickers = Array.prototype.slice.call(document.querySelectorAll('[data-operation-ai-template-picker]'));
     filterPickers.forEach(function (picker) {
         var summary = picker.querySelector('[data-picker-summary]');
@@ -239,6 +260,7 @@
                     '<td>' + store + '</td>' +
                     '<td class="is-sku">' + escapeHtml(publication.sku || '—') + '</td>' +
                     '<td>' + escapeHtml(publication.published_at || '—') + '</td>' +
+                    '<td>' + (publication.is_period_publication ? '<span class="product-type">是</span>' : '<span class="product-type is-old">否</span>') + '</td>' +
                     '<td><strong>' + Number(publication.order_count || 0).toLocaleString() + '</strong></td>' +
                     '<td>' + Number(publication.item_quantity || 0).toLocaleString('en-US', {maximumFractionDigits: 4}) + '</td>' +
                     '<td class="is-money">' + money(publication.revenue) + '</td>' +
@@ -246,7 +268,7 @@
             }).join('');
             var publicationSection = '<section class="publication-detail-section">' +
                 '<h5>运营与上架店铺出单明细（' + visiblePublications.length.toLocaleString() + ' 条上架记录 / ' + Object.keys(visibleStoreCount).filter(Boolean).length.toLocaleString() + ' 家店铺）</h5>' +
-                '<div class="table-responsive"><table class="publication-detail-table"><thead><tr><th>平台</th><th>运营人员</th><th>上架店铺</th><th>SKU</th><th>上架时间</th><th>订单数</th><th>商品件数</th><th>营业额</th></tr></thead><tbody>' + publicationRows + '</tbody></table></div>' +
+                '<div class="table-responsive"><table class="publication-detail-table"><thead><tr><th>平台</th><th>运营人员</th><th>上架店铺</th><th>SKU</th><th>上架时间</th><th>本期上架</th><th>订单数</th><th>商品件数</th><th>营业额</th></tr></thead><tbody>' + publicationRows + '</tbody></table></div>' +
             '</section>';
 
             var rows = visibleOrders.map(function (order) {

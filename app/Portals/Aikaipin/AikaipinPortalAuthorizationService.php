@@ -40,6 +40,26 @@ class AikaipinPortalAuthorizationService
             ->exists();
     }
 
+    public function canViewAllOrderStatistics(AdminUser $user): bool
+    {
+        if ($user->isAdministrator()) {
+            return true;
+        }
+
+        $department = Department::business()
+            ->where('slug', self::AI_PRODUCT_DEPARTMENT_SLUG)
+            ->first(['id']);
+
+        if (! $department) {
+            return false;
+        }
+
+        return $user->departments()
+            ->whereIn('id', $this->departmentTreeIds((int) $department->getKey()))
+            ->wherePivotIn('position', [Department::POSITION_MANAGER, Department::POSITION_DEPUTY])
+            ->exists();
+    }
+
     /** @return array{name:?string,code:string,is_available:bool} */
     public function operationVisibilitySource(): array
     {

@@ -103,7 +103,7 @@
 
 @push('scripts')
     <script>window.ErpAikaipinProductLibraryConfig = @json($clientConfig);</script>
-    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261208-2"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261208-3"></script>
 @endpush
 
 @section('content')
@@ -195,6 +195,18 @@
                     'period' => $card['period'],
                     'creator_id' => $creatorFilter,
                 ], static fn ($value) => $value !== null && $value !== ''));
+                $shopifyDetailUrl = route('aikaipin.product-library.stat-details', array_filter([
+                    'type' => $card['type'],
+                    'period' => $card['period'],
+                    'creator_id' => $creatorFilter,
+                    'platform' => 'shopify',
+                ], static fn ($value) => $value !== null && $value !== ''));
+                $shoplineDetailUrl = route('aikaipin.product-library.stat-details', array_filter([
+                    'type' => $card['type'],
+                    'period' => $card['period'],
+                    'creator_id' => $creatorFilter,
+                    'platform' => 'shopline',
+                ], static fn ($value) => $value !== null && $value !== ''));
             @endphp
             <button class="aikaipin-stat-card is-{{ $metric['direction'] }}" type="button"
                 data-aikaipin-stat-detail data-stat-detail-url="{{ $detailUrl }}"
@@ -206,11 +218,11 @@
                 <strong class="aikaipin-stat-value">{{ number_format($metric['value']) }}</strong>
                 <div class="aikaipin-stat-platforms" aria-label="平台统计">
                     <span class="is-shopify @if($filters['source'] === 'shopify') is-active @endif" role="button" tabindex="0"
-                        data-aikaipin-platform-filter="shopify" title="点击只看 Shopify 产品">
+                        data-aikaipin-platform-filter="shopify" data-stat-detail-url="{{ $shopifyDetailUrl }}" title="点击查看 Shopify 明细">
                         <i class="fa fa-shopping-bag" aria-hidden="true"></i> Shopify <b>{{ number_format($metric['platforms']['shopify']['value'] ?? 0) }}</b>
                     </span>
                     <span class="is-shopline @if($filters['source'] === 'shopline') is-active @endif" role="button" tabindex="0"
-                        data-aikaipin-platform-filter="shopline" title="点击只看 Shopline 产品">
+                        data-aikaipin-platform-filter="shopline" data-stat-detail-url="{{ $shoplineDetailUrl }}" title="点击查看 Shopline 明细">
                         <i class="fa fa-shopping-cart" aria-hidden="true"></i> Shopline <b>{{ number_format($metric['platforms']['shopline']['value'] ?? 0) }}</b>
                     </span>
                 </div>

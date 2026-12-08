@@ -2312,11 +2312,7 @@
         if (platformFilter) {
             event.preventDefault();
             event.stopPropagation();
-            var platformUrl = new URL(window.location.href);
-            platformUrl.searchParams.set('source', platformFilter.getAttribute('data-aikaipin-platform-filter'));
-            platformUrl.searchParams.delete('page');
-            platformUrl.hash = 'aikaipin-product-list';
-            window.location.assign(platformUrl.toString());
+            openStatDetail(platformFilter);
             return;
         }
 
