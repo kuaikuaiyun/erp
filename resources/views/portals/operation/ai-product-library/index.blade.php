@@ -738,6 +738,10 @@
             .then(function (response) { if (!response.ok) throw new Error('店铺信息加载失败'); return response.text(); })
             .then(function (html) {
                 content.innerHTML = html;
+                var platformForm = content.querySelector('.operation-ai-publish-form');
+                var platformLabel = platformForm ? (platformForm.getAttribute('data-publish-platform-label') || 'Shopify') : 'Shopify';
+                var modalTitle = modal.querySelector('.modal-title');
+                if (modalTitle) modalTitle.innerHTML = '<i class="fa fa-cloud-upload"></i> 上架到 ' + platformLabel;
                 var search = content.querySelector('[data-publish-store-search]');
                 var searchButton = content.querySelector('[data-publish-store-search-button]');
                 var filterStores = function () {
@@ -768,7 +772,7 @@
                 var selectedStoreCount = content.querySelector('[data-publish-store-selected-count]');
                 var selectVisibleStores = content.querySelector('[data-publish-store-select-visible]');
                 var clearSelectedStores = content.querySelector('[data-publish-store-clear]');
-                var publishForm = content.querySelector('.operation-ai-publish-form');
+                var publishForm = platformForm;
                 var publishSubmit = publishForm ? publishForm.querySelector('button[type="submit"]') : null;
                 var publishSubmitUnavailable = publishSubmit ? publishSubmit.disabled : false;
                 var maxSelectedStores = 6;
@@ -822,10 +826,10 @@
                         if (selectedStores.length === 0) {
                             event.preventDefault();
                             if (window.ErpAdminNotifier && typeof window.ErpAdminNotifier.notify === 'function') {
-                                window.ErpAdminNotifier.notify({type:'warning', message:'请至少选择一个需要上架的 Shopify 店铺。'});
+                                window.ErpAdminNotifier.notify({type:'warning', message:'请至少选择一个需要上架的 ' + platformLabel + ' 店铺。'});
                                 return;
                             }
-                            window.alert('请至少选择一个需要上架的 Shopify 店铺。');
+                            window.alert('请至少选择一个需要上架的 ' + platformLabel + ' 店铺。');
                             return;
                         }
                         if (publishForm.getAttribute('data-publishing') === '1') {
@@ -918,11 +922,22 @@
                             var notifyType = failureMessages.length ? 'warning' : 'success';
                             var notifyMessage = summary + (failureMessages.length ? ' ' + failureMessages.join('；') : '');
                             if (window.ErpAdminNotifier && typeof window.ErpAdminNotifier.notify === 'function') {
-                                window.ErpAdminNotifier.notify({type:notifyType, message:notifyMessage});
+                                window.ErpAdminNotifier.notify({
+                                    type: notifyType,
+                                    message: notifyMessage,
+                                    options: failureMessages.length ? {timeOut: 0, extendedTimeOut: 0} : {}
+                                });
                             } else if (window.toastr && typeof window.toastr[notifyType] === 'function') {
-                                window.toastr[notifyType](notifyMessage);
+                                window.toastr[notifyType](notifyMessage, '', failureMessages.length ? {
+                                    closeButton: true,
+                                    timeOut: 0,
+                                    extendedTimeOut: 0,
+                                    tapToDismiss: false
+                                } : {});
                             }
-                            window.setTimeout(function () { window.location.reload(); }, 1800);
+                            if (failureMessages.length === 0) {
+                                window.setTimeout(function () { window.location.reload(); }, 1800);
+                            }
                         });
                     });
                 }

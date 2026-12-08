@@ -1,4 +1,4 @@
-<form method="post" action="{{ route('operation.ai-product-library.publish', $product) }}" class="operation-ai-publish-form">
+<form method="post" action="{{ route('operation.ai-product-library.publish', $product) }}" class="operation-ai-publish-form" data-publish-platform-label="{{ $platformLabel }}">
     @csrf
     <div class="operation-ai-publish-scroll">
     <div class="operation-ai-store-list">
@@ -22,18 +22,19 @@
         @endif
         <div class="operation-ai-store-options" data-publish-store-options>
         @forelse($stores as $store)
-            <label class="operation-ai-store-card" data-publish-store-card data-search-text="{{ mb_strtolower(implode(' ', array_filter([$store->shop_name, $store->domain, $store->ownerUser?->name, $store->ownerUser?->username, $store->user_name]))) }}">
+            <label class="operation-ai-store-card" data-publish-store-card data-search-text="{{ mb_strtolower(implode(' ', array_filter([$store->shop_name, $store->domain, $store->site_builder, $store->ownerUser?->name, $store->ownerUser?->username, $store->user_name]))) }}">
                 <input type="checkbox" name="store_ids[]" value="{{ $store->id }}" @checked($loop->first) data-publish-store-checkbox>
                 <span>
-                    <strong>{{ $store->shop_name }}</strong>
+                    <strong>{{ $store->shop_name }} <em class="label label-{{ $platform === 'shopline' ? 'warning' : 'success' }}">{{ ucfirst(strtolower((string) $store->site_builder)) }}</em></strong>
                     <small>域名：{{ $store->domain ?: '未填写' }}</small>
                     <small>归属人：{{ $store->ownerUser?->name ?: $store->ownerUser?->username ?: '未设置' }}</small>
                     <small>使用人：{{ $store->user_name ?: '未设置' }}</small>
-                    <small>接口状态：{{ filled($store->shopify_client_id) && filled($store->shopify_client_secret) ? '已配置' : '未配置 Shopify 凭证' }}</small>
+                    <small>建站系统：{{ ucfirst(strtolower((string) $store->site_builder)) }}</small>
+                    <small>接口状态：{{ $platform === 'shopline' ? (filled($store->shopline_app_token) ? '已配置' : '未配置 Shopline Token') : (filled($store->shopify_client_id) && filled($store->shopify_client_secret) ? '已配置' : '未配置 Shopify 凭证') }}</small>
                 </span>
             </label>
         @empty
-            <div class="alert alert-warning">当前账号没有可用于上架的 Shopify 店铺。</div>
+            <div class="alert alert-warning">当前账号没有可用于上架的 {{ $platformLabel }} 店铺。</div>
         @endforelse
         </div>
         <div class="operation-ai-store-empty" data-publish-store-empty hidden><i class="fa fa-search"></i> 没有匹配的店铺</div>
@@ -64,7 +65,7 @@
 
     <div class="row">
         <div class="col-sm-8 form-group">
-            <label>Shopify 商品标题 <span class="text-red">*</span></label>
+            <label>{{ $platformLabel }} 商品标题 <span class="text-red">*</span></label>
             <input class="form-control" name="title" value="{{ $shopifyData['title'] ?? $product->name }}" maxlength="255" required>
         </div>
         <div class="col-sm-4 form-group">
@@ -108,7 +109,7 @@
         @php($firstVariant = $shopifyData['variants'][0])
         <input type="hidden" name="sku" value="{{ $firstVariant['sku'] }}">
         <input type="hidden" name="price" value="{{ $firstVariant['price'] }}">
-        <div class="alert alert-success"><i class="fa fa-check-circle"></i> 已补充 Shopify 完整数据：将同步 <strong>{{ count($shopifyData['variants']) }} 个规格</strong>、<strong>{{ count($shopifyData['images'] ?? []) }} 张商品图</strong>、英文图文详情、品牌、商品类型、售价和库存。</div>
+        <div class="alert alert-success"><i class="fa fa-check-circle"></i> 已补充完整商品数据：将同步 <strong>{{ count($shopifyData['variants']) }} 个规格</strong>、<strong>{{ count($shopifyData['images'] ?? []) }} 张商品图</strong>、英文图文详情、品牌、商品类型、售价和库存到 {{ $platformLabel }}。</div>
     @else
     <div class="row">
         <div class="col-sm-8 form-group">
@@ -122,7 +123,7 @@
             <input class="form-control" type="number" name="price" value="0.00" min="0" max="99999999" step="0.01" required>
         </div>
     </div>
-    <p class="help-block">当前产品没有导入 Shopify 完整数据，将按基础单规格方式上架。</p>
+    <p class="help-block">当前产品没有导入完整商品数据，将按基础单规格方式上架到 {{ $platformLabel }}。</p>
     @endif
     </div>
     <div class="operation-ai-publish-progress" data-publish-progress hidden>

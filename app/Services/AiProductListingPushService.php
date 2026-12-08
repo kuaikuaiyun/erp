@@ -148,7 +148,7 @@ class AiProductListingPushService
             DB::connection($product->getConnectionName())->transaction(function () use ($product, $actor, $assignee, $memberData): void {
                 $message = $this->createMessage(
                     '必须上架商品：'.$product->product_code,
-                    "主管 {$actor->name} 已将商品【{$product->name}】（{$product->product_code}）定点推送给你。请进入 AI 产品库完成 Shopify 上架；成功上架后本消息会自动标记为已处理。",
+                    "主管 {$actor->name} 已将商品【{$product->name}】（{$product->product_code}）定点推送给你。请进入 AI 产品库完成 ".(strtolower((string) $product->source_platform) === 'shopline' ? 'Shopline' : 'Shopify')." 上架；成功上架后本消息会自动标记为已处理。",
                     $actor,
                     'yunying',
                     'Shopify订阅运营系统',
@@ -180,7 +180,7 @@ class AiProductListingPushService
 
             $message = $this->createMessage(
                 '必须上架商品：'.$task->product->product_code,
-                "负责人 {$actor->name} 已将商品【{$task->product->name}】（{$task->product->product_code}）分配给你。请进入 AI 产品库完成 Shopify 上架；成功上架后本消息会自动标记为已处理。",
+                "负责人 {$actor->name} 已将商品【{$task->product->name}】（{$task->product->product_code}）分配给你。请进入 AI 产品库完成 ".(strtolower((string) $task->product->source_platform) === 'shopline' ? 'Shopline' : 'Shopify')." 上架；成功上架后本消息会自动标记为已处理。",
                 $actor,
                 'yunying',
                 'Shopify订阅运营系统',
@@ -218,7 +218,7 @@ class AiProductListingPushService
                 ]);
                 $message = $this->createMessage(
                     '必须上架商品：'.$task->product->product_code,
-                    "负责人 {$actor->name} 已将商品【{$task->product->name}】（{$task->product->product_code}）分配给本部门全部运营。请进入 AI 产品库完成 Shopify 上架；每人成功上架后仅自动处理自己的消息。",
+                    "负责人 {$actor->name} 已将商品【{$task->product->name}】（{$task->product->product_code}）分配给本部门全部运营。请进入 AI 产品库完成 ".(strtolower((string) $task->product->source_platform) === 'shopline' ? 'Shopline' : 'Shopify')." 上架；每人成功上架后仅自动处理自己的消息。",
                     $actor,
                     'yunying',
                     'Shopify订阅运营系统',
