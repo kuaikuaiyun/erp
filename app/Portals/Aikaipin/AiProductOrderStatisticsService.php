@@ -9,6 +9,21 @@ use Illuminate\Support\Facades\DB;
 class AiProductOrderStatisticsService
 {
     /**
+     * Logistics orders may contain either the normalized FinanceSync values or
+     * the Chinese values written by the Shopify order synchronization service.
+     */
+    private const ELIGIBLE_PAYMENT_STATUSES = [
+        'paid',
+        'partially_paid',
+        'partially_refunded',
+        'refunded',
+        '已付款',
+        '部分付款',
+        '部分退款',
+        '已退款',
+    ];
+
+    /**
      * @param  list<int>  $publicationIds
      * @return Collection<int, array{order_count:int,item_quantity:float,revenue:float,first_order_at:?string,last_order_at:?string}>
      */
@@ -94,7 +109,7 @@ class AiProductOrderStatisticsService
                 AND publications.status = 'success'
                 AND publications.published_at IS NOT NULL
                 AND orders.paid_at IS NOT NULL
-                AND LOWER(COALESCE(orders.payment_status, '')) IN ('paid', 'partially_paid', 'partially_refunded', 'refunded')
+                AND {$this->eligiblePaymentStatusSql('orders')}
                 AND (source_orders.id IS NULL OR (source_orders.is_test = 0 AND source_orders.shopify_cancelled_at IS NULL))
                 {$dateSql}
                 AND publications.id = (
@@ -199,7 +214,7 @@ class AiProductOrderStatisticsService
                 AND publications.status = 'success'
                 AND publications.published_at IS NOT NULL
                 AND orders.paid_at IS NOT NULL
-                AND LOWER(COALESCE(orders.payment_status, '')) IN ('paid', 'partially_paid', 'partially_refunded', 'refunded')
+                AND {$this->eligiblePaymentStatusSql('orders')}
                 AND (source_orders.id IS NULL OR (source_orders.is_test = 0 AND source_orders.shopify_cancelled_at IS NULL))
                 {$dateSql}
                 AND publications.id = (
@@ -293,7 +308,7 @@ class AiProductOrderStatisticsService
                 AND publications.status = 'success'
                 AND publications.published_at IS NOT NULL
                 AND orders.paid_at IS NOT NULL
-                AND LOWER(COALESCE(orders.payment_status, '')) IN ('paid', 'partially_paid', 'partially_refunded', 'refunded')
+                AND {$this->eligiblePaymentStatusSql('orders')}
                 AND (source_orders.id IS NULL OR (source_orders.is_test = 0 AND source_orders.shopify_cancelled_at IS NULL))
                 {$dateSql}
                 AND publications.id = (
@@ -345,5 +360,14 @@ class AiProductOrderStatisticsService
                 )
             )
         SQL;
+    }
+
+    private function eligiblePaymentStatusSql(string $orderAlias): string
+    {
+        $statuses = collect(self::ELIGIBLE_PAYMENT_STATUSES)
+            ->map(static fn (string $status): string => "'".str_replace("'", "''", $status)."'")
+            ->implode(', ');
+
+        return "LOWER(TRIM(COALESCE({$orderAlias}.payment_status, ''))) IN ({$statuses})";
     }
 }

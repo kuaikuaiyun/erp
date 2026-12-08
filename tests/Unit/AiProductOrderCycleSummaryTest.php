@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Models\AiProductShopifyPublication;
+use App\Portals\Aikaipin\AiProductOrderStatisticsService;
 use App\Portals\Aikaipin\Http\Controllers\ProductOrderStatisticsController;
 use Carbon\CarbonImmutable;
 use ReflectionClass;
@@ -10,6 +11,19 @@ use Tests\TestCase;
 
 class AiProductOrderCycleSummaryTest extends TestCase
 {
+    public function test_order_statistics_accepts_normalized_and_chinese_paid_statuses(): void
+    {
+        $service = new AiProductOrderStatisticsService();
+        $sql = (new ReflectionClass($service))
+            ->getMethod('eligiblePaymentStatusSql')
+            ->invoke($service, 'orders');
+
+        foreach (['paid', 'partially_paid', 'partially_refunded', 'refunded', '已付款', '部分付款', '部分退款', '已退款'] as $status) {
+            $this->assertStringContainsString("'{$status}'", $sql);
+        }
+        $this->assertStringContainsString("LOWER(TRIM(COALESCE(orders.payment_status, '')))", $sql);
+    }
+
     public function test_cycle_summary_keeps_new_product_denominator_and_deduplicates_listing_records(): void
     {
         $publications = collect();
