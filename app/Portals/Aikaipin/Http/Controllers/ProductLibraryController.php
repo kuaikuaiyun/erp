@@ -108,9 +108,11 @@ class ProductLibraryController extends Controller
             'type' => ['required', Rule::in(['total_products', 'day_listings', 'day_products', 'month_listings', 'month_products'])],
             'period' => ['required', 'string', 'max:10'],
             'creator_id' => ['nullable', 'integer', 'min:1'],
+            'platform' => ['nullable', Rule::in(['shopify', 'shopline'])],
         ]);
         $type = (string) $validated['type'];
         $creatorId = isset($validated['creator_id']) ? (int) $validated['creator_id'] : null;
+        $platform = isset($validated['platform']) ? (string) $validated['platform'] : null;
         $isMonth = str_starts_with($type, 'month_');
         $isTotal = $type === 'total_products';
 
@@ -140,6 +142,9 @@ class ProductLibraryController extends Controller
                         $products->where('created_by', $creatorId);
                     }
                 });
+            if ($platform !== null) {
+                $query->where('ai_product_shopify_publications.platform', $platform);
+            }
             $latestPublicationIds = (clone $query)
                 ->selectRaw('MAX(ai_product_shopify_publications.id)')
                 ->groupBy('ai_product_shopify_publications.platform', 'ai_product_shopify_publications.assistant_domain_store_id')
@@ -175,6 +180,9 @@ class ProductLibraryController extends Controller
             if ($creatorId !== null) {
                 $query->where('created_by', $creatorId);
             }
+            if ($platform !== null) {
+                $query->where('source_platform', $platform);
+            }
             $paginator = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->withQueryString();
             $items = collect($paginator->items())->map(function (AikaipinProduct $product): array {
                 return [
@@ -198,8 +206,9 @@ class ProductLibraryController extends Controller
         ];
 
         return new JsonResponse([
-            'title' => $titles[$type],
+            'title' => ($platform === null ? '' : ucfirst($platform).' · ').$titles[$type],
             'period' => $isTotal ? '全部历史数据' : (string) $validated['period'],
+            'platform' => $platform,
             'kind' => $kind,
             'aggregation_note' => $kind === 'listings' ? '同一店铺同一天的上架记录已合并' : null,
             'items' => $items,
