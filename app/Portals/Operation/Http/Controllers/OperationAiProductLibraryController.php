@@ -540,7 +540,7 @@ class OperationAiProductLibraryController extends Controller
 
         return view('portals.aikaipin.product-library.reference-preview', [
             'product' => $product,
-            'contentUrl' => route('operation.ai-product-library.reference-preview.content', ['product' => $product, 'embedded' => 1]),
+            'contentUrl' => route('operation.ai-product-library.reference-preview.content', ['product' => $product, 'embedded' => 1, 'viewer' => '20261208-1']),
             'libraryUrl' => route('operation.ai-product-library.index'),
         ]);
     }
@@ -744,58 +744,33 @@ class OperationAiProductLibraryController extends Controller
             return $context;
         }
         $file = $this->referencePreviewFile($product);
-        $editsPath = $file['path'].'.erp-edits.json';
-        $referenceEdits = Storage::disk($file['disk'])->exists($editsPath)
-            ? (json_decode(Storage::disk($file['disk'])->get($editsPath), true) ?: []) : [];
-        $hiddenVideosPath = $file['path'].'.erp-hidden-videos.json';
-        $referenceHiddenVideos = Storage::disk($file['disk'])->exists($hiddenVideosPath)
-            ? (json_decode(Storage::disk($file['disk'])->get($hiddenVideosPath), true) ?: []) : [];
-        $layoutPath = $file['path'].'.erp-layout.json';
-        $referenceLayouts = Storage::disk($file['disk'])->exists($layoutPath)
-            ? (json_decode(Storage::disk($file['disk'])->get($layoutPath), true) ?: []) : [];
-        $historicalCount = $this->historicalReferenceVideoCount($product);
-        $this->normalizeUploadedReferenceVideos($product, $historicalCount);
-        $videos = $this->referenceVideos($product, $context['user'])
-            ->map(fn (OperationAiProductReferenceVideo $video): array => [
-                'id' => (int) $video->getKey(),
-                'type' => $video->type,
-                'name' => $video->file_name,
-                'size' => number_format($video->size / 1048576, 2).' MB',
-                'preview_url' => route('operation.ai-product-library.reference-videos.preview', [$product, $video]),
-                'download_url' => route('operation.ai-product-library.reference-videos.download', [$product, $video]),
-            ])->values();
-        $injection = view('portals.operation.ai-product-library.reference-video-injection', [
-            'videos' => $videos,
-            'historicalProductCode' => trim((string) preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $product->product_code), '-_') ?: 'product-'.$product->getKey(),
-            'historicalFallbackDate' => $product->created_at?->copy()->timezone('Asia/Shanghai')->format('ymd') ?: now('Asia/Shanghai')->format('ymd'),
-            'referenceEdits' => $referenceEdits,
-            'referenceHiddenVideos' => $referenceHiddenVideos,
-            'referenceLayouts' => $referenceLayouts,
-        ])->render();
-        return response()->stream(function () use ($file, $injection): void {
-            $stream = Storage::disk($file['disk'])->readStream($file['path']);
-            abort_unless(is_resource($stream), 404);
-            try {
-                while (! feof($stream)) {
-                    echo fread($stream, 1024 * 1024);
-                    if (function_exists('ob_flush')) @ob_flush();
-                    flush();
-                }
-                echo $injection;
-            } finally {
-                fclose($stream);
-            }
+        return response()->stream(function () use ($file): void {
+            $html = Storage::disk($file['disk'])->get($file['path']);
+            echo $this->withoutReferenceVideos($html);
         }, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
             'Content-Disposition' => 'inline; filename="preview.html"',
-            'Cache-Control' => 'private, no-store, max-age=0',
+            'Cache-Control' => 'private, no-store, no-cache, max-age=0, must-revalidate',
             'Pragma' => 'no-cache',
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'no-referrer',
             'Permissions-Policy' => 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
             'X-Robots-Tag' => 'noindex, nofollow, noarchive',
-            'Content-Security-Policy' => "sandbox allow-scripts allow-modals allow-downloads; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https: http:; connect-src https: http:; frame-src https:; worker-src blob:; form-action 'none'; frame-ancestors 'self'",
+            'Content-Security-Policy' => "sandbox allow-scripts allow-modals allow-downloads; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src 'none'; connect-src https: http:; frame-src https:; worker-src blob:; form-action 'none'; frame-ancestors 'self'",
         ]);
+    }
+
+    private function withoutReferenceVideos(string $html): string
+    {
+        $patterns = [
+            '/<style\b[^>]*\bid\s*=\s*(["\'])erp-reference-(?:video|pointer-drag)-style\1[^>]*>.*?<\/style\s*>/is',
+            '/<script\b[^>]*\bid\s*=\s*(["\'])erp-reference-video-script\1[^>]*>.*?<\/script\s*>/is',
+            '/<video\b[^>]*>.*?<\/video\s*>/is',
+            '/<video\b[^>]*\/\s*>/is',
+            '/<(?:a|button|span|div)\b[^>]*\bclass\s*=\s*(["\'])[^"\']*\berp-(?:history-video-(?:download|name)|reference-video__(?:download|delete|foot|name|size))\b[^"\']*\1[^>]*>.*?<\/\s*(?:a|button|span|div)\s*>/is',
+        ];
+
+        return preg_replace($patterns, '', $html) ?? $html;
     }
 
     public function publishForm(Request $request, AikaipinProduct $product): Response|View

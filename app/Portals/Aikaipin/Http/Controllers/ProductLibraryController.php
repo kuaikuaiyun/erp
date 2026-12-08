@@ -1307,7 +1307,7 @@ class ProductLibraryController extends Controller
 
         return view('portals.aikaipin.product-library.reference-preview', [
             'product' => $product,
-            'contentUrl' => route('aikaipin.product-library.reference-preview.content', ['product' => $product, 'embedded' => 1]),
+            'contentUrl' => route('aikaipin.product-library.reference-preview.content', ['product' => $product, 'embedded' => 1, 'viewer' => '20261208-4']),
             'libraryUrl' => route('aikaipin.product-library.index'),
         ]);
     }
@@ -1426,31 +1426,83 @@ class ProductLibraryController extends Controller
         abort_unless($this->canViewProduct($context['user'], $product), 403);
         $file = $this->referencePreviewFile($product);
         return response()->stream(function () use ($file): void {
-            $stream = Storage::disk($file['disk'])->readStream($file['path']);
-            abort_unless(is_resource($stream), 404);
-            try {
-                while (! feof($stream)) {
-                    echo fread($stream, 1024 * 1024);
-                    if (function_exists('ob_flush')) @ob_flush();
-                    flush();
-                }
-                echo <<<'HTML'
-<style>video{display:none!important}</style>
-<script>document.querySelectorAll('video').forEach(function(video){video.pause();video.removeAttribute('src');video.querySelectorAll('source').forEach(function(source){source.removeAttribute('src')});video.remove()});</script>
+            $html = Storage::disk($file['disk'])->get($file['path']);
+            echo $this->withoutReferenceVideos($html);
+            echo <<<'HTML'
+<style>video,.erp-reference-videos,.erp-reference-video,.erp-history-video-item,.erp-reference-generated-sections,.erp-history-video-download,.erp-history-video-name{display:none!important}.erp-reference-preview-closed{display:none!important;visibility:hidden!important;pointer-events:none!important}</style>
+<script>
+(function(){
+    document.querySelectorAll('video').forEach(function(video){video.pause();video.removeAttribute('src');video.querySelectorAll('source').forEach(function(source){source.removeAttribute('src')});video.remove()});
+    document.querySelectorAll('.erp-reference-videos,.erp-reference-video,.erp-history-video-item,.erp-reference-generated-sections,.erp-history-video-download,.erp-history-video-name').forEach(function(node){node.remove()});
+    function visible(node){var style=getComputedStyle(node),rect=node.getBoundingClientRect();return style.display!=='none'&&style.visibility!=='hidden'&&rect.width>0&&rect.height>0;}
+    function previewContainer(start){
+        var node=start;
+        while(node&&node!==document.body){
+            var style=getComputedStyle(node),rect=node.getBoundingClientRect(),name=((node.id||'')+' '+(node.className||'')).toLowerCase();
+            if(node.querySelector&&node.querySelector('img')&&(style.position==='fixed'||style.position==='absolute'||/(modal|lightbox|preview|overlay|zoom)/.test(name)||rect.width>=innerWidth*.55&&rect.height>=innerHeight*.45))return node;
+            node=node.parentElement;
+        }
+        return null;
+    }
+    function closePreview(start){
+        var container=previewContainer(start);
+        if(!container)return false;
+        container.classList.add('erp-reference-preview-closed');
+        container.setAttribute('aria-hidden','true');
+        document.documentElement.style.removeProperty('overflow');document.body.style.removeProperty('overflow');
+        return true;
+    }
+    function closeVisiblePreviews(){
+        var selectors=['dialog[open]','[role="dialog"]','[class*="modal"]','[id*="modal"]','[class*="lightbox"]','[id*="lightbox"]','[class*="overlay"]','[id*="overlay"]','[class*="preview"]','[id*="preview"]'];
+        document.querySelectorAll(selectors.join(',')).forEach(function(node){if(visible(node)&&node.querySelector('img'))closePreview(node);});
+    }
+    document.addEventListener('click',function(event){
+        var image=event.target.closest&&event.target.closest('img');
+        if(image&&!image.closest('.erp-reference-preview-closed')){
+            document.querySelectorAll('.erp-reference-preview-closed').forEach(function(node){
+                node.classList.remove('erp-reference-preview-closed');
+                node.removeAttribute('aria-hidden');
+            });
+        }
+        var control=event.target.closest&&event.target.closest('button,a,[role="button"],input[type="button"]');
+        var label=control?String(control.textContent||control.value||control.getAttribute('aria-label')||control.title||'').trim():'';
+        if(control&&(/^(关闭|关 闭|close|×|✕)$/i.test(label)||/(^|[-_])(close|dismiss)([-_]|$)/i.test((control.id||'')+' '+(control.className||'')))){
+            if(closePreview(control)){setTimeout(closeVisiblePreviews,0);setTimeout(closeVisiblePreviews,120);}
+            return;
+        }
+        if(event.target&&event.target.matches&&event.target.matches('[class*="overlay"],[id*="overlay"],[class*="lightbox"],[id*="lightbox"]'))closePreview(event.target);
+    },true);
+    document.addEventListener('keydown',function(event){if(event.key==='Escape'){closeVisiblePreviews();}},true);
+})();
+</script>
 HTML;
-            } finally {
-                fclose($stream);
-            }
         }, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
             'Content-Disposition' => 'inline; filename="preview.html"',
-            'Cache-Control' => 'private, max-age=3600',
+            'Cache-Control' => 'private, no-store, no-cache, max-age=0, must-revalidate',
+            'Pragma' => 'no-cache',
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'no-referrer',
             'Permissions-Policy' => 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
             'X-Robots-Tag' => 'noindex, nofollow, noarchive',
             'Content-Security-Policy' => "sandbox allow-scripts allow-modals allow-downloads; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src 'none'; connect-src https: http:; frame-src https:; worker-src blob:; form-action 'none'; frame-ancestors 'self'",
         ]);
+    }
+
+    private function withoutReferenceVideos(string $html): string
+    {
+        $patterns = [
+            // Older reference pages permanently contain the former video
+            // injection assets. Remove them before the browser can execute
+            // the script and rebuild historical video players.
+            '/<style\b[^>]*\bid\s*=\s*(["\'])erp-reference-(?:video|pointer-drag)-style\1[^>]*>.*?<\/style\s*>/is',
+            '/<script\b[^>]*\bid\s*=\s*(["\'])erp-reference-video-script\1[^>]*>.*?<\/script\s*>/is',
+            '/<video\b[^>]*>.*?<\/video\s*>/is',
+            '/<video\b[^>]*\/\s*>/is',
+            '/<(?:a|button|span|div)\b[^>]*\bclass\s*=\s*(["\'])[^"\']*\berp-(?:history-video-(?:download|name)|reference-video__(?:download|delete|foot|name|size))\b[^"\']*\1[^>]*>.*?<\/\s*(?:a|button|span|div)\s*>/is',
+        ];
+
+        return preg_replace($patterns, '', $html) ?? $html;
     }
 
     public function updateProductReferencePreviewContent(Request $request, AikaipinProduct $product): JsonResponse|Response
