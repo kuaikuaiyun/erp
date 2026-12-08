@@ -68,6 +68,9 @@
 .payment-collection .flt-table-scroll thead th:last-child {
     width: 106px;
 }
+.payment-collection [data-payment-rows] > tr > td {
+    border-bottom-color: #c5d8e5;
+}
 .payment-collection .flt-table-scroll td.flt-name {
     text-align: center;
 }
