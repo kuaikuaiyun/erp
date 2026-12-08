@@ -64,11 +64,11 @@ class AiProductOrderStatisticsService
         $bindings = $publicationIds;
         $dateSql = '';
         if ($from !== null) {
-            $dateSql .= ' AND orders.order_created_at >= ?';
+            $dateSql .= ' AND orders.paid_at >= ?';
             $bindings[] = $from->toDateTimeString();
         }
         if ($to !== null) {
-            $dateSql .= ' AND orders.order_created_at <= ?';
+            $dateSql .= ' AND orders.paid_at < ?';
             $bindings[] = $to->toDateTimeString();
         }
 
@@ -78,12 +78,12 @@ class AiProductOrderStatisticsService
                 COUNT(DISTINCT orders.id) AS order_count,
                 COALESCE(SUM(items.quantity), 0) AS item_quantity,
                 COALESCE(SUM(items.line_revenue_usd), 0) AS revenue,
-                MIN(orders.order_created_at) AS first_order_at,
-                MAX(orders.order_created_at) AS last_order_at
+                MIN(orders.paid_at) AS first_order_at,
+                MAX(orders.paid_at) AS last_order_at
             FROM ai_product_shopify_publications AS publications
             INNER JOIN logistics_orders AS orders
                 ON orders.assistant_domain_store_id = publications.assistant_domain_store_id
-                AND orders.order_created_at >= publications.published_at
+                AND orders.paid_at >= publications.published_at
             INNER JOIN logistics_order_items AS items
                 ON items.logistics_order_id = orders.id
                 AND {$currentMatch}
@@ -93,6 +93,8 @@ class AiProductOrderStatisticsService
             WHERE publications.id IN ({$placeholders})
                 AND publications.status = 'success'
                 AND publications.published_at IS NOT NULL
+                AND orders.paid_at IS NOT NULL
+                AND LOWER(COALESCE(orders.payment_status, '')) IN ('paid', 'partially_paid', 'partially_refunded', 'refunded')
                 AND (source_orders.id IS NULL OR (source_orders.is_test = 0 AND source_orders.shopify_cancelled_at IS NULL))
                 {$dateSql}
                 AND publications.id = (
@@ -101,7 +103,7 @@ class AiProductOrderStatisticsService
                     WHERE candidate.status = 'success'
                         AND candidate.published_at IS NOT NULL
                         AND candidate.assistant_domain_store_id = orders.assistant_domain_store_id
-                        AND candidate.published_at <= orders.order_created_at
+                        AND candidate.published_at <= orders.paid_at
                         AND {$candidateMatch}
                     ORDER BY candidate.published_at DESC, candidate.id DESC
                     LIMIT 1
@@ -158,11 +160,11 @@ class AiProductOrderStatisticsService
         $dateSql = '';
 
         if ($from !== null) {
-            $dateSql .= ' AND orders.order_created_at >= ?';
+            $dateSql .= ' AND orders.paid_at >= ?';
             $bindings[] = $from->toDateTimeString();
         }
         if ($to !== null) {
-            $dateSql .= ' AND orders.order_created_at <= ?';
+            $dateSql .= ' AND orders.paid_at < ?';
             $bindings[] = $to->toDateTimeString();
         }
 
@@ -176,7 +178,7 @@ class AiProductOrderStatisticsService
                 orders.assistant_domain_store_id,
                 orders.store_name,
                 orders.source_shop_domain,
-                orders.order_created_at,
+                orders.paid_at AS order_created_at,
                 items.id AS item_id,
                 items.product_title,
                 items.variant_title,
@@ -186,7 +188,7 @@ class AiProductOrderStatisticsService
             FROM ai_product_shopify_publications AS publications
             INNER JOIN logistics_orders AS orders
                 ON orders.assistant_domain_store_id = publications.assistant_domain_store_id
-                AND orders.order_created_at >= publications.published_at
+                AND orders.paid_at >= publications.published_at
             INNER JOIN logistics_order_items AS items
                 ON items.logistics_order_id = orders.id
                 AND {$currentMatch}
@@ -196,6 +198,8 @@ class AiProductOrderStatisticsService
             WHERE publications.id IN ({$placeholders})
                 AND publications.status = 'success'
                 AND publications.published_at IS NOT NULL
+                AND orders.paid_at IS NOT NULL
+                AND LOWER(COALESCE(orders.payment_status, '')) IN ('paid', 'partially_paid', 'partially_refunded', 'refunded')
                 AND (source_orders.id IS NULL OR (source_orders.is_test = 0 AND source_orders.shopify_cancelled_at IS NULL))
                 {$dateSql}
                 AND publications.id = (
@@ -204,12 +208,12 @@ class AiProductOrderStatisticsService
                     WHERE candidate.status = 'success'
                         AND candidate.published_at IS NOT NULL
                         AND candidate.assistant_domain_store_id = orders.assistant_domain_store_id
-                        AND candidate.published_at <= orders.order_created_at
+                        AND candidate.published_at <= orders.paid_at
                         AND {$candidateMatch}
                     ORDER BY candidate.published_at DESC, candidate.id DESC
                     LIMIT 1
                 )
-            ORDER BY orders.order_created_at DESC, orders.id DESC, items.id ASC
+            ORDER BY orders.paid_at DESC, orders.id DESC, items.id ASC
         SQL;
 
         $rows = DB::connection(config('admin.database.connection') ?: config('database.default'))
@@ -259,11 +263,11 @@ class AiProductOrderStatisticsService
         $dateSql = '';
 
         if ($from !== null) {
-            $dateSql .= ' AND orders.order_created_at >= ?';
+            $dateSql .= ' AND orders.paid_at >= ?';
             $bindings[] = $from->toDateTimeString();
         }
         if ($to !== null) {
-            $dateSql .= ' AND orders.order_created_at <= ?';
+            $dateSql .= ' AND orders.paid_at < ?';
             $bindings[] = $to->toDateTimeString();
         }
 
@@ -273,12 +277,12 @@ class AiProductOrderStatisticsService
                 COUNT(DISTINCT orders.id) AS order_count,
                 COALESCE(SUM(items.quantity), 0) AS item_quantity,
                 COALESCE(SUM(items.line_revenue_usd), 0) AS revenue,
-                MIN(orders.order_created_at) AS first_order_at,
-                MAX(orders.order_created_at) AS last_order_at
+                MIN(orders.paid_at) AS first_order_at,
+                MAX(orders.paid_at) AS last_order_at
             FROM ai_product_shopify_publications AS publications
             INNER JOIN logistics_orders AS orders
                 ON orders.assistant_domain_store_id = publications.assistant_domain_store_id
-                AND orders.order_created_at >= publications.published_at
+                AND orders.paid_at >= publications.published_at
             INNER JOIN logistics_order_items AS items
                 ON items.logistics_order_id = orders.id
                 AND {$currentMatch}
@@ -288,6 +292,8 @@ class AiProductOrderStatisticsService
             WHERE publications.id IN ({$placeholders})
                 AND publications.status = 'success'
                 AND publications.published_at IS NOT NULL
+                AND orders.paid_at IS NOT NULL
+                AND LOWER(COALESCE(orders.payment_status, '')) IN ('paid', 'partially_paid', 'partially_refunded', 'refunded')
                 AND (source_orders.id IS NULL OR (source_orders.is_test = 0 AND source_orders.shopify_cancelled_at IS NULL))
                 {$dateSql}
                 AND publications.id = (
@@ -296,7 +302,7 @@ class AiProductOrderStatisticsService
                     WHERE candidate.status = 'success'
                         AND candidate.published_at IS NOT NULL
                         AND candidate.assistant_domain_store_id = orders.assistant_domain_store_id
-                        AND candidate.published_at <= orders.order_created_at
+                        AND candidate.published_at <= orders.paid_at
                         AND {$candidateMatch}
                     ORDER BY candidate.published_at DESC, candidate.id DESC
                     LIMIT 1
