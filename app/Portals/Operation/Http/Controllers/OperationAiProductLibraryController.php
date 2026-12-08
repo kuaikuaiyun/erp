@@ -22,6 +22,7 @@ use App\Services\AiProductPlacementTrackingService;
 use App\Services\OperatorMaterialVideoNotificationService;
 use App\Support\BrowserCompatibleVideoService;
 use App\Support\PrivateVideoResponse;
+use App\Support\ReferencePreviewContent;
 use Encore\Admin\Facades\Admin;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -50,6 +51,7 @@ class OperationAiProductLibraryController extends Controller
         private readonly OperatorMaterialVideoNotificationService $materialVideoNotifications,
         private readonly BrowserCompatibleVideoService $browserCompatibleVideo,
         private readonly PrivateVideoResponse $privateVideoResponse,
+        private readonly ReferencePreviewContent $referencePreviewContent,
     ) {}
 
     public function index(Request $request): Response|View
@@ -535,12 +537,11 @@ class OperationAiProductLibraryController extends Controller
         if ($context instanceof Response) {
             return $context;
         }
-        $this->referencePreviewFile($product);
-        $this->normalizeUploadedReferenceVideos($product, $this->historicalReferenceVideoCount($product));
+        $file = $this->referencePreviewFile($product);
 
         return view('portals.aikaipin.product-library.reference-preview', [
             'product' => $product,
-            'contentUrl' => route('operation.ai-product-library.reference-preview.content', ['product' => $product, 'embedded' => 1]),
+            'contentUrl' => route('operation.ai-product-library.reference-preview.content', ['product' => $product, 'embedded' => 1, 'viewer' => $this->referencePreviewContent->version($file)]),
             'libraryUrl' => route('operation.ai-product-library.index'),
         ]);
     }
@@ -743,36 +744,8 @@ class OperationAiProductLibraryController extends Controller
         if ($context instanceof Response) {
             return $context;
         }
-        $file = $this->referencePreviewFile($product);
-        $editsPath = $file['path'].'.erp-edits.json';
-        $referenceEdits = Storage::disk($file['disk'])->exists($editsPath)
-            ? (json_decode(Storage::disk($file['disk'])->get($editsPath), true) ?: []) : [];
-        $hiddenVideosPath = $file['path'].'.erp-hidden-videos.json';
-        $referenceHiddenVideos = Storage::disk($file['disk'])->exists($hiddenVideosPath)
-            ? (json_decode(Storage::disk($file['disk'])->get($hiddenVideosPath), true) ?: []) : [];
-        $layoutPath = $file['path'].'.erp-layout.json';
-        $referenceLayouts = Storage::disk($file['disk'])->exists($layoutPath)
-            ? (json_decode(Storage::disk($file['disk'])->get($layoutPath), true) ?: []) : [];
-        $historicalCount = $this->historicalReferenceVideoCount($product);
-        $this->normalizeUploadedReferenceVideos($product, $historicalCount);
-        $videos = $this->referenceVideos($product, $context['user'])
-            ->map(fn (OperationAiProductReferenceVideo $video): array => [
-                'id' => (int) $video->getKey(),
-                'type' => $video->type,
-                'name' => $video->file_name,
-                'size' => number_format($video->size / 1048576, 2).' MB',
-                'preview_url' => route('operation.ai-product-library.reference-videos.preview', [$product, $video]),
-                'download_url' => route('operation.ai-product-library.reference-videos.download', [$product, $video]),
-            ])->values();
-        $injection = view('portals.operation.ai-product-library.reference-video-injection', [
-            'videos' => $videos,
-            'historicalProductCode' => trim((string) preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $product->product_code), '-_') ?: 'product-'.$product->getKey(),
-            'historicalFallbackDate' => $product->created_at?->copy()->timezone('Asia/Shanghai')->format('ymd') ?: now('Asia/Shanghai')->format('ymd'),
-            'referenceEdits' => $referenceEdits,
-            'referenceHiddenVideos' => $referenceHiddenVideos,
-            'referenceLayouts' => $referenceLayouts,
-        ])->render();
-        return response()->stream(function () use ($file, $injection): void {
+        $file = $this->referencePreviewContent->materialize($this->referencePreviewFile($product));
+        return response()->stream(function () use ($file): void {
             $stream = Storage::disk($file['disk'])->readStream($file['path']);
             abort_unless(is_resource($stream), 404);
             try {
@@ -781,20 +754,18 @@ class OperationAiProductLibraryController extends Controller
                     if (function_exists('ob_flush')) @ob_flush();
                     flush();
                 }
-                echo $injection;
             } finally {
                 fclose($stream);
             }
         }, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
             'Content-Disposition' => 'inline; filename="preview.html"',
-            'Cache-Control' => 'private, no-store, max-age=0',
-            'Pragma' => 'no-cache',
+            'Cache-Control' => 'private, max-age=3600, must-revalidate',
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'no-referrer',
             'Permissions-Policy' => 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
             'X-Robots-Tag' => 'noindex, nofollow, noarchive',
-            'Content-Security-Policy' => "sandbox allow-scripts allow-modals allow-downloads; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https: http:; connect-src https: http:; frame-src https:; worker-src blob:; form-action 'none'; frame-ancestors 'self'",
+            'Content-Security-Policy' => "sandbox allow-scripts allow-modals allow-downloads; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src 'none'; connect-src https: http:; frame-src https:; worker-src blob:; form-action 'none'; frame-ancestors 'self'",
         ]);
     }
 

@@ -15,7 +15,6 @@ use App\Models\AikaipinSelectionProposalTag;
 use App\Models\AiProductShopifyPublication;
 use App\Models\OperationAiProductReferenceVideo;
 use App\Portal\Http\Controllers\PortalEntryController;
-use App\Portals\Aikaipin\AikaipinHistoricalVideoImporter;
 use App\Portals\Aikaipin\AikaipinPortalAuthorizationService;
 use App\Portals\Aikaipin\AikaipinProductLibraryStorageService;
 use App\Portals\Aikaipin\AikaipinSelectionProposalStorageService;
@@ -23,6 +22,7 @@ use App\Portals\Operation\ShopifyProductCsvImporter;
 use App\Services\AiProductListingPushService;
 use App\Support\BrowserCompatibleVideoService;
 use App\Support\PrivateVideoResponse;
+use App\Support\ReferencePreviewContent;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -57,7 +57,7 @@ class ProductLibraryController extends Controller
         private readonly AiProductListingPushService $listingPush,
         private readonly BrowserCompatibleVideoService $browserCompatibleVideo,
         private readonly PrivateVideoResponse $privateVideoResponse,
-        private readonly AikaipinHistoricalVideoImporter $historicalVideoImporter,
+        private readonly ReferencePreviewContent $referencePreviewContent,
     ) {}
 
     public function index(Request $request): Response|View
@@ -139,7 +139,12 @@ class ProductLibraryController extends Controller
                     if ($creatorId !== null) {
                         $products->where('created_by', $creatorId);
                     }
-                })
+                });
+            $latestPublicationIds = (clone $query)
+                ->selectRaw('MAX(ai_product_shopify_publications.id)')
+                ->groupBy('ai_product_shopify_publications.platform', 'ai_product_shopify_publications.assistant_domain_store_id')
+                ->groupByRaw($this->publicationDayExpression());
+            $query->whereIn('ai_product_shopify_publications.id', $latestPublicationIds)
                 ->with(['product:id,product_code,name,sku,created_by,created_by_name', 'store:id,shop_name,domain'])
                 ->orderByDesc('published_at')
                 ->orderByDesc('id');
@@ -196,6 +201,7 @@ class ProductLibraryController extends Controller
             'title' => $titles[$type],
             'period' => $isTotal ? '全部历史数据' : (string) $validated['period'],
             'kind' => $kind,
+            'aggregation_note' => $kind === 'listings' ? '同一店铺同一天的上架记录已合并' : null,
             'items' => $items,
             'pagination' => [
                 'current_page' => $paginator->currentPage(),
@@ -612,17 +618,15 @@ class ProductLibraryController extends Controller
             }
         }
         $this->deleteCompletedUploadSessions($completedMaterialSessions);
-        $videoImport = $this->importReferenceVideosToTable($product);
         Cache::forget(self::PRODUCT_CATEGORY_OPTIONS_CACHE_KEY);
         if ($product?->is_published) {
             $this->listingPush->notifyDepartmentManagers($product, $context['user']);
         }
 
         return response()->json([
-            'message' => $this->productSaveMessage(__('aikaipin.messages.product_created_message'), $videoImport),
+            'message' => __('aikaipin.messages.product_created_message'),
             'redirect_url' => route('aikaipin.product-library.index'),
             'product_id' => $product?->getKey(),
-            'video_import' => $videoImport,
         ], 201);
     }
 
@@ -1097,14 +1101,12 @@ class ProductLibraryController extends Controller
             }
         }
         $this->deleteCompletedUploadSessions($completedMaterialSessions);
-        $videoImport = $this->importReferenceVideosToTable($product);
         Cache::forget(self::PRODUCT_CATEGORY_OPTIONS_CACHE_KEY);
 
         return response()->json([
-            'message' => $this->productSaveMessage(__('aikaipin.messages.product_updated_message'), $videoImport),
+            'message' => __('aikaipin.messages.product_updated_message'),
             'redirect_url' => route('aikaipin.product-library.index'),
             'product_id' => $product->getKey(),
-            'video_import' => $videoImport,
         ]);
     }
 
@@ -1303,19 +1305,13 @@ class ProductLibraryController extends Controller
         }
 
         abort_unless($this->canViewProduct($context['user'], $product), 403);
-        $this->referencePreviewFile($product);
+        $file = $this->referencePreviewFile($product);
 
-        $viewData = [
+        return view('portals.aikaipin.product-library.reference-preview', [
             'product' => $product,
-            'contentUrl' => route('aikaipin.product-library.reference-preview.content', ['product' => $product, 'embedded' => 1]),
+            'contentUrl' => route('aikaipin.product-library.reference-preview.content', ['product' => $product, 'embedded' => 1, 'viewer' => $this->referencePreviewContent->version($file)]),
             'libraryUrl' => route('aikaipin.product-library.index'),
-        ];
-        if ($this->authorization->canManageProductLibrary($context['user'])) {
-            $viewData['referenceEditable'] = true;
-            $viewData['referenceContentUpdateUrl'] = route('aikaipin.product-library.reference-preview.content.update', $product);
-        }
-
-        return view('portals.aikaipin.product-library.reference-preview', $viewData);
+        ]);
     }
 
     public function uploadReferenceVideo(Request $request, AikaipinProduct $product): JsonResponse|RedirectResponse|Response
@@ -1430,39 +1426,8 @@ class ProductLibraryController extends Controller
         }
 
         abort_unless($this->canViewProduct($context['user'], $product), 403);
-        $file = $this->referencePreviewFile($product);
-        $editsPath = $file['path'].'.erp-edits.json';
-        $referenceEdits = Storage::disk($file['disk'])->exists($editsPath)
-            ? (json_decode(Storage::disk($file['disk'])->get($editsPath), true) ?: []) : [];
-        $hiddenVideosPath = $file['path'].'.erp-hidden-videos.json';
-        $referenceHiddenVideos = Storage::disk($file['disk'])->exists($hiddenVideosPath)
-            ? (json_decode(Storage::disk($file['disk'])->get($hiddenVideosPath), true) ?: []) : [];
-        $layoutPath = $file['path'].'.erp-layout.json';
-        $referenceLayouts = Storage::disk($file['disk'])->exists($layoutPath)
-            ? (json_decode(Storage::disk($file['disk'])->get($layoutPath), true) ?: []) : [];
-        $historicalCount = $this->historicalReferenceVideoCount($product);
-        $historicalPreviewIndex = $request->query('history_video');
-        $historicalPreviewIndex = is_numeric($historicalPreviewIndex) && (int) $historicalPreviewIndex >= 0
-            ? (int) $historicalPreviewIndex
-            : null;
-        $videos = $this->normalizeReferenceVideos($product, $historicalCount)->map(fn ($video): array => [
-            'id' => (int) $video->getKey(),
-            'type' => $video->type,
-            'name' => $video->file_name,
-            'size' => number_format($video->size / 1048576, 2).' MB',
-            'preview_url' => URL::temporarySignedRoute('aikaipin.product-library.reference-videos.preview', now()->addHours(12), [$product, $video], false),
-            'download_url' => URL::temporarySignedRoute('aikaipin.product-library.reference-videos.download', now()->addHours(12), [$product, $video], false),
-        ])->values();
-        $injection = view('portals.operation.ai-product-library.reference-video-injection', [
-            'videos' => $videos,
-            'historicalProductCode' => trim((string) preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $product->product_code), '-_') ?: 'product-'.$product->getKey(),
-            'historicalFallbackDate' => $product->created_at?->copy()->timezone('Asia/Shanghai')->format('ymd') ?: now('Asia/Shanghai')->format('ymd'),
-            'referenceEdits' => $referenceEdits,
-            'referenceHiddenVideos' => $referenceHiddenVideos,
-            'referenceLayouts' => $referenceLayouts,
-            'historicalPreviewIndex' => $historicalPreviewIndex,
-        ])->render();
-        return response()->stream(function () use ($file, $injection): void {
+        $file = $this->referencePreviewContent->materialize($this->referencePreviewFile($product));
+        return response()->stream(function () use ($file): void {
             $stream = Storage::disk($file['disk'])->readStream($file['path']);
             abort_unless(is_resource($stream), 404);
             try {
@@ -1471,20 +1436,66 @@ class ProductLibraryController extends Controller
                     if (function_exists('ob_flush')) @ob_flush();
                     flush();
                 }
-                echo $injection;
             } finally {
                 fclose($stream);
             }
+            echo <<<'HTML'
+<style>video,.erp-reference-videos,.erp-reference-video,.erp-history-video-item,.erp-reference-generated-sections,.erp-history-video-download,.erp-history-video-name{display:none!important}.erp-reference-preview-closed{display:none!important;visibility:hidden!important;pointer-events:none!important}</style>
+<script>
+(function(){
+    document.querySelectorAll('video').forEach(function(video){video.pause();video.removeAttribute('src');video.querySelectorAll('source').forEach(function(source){source.removeAttribute('src')});video.remove()});
+    document.querySelectorAll('.erp-reference-videos,.erp-reference-video,.erp-history-video-item,.erp-reference-generated-sections,.erp-history-video-download,.erp-history-video-name').forEach(function(node){node.remove()});
+    function visible(node){var style=getComputedStyle(node),rect=node.getBoundingClientRect();return style.display!=='none'&&style.visibility!=='hidden'&&rect.width>0&&rect.height>0;}
+    function previewContainer(start){
+        var node=start;
+        while(node&&node!==document.body){
+            var style=getComputedStyle(node),rect=node.getBoundingClientRect(),name=((node.id||'')+' '+(node.className||'')).toLowerCase();
+            if(node.querySelector&&node.querySelector('img')&&(style.position==='fixed'||style.position==='absolute'||/(modal|lightbox|preview|overlay|zoom)/.test(name)||rect.width>=innerWidth*.55&&rect.height>=innerHeight*.45))return node;
+            node=node.parentElement;
+        }
+        return null;
+    }
+    function closePreview(start){
+        var container=previewContainer(start);
+        if(!container)return false;
+        container.classList.add('erp-reference-preview-closed');
+        container.setAttribute('aria-hidden','true');
+        document.documentElement.style.removeProperty('overflow');document.body.style.removeProperty('overflow');
+        return true;
+    }
+    function closeVisiblePreviews(){
+        var selectors=['dialog[open]','[role="dialog"]','[class*="modal"]','[id*="modal"]','[class*="lightbox"]','[id*="lightbox"]','[class*="overlay"]','[id*="overlay"]','[class*="preview"]','[id*="preview"]'];
+        document.querySelectorAll(selectors.join(',')).forEach(function(node){if(visible(node)&&node.querySelector('img'))closePreview(node);});
+    }
+    document.addEventListener('click',function(event){
+        var image=event.target.closest&&event.target.closest('img');
+        if(image&&!image.closest('.erp-reference-preview-closed')){
+            document.querySelectorAll('.erp-reference-preview-closed').forEach(function(node){
+                node.classList.remove('erp-reference-preview-closed');
+                node.removeAttribute('aria-hidden');
+            });
+        }
+        var control=event.target.closest&&event.target.closest('button,a,[role="button"],input[type="button"]');
+        var label=control?String(control.textContent||control.value||control.getAttribute('aria-label')||control.title||'').trim():'';
+        if(control&&(/^(关闭|关 闭|close|×|✕)$/i.test(label)||/(^|[-_])(close|dismiss)([-_]|$)/i.test((control.id||'')+' '+(control.className||'')))){
+            if(closePreview(control)){setTimeout(closeVisiblePreviews,0);setTimeout(closeVisiblePreviews,120);}
+            return;
+        }
+        if(event.target&&event.target.matches&&event.target.matches('[class*="overlay"],[id*="overlay"],[class*="lightbox"],[id*="lightbox"]'))closePreview(event.target);
+    },true);
+    document.addEventListener('keydown',function(event){if(event.key==='Escape'){closeVisiblePreviews();}},true);
+})();
+</script>
+HTML;
         }, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
             'Content-Disposition' => 'inline; filename="preview.html"',
-            'Cache-Control' => 'private, no-store, max-age=0',
-            'Pragma' => 'no-cache',
+            'Cache-Control' => 'private, max-age=3600, must-revalidate',
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'no-referrer',
             'Permissions-Policy' => 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
             'X-Robots-Tag' => 'noindex, nofollow, noarchive',
-            'Content-Security-Policy' => "sandbox allow-scripts allow-modals allow-downloads; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https: http:; connect-src https: http:; frame-src https:; worker-src blob:; form-action 'none'; frame-ancestors 'self'",
+            'Content-Security-Policy' => "sandbox allow-scripts allow-modals allow-downloads; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src 'none'; connect-src https: http:; frame-src https:; worker-src blob:; form-action 'none'; frame-ancestors 'self'",
         ]);
     }
 
@@ -2290,7 +2301,6 @@ class ProductLibraryController extends Controller
     private function materialVideoPayloads(AikaipinProduct $product): array
     {
         return [
-            ...$this->historicalReferenceVideoPayloads($product),
             ...$this->referenceVideos($product)->map(fn (OperationAiProductReferenceVideo $video): array => [
                 'id' => (int) $video->getKey(),
                 'type' => (string) $video->type,
@@ -2300,35 +2310,6 @@ class ProductLibraryController extends Controller
                 'preview_url' => URL::temporarySignedRoute('aikaipin.product-library.reference-videos.preview', now()->addHours(12), [$product, $video], false),
             ])->all(),
         ];
-    }
-
-    /** @return array{found:int,imported:int,skipped:int,failed:int,errors:list<string>} */
-    private function importReferenceVideosToTable(?AikaipinProduct $product): array
-    {
-        $empty = ['found' => 0, 'imported' => 0, 'skipped' => 0, 'failed' => 0, 'errors' => []];
-        if ($product === null || $product->referenceFilePayload() === null) return $empty;
-
-        try {
-            return $this->historicalVideoImporter->import($product->fresh());
-        } catch (Throwable $exception) {
-            report($exception);
-
-            return [...$empty, 'failed' => 1, 'errors' => [$exception->getMessage()]];
-        }
-    }
-
-    /** @param array{found:int,imported:int,skipped:int,failed:int,errors:list<string>} $videoImport */
-    private function productSaveMessage(string $message, array $videoImport): string
-    {
-        if ($videoImport['found'] === 0) return $message;
-        if ($videoImport['failed'] > 0) {
-            return $message.'；参考页视频已导入 '.$videoImport['imported'].' 个，失败 '.$videoImport['failed'].' 个，请检查视频地址。';
-        }
-        if ($videoImport['imported'] === 0 && $videoImport['skipped'] > 0) {
-            return $message.'；参考页视频库已是最新。';
-        }
-
-        return $message.'；参考页视频已同步到视频库 '.$videoImport['imported'].' 个。';
     }
 
     /** @return list<string> */
@@ -3193,7 +3174,21 @@ class ProductLibraryController extends Controller
             });
         if ($platform !== null) $query->where('platform', $platform);
 
-        return $query->count();
+        $groups = $query
+            ->selectRaw('MAX(ai_product_shopify_publications.id) AS publication_id')
+            ->groupBy('ai_product_shopify_publications.platform', 'ai_product_shopify_publications.assistant_domain_store_id')
+            ->groupByRaw($this->publicationDayExpression());
+
+        return (int) DB::query()->fromSub($groups, 'publication_days')->count();
+    }
+
+    private function publicationDayExpression(): string
+    {
+        $column = 'ai_product_shopify_publications.published_at';
+
+        return DB::connection()->getDriverName() === 'sqlite'
+            ? "DATE(datetime({$column}, '+8 hours'))"
+            : "DATE(CONVERT_TZ({$column}, '+00:00', '+08:00'))";
     }
 
     private function productCreationCount(

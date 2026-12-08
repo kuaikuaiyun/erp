@@ -98,12 +98,12 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261125-1">
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.css?v=20261208-1">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.css?v=20261208-2">
 @endpush
 
 @push('scripts')
     <script>window.ErpAikaipinProductLibraryConfig = @json($clientConfig);</script>
-    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261208-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261208-2"></script>
 @endpush
 
 @section('content')
@@ -205,8 +205,14 @@
                 </div>
                 <strong class="aikaipin-stat-value">{{ number_format($metric['value']) }}</strong>
                 <div class="aikaipin-stat-platforms" aria-label="平台统计">
-                    <span class="is-shopify"><i class="fa fa-shopping-bag" aria-hidden="true"></i> Shopify <b>{{ number_format($metric['platforms']['shopify']['value'] ?? 0) }}</b></span>
-                    <span class="is-shopline"><i class="fa fa-shopping-cart" aria-hidden="true"></i> Shopline <b>{{ number_format($metric['platforms']['shopline']['value'] ?? 0) }}</b></span>
+                    <span class="is-shopify @if($filters['source'] === 'shopify') is-active @endif" role="button" tabindex="0"
+                        data-aikaipin-platform-filter="shopify" title="点击只看 Shopify 产品">
+                        <i class="fa fa-shopping-bag" aria-hidden="true"></i> Shopify <b>{{ number_format($metric['platforms']['shopify']['value'] ?? 0) }}</b>
+                    </span>
+                    <span class="is-shopline @if($filters['source'] === 'shopline') is-active @endif" role="button" tabindex="0"
+                        data-aikaipin-platform-filter="shopline" title="点击只看 Shopline 产品">
+                        <i class="fa fa-shopping-cart" aria-hidden="true"></i> Shopline <b>{{ number_format($metric['platforms']['shopline']['value'] ?? 0) }}</b>
+                    </span>
                 </div>
                 <div class="aikaipin-stat-comparison">
                     @if ($card['type'] === 'total_products')
@@ -794,7 +800,7 @@
                                 <div class="aikaipin-material-video-heading">
                                     <div>
                                         <strong><i class="fa fa-film"></i> 素材视频</strong>
-                                        <small>与参考页共用视频数据和编号：产品编号-flow/spy/mix-日期-序号</small>
+                                        <small>视频独立保存在产品资料中，仅在“查看”功能中展示：产品编号-flow/spy/mix-日期-序号</small>
                                     </div>
                                 </div>
                                 <div class="aikaipin-material-video-upload-grid">

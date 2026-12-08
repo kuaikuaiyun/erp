@@ -2199,7 +2199,8 @@
             : ['产品编号', '产品信息', 'SKU', '创建人', '创建时间'];
 
         statDetailTitle.textContent = payload.title || '统计明细';
-        statDetailSummary.textContent = (payload.period || '') + ' · 共 ' + (pagination.total || 0) + ' 条记录';
+        statDetailSummary.textContent = (payload.period || '') + ' · 共 ' + (pagination.total || 0) + ' 条记录'
+            + (payload.aggregation_note ? ' · ' + payload.aggregation_note : '');
         headers.unshift('平台');
         statDetailHead.innerHTML = '';
         statDetailBody.innerHTML = '';
@@ -2307,6 +2308,18 @@
     });
 
     document.addEventListener('click', function (event) {
+        var platformFilter = event.target.closest('[data-aikaipin-platform-filter]');
+        if (platformFilter) {
+            event.preventDefault();
+            event.stopPropagation();
+            var platformUrl = new URL(window.location.href);
+            platformUrl.searchParams.set('source', platformFilter.getAttribute('data-aikaipin-platform-filter'));
+            platformUrl.searchParams.delete('page');
+            platformUrl.hash = 'aikaipin-product-list';
+            window.location.assign(platformUrl.toString());
+            return;
+        }
+
         var statDetailButton = event.target.closest('[data-aikaipin-stat-detail]');
         if (statDetailButton) {
             event.preventDefault();
@@ -2524,6 +2537,14 @@
                 return;
             }
             notify('info', config.comingSoonTitle, config.comingSoonMessage);
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        var platformFilter = event.target.closest('[data-aikaipin-platform-filter]');
+        if (platformFilter && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            platformFilter.click();
         }
     });
 

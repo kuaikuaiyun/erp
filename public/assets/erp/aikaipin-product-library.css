@@ -1834,10 +1834,23 @@
     border-radius: 5px;
     font-size: 10px;
     white-space: nowrap;
+    cursor: pointer;
+    transition: box-shadow .16s ease, filter .16s ease, transform .16s ease;
 }
 
 .aikaipin-product-library-page .aikaipin-stat-platforms span.is-shopify { color: #326fae; background: #eaf4ff; }
 .aikaipin-product-library-page .aikaipin-stat-platforms span.is-shopline { color: #ad680b; background: #fff3df; }
+.aikaipin-product-library-page .aikaipin-stat-platforms span:hover,
+.aikaipin-product-library-page .aikaipin-stat-platforms span:focus {
+    filter: saturate(1.12);
+    box-shadow: 0 0 0 2px rgba(31, 126, 183, .16);
+    outline: 0;
+    transform: translateY(-1px);
+}
+.aikaipin-product-library-page .aikaipin-stat-platforms span.is-active {
+    box-shadow: inset 0 0 0 1px currentColor, 0 2px 6px rgba(31, 72, 96, .12);
+    font-weight: 700;
+}
 .aikaipin-product-library-page .aikaipin-stat-platforms b { margin-left: auto; font-size: 12px; }
 
 .aikaipin-stat-detail-dialog {
