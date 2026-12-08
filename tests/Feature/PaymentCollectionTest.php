@@ -142,6 +142,7 @@ final class PaymentCollectionTest extends TestCase
             'companies' => collect(),
         ])->render();
         $this->assertStringContainsString('data-payment-collection', $view);
+        $this->assertStringContainsString('class="flt-card flt-filters"', $view);
         $this->assertStringContainsString($endpoint, $view);
         $this->assertStringContainsString('data-payment-all', $view);
         $this->assertStringContainsString('data-payment-jump', $view);
@@ -232,6 +233,7 @@ final class PaymentCollectionTest extends TestCase
                 ->assertSee('Company A channel')
                 ->assertDontSee('Company B project')
                 ->assertDontSee('Company B channel')
+                ->assertDontSee('class="flt-card flt-filters"', false)
                 ->assertDontSee('data-payment-companies')
                 ->assertDontSee('data-payment-bind-open');
             $this->getJson($url.'?detail='.$projectA)->assertOk()->assertJsonPath('0.site', 'example.test');

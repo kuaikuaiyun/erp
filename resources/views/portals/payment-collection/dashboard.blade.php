@@ -9,6 +9,9 @@
 @section('content')
     <section class="content-header"><h1>{{ __('payment_collection.portal.title') }}</h1></section>
     <section class="content">
-        @include('payment-collection.dashboard', ['dashboardTitle' => __('payment_collection.portal.title')])
+        @include('payment-collection.dashboard', [
+            'dashboardTitle' => __('payment_collection.portal.title'),
+            'showFilters' => false,
+        ])
     </section>
 @endsection

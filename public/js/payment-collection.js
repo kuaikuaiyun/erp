@@ -13,15 +13,12 @@
         company.id, { ...company, projectKeys: new Set(company.project_keys) },
     ]));
     const copy = JSON.parse(find('[data-payment-copy]').textContent);
-    const form = find('.flt-filters');
     const table = find('[data-payment-rows]');
     const all = find('[data-payment-all]');
     const size = find('[data-payment-size]');
     const jump = find('[data-payment-jump] input');
     const dialog = find('.payment-collection-detail');
     const selected = new Set();
-    const initial = new URLSearchParams(location.search);
-    const allLabel = find('.flt-picker summary').textContent;
     const days = ['today', 'yesterday'];
     let page = 1;
     let visible = [];
@@ -183,25 +180,51 @@
         updateSelection();
     }
 
-    function pickerLabels() {
-        form.querySelectorAll('.flt-picker').forEach(picker => {
-            const labels = Array.from(picker.querySelectorAll('input:checked')).filter(input => input.value)
-                .map(input => input.closest('label').textContent.trim());
-            picker.querySelector('summary').textContent = labels.join('、') || allLabel;
-            picker.open = false;
-        });
-    }
+    function initFilters(form) {
+        const initial = new URLSearchParams(location.search);
+        const allLabel = form.querySelector('.flt-picker summary').textContent;
 
-    function query() {
-        const values = new FormData(form);
-        const channels = values.getAll('channel');
-        const keyword = values.get('keyword').trim().toLocaleLowerCase();
-        const status = values.get('status');
-        page = 1;
-        filtered = projects.filter(record => (!channels.length || channels.includes(record.channel))
-            && (!status || days.some(day => record.periods[day].status === status)) && record.name.toLocaleLowerCase().includes(keyword));
-        pickerLabels();
-        render();
+        function pickerLabels() {
+            form.querySelectorAll('.flt-picker').forEach(picker => {
+                const labels = Array.from(picker.querySelectorAll('input:checked')).filter(input => input.value)
+                    .map(input => input.closest('label').textContent.trim());
+                picker.querySelector('summary').textContent = labels.join('、') || allLabel;
+                picker.open = false;
+            });
+        }
+
+        function query() {
+            const values = new FormData(form);
+            const channels = values.getAll('channel');
+            const keyword = values.get('keyword').trim().toLocaleLowerCase();
+            const status = values.get('status');
+            page = 1;
+            filtered = projects.filter(record => (!channels.length || channels.includes(record.channel))
+                && (!status || days.some(day => record.periods[day].status === status)) && record.name.toLocaleLowerCase().includes(keyword));
+            pickerLabels();
+            render();
+        }
+
+        form.querySelectorAll('[name="channel"],[name="status"]').forEach(input => {
+            if (initial.has(input.name)) input.checked = initial.getAll(input.name).includes(input.value);
+        });
+        form.elements.keyword.value = initial.get('keyword') || '';
+        form.onchange = event => {
+            if (event.target.name === 'status') pickerLabels();
+            if (event.target.name === 'channel') {
+                const picker = event.target.closest('details');
+                pickerLabels();
+                picker.open = true;
+            }
+        };
+        root.addEventListener('click', event => {
+            form.querySelectorAll('details[open]').forEach(picker => {
+                if (!picker.contains(event.target)) picker.open = false;
+            });
+        });
+        form.onsubmit = event => { event.preventDefault(); query(); };
+        form.onreset = () => setTimeout(query, 0);
+        query();
     }
 
     function showDetail(record) {
@@ -401,25 +424,6 @@
         };
     }
 
-    form.querySelectorAll('[name="channel"],[name="status"]').forEach(input => {
-        if (initial.has(input.name)) input.checked = initial.getAll(input.name).includes(input.value);
-    });
-    form.elements.keyword.value = initial.get('keyword') || '';
-    form.onchange = event => {
-        if (event.target.name === 'status') pickerLabels();
-        if (event.target.name === 'channel') {
-            const picker = event.target.closest('details');
-            pickerLabels();
-            picker.open = true;
-        }
-    };
-    root.addEventListener('click', event => {
-        form.querySelectorAll('details[open]').forEach(picker => {
-            if (!picker.contains(event.target)) picker.open = false;
-        });
-    });
-    form.onsubmit = event => { event.preventDefault(); query(); };
-    form.onreset = () => setTimeout(query, 0);
     table.onchange = event => {
         if (event.target.checked) selected.add(event.target.value);
         else selected.delete(event.target.value);
@@ -437,5 +441,10 @@
     dialog.addEventListener('close', () => detailRequest?.abort());
     initCompanyBindings();
     renderSummary();
-    query();
+    const filters = find('.flt-filters');
+    if (filters) {
+        initFilters(filters);
+    } else {
+        render();
+    }
 });

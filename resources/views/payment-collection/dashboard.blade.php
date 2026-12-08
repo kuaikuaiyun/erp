@@ -11,6 +11,7 @@
     <div hidden data-payment-companies>{{ $companies->toJson() }}</div>
     @endisset
     <div hidden data-payment-copy>{{ json_encode($copy + ['check_page' => $list['check_page'], 'loading' => $list['loading']], JSON_UNESCAPED_UNICODE) }}</div>
+    @if ($showFilters ?? true)
     <form class="flt-card flt-filters">
         <div class="flt-filter-grid">
             <div>
@@ -43,6 +44,7 @@
             <button type="reset" class="flt-btn">{{ $list['reset'] }}</button>
         </div>
     </form>
+    @endif
     <section class="payment-summary" aria-labelledby="payment-summary-heading">
         <div class="payment-heading"><h3 id="payment-summary-heading">{{ $copy['overview'] }}</h3><span>{{ $copy['day'] }}</span></div>
         <div class="payment-day-grid">
@@ -140,4 +142,4 @@
     @endisset
 </div>
 <link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261208-7">
-<script src="{{ asset('js/payment-collection.js') }}?v=20261208-9"></script>
+<script src="{{ asset('js/payment-collection.js') }}?v=20261208-10"></script>
