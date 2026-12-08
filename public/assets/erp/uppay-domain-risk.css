@@ -1,0 +1,173 @@
+/* Shared visual treatment with the finance risk page. */
+.uppay-risk-page {
+    --finance-ink:#24455b; --finance-muted:#7c90a0; --finance-line:#e1eaf1; --finance-blue:#2188be;
+}
+.uppay-risk-page .content-wrapper { background:#edf1f5; color:var(--finance-ink); }
+.uppay-risk-page .content-header { padding:24px 24px 18px; }
+.uppay-risk-page .content-header h1 { font-size:23px; font-weight:600; color:var(--finance-ink); line-height:1.5; }
+.uppay-risk-page .content-header h1 small { color:var(--finance-muted); font-size:13px; margin-left:8px; }
+.uppay-risk-page .finance-content { padding:0 24px 28px; font-size:13px; }
+.domain-risk { --risk-ink:#19384d; --risk-muted:#526a7c; --risk-line:#dfe8ef; --risk-soft:#f3f7fa; color:var(--risk-ink); }
+.domain-risk .risk-panel { background:#fff; border:1px solid var(--risk-line); border-radius:12px; box-shadow:0 4px 16px #19384d08; margin-bottom:16px; }
+.domain-risk .risk-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:18px 32px; padding:20px 24px; }
+.domain-risk .risk-channel { display:flex; gap:12px; align-items:flex-end; max-width:100%; flex-wrap:wrap; }
+.domain-risk .risk-channel .form-group { display:grid; gap:4px; min-width:140px; max-width:100%; margin:0; }
+.domain-risk .risk-channel label,.domain-risk .risk-meta dt,.domain-risk .risk-muted { margin:0; color:var(--risk-muted); font-size:12px; font-weight:400; }
+.domain-risk .risk-icon { display:inline-grid; place-items:center; flex:0 0 auto; width:42px; height:42px; border-radius:10px; background:#e8f3fa; color:#1b6e9a; font-size:18px; }
+.domain-risk .risk-meta { display:flex; gap:16px 28px; flex-wrap:wrap; margin:0; }
+.domain-risk .risk-meta dd { margin:3px 0 0; font-weight:600; font-variant-numeric:tabular-nums; }
+.domain-risk .risk-tabs { display:flex; margin:0; padding:0 24px; gap:18px; border-bottom:1px solid var(--risk-line); }
+.domain-risk .risk-tabs a { display:block; padding:12px 2px; color:#176891; border-bottom:3px solid #258bc7; font-size:13px; white-space:nowrap; font-weight:600; }
+.domain-risk .risk-content { padding:20px 24px 24px; }
+.domain-risk .risk-form,.domain-risk .risk-facet-row { display:flex; flex-wrap:wrap; align-items:end; gap:10px 14px; }
+.domain-risk .risk-form .form-group { margin:0; }
+.domain-risk .risk-facet-row { flex:1 0 100%; }
+.domain-risk .risk-facet-row .form-group { flex:0 1 148px; min-width:115px; max-width:100%; }
+.domain-risk .risk-range { width:171px; max-width:100%; }
+.domain-risk .risk-dimension-filter { width:148px; max-width:100%; }
+.domain-risk .risk-check-search { width:clamp(150px,14vw,230px); }
+.domain-risk .risk-filter-actions { display:flex; flex:none; align-items:center; gap:8px; white-space:nowrap; }
+.domain-risk .risk-check-meta { align-self:end; margin-left:auto; padding-bottom:8px; line-height:1.5; overflow-wrap:anywhere; }
+.domain-risk .risk-check-bar { margin-bottom:14px; }
+.domain-risk .form-control { min-height:36px; height:36px; padding:7px 11px; border:1px solid #ccdae6; border-radius:5px; background:#fff; color:var(--finance-ink); font-size:13px; box-shadow:none; }
+.domain-risk select.form-control { appearance:none; padding:0 30px 0 11px; line-height:normal;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%237b95a6' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position:right 10px center; background-repeat:no-repeat; background-size:12px; }
+.domain-risk .form-control::placeholder { color:#9aacba; }
+.domain-risk .form-control[readonly] { background:#f3f6f9; color:#71899e; }
+.domain-risk .risk-channel .form-control[readonly] { background:#fff; color:var(--finance-ink); }
+.domain-risk .btn { border-radius:5px; min-height:34px; padding:6px 14px; font-size:12px; line-height:20px; font-weight:500; box-shadow:none; }
+.domain-risk .btn-primary { background:var(--finance-blue); border-color:var(--finance-blue); color:#fff; }
+.domain-risk .btn-default { background:#fff; border-color:#d4dfe8; color:#426176; }
+.domain-risk .risk-section { margin:0 0 20px; padding:16px; border:1px solid var(--risk-line); border-radius:9px; }
+.domain-risk .risk-section summary { list-style:none; cursor:pointer; margin-bottom:4px; }
+.domain-risk .finance-table-wrap { overflow:auto; border:1px solid var(--risk-line); border-radius:6px; }
+.domain-risk .risk-references { max-height:200px; }
+.domain-risk .risk-results { max-height:65vh; }
+.domain-risk .risk-table { margin:0; background:#fff; border-collapse:separate; border-spacing:0; width:100%; }
+.domain-risk .risk-table th,.domain-risk .risk-table td { padding:14px 12px; border-bottom:1px solid #e2ebf2; vertical-align:middle; font-size:12px; color:#3b5870; font-variant-numeric:tabular-nums; }
+.domain-risk .risk-table thead th { position:sticky; top:0; z-index:2; background:var(--risk-soft); color:var(--risk-muted); font-weight:600; border-bottom-color:var(--risk-line); white-space:nowrap; }
+.domain-risk .risk-table tbody tr:nth-child(even) td { background:#f9fbfd; }
+.domain-risk .risk-table tbody tr:hover td { background:#f0f6fa; }
+.domain-risk .risk-table td:first-child { min-width:145px; }
+.domain-risk .risk-results th:last-child,.domain-risk .risk-results td:last-child { position:sticky; right:0; box-shadow:-3px 0 7px #19384d17; text-align:center; white-space:nowrap; }
+.domain-risk .risk-results td:last-child { background:#fff; }
+.domain-risk .risk-domain small { display:block; color:var(--risk-muted); margin-top:3px; font-weight:400; }
+.domain-risk .risk-level { display:inline-block; padding:3px 8px; border-radius:5px; white-space:nowrap; }
+.domain-risk .risk-red { background:#fde8e8; color:#982424; }
+.domain-risk .risk-yellow { background:#fff0ce; color:#794f00; }
+.domain-risk .risk-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding-top:12px; }
+@media(max-width:1100px) { .domain-risk .risk-check-meta { flex-basis:100%; margin-left:0; } }
+@media(max-width:520px) { .domain-risk .risk-header,.domain-risk .risk-content { padding:14px; } .domain-risk .risk-tabs { padding:0 14px; } }
+
+.uppay-risk-page .finance-content .finance-ui-scroll {
+    overflow: auto; max-height: clamp(300px,58vh,640px); padding: 0;
+    border: 1px solid var(--finance-line); border-radius: 6px; scrollbar-gutter: stable;
+    isolation: isolate; overscroll-behavior: contain;
+}
+.uppay-risk-page .finance-content .finance-ui-table { margin: 0; border: 0; border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.uppay-risk-page .finance-content .finance-ui-table > thead > tr > th {
+    position: sticky; top: 0; z-index: 4; padding: 14px 12px;
+    background: #f8fafc; color: #577184; font-size: 12px; font-weight: 600;
+    border: 0; border-bottom: 1px solid #dfe9f1; border-right: 1px solid #edf1f5; line-height: 20px;
+}
+.uppay-risk-page .finance-content .finance-ui-table > tbody > tr { --finance-row-bg: #fff; }
+.uppay-risk-page .finance-content .finance-ui-table > tbody > tr:nth-child(even) { --finance-row-bg: #fcfdff; }
+.uppay-risk-page .finance-content .finance-ui-table > tbody > tr:hover { --finance-row-bg: #f3f9fd; }
+.uppay-risk-page .finance-content .finance-ui-table > tbody > tr:has(:is([data-export-row],.paypal-order-check):checked) { --finance-row-bg: #edf7fe; }
+.uppay-risk-page .finance-content .finance-ui-table > tbody > tr > td {
+    padding: 14px 12px; color: #426176; font-size: 13px; line-height: 1.6;
+    background: var(--finance-row-bg); border: 0; border-bottom: 1px solid #eef2f6; border-right: 1px solid #edf1f5;
+}
+.uppay-risk-page .finance-content .finance-ui-table .finance-ui-selection {
+    position: sticky; left: 0; z-index: 5; width: 44px; min-width: 44px; max-width: 44px;
+    text-align: center; padding: 8px; box-shadow: 5px 0 8px -6px #46678366;
+}
+.uppay-risk-page .finance-content .finance-ui-table thead .finance-ui-selection { z-index: 6; }
+.uppay-risk-page .finance-content .finance-ui-table .finance-ui-operation {
+    position: sticky; right: 0; z-index: 5; min-width: 130px;
+    border-left: 1px solid #d6e2ec; box-shadow: -5px 0 8px -6px #46678366; text-align: center;
+}
+.uppay-risk-page .finance-content .finance-ui-table thead .finance-ui-operation { z-index: 6; }
+.uppay-risk-page .finance-content .finance-records-data .finance-ui-table :is(th,td):nth-child(2) { left: 44px; }
+.uppay-risk-page .finance-content .finance-ui-table .finance-ui-operation .btn,
+.uppay-risk-page .finance-content .finance-ui-table .btn-xs { min-height: 26px; padding: 3px 7px; border: 0; border-radius: 0; background: transparent; color: var(--finance-blue); font-size: 12px; white-space: nowrap; }
+.uppay-risk-page .finance-content .finance-ui-table .finance-ui-operation .btn:hover { background: #e8f3fa; border-radius: 4px; }
+.uppay-risk-page .finance-content .finance-ui-table .finance-ui-operation .btn-danger { color: #c96959; }
+.uppay-risk-page .finance-content .finance-ui-table .finance-ui-operation .btn + .btn { border-left: 1px solid #e4ebf1; }
+.uppay-risk-page .finance-content .finance-ui-table td[colspan] { height: 180px; text-align: center; color: var(--finance-muted); white-space: normal; }
+.uppay-risk-page .finance-content .risk-references { max-height:200px; }
+.domain-risk .risk-section summary { margin-bottom:0; }
+.domain-risk .risk-footer .finance-numbered-pages,
+.domain-risk .risk-footer .finance-page-size,.domain-risk .risk-footer .finance-page-jump,.domain-risk .risk-footer .finance-page-jump label {
+    display:flex;align-items:center;gap:8px;margin:0;font-size:12px;color:#71899d;font-weight:400;
+}
+.domain-risk .risk-footer .finance-numbered-pages { justify-content:flex-end;gap:12px;flex-wrap:wrap; }
+.domain-risk .risk-footer .finance-page-size select,.domain-risk .risk-footer .finance-page-jump input {
+    width:67px;height:32px;min-height:32px;padding:5px 9px;font-size:12px;
+}
+.domain-risk .risk-footer .finance-page-size select { padding-right:22px; }
+.domain-risk .risk-footer .finance-page-jump input { width:64px; }
+.domain-risk .risk-footer .btn { min-height:32px;padding:5px 10px; }
+.domain-risk .risk-footer .btn:disabled { opacity:.45; cursor:not-allowed; }
+.domain-risk .risk-task-dialog { width:min(1120px, calc(100% - 32px));max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--risk-line);border-radius:12px;color:var(--risk-ink);box-shadow:0 18px 60px #142e4b40; }
+.domain-risk .risk-task-dialog::backdrop { background:#152b3d66; }
+.domain-risk .risk-task-heading { display:flex;align-items:center;justify-content:space-between;gap:12px 20px;padding:16px 20px;border-bottom:1px solid var(--risk-line);background:var(--risk-soft); }
+.domain-risk .risk-task-title h2 { margin:0;font-size:16px;font-weight:600; }
+.domain-risk .risk-task-title small { display:block;margin-top:5px; }
+.domain-risk .risk-task-body { padding:16px 20px;overflow:auto; }
+.domain-risk .risk-task-body p { margin:12px 0; }
+
+.risk-permissions .risk-permissions-toolbar {
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:16px;
+}
+.risk-permissions h2 { margin:0; color:var(--risk-ink); font-size:16px; font-weight:600; }
+.risk-permissions #risk-staff-search { width:220px; max-width:100%; }
+.risk-permissions .risk-results { max-height:clamp(240px, calc(100dvh - 285px), 680px); }
+.risk-permissions .risk-table td:first-child { min-width:0; width:7%; }
+.risk-permissions .risk-table th:last-child { z-index:3; }
+.risk-permissions .risk-level { background:var(--risk-soft); color:var(--risk-muted); }
+.risk-permissions .risk-granted { background:#e6f4ed; color:#176340; }
+.risk-permissions .risk-table tr.risk-permissions-selected td { background:#e8f3fa; }
+.risk-permissions .risk-permission-summary { min-width:105px; max-width:245px; overflow-wrap:anywhere; }
+
+.risk-permissions .risk-permissions-dialog {
+    width:min(960px, calc(100% - 32px)); max-height:none; overflow:hidden;
+}
+.risk-permissions-dialog[open]:not(:modal) { position:relative; margin:16px auto; }
+html:has(.risk-permissions-dialog:modal) { overflow:hidden; }
+.risk-permissions-dialog:modal form {
+    display:grid; grid-template-rows:auto minmax(0,1fr) auto; max-height:calc(100dvh - 32px);
+}
+.risk-permissions-dialog .risk-task-heading { align-items:flex-start; }
+.risk-permissions-dialog #risk-editor-heading:focus { outline:none; }
+.risk-permissions-dialog .risk-task-title small { color:var(--risk-muted); font-size:13px; }
+.risk-permissions-dialog .risk-permissions-close { min-width:34px; padding:6px 9px; }
+.risk-permissions-body { padding:16px 20px 20px; overflow:auto; overscroll-behavior:contain; }
+.risk-permissions-body #risk-permissions-help { margin:0 0 14px; color:var(--risk-muted); line-height:1.6; }
+.risk-permissions-scopes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; align-items:start; }
+.risk-permission-scope { min-width:0; margin:0; padding:4px 12px 10px; border:1px solid var(--risk-line); border-radius:8px; }
+.risk-permission-scope legend { width:auto; margin:0; padding:0 5px; border:0; color:var(--risk-ink); font-size:13px; font-weight:600; }
+.risk-permission-scope .risk-permission-search { width:100%; margin:2px 0 6px; }
+.risk-permissions-options {
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(min(125px,100%),1fr)); align-content:start;
+    gap:3px; max-height:156px; min-height:34px; overflow:auto; scrollbar-gutter:stable;
+}
+.risk-permissions-options label {
+    display:flex; align-items:start; gap:6px; margin:0; padding:6px; cursor:pointer; border-radius:5px; font-weight:400; overflow-wrap:anywhere;
+}
+.risk-permissions-options label:hover { background:var(--risk-soft); }
+.risk-permissions-options label:has(input:checked) { background:#e8f3fa; color:#195e86; }
+.risk-permissions-options input { flex:none; margin:2px 0 0; accent-color:var(--finance-blue); }
+.risk-permissions-options [hidden] { display:none; }
+.risk-permissions-options [data-risk-scope-empty] { grid-column:1 / -1; }
+.risk-permissions-actions {
+    display:flex; justify-content:flex-end; gap:8px; padding:12px 20px;
+    border-top:1px solid var(--risk-line); background:#fff;
+}
+@media(max-width:700px) {
+    .risk-permissions .risk-permissions-dialog { width:calc(100% - 20px); }
+    .risk-permissions-dialog:modal form { max-height:calc(100dvh - 20px); }
+    .risk-permissions-scopes { grid-template-columns:1fr; }
+    .risk-permissions-dialog .risk-task-heading,.risk-permissions-body,.risk-permissions-actions { padding:12px; }
+}

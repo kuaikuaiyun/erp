@@ -1,0 +1,32 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function getConnection(): ?string
+    {
+        return config('admin.database.connection') ?: config('database.default');
+    }
+
+    public function up(): void
+    {
+        $schema = Schema::connection($this->getConnection());
+        foreach (['uppay_risk_regions', 'uppay_risk_teams'] as $table) {
+            $schema->table($table, function (Blueprint $table): void {
+                $table->boolean('is_verified')->default(false);
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        $schema = Schema::connection($this->getConnection());
+        foreach (['uppay_risk_regions', 'uppay_risk_teams'] as $table) {
+            $schema->table($table, fn (Blueprint $table) => $table->dropColumn('is_verified'));
+        }
+    }
+};
+

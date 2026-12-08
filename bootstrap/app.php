@@ -14,6 +14,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             require __DIR__.'/../routes/dingtalk.php';
             require __DIR__.'/../routes/finance_sync.php';
             require __DIR__.'/../routes/adyen_inbox.php';
+            require __DIR__.'/../routes/uppay_risk_api.php';
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

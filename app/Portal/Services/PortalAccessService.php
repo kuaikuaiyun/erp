@@ -29,19 +29,25 @@ class PortalAccessService
         $rootDepartmentIds = $this->authorizedRootDepartmentIds($user);
         $directDepartmentIds = $user->departments()->pluck((new Department())->getTable().'.id');
 
-        if ($rootDepartmentIds->isEmpty()) {
-            return new EloquentCollection();
-        }
+        $riskGrant = $this->hasUppayRiskGrant($user);
 
         return $query
             ->whereIn('status', [Portal::STATUS_ENABLED, Portal::STATUS_MAINTENANCE])
-            ->whereHas('departmentGrants', function ($grantQuery) use ($rootDepartmentIds, $directDepartmentIds): void {
-                $grantQuery->where(function ($query) use ($rootDepartmentIds, $directDepartmentIds): void {
-                    $query->whereIn('department_id', $directDepartmentIds->all())
-                        ->orWhere(function ($legacy) use ($rootDepartmentIds): void {
-                            $legacy->where('includes_descendants', true)->whereIn('department_id', $rootDepartmentIds->all());
+            ->where(function ($scope) use ($rootDepartmentIds, $directDepartmentIds, $riskGrant): void {
+                $scope->where(function ($otherPortals) use ($rootDepartmentIds, $directDepartmentIds): void {
+                    $otherPortals->where('code', '<>', 'uppay')
+                        ->whereHas('departmentGrants', function ($grantQuery) use ($rootDepartmentIds, $directDepartmentIds): void {
+                            $grantQuery->where(function ($query) use ($rootDepartmentIds, $directDepartmentIds): void {
+                                $query->whereIn('department_id', $directDepartmentIds->all())
+                                    ->orWhere(function ($legacy) use ($rootDepartmentIds): void {
+                                        $legacy->where('includes_descendants', true)->whereIn('department_id', $rootDepartmentIds->all());
+                                    });
+                            });
                         });
                 });
+                if ($riskGrant) {
+                    $scope->orWhere('code', 'uppay');
+                }
             })
             ->get();
     }
@@ -64,6 +70,10 @@ class PortalAccessService
             return true;
         }
 
+        if ($portal->code === 'uppay') {
+            return $this->hasUppayRiskGrant($user);
+        }
+
         $rootDepartmentIds = $this->authorizedRootDepartmentIds($user);
         $directDepartmentIds = $user->departments()->pluck((new Department())->getTable().'.id');
 
@@ -75,6 +85,13 @@ class PortalAccessService
                             $legacy->where('includes_descendants', true)->whereIn('department_id', $rootDepartmentIds->all());
                         });
                 })->exists();
+    }
+
+    private function hasUppayRiskGrant(AdminUser $user): bool
+    {
+        $risk = app(\App\Portals\Uppay\RiskStore::class);
+        return $risk->database()->getSchemaBuilder()->hasTable('uppay_risk_grants')
+            && $risk->grants()->where('user_id', $user->getKey())->exists();
     }
 
     public function isActiveAccount(AdminUser $user): bool

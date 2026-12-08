@@ -460,7 +460,9 @@ class DisciplineManagementTest extends TestCase
         $this->get('/asset-manager/discipline?month=2026-11')->assertOk()->assertSee('id="discipline-add"', false);
         $this->add();
         $authorization = \Mockery::mock(DepartmentAuthorizationService::class)->makePartial();
-        $authorization->shouldReceive('hasPermission')->andReturnUsing(fn ($user, $permission) => $permission === 'asset-manager.computers');
+        $authorization->shouldReceive('hasPermissionForPortal')
+            ->with($this->actor, \Mockery::on(fn (Portal $portal) => $portal->is($this->portal)), 'asset-manager.computers')
+            ->andReturnTrue();
         $this->app->instance(DepartmentAuthorizationService::class, $authorization);
         $menu = $this->portal->menus()->where('code', 'asset_manager_discipline')->first();
         $this->assertTrue(app(PortalMenuAuthorizationService::class)->canAccess($this->actor, $menu));
