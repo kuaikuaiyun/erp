@@ -81,7 +81,7 @@
         </nav>
     </section>
     <dialog class="flt-dialog payment-collection-detail" aria-labelledby="payment-collection-detail-title">
-        <form method="dialog">
+        <form method="dialog" data-loading="off">
             <header><h3 id="payment-collection-detail-title"></h3><button type="submit" class="flt-icon-close" aria-label="{{ $list['close'] }}">×</button></header>
             <div class="flt-dialog-content">
                 <div class="payment-period-controls" role="group" aria-label="{{ $copy['day'] }}">
@@ -95,5 +95,5 @@
         </form>
     </dialog>
 </div>
-<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261208-4">
-<script src="{{ asset('js/payment-collection.js') }}?v=20261208-4">
+<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261208-5">
+<script src="{{ asset('js/payment-collection.js') }}?v=20261208-5"></script>

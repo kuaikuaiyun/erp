@@ -56,7 +56,7 @@
     font-size: 19px;
 }
 .payment-collection .flt-table-scroll table {
-    min-width: 840px;
+    min-width: 920px;
     table-layout: fixed;
 }
 .payment-collection .flt-table-scroll thead th:not(.flt-check) {
@@ -82,20 +82,28 @@
     background: #f2f5f8;
 }
 .payment-collection .payment-period-cell {
-    padding: 12px 9px;
+    padding: 8px 9px;
     text-align: center;
+}
+.payment-collection .payment-period-cell .payment-metrics {
+    margin-bottom: 6px;
+    font-size: 12px;
+    line-height: 1.35;
+}
+.payment-collection .payment-period-cell .payment-metrics > div {
+    padding-inline: 4px;
+}
+.payment-collection .payment-period-cell .payment-metrics dt,
+.payment-collection .payment-period-cell .payment-metrics dd {
+    line-height: inherit;
 }
 .payment-collection .payment-period-note {
     justify-content: center;
 }
 .payment-collection .payment-financial-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 6px;
-    padding-top: 7px;
+    grid-template-columns: repeat(3, minmax(0, 1.35fr)) minmax(0, 1fr);
+    padding-top: 5px;
     border-top: 1px solid #dbe6ee;
-}
-.payment-collection .payment-financial-metrics > div:nth-child(odd) {
-    border-inline-start: 0;
 }
 .payment-collection .payment-money,
 .payment-collection .payment-financial-metrics dd,

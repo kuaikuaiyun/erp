@@ -1,4 +1,9 @@
-(() => {
+(function registerPaymentCollection(init) {
+    if (window.jQuery) {
+        window.jQuery(document).on('pjax:end.paymentCollection', init);
+    }
+    init();
+})(function initPaymentCollection() {
     const root = document.querySelector('[data-payment-collection]');
     if (!root || root.dataset.ready) return;
     root.dataset.ready = '1';
@@ -289,4 +294,4 @@
     find('[data-payment-jump]').onsubmit = event => { event.preventDefault(); page = Number(jump.value); render(); };
     dialog.addEventListener('close', () => detailRequest?.abort());
     query();
-})();
+});
