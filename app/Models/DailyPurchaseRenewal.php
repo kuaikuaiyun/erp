@@ -15,7 +15,7 @@ class DailyPurchaseRenewal extends Model
     public const STATUS_REJECTED = 'rejected';
 
     public const PURCHASE_ITEMS = ['谷歌邮箱', '微软邮箱', '二解号', '三解号', '独立IP'];
-    public const RENEWAL_ITEMS = ['独立IP', 'ChatGPT', 'shopline店铺'];
+    public const RENEWAL_ITEMS = ['独立IP', 'ChatGPT', 'shopline店铺', '广告间谍续费'];
 
     protected $fillable = [
         'operator_user_id', 'operator_name', 'operation_department_id', 'operation_department_name',
