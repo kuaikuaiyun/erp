@@ -35,6 +35,50 @@ class DingTalkCompanyTest extends TestCase
         ])->assertRedirect('http://admin.test/kky');
     }
 
+    public function test_company_can_be_assigned_before_login_setup_and_keeps_its_id_when_configured(): void
+    {
+        (require database_path('migrations/2026_12_08_000001_allow_companies_without_login_configuration.php'))->up();
+        (require database_path('migrations/2026_11_19_000100_add_company_id_to_admin_users.php'))->up();
+        $this->signInForCompanySettings();
+
+        $list = 'http://admin.test/kky/configuration/dingtalk';
+        $draft = ['login_configuration' => '1', 'defer_login_setup' => '1', 'name' => 'New affiliation'];
+        $id = $this->postJson($list.'/companies', $draft)->assertOk()
+            ->assertJsonPath('login_site', null)->assertJsonPath('redirect_url', null)->json('id');
+        $this->postJson($list.'/companies', array_replace($draft, ['name' => 'Another affiliation']))->assertOk();
+        $this->assertDatabaseCount('erp_login_sites', 1);
+        $this->assertDatabaseHas('dingtalk_companies', [
+            'id' => $id, 'corp_id' => null, 'app_key' => null, 'app_secret' => null, 'redirect_uri' => null, 'enabled' => false,
+        ]);
+        $this->get($list)->assertOk()->assertSee(__('enterprise_login.editor.defer_login_setup'));
+        $this->getJson($list)->assertOk()->assertJsonFragment(['id' => $id, 'name' => $draft['name']]);
+        $this->denied(fn () => app(CompanyService::class)->enabled($id), 403);
+
+        $member = $this->account();
+        $assignUrl = 'http://admin.test/kky/organization/accounts/company-assignment';
+        $this->getJson($assignUrl.'?account_ids[]='.$member->id)->assertOk()
+            ->assertJsonFragment(['id' => $id, 'name' => $draft['name']]);
+        $this->postJson($assignUrl, ['account_ids' => [$member->id], 'company_id' => $id])->assertOk();
+        self::assertSame($id, $member->fresh()->company_id);
+
+        $input = array_replace($this->enterpriseInputs(), ['id' => $id, 'name' => $draft['name']]);
+        $siteId = $this->postJson($list.'/companies', $input)->assertOk()->assertJsonPath('id', $id)
+            ->assertJsonPath('login_site.password_enabled', true)->json('login_site.id');
+        $this->assertDatabaseHas('erp_login_sites', ['id' => $siteId, 'dingtalk_company_id' => $id]);
+        $this->postJson($list.'/companies', $draft + ['id' => $id])
+            ->assertUnprocessable()->assertJsonValidationErrors('defer_login_setup');
+
+        $dingTalk = array_replace($input, [
+            'site_id' => $siteId, 'dingtalk_enabled' => '1', 'corp_id' => 'ding-new-affiliation',
+            'app_key' => 'new-key', 'enabled' => '1',
+        ]);
+        $this->postJson($list.'/companies', $dingTalk)->assertUnprocessable()->assertJsonValidationErrors('app_secret');
+        $this->postJson($list.'/companies', $dingTalk + ['app_secret' => 'new-secret'])->assertOk()
+            ->assertJsonPath('id', $id)->assertJsonPath('login_site.id', $siteId)->assertJsonPath('login_site.dingtalk_enabled', true);
+        self::assertSame('new-secret', $member->fresh()->company->app_secret);
+        self::assertSame($id, $member->fresh()->company_id);
+    }
+
     public function test_admin_company_editor_saves_lists_and_updates_a_password_only_enterprise(): void
     {
         Storage::fake('public');

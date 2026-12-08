@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Admin\Grid\Displayers\OrganizationActions;
 use App\Models\AdminUser;
 use App\Models\Department;
+use App\Models\DingTalkCompany;
 use App\Services\DepartmentAuthorizationService;
 use App\Services\DepartmentOrganizationService;
 use Encore\Admin\Facades\Admin;
@@ -245,7 +246,7 @@ class AccountController extends Controller
         $grid->column('company_affiliation', __('organization.accounts.company'))->display(function (): string {
             $company = $this->company;
             $label = $company ? $company->name.($company->trashed() ? __('organization.accounts.company_archived')
-                : (!$company->enabled ? __('organization.accounts.company_disabled') : '')) : __('organization.accounts.company_filter_unassigned');
+                : (!$company->isAssignable() ? __('organization.accounts.company_disabled') : '')) : __('organization.accounts.company_filter_unassigned');
             return '<span data-account-company="'.(int)$this->id.'">'.e($label).'</span>';
         });
         $grid->column('hired_at', __('organization.accounts.hired_at'))->display(function ($hiredAt): string {
@@ -375,7 +376,7 @@ class AccountController extends Controller
     {
         $data = $this->assignmentInput($request);
         $accounts = $this->assignmentAccounts($data['account_ids']);
-        $companies = \App\Models\DingTalkCompany::query()->where('enabled', true)->orderBy('name')->get(['id','name']);
+        $companies = DingTalkCompany::query()->assignable()->orderBy('name')->get(['id','name']);
         return response()->json(['companies'=>$companies, 'accounts'=>$accounts->map(fn ($account)=>[
             'id'=>$account->id, 'name'=>$account->name, 'username'=>$account->username,
             'company'=>$account->company?->name ?? __('organization.accounts.company_filter_unassigned'),
@@ -386,7 +387,7 @@ class AccountController extends Controller
     {
         $data = $this->assignmentInput($request, true);
         $result = DB::connection($this->connectionName())->transaction(function () use ($data): array {
-            $company = \App\Models\DingTalkCompany::query()->where('enabled', true)->whereKey($data['company_id'])->lockForUpdate()->first();
+            $company = DingTalkCompany::query()->assignable()->whereKey($data['company_id'])->lockForUpdate()->first();
             if (!$company) throw ValidationException::withMessages(['company_id'=>__('organization.accounts.company_invalid')]);
             $accounts = $this->assignmentAccounts($data['account_ids'], true);
             $changed = 0;
@@ -491,15 +492,13 @@ class AccountController extends Controller
 
     private function companyOptions(?AdminUser $account = null): array
     {
-        return \App\Models\DingTalkCompany::withTrashed()
+        return DingTalkCompany::withTrashed()
             ->where(function ($query) use ($account): void {
-                $query->where(function ($active): void {
-                    $active->where('enabled', true)->whereNull('deleted_at');
-                });
+                $query->assignable();
                 if ($account?->company_id) $query->orWhere('id', $account->company_id);
             })->orderBy('name')->get()->mapWithKeys(function ($company): array {
                 $suffix = $company->trashed() ? __('organization.accounts.company_archived')
-                    : (!$company->enabled ? __('organization.accounts.company_disabled') : '');
+                    : (!$company->isAssignable() ? __('organization.accounts.company_disabled') : '');
                 return [$company->id => $company->name.$suffix];
             })->all();
     }
@@ -525,9 +524,9 @@ class AccountController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'third_party_alias' => ['nullable', 'string', 'max:100'],
             'company_id' => ['bail', 'nullable', 'integer', function ($attribute, $value, $fail) use ($account): void {
-                $company = \App\Models\DingTalkCompany::withTrashed()->find($value);
+                $company = DingTalkCompany::withTrashed()->find($value);
                 $unchanged = $account && (int) $account->company_id === (int) $value;
-                if (!$company || (!$unchanged && (!$company->enabled || $company->trashed()))) {
+                if (!$company || (!$unchanged && !$company->isAssignable())) {
                     $fail(__('organization.accounts.company_invalid'));
                 }
             }],

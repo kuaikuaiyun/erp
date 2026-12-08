@@ -6,6 +6,7 @@ require_once __DIR__.'/AssetAccountsTest.php';
 
 use App\Http\Middleware\RequireSystemAdministrator;
 use App\Models\AdminUser;
+use App\Models\DingTalkCompany;
 use Encore\Admin\Facades\Admin;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Routing\Middleware\SubstituteBindings;
@@ -19,6 +20,7 @@ class AdminAccountsAccessTest extends TestCase
     protected function setUp(): void
     {
         $this->accountsSetUp();
+        (require database_path('migrations/2026_11_19_000100_add_company_id_to_admin_users.php'))->up();
         $this->withMiddleware();
 
         // Exercise the real route guard, independent of login/domain/CSRF fixtures.
@@ -82,14 +84,18 @@ class AdminAccountsAccessTest extends TestCase
 
     public function test_superadministrator_can_manage_main_accounts(): void
     {
+        (require database_path('migrations/2026_12_08_000001_allow_companies_without_login_configuration.php'))->up();
+        $company = DingTalkCompany::query()->create(['name' => 'Affiliation only', 'enabled' => false]);
         Admin::guard()->setUser($this->hrOwner);
         $this->get($this->mainUrl())->assertOk();
-        $this->get($this->mainUrl('/create'))->assertOk();
-        $this->post($this->mainUrl(), $this->hrValues())->assertRedirect();
+        $this->get($this->mainUrl('/create'))->assertOk()->assertSee($company->name);
+        $this->post($this->mainUrl(), $this->hrValues(['company_id' => $company->id]))->assertRedirect();
         $target = AdminUser::where('username', 'new-person')->firstOrFail();
+        $this->assertSame($company->id, $target->company_id);
         $this->get($this->mainUrl('/'.$target->id.'/edit'))->assertOk();
-        $this->put($this->mainUrl('/'.$target->id), $this->hrValues(['name' => 'Updated Person']))->assertRedirect();
+        $this->put($this->mainUrl('/'.$target->id), $this->hrValues(['name' => 'Updated Person', 'company_id' => $company->id]))->assertRedirect();
         $this->assertSame('Updated Person', $target->fresh()->name);
+        $this->assertSame($company->id, $target->fresh()->company_id);
         $this->getJson($this->mainUrl('/'.$target->id.'/dingtalk'))->assertOk();
         $this->withHeader('X-Requested-With', 'XMLHttpRequest')
             ->deleteJson($this->mainUrl('/'.$target->id))->assertOk();

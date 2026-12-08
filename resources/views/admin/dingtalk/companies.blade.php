@@ -26,35 +26,44 @@
                         <input class="form-control" name="name" maxlength="190" required>
                     </label>
                     @if ($canConfigureLogin)
-                        <div class="dg-inline">
-                            <label class="dg-field">{{ __('enterprise_login.fields.domain') }}
-                                <input class="form-control" name="domain" maxlength="253" autocapitalize="none" spellcheck="false" required aria-describedby="dc-domain-hint">
-                                <small class="dg-help" id="dc-domain-hint">{{ __('enterprise_login.domain_hint') }}</small>
+                        <div class="dg-field" data-defer-login-option>
+                            <label class="dc-enabled">
+                                <input type="checkbox" name="defer_login_setup" value="1" aria-describedby="dc-defer-login-hint">
+                                {{ __('enterprise_login.editor.defer_login_setup') }}
                             </label>
-                            <label class="dg-field">{{ __('enterprise_login.fields.display_name') }}
-                                <input class="form-control" name="display_name" maxlength="190" required>
-                            </label>
+                            <small class="dg-help" id="dc-defer-login-hint">{{ __('enterprise_login.editor.defer_login_setup_hint') }}</small>
                         </div>
-                        <div class="dc-logo-area">
-                            <label class="dg-field">{{ __('enterprise_login.fields.logo') }}
-                                <input class="form-control" name="logo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="dc-logo-hint">
-                                <small class="dg-help" id="dc-logo-hint">{{ __('enterprise_login.editor.logo_limits') }}</small>
-                            </label>
-                            <div class="dc-current-logo" data-current-logo hidden>
-                                <img alt="{{ __('enterprise_login.fields.logo') }}">
-                                <label class="dc-enabled"><input type="checkbox" name="remove_logo"> {{ __('enterprise_login.remove_logo') }}</label>
+                        <fieldset data-login-fields>
+                            <div class="dg-inline">
+                                <label class="dg-field">{{ __('enterprise_login.fields.domain') }}
+                                    <input class="form-control" name="domain" maxlength="253" autocapitalize="none" spellcheck="false" required aria-describedby="dc-domain-hint">
+                                    <small class="dg-help" id="dc-domain-hint">{{ __('enterprise_login.domain_hint') }}</small>
+                                </label>
+                                <label class="dg-field">{{ __('enterprise_login.fields.display_name') }}
+                                    <input class="form-control" name="display_name" maxlength="190" required>
+                                </label>
                             </div>
-                        </div>
+                            <div class="dc-logo-area">
+                                <label class="dg-field">{{ __('enterprise_login.fields.logo') }}
+                                    <input class="form-control" name="logo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="dc-logo-hint">
+                                    <small class="dg-help" id="dc-logo-hint">{{ __('enterprise_login.editor.logo_limits') }}</small>
+                                </label>
+                                <div class="dc-current-logo" data-current-logo hidden>
+                                    <img alt="{{ __('enterprise_login.fields.logo') }}">
+                                    <label class="dc-enabled"><input type="checkbox" name="remove_logo"> {{ __('enterprise_login.remove_logo') }}</label>
+                                </div>
+                            </div>
+                        </fieldset>
                     @endif
                 </div>
                 @if ($canConfigureLogin)
-                    <section class="dc-editor-section" aria-labelledby="dc-login-methods">
+                    <fieldset class="dc-editor-section" data-login-fields aria-labelledby="dc-login-methods">
                         <h5 id="dc-login-methods">{{ __('enterprise_login.editor.login_methods') }}</h5>
                         <div class="dg-inline dc-method-options">
                             <label class="dc-enabled"><input type="checkbox" name="password_enabled" role="switch" checked> {{ __('enterprise_login.editor.password_method') }}</label>
                             <label class="dc-enabled"><input type="checkbox" name="dingtalk_enabled" role="switch"> {{ __('enterprise_login.editor.dingtalk_method') }}</label>
                         </div>
-                    </section>
+                    </fieldset>
                 @endif
                 <details class="dc-editor-section dc-credentials" data-credentials @if ($canConfigureLogin) hidden @endif open>
                     <summary>{{ __('dingtalk.entry.section_credentials') }}</summary>

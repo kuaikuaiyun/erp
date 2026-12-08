@@ -1,6 +1,7 @@
 <?php
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -14,4 +15,21 @@ class DingTalkCompany extends Model
         'enabled'=>'boolean', 'version'=>'integer', 'app_secret'=>'encrypted', 'callback_token'=>'encrypted',
         'callback_aes_key'=>'encrypted', 'directory_state'=>'array', 'directory_synced_at'=>'datetime',
     ];
+
+    public function hasDingTalkConfiguration(): bool
+    {
+        return $this->corp_id !== null;
+    }
+
+    public function scopeAssignable(Builder $query): Builder
+    {
+        return $query->whereNull('deleted_at')->where(function (Builder $companies): void {
+            $companies->where('enabled', true)->orWhereNull('corp_id');
+        });
+    }
+
+    public function isAssignable(): bool
+    {
+        return !$this->trashed() && ($this->enabled || !$this->hasDingTalkConfiguration());
+    }
 }

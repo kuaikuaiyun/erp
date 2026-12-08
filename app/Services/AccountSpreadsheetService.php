@@ -65,7 +65,7 @@ class AccountSpreadsheetService
     {
         $template = $query === null;
         $departments = Department::business()->orderBy('id')->get(['id','slug','name']);
-        $companies = DingTalkCompany::query()->where('enabled',true)->orderBy('id')->get(['id','name']);
+        $companies = DingTalkCompany::query()->assignable()->orderBy('id')->get(['id','name']);
         $stringCells = fn ($values) => ['cells'=>array_map(fn ($v)=>['value'=>(string)$v,'type'=>'string'], $values)];
         $references = function () use ($departments,$companies,$stringCells) {
             yield $stringCells([__('account_transfer.company_reference'),__('organization.common.id'),__('organization.accounts.name')]);
@@ -170,7 +170,7 @@ class AccountSpreadsheetService
             if (isset($seen[$identity]) || $userModel::query()->where('username',$row['username'])->exists()) $issues[]=__('account_transfer.duplicate');
             $seen[$identity]=true;
             $company=$row['company_id']!=='' ? $companies->get((int)$row['company_id']) : null;
-            if (($row['company_id']!=='' && (!$company || !$company->enabled || $company->trashed()))
+            if (($row['company_id']!=='' && !$company?->isAssignable())
                 || ($row['company_name']!=='' && (!$company || $company->name!==$row['company_name']))) $issues[]=__('account_transfer.company_invalid');
             $split=fn ($text)=>array_map('trim',explode(',',str_replace('，',',',$text)));
             $codes=$split($row['department_codes']); $roles=$split($row['department_positions']); $memberships=[]; $pairs=[]; $assistantChildren=0;

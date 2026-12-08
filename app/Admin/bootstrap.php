@@ -45,7 +45,7 @@ Ladmin\Admin::js('/assets/erp/session-status.js?v=2');
 Ladmin\Admin::js(asset('js/erp-account-labels.js').'?v=20261116-2');
 Ladmin\Admin::js(asset('js/dingtalk-directory.js').'?v=20261126-2');
 Ladmin\Admin::js(asset('js/dingtalk-bindings.js').'?v=20261116-2');
-Ladmin\Admin::js(asset('js/dingtalk-companies.js').'?v=20261126-4');
+Ladmin\Admin::js(asset('js/dingtalk-companies.js').'?v=20261208-1');
 Ladmin\Admin::css(asset('css/account-company-assignment.css').'?v=20261119-1');
 Ladmin\Admin::js(asset('js/account-company-assignment.js').'?v=20261119-1');
 app(\App\Services\AdminWatermarkService::class)->registerForCurrentAdministrator();

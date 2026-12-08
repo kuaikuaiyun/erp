@@ -14,6 +14,7 @@ use App\Services\DingTalk\AuditService;
 use App\Services\DingTalk\DirectoryService;
 use Encore\Admin\Facades\Admin;
 use Encore\Admin\Layout\Content;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -28,9 +29,12 @@ class DingTalkCompanyController extends Controller
     {
         $sites = $canConfigureLogin ? app(LoginSiteService::class)->sites() : collect();
         $linked = $sites->whereNotNull('dingtalk_company_id')->keyBy('dingtalk_company_id');
-        $cards = DingTalkCompany::withTrashed()->orderBy('id')->get()->map(function (DingTalkCompany $company) use ($linked): array {
-            $identities = DingTalkIdentity::query()->where('corp_id', $company->corp_id)->where('active', true)
-                ->whereHas('bindings', fn ($q) => $q->where('active', true)->whereHas('account', fn ($a) => $a->where('status', 1)));
+        $companies = DingTalkCompany::withTrashed()->when(!$canConfigureLogin, fn ($query) => $query->whereNotNull('corp_id'));
+        $cards = $companies->orderBy('id')->get()->map(function (DingTalkCompany $company) use ($linked): array {
+            $identities = $company->hasDingTalkConfiguration()
+                ? DingTalkIdentity::query()->where('corp_id', $company->corp_id)->where('active', true)
+                    ->whereHas('bindings', fn ($q) => $q->where('active', true)->whereHas('account', fn ($a) => $a->where('status', 1)))
+                : null;
             return [
                 'id' => $company->id,
                 'name' => $company->name,
@@ -41,9 +45,9 @@ class DingTalkCompanyController extends Controller
                 'enabled' => $company->enabled,
                 'login_site' => $this->siteCard($linked->get($company->id)),
                 'member_count' => $company->member_count,
-                'paired_members' => (clone $identities)->count(),
-                'paired_accounts' => DingTalkBinding::query()->where('active', true)
-                    ->whereIn('identity_id', (clone $identities)->select('id'))->distinct()->count('account_id'),
+                'paired_members' => $identities ? (clone $identities)->count() : null,
+                'paired_accounts' => $identities ? DingTalkBinding::query()->where('active', true)
+                    ->whereIn('identity_id', (clone $identities)->select('id'))->distinct()->count('account_id') : null,
                 'synced_at' => $company->directory_synced_at?->format('Y-m-d H:i:s'),
                 'sync_pending' => (bool) $company->directory_state,
             ];
@@ -119,7 +123,12 @@ class DingTalkCompanyController extends Controller
             'id' => ['nullable', 'integer', 'min:1'],
             'site_id' => ['nullable', 'integer', 'min:1'],
             'existing_company_id' => ['nullable', 'integer', 'min:1'],
+            'defer_login_setup' => ['sometimes', 'boolean'],
         ]);
+        if ($request->boolean('defer_login_setup')) {
+            return $this->saveCompanyWithoutLogin($request, $ids);
+        }
+
         $logo = null;
         try {
             [$site, $company, $oldLogo, $previousDomain, $previousRoot] = DB::transaction(function () use ($request, $settings, $domains, $ids, &$logo): array {
@@ -142,12 +151,12 @@ class DingTalkCompanyController extends Controller
                 $previousRoot = $site->exists ? $site->rootDomain() : null;
 
                 $company = $companyId ? DingTalkCompany::withTrashed()->lockForUpdate()->findOrFail($companyId) : null;
-                if ($existingId && $company->trashed()) {
+                if ($existingId && ($company->trashed() || !$company->hasDingTalkConfiguration())) {
                     throw ValidationException::withMessages(['existing_company_id' => __('enterprise_login.association_mismatch')]);
                 }
                 $data = $settings->validate($request, $site, $sites, ['name' => ['required', 'string', 'max:190']]);
                 $isEdit = $site->exists || $company !== null;
-                if ($company || $data['dingtalk_enabled']) {
+                if ($company?->hasDingTalkConfiguration() || $data['dingtalk_enabled']) {
                     $company ??= new DingTalkCompany();
                     $credentials = $request->validate($this->credentialRules($company), [
                         'corp_id.unique' => __('dingtalk.company.corp_exists'),
@@ -156,6 +165,8 @@ class DingTalkCompanyController extends Controller
                     $credentials['name'] = $data['name'];
                     $credentials['redirect_uri'] = $domains->callback($data['domain']);
                     $this->persistCompany($company, $credentials);
+                } elseif ($company) {
+                    $this->persistCompany($company, ['name' => $data['name']]);
                 }
 
                 $settings->validateDingTalk($data, $company);
@@ -197,19 +208,48 @@ class DingTalkCompanyController extends Controller
         ]);
     }
 
+    private function saveCompanyWithoutLogin(Request $request, array $ids): JsonResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:190']], [], __('dingtalk.company.fields'));
+        $company = DB::transaction(function () use ($ids, $data): DingTalkCompany {
+            $id = $ids['id'] ?? null;
+            $site = $id ? $this->linkedSiteForUpdate($id) : null;
+            $company = $id ? DingTalkCompany::withTrashed()->lockForUpdate()->findOrFail($id) : new DingTalkCompany();
+            if ($site || isset($ids['site_id']) || isset($ids['existing_company_id']) || $company->hasDingTalkConfiguration()) {
+                throw ValidationException::withMessages(['defer_login_setup' => __('enterprise_login.cannot_defer_configured_company')]);
+            }
+
+            $isEdit = $company->exists;
+            $this->persistCompany($company, ['name' => $data['name'], 'enabled' => false]);
+            app(AuditService::class)->record($isEdit ? 'company.updated' : 'company.created', null, Admin::user()->getKey(), [
+                'company_id' => $company->id,
+                'defer_login_setup' => true,
+            ]);
+
+            return $company;
+        }, 3);
+
+        return response()->json([
+            'message' => __('enterprise_login.company_only_saved'),
+            'id' => $company->id,
+            'login_site' => null,
+            'redirect_url' => null,
+        ]);
+    }
+
     private function credentialRules(DingTalkCompany $company): array
     {
         return [
             'corp_id' => ['required', 'string', 'max:128', Rule::unique('dingtalk_companies', 'corp_id')->ignore($company->id)],
             'app_key' => ['required', 'string', 'max:190'],
-            'app_secret' => [$company->exists ? 'nullable' : 'required', 'string', 'max:2048'],
+            'app_secret' => [$company->hasDingTalkConfiguration() ? 'nullable' : 'required', 'string', 'max:2048'],
             'enabled' => ['required', 'boolean'],
         ];
     }
 
     private function validateCorpId(DingTalkCompany $company, string $corpId): void
     {
-        if ($company->exists && !hash_equals($company->corp_id, $corpId)) {
+        if ($company->hasDingTalkConfiguration() && !hash_equals($company->corp_id, $corpId)) {
             throw ValidationException::withMessages(['corp_id' => __('dingtalk.company.corp_immutable')]);
         }
     }
@@ -266,6 +306,7 @@ class DingTalkCompanyController extends Controller
     {
         $id=$request->integer('id');
         $company=$id ? DingTalkCompany::withTrashed()->findOrFail($id) : new DingTalkCompany();
+        abort_if($company->exists && !$company->hasDingTalkConfiguration(), 403, __('organization.authorization.super_admin_only'));
         $data=$request->validate($this->credentialRules($company) + [
             'name'=>['required','string','max:190'], 'redirect_uri'=>['required','url','max:2048'],
             'login_display_name'=>['nullable','string','max:190'], 'login_page_title'=>['nullable','string','max:190'],
@@ -323,6 +364,7 @@ class DingTalkCompanyController extends Controller
         DB::transaction(function () use ($company): void {
             $site = $this->linkedSiteForUpdate($company);
             $record=DingTalkCompany::query()->lockForUpdate()->findOrFail($company);
+            abort_if(!$record->hasDingTalkConfiguration() && !Admin::user()?->isAdministrator(), 403, __('organization.authorization.super_admin_only'));
             $this->disableSiteScan($site);
             $record->forceFill(['enabled'=>false,'version'=>$record->version+1,'directory_state'=>null])->save(); $record->delete();
             app(AuditService::class)->record('company.archived',null,null,['target_corp_id'=>$record->corp_id,'company_id'=>$record->id]);
