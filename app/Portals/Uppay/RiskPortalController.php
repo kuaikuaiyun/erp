@@ -33,7 +33,8 @@ final class RiskPortalController
         [$batch, $alerts, $facets, $references, $accountOptions, $facetLinks] = $this->store->database()->transaction(function () use ($context, $period, $filters, $dimension): array {
             $batch = $this->store->batches()->where('period', $period)->sharedLock()->first();
             $base = $this->store->visibleAlerts($context['user'], $period);
-            $accountOptions = (clone $base)->where('alerts.account', '<>', '')->distinct()->pluck('alerts.account')->sort();
+            $accountOptions = (clone $base)
+                ->select('alerts.account')->where('alerts.account', '<>', '')->distinct()->pluck('alerts.account')->sort();
             $query = $base->where('alerts.dimension', $dimension)->where('alerts.account', $filters['account'] ?? '');
             $visible = (clone $query)->get();
             $facetLinks = $visible->flatMap(function ($row) {
