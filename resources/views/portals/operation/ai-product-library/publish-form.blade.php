@@ -1,6 +1,14 @@
 <form method="post" action="{{ route('operation.ai-product-library.publish', $product) }}" class="operation-ai-publish-form" data-publish-platform-label="{{ $platformLabel }}">
     @csrf
     <div class="operation-ai-publish-scroll">
+    @if($platform === 'shopline')
+        <div class="alert alert-info" style="margin-bottom:12px">
+            <i class="fa fa-clock-o"></i>
+            <strong>Shopline 上架耗时提示：</strong>
+            系统会通过 Shopline 商品接口把图片和视频导入当前目标店铺，素材较多时可能需要等待一段时间。提交后请勿关闭弹窗、刷新或离开页面。
+            <br><small>店铺 Token 需授权 <code>write_products</code>。</small>
+        </div>
+    @endif
     <div class="operation-ai-store-list">
         <div class="operation-ai-store-heading">
             <h5><i class="fa fa-shopping-bag"></i> 当前可上架店铺 <span class="badge" data-publish-store-result-count>{{ $stores->count() }}</span></h5>
@@ -135,6 +143,9 @@
             <div class="progress-bar progress-bar-striped active" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="width:0%" data-publish-progress-bar>0%</div>
         </div>
         <p data-publish-progress-message>正在准备店铺信息...</p>
+        @if($platform === 'shopline')
+            <p class="text-warning" style="margin-top:5px"><i class="fa fa-exclamation-triangle"></i> 正在复制店铺独立图片和视频，请耐心等待，不要关闭或刷新页面。</p>
+        @endif
     </div>
     <div class="operation-ai-publish-actions">
         <span><i class="fa fa-info-circle"></i> 一次最多选择 6 家店铺，系统将逐个上架并汇总处理结果</span>

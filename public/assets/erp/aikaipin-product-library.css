@@ -1818,6 +1818,28 @@
     transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
 }
 
+.aikaipin-product-library-page .aikaipin-stat-platforms {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 8px 0 9px;
+}
+
+.aikaipin-product-library-page .aikaipin-stat-platforms span {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 7px;
+    border-radius: 5px;
+    font-size: 10px;
+    white-space: nowrap;
+}
+
+.aikaipin-product-library-page .aikaipin-stat-platforms span.is-shopify { color: #326fae; background: #eaf4ff; }
+.aikaipin-product-library-page .aikaipin-stat-platforms span.is-shopline { color: #ad680b; background: #fff3df; }
+.aikaipin-product-library-page .aikaipin-stat-platforms b { margin-left: auto; font-size: 12px; }
+
 .aikaipin-stat-detail-dialog {
     width: min(1180px, calc(100vw - 40px));
     margin-top: 5vh;

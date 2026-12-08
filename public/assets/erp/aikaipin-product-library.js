@@ -2200,6 +2200,7 @@
 
         statDetailTitle.textContent = payload.title || '统计明细';
         statDetailSummary.textContent = (payload.period || '') + ' · 共 ' + (pagination.total || 0) + ' 条记录';
+        headers.unshift('平台');
         statDetailHead.innerHTML = '';
         statDetailBody.innerHTML = '';
         statDetailPagination.innerHTML = '';
@@ -2214,6 +2215,7 @@
 
         (payload.items || []).forEach(function (item) {
             var row = document.createElement('tr');
+            statDetailCell(row, item.platform || '—', 'is-platform');
             statDetailCell(row, item.product_code, 'is-code');
             statDetailCell(row, item.product_name, 'is-product');
             statDetailCell(row, item.sku, 'is-sku');

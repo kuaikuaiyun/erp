@@ -148,6 +148,7 @@ class ProductLibraryController extends Controller
                 $product = $publication->product;
 
                 return [
+                    'platform' => strtolower((string) $publication->platform) === 'shopline' ? 'Shopline' : 'Shopify',
                     'product_code' => (string) ($product?->product_code ?: '—'),
                     'product_name' => (string) ($product?->name ?: '—'),
                     'sku' => (string) ($publication->sku ?: (($product && $product->skuValues() !== []) ? implode('、', $product->skuValues()) : '—')),
@@ -172,6 +173,7 @@ class ProductLibraryController extends Controller
             $paginator = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->withQueryString();
             $items = collect($paginator->items())->map(function (AikaipinProduct $product): array {
                 return [
+                    'platform' => strtolower((string) $product->source_platform) === 'shopline' ? 'Shopline' : 'Shopify',
                     'product_code' => (string) ($product->product_code ?: '—'),
                     'product_name' => (string) ($product->name ?: '—'),
                     'sku' => $product->skuValues() !== [] ? implode('、', $product->skuValues()) : '—',
@@ -3128,6 +3130,16 @@ class ProductLibraryController extends Controller
         $monthProducts = $this->productCreationCount($user, $canManageProductLibrary, $monthStart, $monthStart->addMonth(), $creatorId);
         $previousMonthProducts = $this->productCreationCount($user, $canManageProductLibrary, $previousMonthStart, $monthStart, $creatorId);
 
+        $productPlatformTotal = fn (string $platform): int => $this->productCreationTotal($user, $canManageProductLibrary, $creatorId, $platform);
+        $productPlatformMetric = fn (string $platform, CarbonImmutable $start, CarbonImmutable $end, CarbonImmutable $previousStart, CarbonImmutable $previousEnd): array => $this->comparisonMetric(
+            $this->productCreationCount($user, $canManageProductLibrary, $start, $end, $creatorId, $platform),
+            $this->productCreationCount($user, $canManageProductLibrary, $previousStart, $previousEnd, $creatorId, $platform),
+        );
+        $listingPlatformMetric = fn (string $platform, CarbonImmutable $start, CarbonImmutable $end, CarbonImmutable $previousStart, CarbonImmutable $previousEnd): array => $this->comparisonMetric(
+            $this->publicationCount($user, $canManageProductLibrary, $start, $end, $creatorId, $platform),
+            $this->publicationCount($user, $canManageProductLibrary, $previousStart, $previousEnd, $creatorId, $platform),
+        );
+
         return [
             'day_label' => $dayStart->format('Y-m-d'),
             'month_label' => $monthStart->format('Y-m'),
@@ -3136,11 +3148,27 @@ class ProductLibraryController extends Controller
                 'previous' => 0,
                 'direction' => 'flat',
                 'percentage' => 0.0,
+                'platforms' => [
+                    'shopify' => ['value' => $productPlatformTotal('shopify')],
+                    'shopline' => ['value' => $productPlatformTotal('shopline')],
+                ],
             ],
-            'day_listings' => $this->comparisonMetric($dayListings, $previousDayListings),
-            'day_products' => $this->comparisonMetric($dayProducts, $previousDayProducts),
-            'month_listings' => $this->comparisonMetric($monthListings, $previousMonthListings),
-            'month_products' => $this->comparisonMetric($monthProducts, $previousMonthProducts),
+            'day_listings' => $this->comparisonMetric($dayListings, $previousDayListings) + ['platforms' => [
+                'shopify' => $listingPlatformMetric('shopify', $dayStart, $dayStart->addDay(), $dayStart->subDay(), $dayStart),
+                'shopline' => $listingPlatformMetric('shopline', $dayStart, $dayStart->addDay(), $dayStart->subDay(), $dayStart),
+            ]],
+            'day_products' => $this->comparisonMetric($dayProducts, $previousDayProducts) + ['platforms' => [
+                'shopify' => $productPlatformMetric('shopify', $dayStart, $dayStart->addDay(), $dayStart->subDay(), $dayStart),
+                'shopline' => $productPlatformMetric('shopline', $dayStart, $dayStart->addDay(), $dayStart->subDay(), $dayStart),
+            ]],
+            'month_listings' => $this->comparisonMetric($monthListings, $previousMonthListings) + ['platforms' => [
+                'shopify' => $listingPlatformMetric('shopify', $monthStart, $monthStart->addMonth(), $previousMonthStart, $monthStart),
+                'shopline' => $listingPlatformMetric('shopline', $monthStart, $monthStart->addMonth(), $previousMonthStart, $monthStart),
+            ]],
+            'month_products' => $this->comparisonMetric($monthProducts, $previousMonthProducts) + ['platforms' => [
+                'shopify' => $productPlatformMetric('shopify', $monthStart, $monthStart->addMonth(), $previousMonthStart, $monthStart),
+                'shopline' => $productPlatformMetric('shopline', $monthStart, $monthStart->addMonth(), $previousMonthStart, $monthStart),
+            ]],
         ];
     }
 
@@ -3150,6 +3178,7 @@ class ProductLibraryController extends Controller
         CarbonImmutable $start,
         CarbonImmutable $end,
         ?int $creatorId,
+        ?string $platform = null,
     ): int {
         $query = AiProductShopifyPublication::query()
             ->where('status', 'success')
@@ -3162,6 +3191,7 @@ class ProductLibraryController extends Controller
                     $products->where('created_by', $creatorId);
                 }
             });
+        if ($platform !== null) $query->where('platform', $platform);
 
         return $query->count();
     }
@@ -3172,6 +3202,7 @@ class ProductLibraryController extends Controller
         CarbonImmutable $start,
         CarbonImmutable $end,
         ?int $creatorId,
+        ?string $platform = null,
     ): int {
         $query = AikaipinProduct::query()
             ->where('created_at', '>=', $start->utc())
@@ -3181,6 +3212,7 @@ class ProductLibraryController extends Controller
         if ($creatorId !== null) {
             $query->where('created_by', $creatorId);
         }
+        if ($platform !== null) $query->where('source_platform', $platform);
 
         return $query->count();
     }
@@ -3189,6 +3221,7 @@ class ProductLibraryController extends Controller
         AdminUser $user,
         bool $canManageProductLibrary,
         ?int $creatorId,
+        ?string $platform = null,
     ): int {
         $query = AikaipinProduct::query();
         $this->applyProductVisibility($query, $user, $canManageProductLibrary);
@@ -3196,6 +3229,7 @@ class ProductLibraryController extends Controller
         if ($creatorId !== null) {
             $query->where('created_by', $creatorId);
         }
+        if ($platform !== null) $query->where('source_platform', $platform);
 
         return $query->count();
     }
