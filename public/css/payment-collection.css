@@ -31,10 +31,15 @@
 .payment-collection .payment-metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
     margin: 0 0 10px;
-    text-align: left;
+    text-align: center;
     font-variant-numeric: tabular-nums;
+}
+.payment-collection .payment-metrics > div {
+    padding: 2px 8px;
+}
+.payment-collection .payment-metrics > div + div {
+    border-inline-start: 1px solid #dbe6ee;
 }
 .payment-collection .payment-metrics dt {
     color: #577184;
@@ -51,18 +56,37 @@
     font-size: 19px;
 }
 .payment-collection .flt-table-scroll table {
-    min-width: 820px;
-    table-layout: auto;
+    min-width: 840px;
+    table-layout: fixed;
 }
 .payment-collection .flt-table-scroll thead th:not(.flt-check) {
     width: auto;
 }
 .payment-collection .flt-table-scroll thead th:nth-child(2) {
-    min-width: 130px;
+    width: clamp(130px, 16vw, 200px);
+}
+.payment-collection .flt-table-scroll thead th:last-child {
+    width: 106px;
+}
+.payment-collection .flt-table-scroll td.flt-name {
+    text-align: center;
+}
+.payment-collection .flt-table-scroll th:nth-child(3),
+.payment-collection .flt-table-scroll td:nth-child(3) {
+    border-inline-end: 1px solid #c5d8e5;
+}
+.payment-collection .flt-table-scroll th:nth-child(3) {
+    background: #edf5fa;
+}
+.payment-collection .flt-table-scroll th:nth-child(4) {
+    background: #f2f5f8;
 }
 .payment-collection .payment-period-cell {
-    min-width: 264px;
-    text-align: left;
+    padding: 12px 9px;
+    text-align: center;
+}
+.payment-collection .payment-period-note {
+    justify-content: center;
 }
 .payment-collection .flt-table-scroll thead time {
     margin-left: 4px;
@@ -71,26 +95,69 @@
     width: min(800px, 92vw);
 }
 .payment-collection .payment-collection-detail table {
-    min-width: 480px;
-    table-layout: auto;
+    min-width: 450px;
+    table-layout: fixed;
 }
 .payment-collection .payment-collection-detail th {
     position: static;
     width: auto;
+    background: #f2f6f9;
+}
+.payment-collection .payment-collection-detail th:first-child {
+    width: 26%;
+}
+.payment-collection .payment-collection-detail th,
+.payment-collection .payment-collection-detail td {
+    padding: 9px 8px;
+    text-align: center;
+}
+.payment-collection .payment-collection-detail th + th,
+.payment-collection .payment-collection-detail td + td {
+    border-inline-start: 1px solid #e2ebf1;
+}
+.payment-collection .payment-collection-detail tbody tr:last-child td {
+    border-bottom: 0;
 }
 .payment-collection .payment-collection-detail .flt-dialog-content {
     overflow: auto;
 }
-.payment-collection .payment-period-controls,
-.payment-collection .payment-detail-group {
+.payment-collection .payment-period-controls {
+    justify-content: center;
     margin-bottom: 14px;
+}
+.payment-collection [data-payment-detail] > .payment-metrics {
+    margin: 0;
+    padding: 12px 8px 8px;
+    background: #f6f9fb;
+    border: 1px solid #dbe6ee;
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+}
+.payment-collection [data-payment-detail] > .payment-period-note {
+    margin-bottom: 14px;
+    padding: 7px 8px 10px;
+    background: #f6f9fb;
+    border: 1px solid #dbe6ee;
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+}
+.payment-collection .payment-detail-group {
+    overflow-x: auto;
+    margin-bottom: 14px;
+    border: 1px solid #dbe6ee;
+    border-radius: 8px;
 }
 .payment-collection .payment-detail-group h4 {
     font-size: 14px;
-    margin: 14px 0 6px;
+    margin: 0;
+    padding: 10px 12px;
+    border-bottom: 1px solid #dbe6ee;
 }
 @media (max-width: 440px) {
     .payment-collection .payment-day-card .payment-metrics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .payment-collection .payment-day-card .payment-metrics > div:nth-child(odd) {
+        border-inline-start: 0;
     }
 }
