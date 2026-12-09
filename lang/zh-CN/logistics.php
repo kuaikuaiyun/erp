@@ -54,6 +54,9 @@ return [
         'unassigned_store' => '未归属店铺',
         'no_data' => '暂无数据',
         'not_available' => '—',
+        'copy_customer_email' => '复制客户邮箱',
+        'copied' => '已复制',
+        'copy_failed' => '复制失败，请手动复制',
     ],
     'paypal_dispute' => [
         'type_status' => '纠纷类型 / 状态',

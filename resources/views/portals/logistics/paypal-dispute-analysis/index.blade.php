@@ -160,7 +160,13 @@
                                 </dd>
                             </dl></td>
                             <td><dl class="pd-block">
-                                <dt>{{ $fields['customer_email'] }}</dt><dd>{{ $text($order?->buyer_email ?: $unmatched) }}</dd>
+                                <dt>{{ $fields['customer_email'] }}</dt>
+                                <dd>
+                                    {{ $text($order?->buyer_email ?: $unmatched) }}
+                                    @if(filled($order?->buyer_email))
+                                        <button class="pd-copy-button" type="button" data-copy-value="{{ trim($order->buyer_email) }}" title="{{ __('logistics.common.copy_customer_email') }}" aria-label="{{ __('logistics.common.copy_customer_email') }}"><i class="fa fa-copy" aria-hidden="true"></i></button>
+                                    @endif
+                                </dd>
                                 <dt>{{ $fields['dispute_date'] }}</dt><dd>{{ $date($dispute->dispute_created_at) ?: $notAvailable }}</dd>
                                 <dt>{{ $fields['order_date'] }}</dt><dd>{{ $date($order?->order_created_at) ?: $unmatched }}</dd>
                                 <dt>{{ $fields['resolution'] }}</dt><dd>
@@ -370,10 +376,10 @@
             if (!value) return;
             var icon = button.querySelector('.fa');
             copyText(value).then(function () {
-                button.classList.add('is-copied'); button.title = '已复制';
+                button.classList.add('is-copied'); button.title = @json(__('logistics.common.copied'));
                 if (icon) { icon.classList.remove('fa-copy'); icon.classList.add('fa-check'); }
                 window.setTimeout(function () { button.classList.remove('is-copied'); button.title = button.getAttribute('aria-label'); if (icon) { icon.classList.remove('fa-check'); icon.classList.add('fa-copy'); } }, 1200);
-            }).catch(function () { button.title = '复制失败，请手动复制'; });
+            }).catch(function () { button.title = @json(__('logistics.common.copy_failed')); });
         });
 
         if (!form || !selectAll || !selectedInputs || !selectedCount) return;
