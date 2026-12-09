@@ -25,6 +25,9 @@ class UppayProductAnalysisTest extends TestCase
             ['id' => 2, 'project' => '单包百货运营系统', 'shop_name' => 'B', 'domain' => 'b.example'],
             ['id' => 3, 'project' => '单包服装项目', 'shop_name' => 'C', 'domain' => 'c.example'],
         ]);
+        DB::table('assistant_domain_stores')->where('id', 1)->update([
+            'owner_user_id' => 31, 'team' => json_encode(['Fixture team']),
+        ]);
         $this->addOrder(1, 1, '#0007', 'paid', '2026-11-30 23:59:59');
         $this->addOrder(2, 1, '0008', 'refunded', '2026-11-01 00:00:00');
         $this->addOrder(3, 2, '0007', 'paid', '2026-11-30 10:00:00');
@@ -59,8 +62,14 @@ class UppayProductAnalysisTest extends TestCase
         $this->assertDatabaseCount(ProductAnalysisStore::DISPUTES, 1);
         $this->assertDatabaseHas(ProductAnalysisStore::DISPUTES, ['external_order_id' => '1', 'imported_by' => 30]);
 
-        $products = app(ProductAnalysisStore::class)->products(['q' => '沙发', 'from' => '2026-11-01', 'to' => '2026-11-30']);
+        $store = app(ProductAnalysisStore::class);
+        $filters = ['from' => '2026-11-01', 'to' => '2026-11-30'];
+        $products = $store->products($filters + ['q' => '沙发']);
         self::assertSame(3, $products->total());
+        self::assertEquals(['order_count' => 3, 'dispute_count' => 1], (array) $store->orderTotals($filters));
+        self::assertEquals(['order_count' => 3, 'dispute_count' => 1], (array) $store->orderTotals($filters + ['q' => '沙发']));
+        self::assertEquals(['order_count' => 2, 'dispute_count' => 1], (array) $store->orderTotals($filters + ['q' => '新款']));
+        self::assertEquals(['order_count' => 0, 'dispute_count' => 0], (array) $store->orderTotals($filters + ['q' => '无匹配']));
         $rows = $products->getCollection()->keyBy('product_name');
         self::assertEquals([2, 1, 50], [$rows['新款沙发']->order_count, $rows['新款沙发']->dispute_count, $rows['新款沙发']->dispute_rate]);
         self::assertEquals(1, $rows['沙发靠垫']->dispute_count);
@@ -78,6 +87,11 @@ class UppayProductAnalysisTest extends TestCase
         self::assertSame(1, substr_count($orders, '#0007'));
         self::assertStringContainsString('0008', $orders);
         self::assertStringContainsString('SKU-99', $orders);
+        self::assertStringContainsString('a.example', $orders);
+        self::assertStringContainsString('Fixture owner', $orders);
+        self::assertStringContainsString('Fixture team', $orders);
+        self::assertStringContainsString('USD 123.45', $orders);
+        self::assertStringContainsString('Fixture payment', $orders);
         self::assertStringNotContainsString('0011', $orders);
         self::assertStringContainsString('>2</td>', $orders);
         $filtered = $this->getJson($detailUrl.'&tab=orders&keyword=0008')->assertOk()->json('html');
@@ -86,6 +100,7 @@ class UppayProductAnalysisTest extends TestCase
         self::assertStringContainsString('#0007', $disputes);
         self::assertStringNotContainsString('0008', $disputes);
         self::assertStringContainsString('Fixture administrator', $disputes);
+        self::assertStringContainsString('Fixture owner', $disputes);
     }
 
     private function addOrder(int $id, int $store, string $number, string $status, string $paidAt): void
@@ -93,6 +108,7 @@ class UppayProductAnalysisTest extends TestCase
         DB::table('fashion_logistics_orders')->insert([
             'id' => $id, 'assistant_domain_store_id' => $store, 'order_number' => $number, 'external_order_id' => (string) $id,
             'source_platform' => 'shopline', 'payment_status' => $status, 'paid_at_utc' => $paidAt,
+            'payment_method_title' => 'Fixture payment', 'currency' => 'USD', 'total_amount' => 123.45,
         ]);
     }
 
@@ -101,10 +117,16 @@ class UppayProductAnalysisTest extends TestCase
         Schema::create((new AdminUser())->getTable(), function (Blueprint $table): void {
             $table->id();
             $table->string('name');
+            $table->string('username');
         });
-        DB::table((new AdminUser())->getTable())->insert(['id' => 30, 'name' => 'Fixture administrator']);
+        DB::table((new AdminUser())->getTable())->insert([
+            ['id' => 30, 'name' => 'Fixture administrator', 'username' => 'fixture_admin'],
+            ['id' => 31, 'name' => 'Fixture owner', 'username' => 'fixture_owner'],
+        ]);
         Schema::create('assistant_domain_stores', function (Blueprint $table): void {
             $table->id();
+            $table->unsignedBigInteger('owner_user_id')->nullable();
+            $table->json('team')->nullable();
             foreach (['project', 'shop_name', 'domain'] as $field) {
                 $table->string($field);
             }
@@ -112,9 +134,11 @@ class UppayProductAnalysisTest extends TestCase
         Schema::create('fashion_logistics_orders', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('assistant_domain_store_id');
-            foreach (['order_number', 'external_order_id', 'source_platform', 'payment_status', 'status'] as $field) {
+            foreach (['order_number', 'external_order_id', 'source_platform', 'payment_status', 'status',
+                'payment_method', 'payment_method_title', 'currency'] as $field) {
                 $table->string($field)->nullable();
             }
+            $table->decimal('total_amount', 18, 4)->nullable();
             $table->timestamp('paid_at')->nullable();
             $table->timestamp('paid_at_utc')->nullable();
         });

@@ -38,6 +38,24 @@
             </div>
         </form>
         @if($errors->any())<p class="alert alert-danger" role="alert">{{ $errors->first() }}</p>@endif
+        <div class="flt-stat-grid uppay-product-summary">
+            <article class="flt-stat">
+                <span class="flt-stat-icon" aria-hidden="true"><i class="fa fa-cube"></i></span>
+                <div>
+                    <h3>{{ __('uppay_products.product_count') }}</h3>
+                    <p><strong>{{ number_format($products->total()) }}</strong></p>
+                    <small>{{ __('uppay_products.filtered_scope') }}</small>
+                </div>
+            </article>
+            <article class="flt-stat" data-stat-tone="orange">
+                <span class="flt-stat-icon" aria-hidden="true"><i class="fa fa-exclamation-circle"></i></span>
+                <div>
+                    <h3>{{ __('uppay_products.overall_dispute_rate') }}</h3>
+                    <p><strong>{{ number_format($orderTotals->order_count > 0 ? 100 * $orderTotals->dispute_count / $orderTotals->order_count : 0, 2) }}%</strong></p>
+                    <small>{{ __('uppay_products.overall_dispute_counts', ['disputed' => number_format($orderTotals->dispute_count), 'paid' => number_format($orderTotals->order_count)]) }}</small>
+                </div>
+            </article>
+        </div>
         <p class="alert alert-info">{{ __('uppay_products.dispute_formula') }}</p>
         <p class="alert alert-success" role="status" data-product-import-result hidden></p>
         <section class="flt-card flt-records" id="uppay-product-records">

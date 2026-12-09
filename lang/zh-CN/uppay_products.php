@@ -1,6 +1,13 @@
 <?php
 
 return [
+    'product_count' => '产品数',
+    'filtered_scope' => '按当前筛选',
+    'overall_dispute_rate' => '汇总争议率',
+    'overall_dispute_counts' => ':disputed 笔争议 / :paid 笔成交（按订单去重）',
+    'store_name' => '店铺',
+    'current_owner' => '当前归属人',
+    'order_payment' => '订单总额／支付方式',
     'operation' => '操作',
     'view_detail' => '查看明细',
     'detail_loading' => '正在加载商品明细…',

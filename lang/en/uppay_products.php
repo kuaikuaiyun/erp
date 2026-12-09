@@ -1,6 +1,13 @@
 <?php
 
 return [
+    'product_count' => 'Products',
+    'filtered_scope' => 'Current filters',
+    'overall_dispute_rate' => 'Overall dispute rate',
+    'overall_dispute_counts' => ':disputed disputed / :paid paid (unique orders)',
+    'store_name' => 'Store',
+    'current_owner' => 'Current owner',
+    'order_payment' => 'Order total / payment method',
     'operation' => 'Actions',
     'view_detail' => 'View details',
     'detail_loading' => 'Loading product details…',

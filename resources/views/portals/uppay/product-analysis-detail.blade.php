@@ -11,6 +11,10 @@
         <div><dt>{{ __('uppay_products.payment_range') }}</dt><dd>{{ ($filters['from'] ?? null) ?: __('uppay_products.no_date_limit') }} / {{ ($filters['to'] ?? null) ?: __('uppay_products.no_date_limit') }}</dd></div>
     </dl>
 @else
+    @php
+        $owner = $store?->ownerUser?->name ?: $store?->ownerUser?->username;
+        $teams = collect($store?->team ?? [])->filter()->implode(' / ');
+    @endphp
     <form class="uppay-product-detail-filter" data-product-detail-filter data-loading="off">
         <label>{{ __('uppay_products.numbers') }}<input type="search" name="keyword" maxlength="100" value="{{ $filters['keyword'] ?? '' }}"></label>
         <button type="submit" class="flt-btn flt-primary"><i class="fa fa-search" aria-hidden="true"></i> {{ __('uppay_products.query') }}</button>
@@ -18,7 +22,7 @@
     <div class="flt-table-scroll uppay-product-detail-table" tabindex="0" aria-label="{{ __('uppay_products.tabs.'.$filters['tab']) }}">
         <table @class(['uppay-detail-dispute-table' => $filters['tab'] === 'disputes'])>
             <colgroup>
-                @foreach(['number', 'paid', 'sku', 'quantity', 'status'] as $column)
+                @foreach(['number', 'store', 'owner', 'paid', 'sku', 'quantity', 'payment', 'status'] as $column)
                     <col class="uppay-detail-col-{{ $column }}">
                 @endforeach
                 @if($filters['tab'] === 'disputes')
@@ -27,7 +31,7 @@
                 @endif
             </colgroup>
             <thead><tr>
-                @foreach(['numbers', 'paid_at', 'sku', 'quantity', 'dispute_status'] as $column)
+                @foreach(['numbers', 'store_name', 'current_owner', 'paid_at', 'sku', 'quantity', 'order_payment', 'dispute_status'] as $column)
                     <th scope="col">{{ __('uppay_products.'.$column) }}</th>
                 @endforeach
                 @if($filters['tab'] === 'disputes')
@@ -39,9 +43,27 @@
                 @forelse($rows as $row)
                     <tr>
                         <td>{{ $row->order_number ?: $row->external_order_id }}</td>
+                        <td class="uppay-detail-context">
+                            {{ $store?->shop_name ?: ($store?->domain ?: '—') }}
+                            @if($store?->shop_name && $store->domain && $store->domain !== $store->shop_name)<small>{{ $store->domain }}</small>@endif
+                        </td>
+                        <td class="uppay-detail-context">
+                            {{ $owner ?: '—' }}
+                            @if($teams !== '')<small>{{ $teams }}</small>@endif
+                        </td>
                         <td>{{ $row->paid_at_utc ?: '—' }}</td>
                         <td>{{ $skus->get($row->id, collect())->pluck('sku')->implode(' / ') ?: '—' }}</td>
                         <td>{{ rtrim(rtrim(number_format($row->quantity, 4), '0'), '.') }}</td>
+                        <td class="uppay-detail-context">
+                            @if($row->total_amount !== null)
+                                {{ trim($row->currency.' '.number_format($row->total_amount, 2)) }}
+                            @else
+                                —
+                            @endif
+                            @if($row->payment_method_title || $row->payment_method)
+                                <small>{{ $row->payment_method_title ?: $row->payment_method }}</small>
+                            @endif
+                        </td>
                         <td><span @class(['uppay-detail-status', 'is-disputed' => $row->dispute_id])>{{ __('uppay_products.'.($row->dispute_id ? 'registered' : 'not_registered')) }}</span></td>
                         @if($filters['tab'] === 'disputes')
                             <td>{{ $row->registered_at }}</td>
@@ -49,7 +71,7 @@
                         @endif
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $filters['tab'] === 'disputes' ? 7 : 5 }}" class="flt-empty">{{ __('uppay_products.detail_empty') }}</td></tr>
+                    <tr><td colspan="{{ $filters['tab'] === 'disputes' ? 10 : 8 }}" class="flt-empty">{{ __('uppay_products.detail_empty') }}</td></tr>
                 @endforelse
             </tbody>
         </table>

@@ -38,6 +38,7 @@ final class ProductAnalysisController
         return response()->view('portals.uppay.product-analysis', $context + [
             'filters' => $filters,
             'products' => $this->store->products($filters),
+            'orderTotals' => $this->store->orderTotals($filters),
         ])->header('Cache-Control', 'private, no-store');
     }
 

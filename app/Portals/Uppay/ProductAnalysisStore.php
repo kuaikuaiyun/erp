@@ -44,16 +44,37 @@ final class ProductAnalysisStore
 
     public function products(array $filters): LengthAwarePaginator
     {
-        $query = $this->summaries($this->items($filters));
+        return $this->filteredProducts($filters)->orderByDesc($filters['sort'] ?? 'order_count')
+            ->orderByDesc('products.representative_id')
+            ->paginate((int) ($filters['per_page'] ?? 50))->appends($filters);
+    }
 
+    private function filteredProducts(array $filters): Builder
+    {
+        $query = $this->summaries($this->items($filters));
         $keyword = trim($filters['q'] ?? '');
         if ($keyword !== '') {
             $query->whereRaw("item.product_name LIKE ? ESCAPE '!'", ['%'.strtr($keyword, ['!' => '!!', '%' => '!%', '_' => '!_']).'%']);
         }
 
-        return $query->orderByDesc($filters['sort'] ?? 'order_count')
-            ->orderByDesc('products.representative_id')
-            ->paginate((int) ($filters['per_page'] ?? 50))->appends($filters);
+        return $query;
+    }
+
+    public function orderTotals(array $filters): object
+    {
+        $items = $this->items($filters);
+        if (trim($filters['q'] ?? '') !== '') {
+            $matches = $this->filteredProducts($filters)->select('products.assistant_domain_store_id',
+                'products.source_platform', 'products.identity_type', 'products.identity_value');
+            $items->joinSub($matches, 'matched', fn ($join) => $join
+                ->on('matched.assistant_domain_store_id', '=', 'orders.assistant_domain_store_id')
+                ->on('matched.source_platform', '=', 'orders.source_platform')
+                ->whereRaw('matched.identity_type = '.self::IDENTITY_TYPE)
+                ->whereRaw('matched.identity_value = '.self::IDENTITY_VALUE));
+        }
+
+        return $items->selectRaw('COUNT(DISTINCT orders.id) AS order_count,
+            COUNT(DISTINCT CASE WHEN disputes.id IS NOT NULL THEN orders.id END) AS dispute_count')->first();
     }
 
     private function items(array $filters): Builder
@@ -104,9 +125,11 @@ final class ProductAnalysisStore
                 ['%'.strtr($keyword, ['!' => '!!', '%' => '!%', '_' => '!_']).'%'],
             ))
             ->select('orders.id', 'orders.order_number', 'orders.external_order_id', 'orders.paid_at_utc',
+                'orders.payment_method_title', 'orders.payment_method', 'orders.total_amount', 'orders.currency',
                 'disputes.id as dispute_id', 'disputes.created_at as registered_at', 'disputes.imported_by')
             ->selectRaw('SUM(items.quantity) AS quantity')
             ->groupBy('orders.id', 'orders.order_number', 'orders.external_order_id', 'orders.paid_at_utc',
+                'orders.payment_method_title', 'orders.payment_method', 'orders.total_amount', 'orders.currency',
                 'disputes.id', 'disputes.created_at', 'disputes.imported_by')
             ->orderByDesc($disputes ? 'registered_at' : 'orders.paid_at_utc')
             ->orderByDesc('orders.id');
@@ -122,8 +145,11 @@ final class ProductAnalysisStore
         $importers = $disputes && $page->isNotEmpty()
             ? AdminUser::query()->whereKey($page->pluck('imported_by')->unique()->all())->pluck('name', 'id')
             : collect();
+        $store = $page->isEmpty() ? null : AssistantDomainStore::query()
+            ->with('ownerUser:id,name,username')
+            ->find($filters['store_id'], ['id', 'shop_name', 'domain', 'owner_user_id', 'team']);
 
-        return ['rows' => $page, 'skus' => $skus, 'importers' => $importers];
+        return ['rows' => $page, 'skus' => $skus, 'importers' => $importers, 'store' => $store];
     }
 
     public function matches(array $numbers): Collection

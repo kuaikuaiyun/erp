@@ -6,6 +6,7 @@
 .uppay-products .flt-records th:nth-child(1) { width: 34%; }
 .uppay-products .flt-records th:nth-child(2) { width: 18%; }
 .uppay-products .flt-records th:nth-child(n+3) { width: 12%; }
+.uppay-products .uppay-product-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .uppay-product-label { display: flex; align-items: center; gap: 12px; }
 .uppay-product-label img {
@@ -171,20 +172,19 @@ html:has(.uppay-product-detail:modal) { overflow: hidden; }
     border-radius: 8px;
     overflow: auto;
 }
-.uppay-products .uppay-product-detail-table table { min-width: 640px; table-layout: fixed; }
-.uppay-products .uppay-product-detail-table .uppay-detail-dispute-table { min-width: 870px; }
-.uppay-detail-col-number { width: 27%; }
-.uppay-detail-col-paid { width: 24%; }
-.uppay-detail-col-sku { width: 24%; }
-.uppay-detail-col-quantity { width: 11%; }
-.uppay-detail-col-status { width: 14%; }
-.uppay-detail-dispute-table .uppay-detail-col-number { width: 21%; }
-.uppay-detail-dispute-table .uppay-detail-col-paid { width: 17%; }
-.uppay-detail-dispute-table .uppay-detail-col-sku { width: 16%; }
-.uppay-detail-dispute-table .uppay-detail-col-quantity { width: 8%; }
-.uppay-detail-dispute-table .uppay-detail-col-status { width: 11%; }
-.uppay-detail-col-registered { width: 16%; }
-.uppay-detail-col-importer { width: 11%; }
+.uppay-products .uppay-product-detail-table table { min-width: 1080px; table-layout: fixed; }
+.uppay-products .uppay-product-detail-table .uppay-detail-dispute-table { min-width: 1330px; }
+.uppay-detail-col-number { width: 205px; }
+.uppay-detail-col-store { width: 125px; }
+.uppay-detail-col-owner { width: 115px; }
+.uppay-detail-col-paid { width: 156px; }
+.uppay-detail-col-sku { width: 120px; }
+.uppay-detail-col-quantity { width: 100px; }
+.uppay-detail-col-payment { width: 155px; }
+.uppay-detail-col-status { width: 104px; }
+.uppay-detail-col-registered { width: 145px; }
+.uppay-detail-col-importer { width: 105px; }
+.uppay-detail-context small { display: block; margin-top: 3px; color: var(--flt-muted); }
 .uppay-product-detail-table thead th,
 .uppay-product-detail-table tbody td { padding: 10px 12px; }
 .uppay-product-detail-table thead th:first-child,
@@ -219,6 +219,7 @@ html:has(.uppay-product-detail:modal) { overflow: hidden; }
 .uppay-detail-page-buttons strong { white-space: nowrap; }
 
 @media (max-width: 600px) {
+    .uppay-products .uppay-product-summary { grid-template-columns: 1fr; }
     .uppay-product-detail[open] { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
     .uppay-product-detail[open][data-active-tab="overview"] { height: min(430px, calc(100dvh - 16px)); }
     .uppay-product-detail .uppay-detail-header { padding: 12px; }
