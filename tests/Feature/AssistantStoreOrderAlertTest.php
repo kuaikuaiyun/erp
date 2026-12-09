@@ -74,6 +74,7 @@ class AssistantStoreOrderAlertTest extends TestCase
             '2026_11_11_000001_add_operation_department_to_assistant_store_ownership.php',
             '2026_12_05_000001_add_notification_center_fields.php',
             '2026_12_09_000002_add_order_alert_to_assistant_domain_stores.php',
+            '2026_12_10_000001_link_store_order_alert_messages_to_stores.php',
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
@@ -122,6 +123,7 @@ class AssistantStoreOrderAlertTest extends TestCase
         self::assertSame($store->updated_at->format('Y-m-d H:i:s'), $store->fresh()->updated_at->format('Y-m-d H:i:s'));
         $message = InternalMessage::query()->sole();
         self::assertTrue($message->isNotice());
+        self::assertSame($store->id, (int) $message->order_alert_store_id);
         self::assertSame([13, 14], $message->recipients()->orderBy('recipient_user_id')->pluck('recipient_user_id')->all());
 
         $this->sendAlert($store->shop_name, false)->assertOk()->assertExactJson(['result' => 'cleared', 'order_alert' => false]);

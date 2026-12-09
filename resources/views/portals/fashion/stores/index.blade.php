@@ -4,6 +4,8 @@
     $usesBaokuanStoreTemplate = in_array($operationProject['code'] ?? null, ['baokuan-general', 'danbao-general', 'fuzhuang', 'baokuan-fashion'], true);
     $storeCopy = 'store_management.baokuan_list.';
     $syncCopy = fn ($key) => __('store_management.order_sync.'.$key, [], 'zh-CN');
+    $shopyyWhitelistIp = __('store_management.credential_guide.shopyy_nbc.whitelist_ip');
+    $shopyyWhitelistImage = asset('assets/erp/credential-guide/shopyy-nbc-02-whitelist.png').'?v=20261209-1';
 @endphp
 @section('page_title', $usesBaokuanStoreTemplate ? __('store_management.page_title') : '店铺列表')
 @push('styles')
@@ -247,10 +249,6 @@
     </div>
 </div>
 <div class="guide-note"><i class="fa fa-shield"></i> 令牌属于敏感信息；保存后系统不会展示明文，也不允许再次修改。</div></div><div class="tab-pane" id="xshoppyCredentialGuide"><div class="credential-guide-step"><h5>步骤 1：进入设置</h5><p>登录 XShoppy 后台，在左侧菜单栏点击<strong>「设置」</strong>，然后进入<strong>「基础信息」</strong>。</p><div class="credential-guide-images single"><a class="credential-guide-image" href="{{ asset('assets/erp/credential-guide/xshoppy-01-settings.png') }}" target="_blank" rel="noopener"><img src="{{ asset('assets/erp/credential-guide/xshoppy-01-settings.png') }}" alt="XShoppy 设置与基础信息"></a></div></div><div class="credential-guide-step"><h5>步骤 2：找到 API 接口并填写凭据</h5><p>在<strong>「基础信息」</strong>页面向下滚动至底部，找到<strong>「API接口」</strong>。复制<strong>「API密钥」</strong>和<strong>「密码」</strong>，填写到本系统对应店铺后保存；<strong>共享密钥无需填写</strong>。</p><div class="credential-guide-images single"><a class="credential-guide-image" href="{{ asset('assets/erp/credential-guide/xshoppy-02-api-credentials.png') }}" target="_blank" rel="noopener"><img src="{{ asset('assets/erp/credential-guide/xshoppy-02-api-credentials.png') }}" alt="XShoppy API 接口凭据"></a></div></div><div class="guide-note"><i class="fa fa-shield"></i> 凭据保存后不可再次编辑，请先确认店铺对应关系。</div></div><div class="tab-pane" id="shopyyNbcCredentialGuide"><div class="credential-guide-step"><h5>{{ __('store_management.credential_guide.shopyy_nbc.step1_title') }}</h5><p>{{ __('store_management.credential_guide.shopyy_nbc.step1_body') }}</p><div class="credential-guide-images single"><a class="credential-guide-image" href="{{ asset('assets/erp/credential-guide/shopyy-nbc-01-developer.png') }}" target="_blank" rel="noopener"><img src="{{ asset('assets/erp/credential-guide/shopyy-nbc-01-developer.png') }}" alt="{{ __('store_management.credential_guide.shopyy_nbc.step1_alt') }}" loading="lazy"></a></div></div>
-@php
-    $shopyyWhitelistIp = __('store_management.credential_guide.shopyy_nbc.whitelist_ip');
-    $shopyyWhitelistImage = asset('assets/erp/credential-guide/shopyy-nbc-02-whitelist.png').'?v=20261209-1';
-@endphp
 <div class="credential-guide-step">
     <h5>{{ __('store_management.credential_guide.shopyy_nbc.step2_title') }}</h5>
     <p>{{ __('store_management.credential_guide.shopyy_nbc.step2_body', ['ip' => $shopyyWhitelistIp]) }}</p>

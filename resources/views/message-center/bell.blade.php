@@ -82,6 +82,6 @@
         </dialog>
         <div class="erp-message-toast" data-mc-feedback role="status" hidden></div>
         <script type="application/json" data-mc-text>{!! json_encode(__('message_center', [], 'zh-CN'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
-        <script src="/js/message-center.js?v=5" defer></script>
+        <script src="/js/message-center.js?v=6" defer></script>
     </li>
 @endif

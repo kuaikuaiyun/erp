@@ -178,7 +178,7 @@
         acknowledging = true;
         showPopup();
         try {
-            await request(item.readUrl, {});
+            await request(item.readUrl, item.messageIds ? { message_ids: item.messageIds } : {});
             queue = queue.filter(notice => notice.id !== item.id);
             current = Math.max(0, Math.min(current, queue.length - 1));
             if (!queue.length && popup.open) popup.close();

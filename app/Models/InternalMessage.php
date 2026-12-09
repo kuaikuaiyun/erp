@@ -17,7 +17,7 @@ class InternalMessage extends Model
 
     private const LEGACY_RECHARGE_PREFIX = '您提交的以下广告充值记录已处理完成：';
 
-    protected $fillable = ['title', 'content', 'sender_user_id', 'sender_name', 'sender_portal_code', 'sender_portal_name', 'published_at', 'kind', 'popup', 'logistics_order_id'];
+    protected $fillable = ['title', 'content', 'sender_user_id', 'sender_name', 'sender_portal_code', 'sender_portal_name', 'published_at', 'kind', 'popup', 'logistics_order_id', 'order_alert_store_id'];
 
     public function __construct(array $attributes = [])
     {
@@ -33,6 +33,11 @@ class InternalMessage extends Model
     public function sender(): BelongsTo
     {
         return $this->belongsTo(AdminUser::class, 'sender_user_id');
+    }
+
+    public function orderAlertStore(): BelongsTo
+    {
+        return $this->belongsTo(AssistantDomainStore::class, 'order_alert_store_id');
     }
 
     public function images(): HasMany

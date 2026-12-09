@@ -102,6 +102,7 @@ final class AssistantStoreOrderAlertService
 
         $message = InternalMessage::query()->create([
             'kind' => InternalMessage::KIND_NOTICE,
+            'order_alert_store_id' => $store->getKey(),
             'title' => __('assistant.domain_stores.order_alert.notice_title'),
             'content' => __('assistant.domain_stores.order_alert.notice_body', ['store' => $store->shop_name]),
             'sender_user_id' => 0,

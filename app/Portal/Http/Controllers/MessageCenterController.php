@@ -28,6 +28,7 @@ use Symfony\Component\HttpFoundation\Response;
 class MessageCenterController extends Controller
 {
     private const TABS = ['unread', 'read', 'pending', 'processed'];
+    private const STORE_ALERT_POPUP_LIMIT = 500;
 
     public function __construct(private readonly InternalMessageAuthorizationService $authorization)
     {
@@ -121,22 +122,56 @@ class MessageCenterController extends Controller
         $input = $request->validate(['tab' => ['nullable', Rule::in(self::TABS)]]);
         $tab = $input['tab'] ?? 'unread';
         $unread = $this->tab(clone $inbox, 'unread');
+        $popups = (clone $unread)->whereHas('message', fn (Builder $query) => $query
+            ->where('popup', true)->whereNull('order_alert_store_id'))
+            ->with('message.images')->latest('id')->limit(30)->get()
+            ->map(fn (InternalMessageRecipient $receipt) => $this->summary($receipt, 'unread') + [
+                'content' => $receipt->message->content,
+                'images' => $receipt->message->images->map(fn (InternalMessageImage $image) => [
+                    'url' => route('message-center.image', [$receipt->message, $image], false),
+                    'name' => $image->original_name,
+                ])->values(),
+            ]);
+        $storeAlerts = $this->storeOrderAlertPopup(clone $unread);
+        if ($storeAlerts !== null) {
+            $popups->push($storeAlerts);
+        }
 
         return response()->json([
             'unread' => (clone $unread)->count(),
             'canSend' => $this->authorization->canSend($user),
             'items' => $this->tab($inbox, $tab)->with('message')->latest('id')->limit(10)->get()
                 ->map(fn (InternalMessageRecipient $receipt) => $this->summary($receipt, $tab)),
-            'popups' => $unread->whereHas('message', fn (Builder $query) => $query->where('popup', true))
-                ->with('message.images')->latest('id')->limit(30)->get()
-                ->map(fn (InternalMessageRecipient $receipt) => $this->summary($receipt, 'unread') + [
-                    'content' => $receipt->message->content,
-                    'images' => $receipt->message->images->map(fn (InternalMessageImage $image) => [
-                        'url' => route('message-center.image', [$receipt->message, $image], false),
-                        'name' => $image->original_name,
-                    ])->values(),
-                ]),
+            'popups' => $popups,
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function storeOrderAlertPopup(Builder $unread): ?array
+    {
+        $receipts = $unread->whereHas('message', fn (Builder $query) => $query
+            ->whereHas('orderAlertStore', fn (Builder $store) => $store->where('order_alert', true)))
+            ->with('message.orderAlertStore:id,shop_name')->latest('id')->limit(self::STORE_ALERT_POPUP_LIMIT)->get()
+            ->filter(fn (InternalMessageRecipient $receipt) => $receipt->message?->orderAlertStore !== null);
+        if ($receipts->isEmpty()) {
+            return null;
+        }
+
+        $firstMessage = $receipts->first()->message;
+        $shops = $receipts->map(fn (InternalMessageRecipient $receipt) => $receipt->message->orderAlertStore)
+            ->unique('id')
+            ->map(fn ($store) => __('assistant.domain_stores.order_alert.popup_shop', ['name' => $store->shop_name]))
+            ->implode(__('assistant.domain_stores.order_alert.popup_separator'));
+
+        return [
+            'id' => 'assistant-store-order-alerts',
+            'title' => __('assistant.domain_stores.order_alert.notice_title'),
+            'sender' => $firstMessage->sender_name,
+            'date' => $firstMessage->published_at?->timezone('Asia/Shanghai')->format('Y-m-d H:i'),
+            'content' => __('assistant.domain_stores.order_alert.popup_body', ['shops' => $shops]),
+            'images' => [],
+            'readUrl' => route('message-center.store-order-alerts.read', [], false),
+            'messageIds' => $receipts->pluck('internal_message_id')->values(),
+        ];
     }
 
     public function recipients(): JsonResponse
@@ -238,6 +273,21 @@ class MessageCenterController extends Controller
             ->update(['read_at' => now(), 'updated_at' => now()]);
 
         return $request->expectsJson() ? response()->json(['ok' => true]) : back();
+    }
+
+    public function readStoreOrderAlerts(Request $request): JsonResponse
+    {
+        $user = $this->user();
+        $data = $request->validate([
+            'message_ids' => ['required', 'array', 'list', 'max:'.self::STORE_ALERT_POPUP_LIMIT],
+            'message_ids.*' => ['required', 'integer', 'distinct', 'min:1'],
+        ]);
+        $this->tab($this->inbox($user), 'unread')
+            ->whereIntegerInRaw('internal_message_id', $data['message_ids'])
+            ->whereHas('message', fn (Builder $query) => $query->whereNotNull('order_alert_store_id'))
+            ->update(['read_at' => now(), 'updated_at' => now()]);
+
+        return response()->json(['ok' => true]);
     }
 
     public function process(Request $request, InternalMessage $message, InternalMessageProcessingService $processing): Response

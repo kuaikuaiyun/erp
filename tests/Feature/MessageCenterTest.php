@@ -7,6 +7,7 @@ use App\Models\AdminUser;
 use App\Models\AiProductListingTask;
 use App\Models\AiProductShopifyPublication;
 use App\Models\AikaipinProduct;
+use App\Models\AssistantDomainStore;
 use App\Models\InternalMessage;
 use App\Models\LogisticsOrder;
 use App\Models\Portal;
@@ -37,7 +38,10 @@ class MessageCenterTest extends TestCase
             '2026_10_30_000003_add_internal_message_processing.php', '2026_12_05_000001_add_notification_center_fields.php',
             '2026_11_16_000005_create_ai_product_listing_tasks.php',
             '2026_11_16_000006_allow_multiple_ai_product_listing_tasks_per_department.php',
-            '2026_11_04_000005_create_abnormal_order_records_and_menus.php'] as $migration) {
+            '2026_11_04_000005_create_abnormal_order_records_and_menus.php',
+            '2026_09_30_000013_create_assistant_domain_store_tables.php',
+            '2026_12_09_000002_add_order_alert_to_assistant_domain_stores.php',
+            '2026_12_10_000001_link_store_order_alert_messages_to_stores.php'] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
         Schema::table('admin_users', fn (Blueprint $table) => $table->integer('status')->default(1));
@@ -130,6 +134,87 @@ class MessageCenterTest extends TestCase
             'title' => '入录审核通知',
             'sender_user_id' => 6,
         ]);
+    }
+
+    public function test_store_order_alerts_share_one_popup_without_combining_messages_or_reads(): void
+    {
+        $makeStore = function (string $name, bool $pending): AssistantDomainStore {
+            $store = AssistantDomainStore::create(['shop_name' => $name, 'domain' => 'example.test']);
+            $store->forceFill(['order_alert' => $pending])->save();
+
+            return $store;
+        };
+        $first = $makeStore('Ap-27', true);
+        $second = $makeStore('Ap-28', true);
+        $resolved = $makeStore('Ap-29', false);
+        $ordinary = InternalMessage::create([
+            'title' => '普通弹窗', 'kind' => InternalMessage::KIND_NOTICE, 'popup' => true,
+            'sender_user_id' => 5, 'sender_name' => '管理员', 'sender_portal_code' => 'zhuli',
+            'sender_portal_name' => '助理系统', 'published_at' => now(),
+        ]);
+        $ordinary->recipients()->create(['recipient_user_id' => 2]);
+        $alert = fn (AssistantDomainStore $store) => $this->storeOrderNotice($store->shop_name, $store->id);
+        $a = $alert($first);
+        $b = $alert($second);
+        $duplicate = $alert($second);
+        $closed = $alert($resolved);
+        $a->recipients()->create(['recipient_user_id' => 3]);
+
+        $this->login(2);
+        $feed = $this->getJson(route('message-center.feed'))->assertOk()->assertJsonPath('unread', 5)
+            ->assertJsonCount(5, 'items')->assertJsonCount(2, 'popups')->assertJsonPath('popups.0.id', $ordinary->id);
+        $popup = $feed->json('popups.1');
+        self::assertStringContainsString('「Ap-28」、「Ap-27」', $popup['content']);
+        self::assertSame(1, substr_count($popup['content'], 'Ap-28'));
+        self::assertStringNotContainsString('Ap-29', $popup['content']);
+        self::assertSame([$duplicate->id, $b->id, $a->id], $popup['messageIds']);
+
+        $new = $alert($makeStore('Ap-30', true));
+        $this->postJson($popup['readUrl'], ['message_ids' => [...$popup['messageIds'], $ordinary->id]])->assertOk();
+        $read = fn (InternalMessage $message) => $message->recipients()->where('recipient_user_id', 2)->value('read_at');
+        foreach ([$a, $b, $duplicate] as $message) {
+            self::assertNotNull($read($message));
+        }
+        foreach ([$ordinary, $closed, $new] as $message) {
+            self::assertNull($read($message));
+        }
+        self::assertNull($a->recipients()->where('recipient_user_id', 3)->value('read_at'));
+        self::assertTrue($first->fresh()->order_alert);
+        $this->getJson(route('message-center.feed'))->assertJsonPath('unread', 3)
+            ->assertJsonPath('popups.1.messageIds', [$new->id]);
+    }
+
+    public function test_migration_links_only_existing_order_notices_with_unique_store_names(): void
+    {
+        $migration = require database_path('migrations/2026_12_10_000001_link_store_order_alert_messages_to_stores.php');
+        $migration->down();
+        $unique = AssistantDomainStore::create(['shop_name' => 'unique', 'domain' => 'example.test']);
+        AssistantDomainStore::create(['shop_name' => 'ambiguous', 'domain' => 'a.test']);
+        AssistantDomainStore::create(['shop_name' => 'ambiguous', 'domain' => 'b.test']);
+        $existing = $this->storeOrderNotice('unique');
+        $ambiguous = $this->storeOrderNotice('ambiguous');
+        $ordinary = $this->storeOrderNotice('unique', senderId: 5);
+
+        $migration->up();
+
+        self::assertSame($unique->id, (int) $existing->fresh()->order_alert_store_id);
+        self::assertNull($ambiguous->fresh()->order_alert_store_id);
+        self::assertNull($ordinary->fresh()->order_alert_store_id);
+    }
+
+    private function storeOrderNotice(string $shopName, ?int $storeId = null, int $senderId = 0): InternalMessage
+    {
+        $message = InternalMessage::create([
+            'title' => __('assistant.domain_stores.order_alert.notice_title', [], 'zh-CN'),
+            'content' => __('assistant.domain_stores.order_alert.notice_body', ['store' => $shopName], 'zh-CN'),
+            'kind' => InternalMessage::KIND_NOTICE,
+            'sender_user_id' => $senderId, 'sender_name' => '系统',
+            'sender_portal_code' => 'zhuli', 'sender_portal_name' => '助理系统', 'published_at' => now(),
+            ...($storeId === null ? [] : ['order_alert_store_id' => $storeId]),
+        ]);
+        $message->recipients()->create(['recipient_user_id' => 2]);
+
+        return $message;
     }
 
     public function test_sidebars_hide_legacy_message_links_while_the_original_routes_still_work(): void
