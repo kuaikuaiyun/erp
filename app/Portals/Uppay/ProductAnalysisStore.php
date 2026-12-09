@@ -44,7 +44,7 @@ final class ProductAnalysisStore
 
     public function products(array $filters): LengthAwarePaginator
     {
-        return $this->filteredProducts($filters)->orderByDesc($filters['sort'] ?? 'order_count')
+        return $this->filteredProducts($filters)->orderBy($filters['sort'] ?? 'order_count', $filters['direction'] ?? 'desc')
             ->orderByDesc('products.representative_id')
             ->paginate((int) ($filters['per_page'] ?? 50))->appends($filters);
     }

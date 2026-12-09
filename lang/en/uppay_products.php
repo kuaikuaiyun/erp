@@ -60,6 +60,8 @@ return [
     'from' => 'Payment start date',
     'to' => 'Payment end date',
     'sort' => 'Sort by',
+    'sort_asc' => 'Sort by :field, ascending',
+    'sort_desc' => 'Sort by :field, descending',
     'order_count' => 'Paid orders',
     'dispute_count' => 'Disputed orders',
     'dispute_rate' => 'Dispute rate',
@@ -107,6 +109,7 @@ return [
         'to.date_format' => 'Enter a valid payment end date.',
         'to.after_or_equal' => 'The end date must be on or after the start date.',
         'sort.*' => 'Select a valid sort order.',
+        'direction.*' => 'Select ascending or descending order.',
         'per_page.*' => 'Select a valid page size.',
     ],
 ];

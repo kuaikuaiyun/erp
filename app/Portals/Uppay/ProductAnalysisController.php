@@ -32,6 +32,7 @@ final class ProductAnalysisController
             'from' => 'nullable|date_format:Y-m-d',
             'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
             'sort' => ['nullable', Rule::in(['order_count', 'dispute_count', 'dispute_rate'])],
+            'direction' => ['nullable', Rule::in(['asc', 'desc'])],
             'per_page' => ['nullable', 'integer', Rule::in([20, 50, 100])],
         ], __('uppay_products.validation'))->validate();
 

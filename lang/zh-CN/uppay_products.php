@@ -60,6 +60,8 @@ return [
     'from' => '付款起始日期',
     'to' => '付款结束日期',
     'sort' => '排序',
+    'sort_asc' => '按:field升序排列',
+    'sort_desc' => '按:field降序排列',
     'order_count' => '成交订单数',
     'dispute_count' => '争议订单数',
     'dispute_rate' => '争议率',
@@ -107,6 +109,7 @@ return [
         'to.date_format' => '请输入有效的付款结束日期。',
         'to.after_or_equal' => '付款结束日期不能早于起始日期。',
         'sort.*' => '请选择有效的排序方式。',
+        'direction.*' => '请选择升序或降序。',
         'per_page.*' => '请选择有效的每页条数。',
     ],
 ];

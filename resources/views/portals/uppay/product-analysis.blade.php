@@ -12,10 +12,16 @@
 @endpush
 
 @section('content')
+    @php
+        $sortColumns = ['order_count', 'dispute_count', 'dispute_rate'];
+        $activeSort = $filters['sort'] ?? 'order_count';
+        $activeDirection = $filters['direction'] ?? 'desc';
+    @endphp
     <section class="content-header"><h1>{{ __('uppay_products.title') }}</h1></section>
     <section class="content flt uppay-products" data-uppay-products>
         <form class="flt-card flt-filters" method="get" action="{{ route('uppay.product-analysis.index') }}" data-loading="region" data-loading-target="#uppay-product-records">
             <input type="hidden" name="per_page" value="{{ $products->perPage() }}">
+            <input type="hidden" name="direction" value="{{ $activeDirection }}">
             <div class="flt-filter-grid">
                 <label>{{ __('uppay_products.keyword') }}
                     <input type="search" name="q" maxlength="120" placeholder="{{ __('uppay_products.keyword_hint') }}" value="{{ $filters['q'] ?? '' }}">
@@ -26,8 +32,8 @@
                 </div>
                 <label>{{ __('uppay_products.sort') }}
                     <select name="sort">
-                        @foreach(['order_count', 'dispute_count', 'dispute_rate'] as $sort)
-                            <option value="{{ $sort }}" @selected(($filters['sort'] ?? 'order_count') === $sort)>{{ __('uppay_products.'.$sort) }}</option>
+                        @foreach($sortColumns as $sort)
+                            <option value="{{ $sort }}" @selected($activeSort === $sort)>{{ __('uppay_products.'.$sort) }}</option>
                         @endforeach
                     </select>
                 </label>
@@ -71,7 +77,22 @@
                 <table>
                     <thead><tr>
                         @foreach(['product', 'store', 'order_count', 'dispute_count', 'dispute_rate', 'operation'] as $heading)
-                            <th scope="col">{{ __('uppay_products.'.$heading) }}</th>
+                            @if(in_array($heading, $sortColumns, true))
+                                @php
+                                    $sorted = $activeSort === $heading;
+                                    $nextDirection = $sorted && $activeDirection === 'desc' ? 'asc' : 'desc';
+                                    $headingText = __('uppay_products.'.$heading);
+                                    $sortAction = __('uppay_products.sort_'.$nextDirection, ['field' => $headingText]);
+                                @endphp
+                                <th scope="col" @if($sorted) aria-sort="{{ $activeDirection === 'asc' ? 'ascending' : 'descending' }}" @endif>
+                                    <a class="uppay-product-sort" href="{{ route('uppay.product-analysis.index', array_replace($filters, ['sort' => $heading, 'direction' => $nextDirection])) }}"
+                                        aria-label="{{ $sortAction }}" title="{{ $sortAction }}" data-loading="region" data-loading-target="#uppay-product-records">
+                                        {{ $headingText }} <i class="fa fa-sort{{ $sorted ? '-'.$activeDirection : '' }}" aria-hidden="true"></i>
+                                    </a>
+                                </th>
+                            @else
+                                <th scope="col">{{ __('uppay_products.'.$heading) }}</th>
+                            @endif
                         @endforeach
                     </tr></thead>
                     <tbody>

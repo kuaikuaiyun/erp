@@ -74,6 +74,14 @@ class UppayProductAnalysisTest extends TestCase
         self::assertEquals([2, 1, 50], [$rows['新款沙发']->order_count, $rows['新款沙发']->dispute_count, $rows['新款沙发']->dispute_rate]);
         self::assertEquals(1, $rows['沙发靠垫']->dispute_count);
         self::assertEquals(0, $rows['另一家沙发']->dispute_count);
+        foreach (['order_count' => [1, 1, 2], 'dispute_count' => [0, 1, 1], 'dispute_rate' => [0, 50, 100]] as $sort => $ascending) {
+            foreach (['asc' => $ascending, 'desc' => array_reverse($ascending)] as $direction => $expected) {
+                $sorted = $store->products($filters + ['q' => '沙发', 'sort' => $sort, 'direction' => $direction]);
+                self::assertEquals($expected, $sorted->getCollection()->pluck($sort)->all());
+            }
+        }
+        $this->getJson('/uppay/product-analysis?direction=invalid')
+            ->assertUnprocessable()->assertJsonValidationErrors('direction');
 
         $detailUrl = '/uppay/product-analysis/detail?'.http_build_query([
             'store_id' => 1, 'platform' => 'shopline', 'identity_type' => 'product', 'identity_value' => '99',
