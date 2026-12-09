@@ -18,28 +18,15 @@ class PortalAccessService
         }
 
         $query = Portal::query()
+            ->whereIn('status', [Portal::STATUS_ENABLED, Portal::STATUS_MAINTENANCE])
             ->with('menus')
             ->orderBy('name');
 
-        if ($user->isAdministrator()) {
-            return $query
-                ->whereIn('status', [Portal::STATUS_ENABLED, Portal::STATUS_MAINTENANCE])
-                ->get();
+        if (!$user->isAdministrator()) {
+            $this->withOrdinaryAccess($query, $user);
         }
 
-        $riskGrant = $this->hasUppayRiskGrant($user);
-
-        return $query
-            ->whereIn('status', [Portal::STATUS_ENABLED, Portal::STATUS_MAINTENANCE])
-            ->where(function (Builder $scope) use ($user, $riskGrant): void {
-                $scope->where(function (Builder $otherPortals) use ($user): void {
-                    $this->withOrdinaryAccess($otherPortals->where('code', '<>', Portal::CODE_UPPAY), $user);
-                });
-                if ($riskGrant) {
-                    $scope->orWhere('code', Portal::CODE_UPPAY);
-                }
-            })
-            ->get();
+        return $query->get();
     }
 
     public function canEnter(Portal $portal, AdminUser $user): bool
@@ -58,10 +45,6 @@ class PortalAccessService
 
         if ($user->isAdministrator()) {
             return true;
-        }
-
-        if ($portal->code === Portal::CODE_UPPAY) {
-            return $this->hasUppayRiskGrant($user);
         }
 
         return $this->withOrdinaryAccess(Portal::query()->whereKey($portal->getKey())->enabled(), $user)->exists();
@@ -91,13 +74,6 @@ class PortalAccessService
                 });
             }
         });
-    }
-
-    private function hasUppayRiskGrant(AdminUser $user): bool
-    {
-        $risk = app(\App\Portals\Uppay\RiskStore::class);
-        return $risk->database()->getSchemaBuilder()->hasTable('uppay_risk_grants')
-            && $risk->grants()->where('user_id', $user->getKey())->exists();
     }
 
     public function isActiveAccount(AdminUser $user): bool

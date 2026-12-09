@@ -42,7 +42,12 @@ final class RiskStore
         return $this->database()->table('uppay_risk_teams');
     }
 
-    public function visibleAlerts(AdminUser $user, int $period): Builder
+    public function dataScopeFor(AdminUser $user): array
+    {
+        return self::grantScopes($this->grants()->where('user_id', $user->getKey())->first());
+    }
+
+    public function visibleAlerts(AdminUser $user, int $period, ?array $grant = null): Builder
     {
         $query = $this->database()->table('uppay_risk_alerts as alerts')
             ->leftJoin('uppay_risk_regions as regions', fn ($join) => $join
@@ -53,7 +58,7 @@ final class RiskStore
             ->where('alerts.period', $period);
         if ($user->isAdministrator()) return $query;
 
-        $grant = self::grantScopes($this->grants()->where('user_id', $user->getKey())->first());
+        $grant ??= $this->dataScopeFor($user);
         if (! array_filter($grant)) return $query->whereRaw('1 = 0');
         if ($grant['regions'] !== []) $query->whereIn('regions.id', $grant['regions']);
         if ($grant['teams'] !== []) $query->whereIn('teams.id', $grant['teams']);

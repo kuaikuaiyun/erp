@@ -54,8 +54,6 @@ return [
         'member_empty' => '暂无可授权的成员。',
         'member_no_match' => '没有找到匹配的成员。',
         'confirm_authorization_switch' => '确认切换门户授权方式？保存后将撤销原方式下的授权，只保留本次选择。',
-        'uppay_authorization' => '由专用权限配置管理',
-        'uppay_authorization_hint' => '此门户的成员访问由门户内的「权限配置」管理。',
         'includes_descendants' => '含全部下级',
         'quick_access' => '快捷访问',
         'domain_unconfigured' => '待配置根域名',
@@ -77,6 +75,14 @@ return [
         'status_updated_title' => '门户状态已更新',
         'status_updated_message' => '“:name”已切换为“:status”。',
         'status_update_failed' => '门户状态更新失败，请刷新后重试。',
+    ],
+
+    'uppay' => [
+        'data_permission' => '风控数据权限',
+        'data_scope_help' => '门户入口在主后台的「门户管理」配置。这里的每栏可多选，未选的栏不限，预警须同时符合已选各栏。清空四栏并保存可收回风控数据权限。',
+        'data_scope_saved' => '风控数据权限已保存。',
+        'data_scope_revoked' => '风控数据权限已收回。',
+        'no_data_scope' => '当前账号尚未配置风控数据权限。',
     ],
 
     'status' => [

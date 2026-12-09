@@ -37,7 +37,7 @@
                     <th scope="col">ID</th>
                     <th scope="col">{{ __('organization.accounts.username') }}</th>
                     <th scope="col">{{ __('organization.accounts.name') }}</th>
-                    <th scope="col">访问权限</th>
+                    <th scope="col">{{ __('portal.uppay.data_permission') }}</th>
                     @foreach($options as $option)<th scope="col">授权{{ $option['label'] }}</th>@endforeach
                     <th scope="col">操作</th>
                 </tr></thead>
@@ -116,7 +116,7 @@
                 <div class="risk-permissions-body">
                     @if($errors->any())<p class="alert alert-danger" role="alert">{{ $errors->first() }}</p>@endif
                     @if($hasOldScope)<p class="alert alert-warning">这个账号有旧的地区或团队授权，请按当前选项重新确认范围后保存。</p>@endif
-                    <p id="risk-permissions-help">每栏可多选，未选的栏不限。预警须同时符合已选各栏。清空四栏并保存可收回访问权限。</p>
+                    <p id="risk-permissions-help">{{ __('portal.uppay.data_scope_help') }}</p>
                     <div class="risk-permissions-scopes">
                         @foreach($options as $field => ['label' => $label, 'values' => $values])
                             @php($checkedIds = old('user_id') ? (array) old($field, []) : ($selectedGrant[$field] ?? []))

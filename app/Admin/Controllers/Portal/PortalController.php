@@ -183,10 +183,6 @@ class PortalController extends Controller
         if ($model->supportsMemberAuthorization()) {
             $grid->model()->with(['memberGrants.account:id,name,username,status']);
             $grid->column('members', __('portal.management.authorized_members'))->display(function (): string {
-                if ($this->code === Portal::CODE_UPPAY) {
-                    return e(__('portal.management.uppay_authorization'));
-                }
-
                 $labels = $this->memberGrants->pluck('account')->filter()->map(fn ($account): string =>
                     __('portal.management.member_label', ['name' => $account->name, 'username' => $account->username])
                     .((int) $account->status === AdminUser::STATUS_ACTIVE ? '' : ' '.__('portal.management.member_inactive'))

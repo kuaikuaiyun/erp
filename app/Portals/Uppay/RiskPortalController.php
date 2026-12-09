@@ -27,12 +27,16 @@ final class RiskPortalController
         ]);
         $dimension = $filters['dimension'] ?? 'domain';
         $period = (int) $period;
+        $user = $context['user'];
 
         // A shared batch lock keeps the date header, facets and alerts on the
         // same publication while the sender can replace a completed batch.
-        [$batch, $alerts, $facets, $references, $accountOptions, $facetLinks] = $this->store->database()->transaction(function () use ($context, $period, $filters, $dimension): array {
+        [$batch, $alerts, $facets, $references, $accountOptions, $facetLinks, $dataAuthorized] = $this->store->database()->transaction(function () use ($user, $period, $filters, $dimension): array {
             $batch = $this->store->batches()->where('period', $period)->sharedLock()->first();
-            $base = $this->store->visibleAlerts($context['user'], $period);
+            $administrator = $user->isAdministrator();
+            $grant = $administrator ? [] : $this->store->dataScopeFor($user);
+            $dataAuthorized = $administrator || (bool) array_filter($grant);
+            $base = $this->store->visibleAlerts($user, $period, $grant);
             $accountOptions = (clone $base)
                 ->select('alerts.account')->where('alerts.account', '<>', '')->distinct()->pluck('alerts.account')->sort();
             $query = $base->where('alerts.dimension', $dimension)->where('alerts.account', $filters['account'] ?? '');
@@ -69,10 +73,13 @@ final class RiskPortalController
                 ->unique(fn ($row) => json_encode([$row->project, $row->currency, $row->team_scope_id, $row->region_id], JSON_THROW_ON_ERROR))->values();
             if (filled($filters['status'] ?? null)) $query->where('alerts.status', $filters['status']);
 
-            return [$batch, $query->orderBy('alerts.status')->orderBy('alerts.domain')->orderBy('alerts.id')->paginate((int) ($filters['per_page'] ?? 20))->withQueryString(), $facets, $references, $accountOptions, $facetLinks];
+            $alerts = $query->orderBy('alerts.status')->orderBy('alerts.domain')->orderBy('alerts.id')
+                ->paginate((int) ($filters['per_page'] ?? 20))->withQueryString();
+
+            return [$dataAuthorized ? $batch : null, $alerts, $facets, $references, $accountOptions, $facetLinks, $dataAuthorized];
         });
 
-        return response()->view('portals.uppay.risk', $context + compact('period', 'batch', 'alerts', 'filters', 'dimensions', 'dimension', 'facets', 'references', 'accountOptions', 'facetLinks'))
+        return response()->view('portals.uppay.risk', $context + compact('period', 'batch', 'alerts', 'filters', 'dimensions', 'dimension', 'facets', 'references', 'accountOptions', 'facetLinks', 'dataAuthorized'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -161,7 +168,7 @@ final class RiskPortalController
         return redirect()->route('uppay.risk.permissions', [
             'q' => $data['q'] ?? null,
             'page' => $data['page'] ?? null,
-        ])->with('success', $hasGrant ? '权限已保存' : '域名风控访问权限已收回');
+        ])->with('success', __('portal.uppay.'.($hasGrant ? 'data_scope_saved' : 'data_scope_revoked')));
     }
 
     private function context(Request $request, bool $adminOnly = false): array|Response

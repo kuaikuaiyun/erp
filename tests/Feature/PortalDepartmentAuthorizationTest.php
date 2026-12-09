@@ -175,6 +175,7 @@ class PortalDepartmentAuthorizationTest extends TestCase
 
     public function test_portal_editor_saves_member_selection_through_its_real_route(): void
     {
+        $this->portal->update(['code' => 'uppay']);
         $administrator = $this->user(Department::create(['name' => 'Administrator', 'slug' => Department::SYSTEM_SLUG]));
         $member = $this->user();
         $this->withoutMiddleware([
@@ -253,7 +254,7 @@ class PortalDepartmentAuthorizationTest extends TestCase
         self::assertSame($this->actor->name, $history->first()['revoked_by']);
     }
 
-    public function test_non_active_members_and_uppay_cannot_use_generic_member_grants(): void
+    public function test_member_grants_require_active_accounts_and_no_department_grants(): void
     {
         $member = $this->user();
         $inactive = $this->user();
@@ -264,7 +265,6 @@ class PortalDepartmentAuthorizationTest extends TestCase
         self::assertNotContains($inactive->id, $options);
         self::assertNotContains($administrator->id, $options);
 
-        $service = app(PortalService::class);
         foreach ([$inactive, $administrator] as $invalid) {
             try {
                 $this->saveGrants([], [$invalid->id]);
@@ -273,17 +273,7 @@ class PortalDepartmentAuthorizationTest extends TestCase
                 self::assertArrayHasKey('member_ids', $exception->errors());
             }
         }
-        $uppay = Portal::create(['name' => 'Uppay', 'code' => Portal::CODE_UPPAY, 'status' => Portal::STATUS_ENABLED]);
-        try {
-            $service->update($uppay, $uppay->only(['name', 'status']), [], $this->actor, [$member->id]);
-            self::fail('Saved a generic grant for Uppay.');
-        } catch (ValidationException $exception) {
-            self::assertArrayHasKey('member_ids', $exception->errors());
-        }
-        $uppay->memberGrants()->create(['user_id' => $member->id, 'granted_by' => $this->actor->id]);
         $access = app(PortalAccessService::class);
-        self::assertFalse($access->canEnter($uppay, $member));
-        self::assertNotContains($uppay->id, $access->accessiblePortalsFor($member)->modelKeys());
 
         $this->saveGrants([], [$member->id]);
         self::assertTrue($access->canEnter($this->portal, $member));

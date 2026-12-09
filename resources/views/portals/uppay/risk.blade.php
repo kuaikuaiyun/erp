@@ -125,7 +125,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="14">{{ $batch?->received_at ? '当前范围内暂无红黄预警。' : '尚未收到检查结果。' }}</td></tr>
+                    <tr><td colspan="14">{{ $dataAuthorized ? ($batch?->received_at ? '当前范围内暂无红黄预警。' : '尚未收到检查结果。') : __('portal.uppay.no_data_scope') }}</td></tr>
                 @endforelse
                 </tbody>
             </table>

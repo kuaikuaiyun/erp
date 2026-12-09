@@ -53,8 +53,6 @@ return [
         'member_empty' => 'No members are available for authorization.',
         'member_no_match' => 'No members match your search.',
         'confirm_authorization_switch' => 'Switch the portal authorization method? Saving will revoke the previous grants and retain the current selection only.',
-        'uppay_authorization' => 'Managed in dedicated permissions',
-        'uppay_authorization_hint' => 'Manage member access in this portal’s dedicated Permissions page.',
         'includes_descendants' => 'Includes descendants',
         'quick_access' => 'Open portal',
         'domain_unconfigured' => 'Root domain is not configured',
@@ -76,6 +74,14 @@ return [
         'status_updated_title' => 'Portal status updated',
         'status_updated_message' => '“:name” is now “:status”.',
         'status_update_failed' => 'Unable to update the portal status. Please refresh and try again.',
+    ],
+
+    'uppay' => [
+        'data_permission' => 'Risk data permissions',
+        'data_scope_help' => 'Portal access is configured in Portal Management. Select any number of options in each section to filter alerts. An empty section does not restrict results. Clear all sections and save to revoke risk data permissions.',
+        'data_scope_saved' => 'Risk data permissions saved.',
+        'data_scope_revoked' => 'Risk data permissions revoked.',
+        'no_data_scope' => 'This account has no risk data permissions.',
     ],
 
     'status' => [

@@ -130,8 +130,6 @@
                                 <span>{{ __('portal.management.authorized_members') }}</span>
                             </label>
                         </div>
-                    @elseif ($portal?->code === \App\Models\Portal::CODE_UPPAY)
-                        <p class="help-block">{{ __('portal.management.uppay_authorization_hint') }}</p>
                     @endif
                     <fieldset data-portal-authorization-panel="department" @disabled($memberMode) @if ($memberMode) hidden @endif>
                     <div class="portal-side-note">

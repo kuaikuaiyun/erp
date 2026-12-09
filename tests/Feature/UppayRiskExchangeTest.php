@@ -4,9 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\AdminUser;
 use App\Models\Portal;
-use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portal\Services\PortalAccessService;
 use App\Portals\Uppay\RiskStore;
+use Encore\Admin\Facades\Admin;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -14,18 +14,28 @@ use Tests\TestCase;
 
 class UppayRiskExchangeTest extends TestCase
 {
-    public function test_scope_grants_control_portal_access_and_details(): void
+    public function test_portal_access_and_risk_data_scope_are_authorized_independently(): void
     {
         config([
             'database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:',
             'admin.database.connection' => null, 'admin.database.roles_table' => 'admin_roles',
+            'app.key' => 'base64:'.base64_encode(str_repeat('k', 32)),
+            'portals.main_domain' => 'admin.erp.test', 'portals.root_domain' => 'erp.test', 'portals.scheme' => 'http',
             'uppay_risk.push_token_sha256' => hash('sha256', $token = str_repeat('t', 48)),
         ]);
         DB::purge('sqlite');
         $this->withoutMiddleware();
+        (require database_path('migrations/2026_09_28_000004_create_system_settings_tables.php'))->up();
         Schema::create('portals', function (Blueprint $table): void {
             $table->id();
             $table->string('code');
+            $table->string('name');
+            $table->string('status')->default('enabled');
+        });
+        Schema::create('portal_departments', function (Blueprint $table): void {
+            $table->unsignedInteger('portal_id');
+            $table->unsignedInteger('department_id');
+            $table->boolean('includes_descendants')->default(false);
         });
         Schema::create('portal_menus', function (Blueprint $table): void {
             $table->id();
@@ -40,9 +50,10 @@ class UppayRiskExchangeTest extends TestCase
             $table->id();
             $table->string('name');
             $table->string('slug');
+            $table->unsignedInteger('parent_id')->nullable();
             $table->string('short_name')->nullable();
         });
-        DB::table('portals')->insert(['id' => 1, 'code' => 'uppay']);
+        DB::table('portals')->insert(['id' => 1, 'code' => 'uppay', 'name' => 'Uppay']);
         DB::table('admin_roles')->insert(['id' => 1, 'name' => '深圳一部', 'slug' => 'sz1', 'short_name' => 'SZ1']);
         Schema::create('admin_users', function (Blueprint $table): void {
             $table->id();
@@ -73,6 +84,7 @@ class UppayRiskExchangeTest extends TestCase
         (require database_path('migrations/2026_12_08_230009_add_uppay_risk_project_and_domain_grants.php'))->up();
         DB::table('uppay_risk_regions')->insert(['label' => 'AI开品']);
         (require database_path('migrations/2026_12_08_230010_verify_uppay_risk_scope_catalogs.php'))->up();
+        (require database_path('migrations/2026_12_09_000001_create_portal_members_table.php'))->up();
 
         $url = '/api/v1/uppay/ye-risk/batches/10';
         $alerts = [
@@ -102,19 +114,30 @@ class UppayRiskExchangeTest extends TestCase
         $admin = AdminUser::query()->findOrFail(21);
         $user = AdminUser::query()->findOrFail(22);
         $sameName = AdminUser::query()->findOrFail(23);
-        $portal = new Portal(['code' => 'uppay', 'status' => Portal::STATUS_ENABLED]);
+        $portal = Portal::query()->findOrFail(1);
         $store = app(RiskStore::class);
         $access = app(PortalAccessService::class);
-        $context = $this->mock(PortalEntryController::class);
-        $context->shouldReceive('portalContext')->withArgs(fn ($request, $adminOnly) => $adminOnly)
-            ->andReturn(['portal' => $portal, 'user' => $admin]);
-        $context->shouldReceive('portalContext')->withArgs(fn ($request, $adminOnly) => !$adminOnly)
-            ->andReturn(['portal' => $portal, 'user' => $user]);
-        $permissions = '/uppay/risk-permissions';
+        $permissions = 'http://uppay.erp.test/uppay/risk-permissions';
+        $riskUrl = 'http://uppay.erp.test/uppay/risk/10';
         $form = ['scope_form_complete' => '1'];
+        $saveScope = function (array $input) use ($admin, $permissions, $form, $user) {
+            Admin::guard()->setUser($admin);
+
+            return $this->post($permissions, $form + $input + ['user_id' => $user->id]);
+        };
 
         $this->assertFalse($access->canEnter($portal, $user));
         $this->assertCount(0, $store->visibleAlerts($user, 10)->get());
+        $portal->memberGrants()->create(['user_id' => $user->id, 'granted_by' => $admin->id]);
+        $this->assertTrue($access->canEnter($portal, $user));
+        $this->assertSame([$portal->id], $access->accessiblePortalsFor($user)->modelKeys());
+        Admin::guard()->setUser($user);
+        $this->get($riskUrl)->assertOk()
+            ->assertViewHas('batch', fn ($batch): bool => $batch === null)
+            ->assertSee(__('portal.uppay.no_data_scope'))->assertDontSee('shared.example');
+        $this->get($permissions)->assertViewHas('noticeType', 'restricted');
+        $portal->memberGrants()->delete();
+
         $shenzhen = $store->regions()->where('label', '深圳')->value('id');
         $scope = $store->teams()->where('label', '深圳团队')->first();
         $this->assertNotNull($scope);
@@ -128,21 +151,30 @@ class UppayRiskExchangeTest extends TestCase
         $this->assertSame($realTeam->id, DB::table('uppay_risk_alerts')->where('orders', 30)->value('team_scope_id'));
 
         $legacyRegion = $store->regions()->where('label', 'AI开品')->value('id');
+        Admin::guard()->setUser($admin);
         $this->postJson($permissions, $form + ['user_id' => $user->id, 'regions' => [$legacyRegion], 'teams' => [$legacyDepartment->id]])
             ->assertUnprocessable()->assertJsonValidationErrors(['regions.0', 'teams.0']);
 
-        $this->post($permissions, $form + ['user_id' => $admin->id, 'regions' => [$shenzhen]])->assertForbidden();
-        $this->post($permissions, $form + ['user_id' => $user->id, 'regions' => [$shenzhen], 'q' => $user->username])
+        $saveScope(['user_id' => $admin->id, 'regions' => [$shenzhen]])->assertForbidden();
+        $saveScope(['regions' => [$shenzhen], 'q' => $user->username])
             ->assertRedirect(route('uppay.risk.permissions', ['q' => $user->username]));
+        $this->assertFalse($access->canEnter($portal, $user));
+        $this->assertSame([], $access->accessiblePortalsFor($user)->modelKeys());
+        Admin::guard()->setUser($user);
+        $this->get($riskUrl)->assertViewHas('noticeType', 'denied')->assertDontSee('shared.example');
+
+        $portal->memberGrants()->create(['user_id' => $user->id, 'granted_by' => $admin->id]);
         $this->assertTrue($access->canEnter($portal, $user));
         $this->assertFalse($access->canEnter($portal, $sameName));
         $this->assertSame([30, 40, 50, 60, 70, 80, 120], $store->visibleAlerts($user, 10)->orderBy('orders')->pluck('orders')->all());
+        $this->get($riskUrl)->assertOk()->assertViewHas('dataAuthorized', true)->assertDontSee(__('portal.uppay.no_data_scope'));
 
-        $this->post($permissions, $form + ['user_id' => $user->id, 'regions' => [$shenzhen], 'teams' => [$scope->id]])
+        $saveScope(['regions' => [$shenzhen], 'teams' => [$scope->id]])
             ->assertRedirect(route('uppay.risk.permissions'));
         $this->assertSame([40, 50, 60, 70, 80, 120], $store->visibleAlerts($user, 10)->orderBy('orders')->pluck('orders')->all());
         $outside = DB::table('uppay_risk_alerts')->where('orders', 20)->value('id');
-        $this->get('/uppay/risk/10/alerts/'.$outside)->assertNotFound();
+        Admin::guard()->setUser($user);
+        $this->get($riskUrl.'/alerts/'.$outside)->assertNotFound();
 
         $projects = DB::table('uppay_risk_projects')->pluck('id', 'label');
         $domains = DB::table('uppay_risk_domains')->pluck('id', 'label');
@@ -151,25 +183,26 @@ class UppayRiskExchangeTest extends TestCase
 
         $project = $projects['单包服装'];
         $domain = $domains['shared.example'];
-        $this->post($permissions, $form + ['user_id' => $user->id, 'projects' => [$project]])
+        $saveScope(['projects' => [$project]])
             ->assertRedirect(route('uppay.risk.permissions'));
         $this->assertSame([20, 30, 40, 50, 70, 80, 120], $store->visibleAlerts($user, 10)->orderBy('orders')->pluck('orders')->all());
 
-        $this->post($permissions, $form + ['user_id' => $user->id, 'domains' => [$domains['normal.example']]])
+        $saveScope(['domains' => [$domains['normal.example']]])
             ->assertRedirect(route('uppay.risk.permissions'));
         $this->assertTrue($access->canEnter($portal, $user));
         $this->assertCount(0, $store->visibleAlerts($user, 10)->get());
 
-        $this->post($permissions, $form + [
-            'user_id' => $user->id, 'regions' => [$shenzhen], 'teams' => [$scope->id], 'projects' => [$project], 'domains' => [$domain],
+        $saveScope([
+            'regions' => [$shenzhen], 'teams' => [$scope->id], 'projects' => [$project], 'domains' => [$domain],
         ])->assertRedirect(route('uppay.risk.permissions'));
         $this->assertSame([50, 80], $store->visibleAlerts($user, 10)->orderBy('orders')->pluck('orders')->all());
 
         $mixed = DB::table('uppay_risk_alerts')->where('orders', 120)->value('id');
-        $this->get('/uppay/risk/10/alerts/'.$mixed)->assertNotFound();
+        Admin::guard()->setUser($user);
+        $this->get($riskUrl.'/alerts/'.$mixed)->assertNotFound();
 
-        $this->post($permissions, $form + [
-            'user_id' => $user->id, 'regions' => [$shenzhen], 'teams' => [$scope->id], 'projects' => [$project],
+        $saveScope([
+            'regions' => [$shenzhen], 'teams' => [$scope->id], 'projects' => [$project],
             'domains' => [$domain, $domains['other.example']],
         ])->assertRedirect(route('uppay.risk.permissions'));
         $this->assertSame([40, 50, 80, 120], $store->visibleAlerts($user, 10)->orderBy('orders')->pluck('orders')->all());
@@ -180,8 +213,9 @@ class UppayRiskExchangeTest extends TestCase
         $this->assertSame(0, DB::table('uppay_risk_alert_domains')->count());
         $this->assertSame($domain, DB::table('uppay_risk_domains')->where('label', 'shared.example')->value('id'));
 
-        $this->post($permissions, $form + ['user_id' => $user->id])
-            ->assertRedirect(route('uppay.risk.permissions'));
+        $saveScope([])->assertRedirect(route('uppay.risk.permissions'));
+        $this->assertTrue($access->canEnter($portal, $user));
+        $portal->memberGrants()->delete();
         $this->assertFalse($access->canEnter($portal, $user));
     }
 
