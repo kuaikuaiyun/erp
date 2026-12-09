@@ -309,6 +309,19 @@
                             </div>
                             <div class="assistant-advanced-filter-field form-group"><label id="filter-project-label">{{ $t('fields.project') }}</label><select class="form-control" name="project[]" multiple data-filter-multiselect data-placeholder="{{ $t('filters.all_values', ['field' => $t('fields.project')]) }}" data-search-placeholder="{{ $t('filters.search_values', ['field' => $t('fields.project')]) }}" data-no-results="{{ $t('filters.no_matching_values') }}" data-clear-text="{{ $t('filters.clear_values') }}" data-select-all-text="{{ $t('filters.select_all_values') }}"><option value="{{ $unmatchedFilterValue }}" @selected(in_array($unmatchedFilterValue, $filters['project'], true))>{{ $t('filters.unmatched_value') }}</option>@foreach ($filterChoices['project'] as $value)<option value="{{ $value }}" @selected(in_array($value, $filters['project'], true))>{{ $value }}</option>@endforeach</select></div>
                             <div class="assistant-advanced-filter-field form-group"><label for="filter-owner-assignment">{{ $t('filters.owner_assignment') }}</label><select id="filter-owner-assignment" class="form-control" name="owner_assignment" data-filter-multiselect data-placeholder="{{ $t('common.all') }}" data-search-placeholder="搜索{{ $t('filters.owner_assignment') }}"><option value="">{{ $t('common.all') }}</option><option value="assigned" @selected($filters['owner_assignment'] === 'assigned')>{{ $t('filters.owner_assigned') }}</option><option value="unassigned" @selected($filters['owner_assignment'] === 'unassigned')>{{ $t('filters.owner_unassigned') }}</option></select></div>
+                            @if ($canSeeOrderAlerts ?? false)
+                                <div class="assistant-advanced-filter-field form-group">
+                                    <label for="filter-order-alert">{{ $t('order_alert.label') }}</label>
+                                    <select id="filter-order-alert" class="form-control" name="order_alert" data-filter-multiselect
+                                        data-placeholder="{{ $t('common.all') }}"
+                                        data-search-placeholder="{{ $t('filters.search_values', ['field' => $t('order_alert.label')]) }}"
+                                        data-no-results="{{ $t('filters.no_matching_values') }}">
+                                        <option value="">{{ $t('common.all') }}</option>
+                                        <option value="1" @selected($filters['order_alert'] === '1')>{{ $t('order_alert.pending') }}</option>
+                                        <option value="0" @selected($filters['order_alert'] === '0')>{{ $t('order_alert.inactive') }}</option>
+                                    </select>
+                                </div>
+                            @endif
                             <div class="assistant-advanced-filter-field form-group"><label id="filter-erp-label">{{ $t('fields.erp') }}</label><select class="form-control" name="erp[]" multiple data-filter-multiselect data-placeholder="{{ $t('filters.all_values', ['field' => $t('fields.erp')]) }}" data-search-placeholder="{{ $t('filters.search_values', ['field' => $t('fields.erp')]) }}" data-no-results="{{ $t('filters.no_matching_values') }}" data-clear-text="{{ $t('filters.clear_values') }}" data-select-all-text="{{ $t('filters.select_all_values') }}"><option value="{{ $unmatchedFilterValue }}" @selected(in_array($unmatchedFilterValue, $filters['erp'], true))>{{ $t('filters.unmatched_value') }}</option>@foreach ($filterChoices['erp'] as $value)<option value="{{ $value }}" @selected(in_array($value, $filters['erp'], true))>{{ $erpOptions[$value] ?? $value }}</option>@endforeach</select></div>
                             <div class="assistant-advanced-filter-field form-group"><label id="filter-credit-card-label">{{ $t('fields.credit_card') }}</label><select class="form-control" name="credit_card[]" multiple data-filter-multiselect data-placeholder="{{ $t('filters.all_values', ['field' => $t('fields.credit_card')]) }}" data-search-placeholder="{{ $t('filters.search_values', ['field' => $t('fields.credit_card')]) }}" data-no-results="{{ $t('filters.no_matching_values') }}" data-clear-text="{{ $t('filters.clear_values') }}" data-select-all-text="{{ $t('filters.select_all_values') }}">@foreach ($filterChoices['credit_card'] as $value)<option value="{{ $value }}" @selected(in_array($value, $filters['credit_card'], true))>{{ $creditCardOptions[$value] ?? $value }}</option>@endforeach</select></div>
                             <div class="assistant-advanced-filter-field form-group"><label id="filter-wallet-label">{{ $t('fields.wallet') }}</label><select class="form-control" name="wallet[]" multiple data-filter-multiselect data-placeholder="{{ $t('filters.all_values', ['field' => $t('fields.wallet')]) }}" data-search-placeholder="{{ $t('filters.search_values', ['field' => $t('fields.wallet')]) }}" data-no-results="{{ $t('filters.no_matching_values') }}" data-clear-text="{{ $t('filters.clear_values') }}" data-select-all-text="{{ $t('filters.select_all_values') }}">@foreach ($filterChoices['wallet'] as $value)<option value="{{ $value }}" @selected(in_array($value, $filters['wallet'], true))>{{ $walletOptions[$value] ?? $value }}</option>@endforeach</select></div>
@@ -504,7 +517,12 @@
                             </td>
                             <td><span class="assistant-field-value">{{ $store->created_at?->timezone('Asia/Shanghai')->format('Y-m-d') }}</span></td>
                             <td><span class="assistant-field-value">{{ $store->site_builder ? ($siteBuilderOptions[$store->site_builder] ?? $store->site_builder) : $t('common.empty') }}</span></td>
-                            <td><span class="assistant-field-value assistant-field-strong">{{ $store->shop_name }}</span></td>
+                            <td>
+                                <span class="assistant-field-value assistant-field-strong">{{ $store->shop_name }}</span>
+                                @if (($canSeeOrderAlerts ?? false) && $store->order_alert)
+                                    <span class="label label-warning">{{ $t('order_alert.pending') }}</span>
+                                @endif
+                            </td>
                             @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'domain', 'value' => $store->domain])
                             <td>
                                 <span class="assistant-field-value">{{ $store->domain_expires_at?->format('Y-m-d') ?: $t('common.empty') }}</span>

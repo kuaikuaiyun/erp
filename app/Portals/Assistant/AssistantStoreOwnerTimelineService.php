@@ -13,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class AssistantStoreOwnerTimelineService
 {
+    public function __construct(private readonly AssistantStoreOrderAlertService $orderAlerts) {}
+
     /**
      * Create the one-time baseline from the store's current selected owner.
      * Existing orders are deliberately left untouched here; the initializer
@@ -98,12 +100,7 @@ class AssistantStoreOwnerTimelineService
         ]);
 
         $this->refreshSnapshots($store, $effectiveAt, $next?->effective_from);
-        $current = $this->resolveAt($store, now());
-        $store->owner_user_id = $current['owner_user_id'];
-        $store->owner_operation_department_id = $current['operation_department_id'];
-        $store->unsetRelation('ownerUser');
-        $store->unsetRelation('ownerOperationDepartment');
-        $store->save();
+        $this->syncCurrentOwner($store);
 
         return true;
     }
@@ -158,6 +155,11 @@ class AssistantStoreOwnerTimelineService
         }
 
         $this->refreshSnapshots($store, $previousEffectiveAt->lessThan($effectiveAt) ? $previousEffectiveAt : $effectiveAt);
+        $this->syncCurrentOwner($store);
+    }
+
+    private function syncCurrentOwner(AssistantDomainStore $store): void
+    {
         $current = $this->resolveAt($store, now());
         $store->forceFill([
             'owner_user_id' => $current['owner_user_id'],
@@ -165,6 +167,7 @@ class AssistantStoreOwnerTimelineService
         ]);
         $store->unsetRelation('ownerUser');
         $store->unsetRelation('ownerOperationDepartment');
+        $this->orderAlerts->clearForAssignedStore($store);
         $store->save();
     }
 

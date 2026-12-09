@@ -109,6 +109,7 @@ class DomainStoreController extends Controller
             'filters' => $filters,
             'filterChoices' => $this->visibleStoreFilterChoices($context['user']),
             'canManage' => $this->authorization->canManageDomainStores($context['user']),
+            'canSeeOrderAlerts' => $this->authorization->isAssistantDepartmentMember($context['user']),
             'storeActions' => $storeActions,
             'departmentOperationPermissions' => $canConfigureStoreOwnership
                 ? $this->permissions->forConfiguration($context['user'])
@@ -1192,6 +1193,7 @@ class DomainStoreController extends Controller
                 'exempt' => 'exempt',
             ]),
             'shop_status' => $shopStatus,
+            'order_alert' => $this->filterBoolean($request, 'order_alert'),
             'domain_check_status' => $domainCheckStatus,
             'department_id' => $this->filterPositiveInteger($request, 'department_id'),
             'email' => $this->filterText($request, 'email'),
@@ -1237,6 +1239,10 @@ class DomainStoreController extends Controller
             })
             ->when($filters['shop_status'] !== '', fn (Builder $query) => $query->where('shop_status', $filters['shop_status']))
             ->when($filters['domain_check_status'] !== '', fn (Builder $query) => $query->where('domain_check_status', $filters['domain_check_status']));
+
+        if (($filters['order_alert'] ?? '') !== '' && $this->authorization->isAssistantDepartmentMember($user)) {
+            $query->where('order_alert', $filters['order_alert'] === '1');
+        }
 
         $departmentId = (int) $filters['department_id'];
         if (

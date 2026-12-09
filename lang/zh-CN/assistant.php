@@ -27,6 +27,22 @@ return [
         'create_title' => '新增域名与店铺信息',
         'edit_title' => '编辑域名与店铺信息',
 
+        'order_alert' => [
+            'label' => '出单预警',
+            'pending' => '出单待归属',
+            'inactive' => '无待处理预警',
+            'notice_title' => '店铺出单待设置归属',
+            'notice_body' => '店铺「:store」已出单，当前仍为备用归属。请到域名与店铺信息管理页筛选「出单待归属」，设置正式归属人并核对归属生效时间。',
+            'system_sender' => '系统',
+            'ambiguous' => '店铺名匹配到多条记录，请先核对店铺名称。',
+            'not_found' => '未找到该店铺。',
+            'https_required' => '出单预警接口要求使用 HTTPS。',
+            'unavailable' => '出单预警接口尚未配置。',
+            'unauthorized' => '出单预警接口认证失败。',
+            'json_required' => '请用 JSON 提交出单预警。',
+            'payload_too_large' => '出单预警请求内容过长。',
+        ],
+
         'common' => [
             'all' => '全部',
             'yes' => '是',

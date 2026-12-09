@@ -1,6 +1,7 @@
 <?php
 
 use App\Portals\Logistics\Http\Controllers\TongtoolSkuReceiverController;
+use App\Portals\Assistant\Http\Controllers\ReceiveStoreOrderAlertController;
 use App\PaymentCollection\ReceiveSnapshotController;
 use App\WorkOrders\WorkOrderCallbackController;
 use Illuminate\Support\Facades\Route;
@@ -13,3 +14,6 @@ Route::post('/integrations/v1/ticket-events', WorkOrderCallbackController::class
 
 Route::post('/integrations/v1/payment-collection', ReceiveSnapshotController::class)
     ->middleware('throttle:120,1')->name('payment-collection.receive');
+
+Route::post('/integrations/v1/assistant/store-order-alert', ReceiveStoreOrderAlertController::class)
+    ->middleware('throttle:120,1')->name('assistant.store-order-alert.receive');

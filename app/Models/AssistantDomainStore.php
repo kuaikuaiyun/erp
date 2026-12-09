@@ -151,6 +151,7 @@ class AssistantDomainStore extends Model
             'email_purchased' => 'boolean',
             'email_purchase_reminder_exempt' => 'boolean',
             'email_purchase_reminder_exempted_at' => 'datetime',
+            'order_alert' => 'boolean',
             'team' => 'array',
             'erp' => 'array',
             'created_at' => 'datetime',

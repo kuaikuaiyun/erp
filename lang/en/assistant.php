@@ -8,6 +8,22 @@ return [
         'create_title' => 'Add Domain & Store Information',
         'edit_title' => 'Edit Domain & Store Information',
 
+        'order_alert' => [
+            'label' => 'Store order alert',
+            'pending' => 'Orders awaiting assignment',
+            'inactive' => 'No pending alert',
+            'notice_title' => 'Store orders awaiting owner assignment',
+            'notice_body' => 'Store “:store” has received orders and still has a reserve assignment. In Domain & Store Information, filter for Orders awaiting assignment, select the store owner, and verify the effective time.',
+            'system_sender' => 'System',
+            'ambiguous' => 'More than one store matches this name. Verify the store name.',
+            'not_found' => 'Store not found.',
+            'https_required' => 'The store order alert endpoint requires HTTPS.',
+            'unavailable' => 'The store order alert endpoint has not been configured.',
+            'unauthorized' => 'Authentication failed for the store order alert endpoint.',
+            'json_required' => 'Submit store order alerts as JSON.',
+            'payload_too_large' => 'The store order alert request is too large.',
+        ],
+
         'common' => [
             'all' => 'All',
             'yes' => 'Yes',
