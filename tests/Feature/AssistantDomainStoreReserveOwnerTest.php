@@ -7,6 +7,9 @@ use App\Models\AssistantDomainStore;
 use App\Models\AssistantDomainStoreOwnerHistory;
 use App\Models\Department;
 use App\Models\LogisticsOrder;
+use App\Models\Portal;
+use App\Portal\Http\Controllers\PortalEntryController;
+use App\Portals\Assistant\AssistantDomainStoreHistoryService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerTimelineService;
 use App\Portals\Assistant\Http\Controllers\DomainStoreController;
@@ -109,7 +112,7 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         ]), $this->actor);
     }
 
-    public function test_editing_a_reserve_store_refills_reserve_and_does_not_reuse_baseline_time(): void
+    public function test_editing_a_reserve_store_displays_its_current_effective_time(): void
     {
         $store = AssistantDomainStore::create(['owner_user_id' => null, 'owner_operation_department_id' => null]);
         app(AssistantStoreOwnerTimelineService::class)->ensureBaseline($store, $this->actor, Carbon::parse('2026-01-01'));
@@ -117,7 +120,8 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         self::assertTrue($form['ownerIsReserve']);
         self::assertNull($form['ownerOperationDepartmentId']);
         self::assertNull($form['ownerUserId']);
-        self::assertSame('', $form['ownerEffectiveAt']);
+        self::assertSame('2026-01-01T08:00', $form['ownerEffectiveAt']);
+        self::assertFalse($form['ownershipChanged']);
         $new = $this->invoke('ownerAssignmentFormData', $this->actor);
         self::assertFalse($new['ownerIsReserve']);
     }
@@ -161,5 +165,82 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         $request = Request::create('/', 'POST', ['operation_department_id' => 'reserve']);
         self::assertSame(9, $this->invoke('ownerAssignmentForRequest', $request, $this->actor, $store));
         self::assertSame(22, $this->invoke('ownerOperationDepartmentIdForRequest', $request, $store, 9));
+    }
+
+    public function test_store_edit_preserves_ownership_and_only_changes_the_selected_time_range(): void
+    {
+        Schema::table('assistant_domain_stores', function (Blueprint $t): void {
+            foreach (['shop_name', 'domain', 'project', 'shop_status', 'domain_check_status', 'remark', 'erp', 'last_operator_name'] as $column) {
+                $t->string($column)->nullable();
+            }
+            $t->boolean('email_bound')->default(false);
+            $t->boolean('email_purchased')->default(false);
+            $t->unsignedBigInteger('last_operator_id')->nullable();
+        });
+        Schema::create('assistant_domain_store_department_accesses', function (Blueprint $t): void {
+            $t->unsignedBigInteger('domain_store_id');
+            $t->unsignedBigInteger('department_id');
+            $t->timestamps();
+        });
+        $authorization = app(AssistantPortalAuthorizationService::class);
+        $authorization->shouldReceive('assertAssistantPortal')->andReturnNull();
+        $authorization->shouldReceive('assistantChildDepartments')->andReturn(collect());
+        $authorization->shouldReceive('isAssistantDepartmentMember')->andReturn(false);
+        $authorization->shouldReceive('canManageQuickOptions')->andReturn(true);
+        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
+            ->andReturn(['portal' => new Portal(['code' => 'zhuli']), 'user' => $this->actor]);
+        $this->mock(AssistantDomainStoreHistoryService::class)->shouldReceive('recordUpdated')->twice();
+        $controller = app(DomainStoreController::class);
+
+        $department = Department::create(['name' => 'Operations', 'slug' => 'dept-000022']);
+        $original = AdminUser::create(['name' => 'Original', 'username' => 'original']);
+        $replacement = AdminUser::create(['name' => 'Replacement', 'username' => 'replacement']);
+        \Illuminate\Support\Facades\DB::table('admin_role_users')->insert(['role_id' => $department->id, 'user_id' => $replacement->id]);
+        \Illuminate\Support\Facades\DB::table('assistant_dept_operation_scopes')->insert(['assistant_department_id' => 5, 'operation_department_id' => $department->id]);
+        $store = AssistantDomainStore::create(['owner_user_id' => $original->id, 'owner_operation_department_id' => $department->id]);
+        $timeline = app(AssistantStoreOwnerTimelineService::class);
+        $first = $timeline->ensureBaseline($store, $this->actor, Carbon::parse('2026-01-01 09:33:00', 'UTC'));
+        $first->update(['effective_to' => '2026-01-03 09:33:00']);
+        $last = $store->ownerHistories()->create([
+            'owner_user_id' => $original->id,
+            'owner_name_snapshot' => $original->name,
+            'operation_department_id' => $department->id,
+            'event' => AssistantDomainStoreOwnerHistory::EVENT_TRANSFERRED,
+            'effective_from' => '2026-01-03 09:33:00',
+        ]);
+        $inside = LogisticsOrder::create(['assistant_domain_store_id' => $store->id, 'order_created_at' => '2026-01-02 10:00:00']);
+        $outside = LogisticsOrder::create(['assistant_domain_store_id' => $store->id, 'order_created_at' => '2026-01-03 09:33:00']);
+
+        $base = [
+            'shop_name' => 'xm-13', 'domain' => 'example.test', 'project' => 'Project', 'remark' => 'Updated note',
+            'shop_status' => AssistantDomainStore::SHOP_STATUS_IN_USE, 'domain_check_status' => AssistantDomainStore::DOMAIN_CHECK_NOT_CHECKED,
+            'email_bound' => '0', 'operation_department_id' => $department->id, 'owner_user_id' => $original->id, 'modal' => '1',
+        ];
+        $save = fn (array $data) => $controller->update(Request::create('/domain-stores/'.$store->id, 'PUT',
+            array_replace($base, $data), [], [], ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']), $store);
+
+        // A cached form can still submit the old time with an ordinary edit.
+        self::assertSame(200, $save(['owner_effective_at' => '2026-01-03T17:33'])->getStatusCode());
+        self::assertSame('Updated note', $store->fresh()->remark);
+        self::assertSame(2, $store->ownerHistories()->count());
+        foreach (['', '2026-01-01T17:33', '2999-01-01T17:33'] as $time) {
+            try {
+                $save(['owner_user_id' => $replacement->id, 'owner_effective_at' => $time, 'remark' => 'Must not save']);
+                self::fail('Expected the effective time to be rejected.');
+            } catch (ValidationException $e) {
+                self::assertArrayHasKey('owner_effective_at', $e->errors());
+            }
+            self::assertSame('Updated note', $store->fresh()->remark);
+            self::assertSame(2, $store->ownerHistories()->count());
+        }
+
+        self::assertSame(200, $save(['owner_user_id' => $replacement->id, 'owner_effective_at' => '2026-01-02T17:33'])->getStatusCode());
+        self::assertSame($original->id, (int) $first->fresh()->owner_user_id);
+        self::assertSame('2026-01-02 09:33:00', $first->fresh()->effective_to->format('Y-m-d H:i:s'));
+        self::assertSame($original->id, (int) $last->fresh()->owner_user_id);
+        self::assertSame($original->id, (int) $store->fresh()->owner_user_id);
+        self::assertSame(3, $store->ownerHistories()->count());
+        self::assertSame($replacement->id, (int) $inside->fresh()->assigned_owner_user_id);
+        self::assertNull($outside->fresh()->owner_assignment_resolved_at);
     }
 }

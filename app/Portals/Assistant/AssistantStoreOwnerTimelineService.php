@@ -9,6 +9,7 @@ use App\Models\Department;
 use App\Models\LogisticsOrder;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 
 class AssistantStoreOwnerTimelineService
 {
@@ -17,7 +18,7 @@ class AssistantStoreOwnerTimelineService
      * Existing orders are deliberately left untouched here; the initializer
      * command performs that explicit legacy migration.
      */
-    public function ensureBaseline(AssistantDomainStore $store, ?AdminUser $actor = null, ?CarbonInterface $from = null): AssistantDomainStoreOwnerHistory
+    public function ensureBaseline(AssistantDomainStore $store, ?AdminUser $actor = null, ?CarbonInterface $from = null, ?CarbonInterface $fallback = null): AssistantDomainStoreOwnerHistory
     {
         $existing = AssistantDomainStoreOwnerHistory::query()
             ->where('assistant_domain_store_id', $store->getKey())
@@ -30,7 +31,7 @@ class AssistantStoreOwnerTimelineService
         $firstOrderAt = LogisticsOrder::query()
             ->where('assistant_domain_store_id', $store->getKey())
             ->min('order_created_at');
-        $effectiveFrom = $from ?: ($firstOrderAt ? Carbon::parse($firstOrderAt) : now());
+        $effectiveFrom = $from ?: ($firstOrderAt ? Carbon::parse($firstOrderAt) : ($fallback ?? now()));
 
         return AssistantDomainStoreOwnerHistory::query()->create([
             'assistant_domain_store_id' => $store->getKey(),
@@ -47,100 +48,56 @@ class AssistantStoreOwnerTimelineService
 
     public function assign(AssistantDomainStore $store, ?AdminUser $newOwner, ?Department $operationDepartment, CarbonInterface $effectiveAt, ?AdminUser $actor = null): bool
     {
-        $effectiveAt = Carbon::instance($effectiveAt)->utc();
-        $this->ensureBaseline($store, $actor);
+        $effectiveAt = Carbon::instance($effectiveAt)->utc()->startOfSecond();
+        $this->ensureBaseline($store, $actor, fallback: $store->created_at);
 
         $histories = AssistantDomainStoreOwnerHistory::query()
             ->where('assistant_domain_store_id', $store->getKey())
             ->orderBy('effective_from')
+            ->orderBy('id')
+            ->lockForUpdate()
             ->get();
+        if ($histories->contains(fn ($history) => $history->effective_from->equalTo($effectiveAt))) {
+            throw ValidationException::withMessages([
+                'owner_effective_at' => __('assistant.domain_stores.validation.owner_effective_at_duplicate', [
+                    'store' => $store->shop_name ?: $store->getKey(),
+                ]),
+            ]);
+        }
+
         $active = $histories->first(static fn (AssistantDomainStoreOwnerHistory $history): bool =>
             $history->effective_from->lessThanOrEqualTo($effectiveAt)
             && ($history->effective_to === null || $history->effective_to->greaterThan($effectiveAt))
         );
 
-        if ($active === null) {
-            // Historical ownership may be entered after a newer history range
-            // already exists. Insert a preceding, closed range in that case.
-            $newOwnerId = $newOwner?->getKey();
-            $next = $histories->first(static fn (AssistantDomainStoreOwnerHistory $history): bool => $history->effective_from->greaterThan($effectiveAt));
-
-            // An unassigned baseline is system-generated when a store had no
-            // owner. It must not split a subsequently backdated assignment.
-            if ($next !== null
-                && $next->event === AssistantDomainStoreOwnerHistory::EVENT_BASELINE
-                && $next->owner_user_id === null) {
-                $baseline = $next;
-                $next = $histories->first(static fn (AssistantDomainStoreOwnerHistory $history): bool => $history->effective_from->greaterThan($baseline->effective_from));
-                $baseline->delete();
-
-                if ($next !== null && (int) ($next->owner_user_id ?? 0) === (int) ($newOwnerId ?? 0)) {
-                    $next->update(['effective_from' => $effectiveAt]);
-                    $this->refreshSnapshots($store, $effectiveAt);
-
-                    return true;
-                }
-            }
-
-            AssistantDomainStoreOwnerHistory::query()->create([
-                'assistant_domain_store_id' => $store->getKey(),
-                'owner_user_id' => $newOwnerId,
-                'owner_name_snapshot' => $this->userName($newOwner),
-                'operation_department_id' => $operationDepartment?->getKey(),
-                'operation_department_name_snapshot' => $operationDepartment?->name,
-                'event' => $newOwner === null ? AssistantDomainStoreOwnerHistory::EVENT_CLEARED : AssistantDomainStoreOwnerHistory::EVENT_ASSIGNED,
-                'effective_from' => $effectiveAt,
-                'effective_to' => $next?->effective_from,
-                'actor_id' => $actor?->getKey(),
-                'actor_name_snapshot' => $this->userName($actor),
-            ]);
-
-            $this->refreshSnapshots($store, $effectiveAt);
-            $current = $this->resolveAt($store, now());
-            $store->owner_user_id = $current['owner_user_id'];
-            $store->owner_operation_department_id = $current['operation_department_id'];
-            $store->unsetRelation('ownerUser');
-            $store->unsetRelation('ownerOperationDepartment');
-            $store->save();
-
-            return true;
-        }
-
         $newOwnerId = $newOwner?->getKey();
         $newOperationDepartmentId = $operationDepartment?->getKey();
         if (
-            (int) ($active->owner_user_id ?? 0) === (int) ($newOwnerId ?? 0)
+            $active !== null
+            && (int) ($active->owner_user_id ?? 0) === (int) ($newOwnerId ?? 0)
             && (int) ($active->operation_department_id ?? 0) === (int) ($newOperationDepartmentId ?? 0)
         ) return false;
 
         $next = $histories->first(static fn (AssistantDomainStoreOwnerHistory $history): bool => $history->effective_from->greaterThan($effectiveAt));
-        if ($active->effective_from->equalTo($effectiveAt)) {
-            $active->update([
-                'owner_user_id' => $newOwnerId,
-                'owner_name_snapshot' => $this->userName($newOwner),
-                'operation_department_id' => $newOperationDepartmentId,
-                'operation_department_name_snapshot' => $operationDepartment?->name,
-                'event' => $newOwner === null ? AssistantDomainStoreOwnerHistory::EVENT_CLEARED : AssistantDomainStoreOwnerHistory::EVENT_ASSIGNED,
-                'actor_id' => $actor?->getKey(),
-                'actor_name_snapshot' => $this->userName($actor),
-            ]);
-        } else {
-            $active->update(['effective_to' => $effectiveAt]);
-            AssistantDomainStoreOwnerHistory::query()->create([
-                'assistant_domain_store_id' => $store->getKey(),
-                'owner_user_id' => $newOwnerId,
-                'owner_name_snapshot' => $this->userName($newOwner),
-                'operation_department_id' => $newOperationDepartmentId,
-                'operation_department_name_snapshot' => $operationDepartment?->name,
-                'event' => $newOwner === null ? AssistantDomainStoreOwnerHistory::EVENT_CLEARED : AssistantDomainStoreOwnerHistory::EVENT_TRANSFERRED,
-                'effective_from' => $effectiveAt,
-                'effective_to' => $next?->effective_from,
-                'actor_id' => $actor?->getKey(),
-                'actor_name_snapshot' => $this->userName($actor),
-            ]);
-        }
+        $active?->update(['effective_to' => $effectiveAt]);
+        AssistantDomainStoreOwnerHistory::query()->create([
+            'assistant_domain_store_id' => $store->getKey(),
+            'owner_user_id' => $newOwnerId,
+            'owner_name_snapshot' => $this->userName($newOwner),
+            'operation_department_id' => $newOperationDepartmentId,
+            'operation_department_name_snapshot' => $operationDepartment?->name,
+            'event' => match (true) {
+                $newOwner === null => AssistantDomainStoreOwnerHistory::EVENT_CLEARED,
+                $active === null => AssistantDomainStoreOwnerHistory::EVENT_ASSIGNED,
+                default => AssistantDomainStoreOwnerHistory::EVENT_TRANSFERRED,
+            },
+            'effective_from' => $effectiveAt,
+            'effective_to' => $next?->effective_from,
+            'actor_id' => $actor?->getKey(),
+            'actor_name_snapshot' => $this->userName($actor),
+        ]);
 
-        $this->refreshSnapshots($store, $effectiveAt);
+        $this->refreshSnapshots($store, $effectiveAt, $next?->effective_from);
         $current = $this->resolveAt($store, now());
         $store->owner_user_id = $current['owner_user_id'];
         $store->owner_operation_department_id = $current['operation_department_id'];
@@ -246,7 +203,7 @@ class AssistantStoreOwnerTimelineService
         $order->owner_assignment_resolved_at = now();
     }
 
-    public function refreshSnapshots(AssistantDomainStore $store, ?CarbonInterface $from = null): int
+    public function refreshSnapshots(AssistantDomainStore $store, ?CarbonInterface $from = null, ?CarbonInterface $until = null): int
     {
         // Read the same precedence as resolveAt() once instead of querying for
         // every order. A range's upper boundary remains exclusive.
@@ -259,6 +216,7 @@ class AssistantStoreOwnerTimelineService
             ->select(['id', 'order_created_at'])
             ->where('assistant_domain_store_id', $store->getKey())
             ->when($from, static fn ($query) => $query->where('order_created_at', '>=', $from))
+            ->when($until, static fn ($query) => $query->where('order_created_at', '<', $until))
             ->orderBy('id')
             // 100 rows keep the parameter count below SQLite's legacy limit,
             // and keep finance's existing per-statement capture below 500 rows.

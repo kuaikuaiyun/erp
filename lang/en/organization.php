@@ -1,0 +1,31 @@
+<?php
+
+return [
+    'member_page_permissions' => [
+        'title' => 'Member Page Permissions',
+        'main_system' => 'Main Admin',
+        'back' => 'Back to Accounts',
+        'help' => 'Inherit uses department permissions. Allow grants access to the page, and Deny takes precedence.',
+        'system' => 'System',
+        'all_systems' => 'All Systems',
+        'keyword' => 'Keyword',
+        'search_placeholder' => 'Search by system, group, or page',
+        'reset' => 'Reset Filters',
+        'page' => 'Page',
+        'location' => 'System / Group',
+        'department_permission' => 'Department Permission',
+        'member_permission' => 'Member Permission',
+        'permission_for' => 'Member permission for :location / :page',
+        'allowed' => 'Allowed',
+        'not_allowed' => 'Denied',
+        'inherit' => 'Inherit',
+        'allow' => 'Allow',
+        'deny' => 'Deny',
+        'total' => 'Pages shown: :count',
+        'pending' => 'Unsaved changes: :count',
+        'no_results' => 'No matching pages. Try another keyword or reset the filters.',
+        'no_pages' => 'There are no configurable pages.',
+        'save' => 'Save Member Permissions',
+        'saved' => 'Member page permissions saved.',
+    ],
+];

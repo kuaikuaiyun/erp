@@ -206,7 +206,6 @@ class AssistantFullDataAccessTest extends TestCase
         $ownerService->shouldReceive('eligibleUsersForOperationDepartment')->with(100)->andReturn(collect([$candidate]));
 
         $timeline = $this->mock(AssistantStoreOwnerTimelineService::class);
-        $timeline->shouldReceive('ensureBaseline')->once()->andReturn(new \App\Models\AssistantDomainStoreOwnerHistory);
         $timeline->shouldReceive('assign')->once()->andReturnUsing(function ($store, $owner, $operationDepartment) {
             $store->owner_user_id = $owner->getKey();
             $store->owner_operation_department_id = $operationDepartment->getKey();
@@ -215,7 +214,7 @@ class AssistantFullDataAccessTest extends TestCase
         });
         $this->mock(AssistantDomainStoreHistoryService::class)->shouldReceive('recordUpdated')->once();
         $controller = app(DomainStoreController::class);
-        $payload = ['selected_ids' => [3], 'operation_department_id' => 100, 'owner_user_id' => $candidate->getKey()];
+        $payload = ['selected_ids' => [3], 'operation_department_id' => 100, 'owner_user_id' => $candidate->getKey(), 'owner_effective_at' => '2026-01-01T12:00'];
         $options = $controller->ownerOptions(Request::create('/domain-stores/owners/options', 'POST', $payload));
         self::assertSame($candidate->getKey(), $options->getData(true)['users'][0]['id']);
         self::assertSame(302, $controller->assignOwnerBatch(Request::create('/domain-stores/owners/assign', 'POST', $payload))->getStatusCode());

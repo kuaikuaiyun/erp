@@ -77,10 +77,14 @@
         'candidates' => $ownerCandidatesByDepartment ?? [],
         'selectedDepartmentId' => ($ownerIsReserve ?? false) ? 'reserve' : ($ownerOperationDepartmentId ?? null),
         'selectedOwnerId' => $ownerUserId ?? null,
+        'storedDepartmentId' => $storedOwnerDepartmentValue ?? null,
+        'storedOwnerId' => $storedOwnerId ?? null,
+        'storedOwnerOutsideScope' => $currentOwnerOutsideScope ?? null,
         'translations' => [
             'chooseOwner' => $t('form.owner_user_placeholder'),
             'empty' => $t('form.owner_candidates_empty'),
             'reserve' => $t('form.owner_reserve'),
+            'outsideScope' => $t('form.owner_outside_scope'),
         ],
     ];
 @endphp
@@ -570,7 +574,10 @@
                 <div class="box box-solid assistant-form-section assistant-form-owner-section">
                     <div class="box-header with-border"><h3 class="box-title">{{ $t('sections.operation_owner') }}</h3></div>
                     <div class="box-body row assistant-form-grid">
-                        <div class="form-group assistant-owner-form-field @error('operation_department_id') has-error @enderror" data-store-required-field="operation_department_id" data-store-required-message="{{ $t('javascript.owner_department_required') }}">
+                        <div class="form-group assistant-owner-form-field @error('operation_department_id') has-error @enderror"
+                            @unless(!empty($storedOwnerId) && ($storedOwnerDepartmentValue ?? null) === null)
+                                data-store-required-field="operation_department_id" data-store-required-message="{{ $t('javascript.owner_department_required') }}"
+                            @endunless>
                             <label for="operation_department_id">{{ $t('fields.owner_operation_department') }} <span class="text-red">*</span></label>
                             <select id="operation_department_id" name="operation_department_id" class="form-control" data-owner-operation-department>
                                 <option value="">{{ $t('form.owner_department_choose') }}</option>
@@ -578,6 +585,11 @@
                                 @foreach ($ownerOperationDepartments as $department)
                                     <option value="{{ $department->getKey() }}" @selected((int) $ownerOperationDepartmentId === (int) $department->getKey())>{{ str_repeat('-- ', (int) ($department->tree_depth ?? 0)) }}{{ $department->name }}</option>
                                 @endforeach
+                                @if (is_numeric($storedOwnerDepartmentValue ?? null) && !$ownerOperationDepartments->contains('id', $storedOwnerDepartmentValue))
+                                    <option value="{{ $storedOwnerDepartmentValue }}" @selected($ownerOperationDepartmentId == $storedOwnerDepartmentValue)>
+                                        {{ $storedOwnerDepartment?->name ?? '#'.$storedOwnerDepartmentValue }}
+                                    </option>
+                                @endif
                             </select>
                             @error('operation_department_id')<span class="help-block">{{ $message }}</span>@enderror
                         </div>
@@ -591,8 +603,9 @@
                                             {{ $candidate['name'] }}@if ($candidate['username']) ({{ $candidate['username'] }})@endif @if ($candidate['departments']) - {{ $candidate['departments'] }}@endif
                                         </option>
                                     @endforeach
-                                @elseif (!empty($currentOwnerOutsideScope))
-                                    <option value="{{ $currentOwnerOutsideScope['id'] }}" selected>
+                                @endif
+                                @if (!empty($currentOwnerOutsideScope) && !$ownerIsReserve && $ownerOperationDepartmentId == ($storedOwnerDepartmentValue ?? null))
+                                    <option value="{{ $currentOwnerOutsideScope['id'] }}" @selected((int) $ownerUserId === $currentOwnerOutsideScope['id'])>
                                         {{ $currentOwnerOutsideScope['name'] }}@if ($currentOwnerOutsideScope['username']) ({{ $currentOwnerOutsideScope['username'] }})@endif - {{ $t('form.owner_outside_scope') }}
                                     </option>
                                 @endif
@@ -600,9 +613,16 @@
                             @error('owner_user_id')<span class="help-block">{{ $message }}</span>@enderror
                         </div>
                         <div class="form-group assistant-owner-form-field @error('owner_effective_at') has-error @enderror">
-                            <label for="owner_effective_at">{{ $t('form.owner_effective_at') }}</label>
-                            <input id="owner_effective_at" name="owner_effective_at" type="datetime-local" class="form-control" value="{{ $ownerEffectiveAt ?? old('owner_effective_at') }}" max="{{ now('Asia/Shanghai')->format('Y-m-d\\TH:i') }}">
-                            <span class="help-block">{{ $t('form.owner_effective_at_hint') }}</span>
+                            <label for="owner_effective_at">{{ $t('form.owner_effective_at') }}
+                                @unless($isCreate)<span class="text-red" data-owner-time-required @unless($ownershipChanged ?? false) hidden @endunless>*</span>@endunless
+                            </label>
+                            <input id="owner_effective_at" name="owner_effective_at" type="datetime-local" class="form-control"
+                                value="{{ $ownerEffectiveAt ?? old('owner_effective_at') }}" max="{{ now('Asia/Shanghai')->format('Y-m-d\\TH:i') }}"
+                                @unless($isCreate)
+                                    data-stored-owner-effective-at="{{ $storedOwnerEffectiveAt ?? '' }}"
+                                    @readonly(!($ownershipChanged ?? false)) @required($ownershipChanged ?? false)
+                                @endunless>
+                            <span class="help-block">{{ $t($isCreate ? 'form.owner_effective_at_hint' : 'form.owner_effective_at_edit_hint') }}</span>
                             @error('owner_effective_at')<span class="help-block">{{ $message }}</span>@enderror
                         </div>
                         <div class="assistant-owner-form-note">
@@ -663,5 +683,5 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-domain-check-20261008-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-email-purchase-20261013-1.js?v=20261013-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261208-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261209-1"></script>
 @endpush

@@ -200,9 +200,9 @@
     </section>
 
     <section class="content assistant-domain-stores-page">
-        @if ($errors->has('import_file') || $errors->has('scope') || $errors->has('department_ids') || $errors->has('selected_ids') || $errors->has('operation_department_id') || $errors->has('owner_user_id') || $errors->has('scopes') || $errors->batchUpdate->any())
+        @if ($errors->has('import_file') || $errors->has('scope') || $errors->has('department_ids') || $errors->has('selected_ids') || $errors->has('operation_department_id') || $errors->has('owner_user_id') || $errors->has('owner_effective_at') || $errors->has('scopes') || $errors->batchUpdate->any())
             <div class="alert alert-danger {{ $errors->has('import_file') ? 'assistant-import-errors' : ($errors->has('department_ids') ? 'assistant-batch-access-errors' : ($errors->batchUpdate->any() ? 'assistant-batch-update-errors' : 'assistant-export-errors')) }}" role="alert">
-                {{ $errors->first('import_file') ?: $errors->first('department_ids') ?: $errors->first('selected_ids') ?: $errors->first('operation_department_id') ?: $errors->first('owner_user_id') ?: $errors->first('scopes') ?: $errors->batchUpdate->first() ?: $errors->first('scope') }}
+                {{ $errors->first('import_file') ?: $errors->first('department_ids') ?: $errors->first('selected_ids') ?: $errors->first('operation_department_id') ?: $errors->first('owner_user_id') ?: $errors->first('owner_effective_at') ?: $errors->first('scopes') ?: $errors->batchUpdate->first() ?: $errors->first('scope') }}
             </div>
         @endif
 
@@ -807,9 +807,9 @@
                                 </div>
                             </div>
                             <div class="form-group">
-                                <label for="assistant-owner-effective-at">归属生效时间</label>
-                                <input id="assistant-owner-effective-at" name="owner_effective_at" type="datetime-local" class="form-control" max="{{ now('Asia/Shanghai')->format('Y-m-d\\TH:i') }}">
-                                <span class="help-block">留空即以当前上海时间生效；取消归属同样按该时间生效。</span>
+                                <label for="assistant-owner-effective-at">{{ $t('form.owner_effective_at') }} <span class="text-red">*</span></label>
+                                <input id="assistant-owner-effective-at" name="owner_effective_at" type="datetime-local" class="form-control" max="{{ now('Asia/Shanghai')->format('Y-m-d\\TH:i') }}" required>
+                                <span class="help-block">{{ $t('form.owner_effective_at_batch_hint') }}</span>
                             </div>
                             <p class="text-muted assistant-owner-help">{{ $t('selection.owner_assignment_only_notice') }}</p>
                             <span data-owner-selected-inputs></span>
@@ -907,9 +907,9 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-access-guide-20261009-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-quick-options-20261008-2.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261207-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261209-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-modal-20261009-1.js?v=20261121-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-3.js?v=20261102-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-3.js?v=20261209-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.js?v=20261023-1"></script>
     <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261207-3"></script>
     @if ($canManageDepartmentAccess)

@@ -1,6 +1,9 @@
 (function (window, document) {
     'use strict';
 
+    if (window.ErpAssistantOwnerFormLoaded) return;
+    window.ErpAssistantOwnerFormLoaded = true;
+
     function appendOption(ownerSelect, value, text, selected, team) {
         var option = document.createElement('option');
         option.value = String(value || '');
@@ -49,8 +52,13 @@
         var initialOwnerId = config.selectedOwnerId === null || config.selectedOwnerId === undefined
             ? ''
             : String(config.selectedOwnerId);
-        var selectedOwnerId = departmentId === initialDepartmentId ? initialOwnerId : '';
-        var rows = candidates[String(departmentId)] || [];
+        var edit = form.querySelector('[data-stored-owner-effective-at]');
+        var storedDepartmentId = String(config.storedDepartmentId ?? '');
+        var restoringDepartment = edit && departmentId === storedDepartmentId;
+        var selectedOwnerId = restoringDepartment ? String(config.storedOwnerId ?? '')
+            : (departmentId === initialDepartmentId ? initialOwnerId : '');
+        var rows = candidates[departmentId] || [];
+        var outside = restoringDepartment ? config.storedOwnerOutsideScope : null;
         var isReserve = departmentId === 'reserve';
         var requiredMarker = form.querySelector('[data-owner-required-marker]');
         if (requiredMarker) requiredMarker.hidden = isReserve;
@@ -68,8 +76,25 @@
         rows.forEach(function (candidate) {
             appendOption(ownerSelect, candidate.id, candidateLabel(candidate), String(candidate.id) === String(selectedOwnerId || ''), candidate.team);
         });
+        if (outside) {
+            appendOption(ownerSelect, outside.id, candidateLabel(outside) + ' - ' + translations.outsideScope, true);
+        }
 
-        ownerSelect.disabled = !departmentId || rows.length === 0;
+        ownerSelect.disabled = !outside && (!departmentId || rows.length === 0);
+    }
+
+    function updateEffectiveTime(form, departmentSelect, ownerSelect, config) {
+        var time = form.querySelector('[data-stored-owner-effective-at]');
+        if (!time) return;
+
+        var changed = departmentSelect.value !== String(config.storedDepartmentId ?? '')
+            || ownerSelect.value !== String(config.storedOwnerId ?? '');
+        time.readOnly = !changed;
+        time.required = changed;
+        time.value = changed ? '' : time.dataset.storedOwnerEffectiveAt;
+        var requiredMarker = form.querySelector('[data-owner-time-required]');
+        if (requiredMarker) requiredMarker.hidden = !changed;
+        time.dispatchEvent(new Event('change', {bubbles: true}));
     }
 
     document.addEventListener('change', function (event) {
@@ -87,14 +112,16 @@
             return;
         }
 
+        var config = formConfig(form);
         if (departmentSelect) {
-            var config = formConfig(form);
-            if (departmentSelect.value === 'reserve' || config.selectedDepartmentId === 'reserve') {
-                var effectiveAt = form.querySelector('[name="owner_effective_at"]');
-                if (effectiveAt) effectiveAt.value = '';
+            var effectiveAt = form.querySelector('[name="owner_effective_at"]');
+            if (effectiveAt && !effectiveAt.hasAttribute('data-stored-owner-effective-at')
+                && (departmentSelect.value === 'reserve' || config.selectedDepartmentId === 'reserve')) {
+                effectiveAt.value = '';
             }
             populateOwners(form, departmentSelect, ownerSelect);
         }
+        updateEffectiveTime(form, form.querySelector('[data-owner-operation-department]'), ownerSelect, config);
 
         var teamPreview = form.querySelector('[data-store-team-preview]');
         if (teamPreview) {

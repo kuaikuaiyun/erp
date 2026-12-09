@@ -1,27 +1,23 @@
 @php
-    $permissionId = $node['permission_id'];
-    $override = $permissionId ? $overrides->get($permissionId) : null;
-    $inherited = $permissionId && in_array((int) $permissionId, $departmentPermissionIds, true);
+    $permissionId = $page['permission_id'];
+    $effect = $overrides->get($permissionId)?->effect ?? '';
+    $inherited = isset($departmentPermissionSet[$permissionId]);
+    $location = implode(' / ', [$page['system'], ...$page['groups']]);
 @endphp
-<div class="user-permission-node" data-search="{{ strtolower($node['title']) }}">
-    <div class="user-permission-row">
-        @if($permissionId)
-            <span class="user-permission-title"><i class="fa fa-file-o text-aqua"></i> {{ $node['title'] }}</span>
-            <span class="user-permission-inherited">部门权限：{{ $inherited ? '允许' : '不允许' }}</span>
-            <select class="form-control input-sm" name="permissions[{{ $permissionId }}]">
-                <option value="" {{ !$override ? 'selected' : '' }}>跟随部门</option>
-                <option value="allow" {{ optional($override)->effect === 'allow' ? 'selected' : '' }}>单独允许</option>
-                <option value="deny" {{ optional($override)->effect === 'deny' ? 'selected' : '' }}>单独禁止</option>
-            </select>
-        @else
-            <strong><i class="fa fa-folder-open-o text-yellow"></i> {{ $node['title'] }}</strong>
-        @endif
-    </div>
-    @if($node['children'] !== [])
-        <div class="user-permission-children">
-            @foreach($node['children'] as $child)
-                @include('admin.organization.permissions.partials.user-node', ['node' => $child, 'overrides' => $overrides, 'departmentPermissionIds' => $departmentPermissionIds])
-            @endforeach
-        </div>
-    @endif
-</div>
+<tr data-permission-row data-system="{{ $page['system_id'] }}" data-search="{{ implode(' ', [$page['system'], ...$page['groups'], $page['title']]) }}">
+    <th scope="row">{{ $page['title'] }}</th>
+    <td>{{ $location }}</td>
+    <td>
+        <span class="member-permissions-status{{ $inherited ? ' is-allowed' : '' }}">
+            {{ __($inherited ? 'organization.member_page_permissions.allowed' : 'organization.member_page_permissions.not_allowed') }}
+        </span>
+    </td>
+    <td>
+        <select class="form-control input-sm" name="permissions[{{ $permissionId }}]" data-member-effect
+                aria-label="{{ __('organization.member_page_permissions.permission_for', ['location' => $location, 'page' => $page['title']]) }}">
+            <option value="" @selected($effect === '')>{{ __('organization.member_page_permissions.inherit') }}</option>
+            <option value="allow" @selected($effect === 'allow')>{{ __('organization.member_page_permissions.allow') }}</option>
+            <option value="deny" @selected($effect === 'deny')>{{ __('organization.member_page_permissions.deny') }}</option>
+        </select>
+    </td>
+</tr>

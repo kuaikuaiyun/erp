@@ -307,6 +307,7 @@
             var ids = selectedIds();
             fillSelectedInputs(ownerForm.querySelector('[data-owner-selected-inputs]'), ids);
             ownerOperationDepartmentSelect.value = '';
+            ownerForm.elements.owner_effective_at.value = '';
             resetOwnerCandidates(translations.chooseDepartmentFirst || '');
             setOwnerMode('assign');
         });
