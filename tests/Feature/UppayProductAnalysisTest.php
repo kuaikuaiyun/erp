@@ -35,6 +35,7 @@ class UppayProductAnalysisTest extends TestCase
             [2, 99, '新款沙发'], [3, 99, '另一家沙发'], [4, 99, '服装'], [5, 99, '未付款'], [6, 99, '新款沙发']] as [$order, $product, $name]) {
             DB::table('fashion_logistics_order_items')->insert([
                 'fashion_logistics_order_id' => $order, 'product_id' => $product, 'product_name' => $name, 'quantity' => 1,
+                'sku' => 'SKU-'.$product,
             ]);
         }
 
@@ -64,6 +65,27 @@ class UppayProductAnalysisTest extends TestCase
         self::assertEquals([2, 1, 50], [$rows['新款沙发']->order_count, $rows['新款沙发']->dispute_count, $rows['新款沙发']->dispute_rate]);
         self::assertEquals(1, $rows['沙发靠垫']->dispute_count);
         self::assertEquals(0, $rows['另一家沙发']->dispute_count);
+
+        $detailUrl = '/uppay/product-analysis/detail?'.http_build_query([
+            'store_id' => 1, 'platform' => 'shopline', 'identity_type' => 'product', 'identity_value' => '99',
+            'from' => '2026-11-01', 'to' => '2026-11-30', 'per_page' => 5,
+        ]);
+        $overview = $this->getJson($detailUrl.'&tab=overview')->assertOk()->json('html');
+        self::assertStringContainsString('<code>99</code>', $overview);
+        self::assertStringContainsString('50.00%', $overview);
+
+        $orders = $this->getJson($detailUrl.'&tab=orders&page=3')->assertOk()->json('html');
+        self::assertSame(1, substr_count($orders, '#0007'));
+        self::assertStringContainsString('0008', $orders);
+        self::assertStringContainsString('SKU-99', $orders);
+        self::assertStringNotContainsString('0011', $orders);
+        self::assertStringContainsString('>2</td>', $orders);
+        $filtered = $this->getJson($detailUrl.'&tab=orders&keyword=0008')->assertOk()->json('html');
+        self::assertStringNotContainsString('#0007', $filtered);
+        $disputes = $this->getJson($detailUrl.'&tab=disputes')->assertOk()->json('html');
+        self::assertStringContainsString('#0007', $disputes);
+        self::assertStringNotContainsString('0008', $disputes);
+        self::assertStringContainsString('Fixture administrator', $disputes);
     }
 
     private function addOrder(int $id, int $store, string $number, string $status, string $paidAt): void
@@ -76,6 +98,11 @@ class UppayProductAnalysisTest extends TestCase
 
     private function createSourceTables(): void
     {
+        Schema::create((new AdminUser())->getTable(), function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+        });
+        DB::table((new AdminUser())->getTable())->insert(['id' => 30, 'name' => 'Fixture administrator']);
         Schema::create('assistant_domain_stores', function (Blueprint $table): void {
             $table->id();
             foreach (['project', 'shop_name', 'domain'] as $field) {

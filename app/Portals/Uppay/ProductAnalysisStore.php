@@ -2,6 +2,7 @@
 
 namespace App\Portals\Uppay;
 
+use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
 use App\Models\FashionLogisticsOrder;
 use App\Models\FashionLogisticsOrderItem;
@@ -13,6 +14,10 @@ use Illuminate\Support\Collection;
 final class ProductAnalysisStore
 {
     public const DISPUTES = 'uppay_product_disputes';
+    private const IDENTITY_TYPE = "CASE WHEN items.product_id > 0 THEN 'product' WHEN TRIM(COALESCE(items.sku, '')) <> '' THEN 'sku'
+        WHEN items.variation_id > 0 THEN 'variation' ELSE 'unidentified' END";
+    private const IDENTITY_VALUE = "CASE WHEN items.product_id > 0 THEN CAST(items.product_id AS CHAR) WHEN TRIM(COALESCE(items.sku, '')) <> '' THEN TRIM(items.sku)
+        WHEN items.variation_id > 0 THEN CAST(items.variation_id AS CHAR) ELSE CAST(items.id AS CHAR) END";
 
     private function orders(): Builder
     {
@@ -39,27 +44,7 @@ final class ProductAnalysisStore
 
     public function products(array $filters): LengthAwarePaginator
     {
-        $items = (new FashionLogisticsOrderItem())->getTable();
-        $groups = $this->orders()
-            ->join($items.' as items', 'items.fashion_logistics_order_id', '=', 'orders.id')
-            ->where('items.quantity', '>', 0)
-            ->when($filters['from'] ?? null, fn ($query, $from) => $query->where('orders.paid_at_utc', '>=', $from.' 00:00:00'))
-            ->when($filters['to'] ?? null, fn ($query, $to) => $query->where('orders.paid_at_utc', '<=', $to.' 23:59:59'))
-            ->select('orders.assistant_domain_store_id', 'orders.source_platform')
-            ->selectRaw("CASE WHEN items.product_id > 0 THEN 'product' WHEN TRIM(COALESCE(items.sku, '')) <> '' THEN 'sku'
-                WHEN items.variation_id > 0 THEN 'variation' ELSE 'unidentified' END AS identity_type")
-            ->selectRaw("CASE WHEN items.product_id > 0 THEN CAST(items.product_id AS CHAR) WHEN TRIM(COALESCE(items.sku, '')) <> '' THEN TRIM(items.sku)
-                WHEN items.variation_id > 0 THEN CAST(items.variation_id AS CHAR) ELSE CAST(items.id AS CHAR) END AS identity_value")
-            ->selectRaw('MAX(items.id) AS representative_id, COUNT(DISTINCT orders.id) AS order_count,
-                COUNT(DISTINCT CASE WHEN disputes.id IS NOT NULL THEN orders.id END) AS dispute_count')
-            ->groupBy('orders.assistant_domain_store_id', 'orders.source_platform', 'identity_type', 'identity_value');
-
-        $connection = (new FashionLogisticsOrder())->getConnection();
-        $query = $connection->query()->fromSub($groups, 'products')
-            ->join($items.' as item', 'item.id', '=', 'products.representative_id')
-            ->join((new AssistantDomainStore())->getTable().' as store', 'store.id', '=', 'products.assistant_domain_store_id')
-            ->select('products.*', 'item.product_name', 'item.image_url', 'store.shop_name', 'store.domain')
-            ->selectRaw('100.0 * products.dispute_count / products.order_count AS dispute_rate');
+        $query = $this->summaries($this->items($filters));
 
         $keyword = trim($filters['q'] ?? '');
         if ($keyword !== '') {
@@ -69,6 +54,76 @@ final class ProductAnalysisStore
         return $query->orderByDesc($filters['sort'] ?? 'order_count')
             ->orderByDesc('products.representative_id')
             ->paginate((int) ($filters['per_page'] ?? 50))->appends($filters);
+    }
+
+    private function items(array $filters): Builder
+    {
+        return $this->orders()
+            ->join((new FashionLogisticsOrderItem())->getTable().' as items', 'items.fashion_logistics_order_id', '=', 'orders.id')
+            ->where('items.quantity', '>', 0)
+            ->when($filters['from'] ?? null, fn ($query, $from) => $query->where('orders.paid_at_utc', '>=', $from.' 00:00:00'))
+            ->when($filters['to'] ?? null, fn ($query, $to) => $query->where('orders.paid_at_utc', '<=', $to.' 23:59:59'));
+    }
+
+    private function summaries(Builder $items): Builder
+    {
+        $groups = $items->select('orders.assistant_domain_store_id', 'orders.source_platform')
+            ->selectRaw(self::IDENTITY_TYPE.' AS identity_type')
+            ->selectRaw(self::IDENTITY_VALUE.' AS identity_value')
+            ->selectRaw('MAX(items.id) AS representative_id, COUNT(DISTINCT orders.id) AS order_count,
+                COUNT(DISTINCT CASE WHEN disputes.id IS NOT NULL THEN orders.id END) AS dispute_count')
+            ->groupBy('orders.assistant_domain_store_id', 'orders.source_platform', 'identity_type', 'identity_value');
+
+        return $groups->getConnection()->query()->fromSub($groups, 'products')
+            ->join((new FashionLogisticsOrderItem())->getTable().' as item', 'item.id', '=', 'products.representative_id')
+            ->join((new AssistantDomainStore())->getTable().' as store', 'store.id', '=', 'products.assistant_domain_store_id')
+            ->select('products.*', 'item.product_name', 'item.image_url', 'store.shop_name', 'store.domain')
+            ->selectRaw('100.0 * products.dispute_count / products.order_count AS dispute_rate');
+    }
+
+    public function detail(array $filters): ?array
+    {
+        $items = $this->items($filters)
+            ->where('orders.assistant_domain_store_id', $filters['store_id'])
+            ->where('orders.source_platform', $filters['platform'])
+            ->whereRaw(self::IDENTITY_TYPE.' = ?', [$filters['identity_type']])
+            ->whereRaw(self::IDENTITY_VALUE.' = ?', [$filters['identity_value']]);
+
+        if ($filters['tab'] === 'overview') {
+            $product = $this->summaries($items)->first();
+
+            return $product ? ['product' => $product] : null;
+        }
+
+        $disputes = $filters['tab'] === 'disputes';
+        $keyword = $filters['keyword'] ?? '';
+        $rows = (clone $items)
+            ->when($disputes, fn (Builder $query) => $query->whereNotNull('disputes.id'))
+            ->when($keyword !== '', fn (Builder $query) => $query->whereRaw(
+                "COALESCE(NULLIF(orders.order_number, ''), orders.external_order_id) LIKE ? ESCAPE '!'",
+                ['%'.strtr($keyword, ['!' => '!!', '%' => '!%', '_' => '!_']).'%'],
+            ))
+            ->select('orders.id', 'orders.order_number', 'orders.external_order_id', 'orders.paid_at_utc',
+                'disputes.id as dispute_id', 'disputes.created_at as registered_at', 'disputes.imported_by')
+            ->selectRaw('SUM(items.quantity) AS quantity')
+            ->groupBy('orders.id', 'orders.order_number', 'orders.external_order_id', 'orders.paid_at_utc',
+                'disputes.id', 'disputes.created_at', 'disputes.imported_by')
+            ->orderByDesc($disputes ? 'registered_at' : 'orders.paid_at_utc')
+            ->orderByDesc('orders.id');
+        $perPage = (int) ($filters['per_page'] ?? 10);
+        $page = $rows->paginate($perPage, page: (int) ($filters['page'] ?? 1));
+        if ($page->currentPage() > $page->lastPage()) {
+            $page = $rows->paginate($perPage, page: $page->lastPage());
+        }
+        $skus = $page->isEmpty() ? collect() : $items->whereIn('orders.id', $page->pluck('id'))
+            ->whereNotNull('items.sku')->where('items.sku', '<>', '')
+            ->distinct()->get(['orders.id', 'items.sku'])->groupBy('id');
+
+        $importers = $disputes && $page->isNotEmpty()
+            ? AdminUser::query()->whereKey($page->pluck('imported_by')->unique()->all())->pluck('name', 'id')
+            : collect();
+
+        return ['rows' => $page, 'skus' => $skus, 'importers' => $importers];
     }
 
     public function matches(array $numbers): Collection

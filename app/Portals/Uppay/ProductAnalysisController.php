@@ -22,14 +22,10 @@ final class ProductAnalysisController
 
     public function index(Request $request): Response
     {
-        $context = $this->entry->portalContext($request);
+        $context = $this->viewer($request);
         if ($context instanceof Response) {
             return $context;
         }
-        abort_unless($context['portal']->code === 'uppay', 404);
-        $user = $context['user'];
-        abort_unless($user->isAdministrator()
-            || $this->authorization->hasPermissionForPortal($user, $context['portal'], self::PERMISSION), 403);
 
         $filters = Validator::make($request->query(), [
             'q' => 'nullable|string|max:120',
@@ -43,6 +39,46 @@ final class ProductAnalysisController
             'filters' => $filters,
             'products' => $this->store->products($filters),
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function detail(Request $request): Response
+    {
+        $context = $this->viewer($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+
+        $filters = $request->validate([
+            'store_id' => 'required|integer|min:1',
+            'platform' => 'required|string|max:30',
+            'identity_type' => ['required', Rule::in(['product', 'sku', 'variation', 'unidentified'])],
+            'identity_value' => 'required|string|max:255',
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
+            'tab' => ['required', Rule::in(['overview', 'orders', 'disputes'])],
+            'page' => 'nullable|integer|min:1|max:1000000',
+            'per_page' => ['nullable', 'integer', Rule::in([5, 10, 20])],
+            'keyword' => 'nullable|string|max:100',
+        ], __('uppay_products.detail_validation'));
+        $detail = $this->store->detail($filters);
+        abort_if($detail === null, 404, __('uppay_products.detail_missing'));
+
+        return response()->json([
+            'html' => view('portals.uppay.product-analysis-detail', $detail + ['filters' => $filters])->render(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function viewer(Request $request): array|Response
+    {
+        $context = $this->entry->portalContext($request);
+        if (is_array($context)) {
+            abort_unless($context['portal']->code === 'uppay', 404);
+            $user = $context['user'];
+            abort_unless($user->isAdministrator()
+                || $this->authorization->hasPermissionForPortal($user, $context['portal'], self::PERMISSION), 403);
+        }
+
+        return $context;
     }
 
     public function preview(Request $request): Response

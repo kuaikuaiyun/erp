@@ -8,6 +8,7 @@
 
 @push('scripts')
     <script defer src="{{ asset('assets/erp/uppay-product-analysis.js') }}?v={{ substr(hash_file('sha256', public_path('assets/erp/uppay-product-analysis.js')), 0, 12) }}"></script>
+    <script defer src="{{ asset('assets/erp/uppay-product-analysis-detail.js') }}?v={{ substr(hash_file('sha256', public_path('assets/erp/uppay-product-analysis-detail.js')), 0, 12) }}"></script>
 @endpush
 
 @section('content')
@@ -51,7 +52,7 @@
             <div class="flt-table-scroll">
                 <table>
                     <thead><tr>
-                        @foreach(['product', 'store', 'order_count', 'dispute_count', 'dispute_rate'] as $heading)
+                        @foreach(['product', 'store', 'order_count', 'dispute_count', 'dispute_rate', 'operation'] as $heading)
                             <th scope="col">{{ __('uppay_products.'.$heading) }}</th>
                         @endforeach
                     </tr></thead>
@@ -71,9 +72,17 @@
                                 <td>{{ number_format($product->order_count) }}</td>
                                 <td>{{ number_format($product->dispute_count) }}</td>
                                 <td>{{ number_format($product->dispute_rate, 2) }}%</td>
+                                <td><button type="button" class="flt-btn" data-product-detail-url="{{ route('uppay.product-analysis.detail', [
+                                    'store_id' => $product->assistant_domain_store_id,
+                                    'platform' => $product->source_platform,
+                                    'identity_type' => $product->identity_type,
+                                    'identity_value' => $product->identity_value,
+                                    'from' => $filters['from'] ?? null,
+                                    'to' => $filters['to'] ?? null,
+                                ]) }}" data-product-title="{{ $product->product_name ?: __('uppay_products.unnamed') }}">{{ __('uppay_products.view_detail') }}</button></td>
                             </tr>
                         @empty
-                            <tr><td colspan="5" class="flt-empty">{{ __('uppay_products.empty') }}</td></tr>
+                            <tr><td colspan="6" class="flt-empty">{{ __('uppay_products.empty') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -113,6 +122,28 @@
                 @endif
             </nav>
         </section>
+
+        <dialog class="flt-dialog uppay-product-detail" data-product-detail aria-labelledby="uppay-product-detail-title">
+            <header><h3 id="uppay-product-detail-title" data-product-detail-title></h3></header>
+            <div class="uppay-product-detail-tabs" role="tablist" aria-label="{{ __('uppay_products.view_detail') }}">
+                @foreach(['overview', 'orders', 'disputes'] as $tab)
+                    <button type="button" class="flt-btn" role="tab" id="uppay-product-tab-{{ $tab }}"
+                        aria-controls="uppay-product-panel-{{ $tab }}" aria-selected="false" tabindex="-1" data-product-detail-tab="{{ $tab }}">{{ __('uppay_products.tabs.'.$tab) }}</button>
+                @endforeach
+            </div>
+            <div class="flt-dialog-content uppay-product-detail-scroll" data-product-detail-scroll>
+                <div role="status" data-product-detail-loading hidden><span class="flt-spinner" aria-hidden="true"></span> {{ __('uppay_products.detail_loading') }}</div>
+                <div data-product-detail-error hidden>
+                    <p role="alert" data-product-detail-error-message data-fallback="{{ __('uppay_products.detail_failed') }}"></p>
+                    <button type="button" class="flt-btn" data-product-detail-retry>{{ __('uppay_products.detail_retry') }}</button>
+                </div>
+                @foreach(['overview', 'orders', 'disputes'] as $tab)
+                    <div role="tabpanel" id="uppay-product-panel-{{ $tab }}" aria-labelledby="uppay-product-tab-{{ $tab }}"
+                        tabindex="0" data-product-detail-panel="{{ $tab }}" hidden></div>
+                @endforeach
+            </div>
+            <footer><button type="button" class="flt-btn" data-product-detail-close>{{ __('uppay_products.close') }}</button></footer>
+        </dialog>
 
         @if($user->isAdministrator())
             <dialog class="flt-dialog uppay-product-import" data-product-import-dialog aria-labelledby="uppay-product-import-title"
