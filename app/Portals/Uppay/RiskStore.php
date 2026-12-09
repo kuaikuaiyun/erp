@@ -27,6 +27,59 @@ final class RiskStore
         return $this->database()->table('uppay_risk_batches');
     }
 
+    public function displaySnapshots(): Builder
+    {
+        return $this->database()->table('uppay_risk_display_snapshots');
+    }
+
+    public function publishDisplay(int $period, string $revision, array $accounts): string
+    {
+        $checkId = $accounts[0]['check']['id'] ?? null;
+        $query = $this->displaySnapshots()->where('period', $period);
+        $current = (clone $query)->first();
+        if ($current->revision === $revision) return 'duplicate';
+        if ($current->check_id > $checkId) return 'superseded';
+
+        $this->registerDisplayCatalogues($accounts);
+        $json = json_encode($accounts, JSON_THROW_ON_ERROR);
+
+        return $this->database()->transaction(function () use ($query, $revision, $json, $checkId): string {
+            $current = (clone $query)->lockForUpdate()->first();
+            if ($current->revision === $revision) return 'duplicate';
+            if ($current->check_id > $checkId) return 'superseded';
+
+            $query->update(['check_id' => $checkId, 'revision' => $revision, 'accounts' => $json]);
+
+            return 'published';
+        }, 3);
+    }
+
+    private function registerDisplayCatalogues(array $accounts): void
+    {
+        $catalogues = ['project' => [], 'domain' => [], 'region' => [], 'team' => []];
+        foreach ($accounts as $account) {
+            foreach ($account['check']['rows'] ?? [] as $row) {
+                $catalogues['project'][$row['project']] = true;
+                if ($row['dimension'] === 'domain') $catalogues['domain'][$row['domain']] = true;
+                foreach ($row['links'] as $link) {
+                    foreach (['domain', 'region', 'team'] as $field) {
+                        if (filled($link[$field] ?? null)) $catalogues[$field][$link[$field]] = true;
+                    }
+                }
+            }
+        }
+
+        $this->publishRegions(array_map('strval', array_diff(array_keys($catalogues['region']), $this->regions()->where('is_verified', true)->pluck('label')->all())));
+        $this->publishTeams(array_map('strval', array_diff(array_keys($catalogues['team']), $this->teams()->where('is_verified', true)->pluck('label')->all())));
+        foreach (['project' => 'projects', 'domain' => 'domains'] as $field => $type) {
+            $table = $this->database()->table('uppay_risk_'.$type);
+            foreach (array_chunk(array_map('strval', array_keys($catalogues[$field])), 500) as $labels) {
+                $missing = array_diff($labels, (clone $table)->whereIn('label', $labels)->pluck('label')->all());
+                if ($missing !== []) $this->registerLabels($type, $missing);
+            }
+        }
+    }
+
     public function grants(): Builder
     {
         return $this->database()->table('uppay_risk_grants');
@@ -159,6 +212,7 @@ final class RiskStore
 
     private function publishRegions(array $labels): array
     {
+        if ($labels === []) return [];
         $labels = array_values(array_unique($labels));
         sort($labels, SORT_STRING);
         $this->regions()->upsert(array_map(fn ($label) => ['label' => $label, 'is_verified' => true], $labels),
@@ -169,6 +223,7 @@ final class RiskStore
 
     private function publishTeams(array $labels): array
     {
+        if ($labels === []) return [];
         $labels = array_values(array_unique($labels));
         sort($labels, SORT_STRING);
         $keys = array_map(fn ($label) => 'group:'.hash('sha256', $label), $labels);

@@ -16,6 +16,28 @@ final class RiskExchangeController
         return response()->json(['batches' => $store->batches()->pluck('source_id', 'period')]);
     }
 
+    public function displayHead(Request $request, RiskStore $store): JsonResponse
+    {
+        $this->authorizePush($request);
+
+        return response()->json(['revisions' => $store->displaySnapshots()->pluck('revision', 'period')]);
+    }
+
+    public function publishDisplay(Request $request, RiskStore $store, string $period): JsonResponse
+    {
+        $this->authorizePush($request);
+        abort_unless(in_array((int) $period, RiskStore::PERIODS, true), 404);
+        abort_if(strlen($request->getContent()) > 12000000, 413);
+
+        $data = RiskDisplay::validateUpload($request->only(['revision', 'accounts']));
+        $accounts = $data['accounts'];
+        if (($accounts[0]['account'] ?? '') !== '' || collect($accounts)->skip(1)->contains(fn ($account) => blank($account['account'] ?? null))) {
+            throw ValidationException::withMessages(['accounts' => '第一项须为全部账户，其余项须提供账户编码。']);
+        }
+
+        return response()->json(['status' => $store->publishDisplay((int) $period, $data['revision'], $accounts)]);
+    }
+
     public function publish(Request $request, RiskStore $store, string $period): JsonResponse
     {
         $this->authorizePush($request);

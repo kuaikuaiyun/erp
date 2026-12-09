@@ -41,6 +41,11 @@
 .domain-risk .btn-default { background:#fff; border-color:#d4dfe8; color:#426176; }
 .domain-risk .risk-section { margin:0 0 20px; padding:16px; border:1px solid var(--risk-line); border-radius:9px; }
 .domain-risk .risk-section summary { list-style:none; cursor:pointer; margin-bottom:4px; }
+.domain-risk .risk-column-sort { color:inherit; }
+.domain-risk .risk-column-sort:hover,.domain-risk .risk-column-sort:focus,.domain-risk th[aria-sort] .risk-column-sort { color:#176891; }
+.domain-risk .risk-column-help { display:inline-grid; place-items:center; width:14px; height:14px; padding:0; margin-left:4px; border:1px solid #8ba8bb; border-radius:50%; background:transparent; color:#3e6782; font-size:10px; line-height:1; vertical-align:middle; cursor:help; }
+.domain-risk .risk-column-help:hover,.domain-risk .risk-column-help:focus { border-color:#176891; background:#e8f3fa; color:#176891; }
+.domain-risk .risk-column-help:focus-visible { outline:2px solid #258bc7; outline-offset:2px; }
 .domain-risk .finance-table-wrap { overflow:auto; border:1px solid var(--risk-line); border-radius:6px; }
 .domain-risk .risk-references { max-height:200px; }
 .domain-risk .risk-results { max-height:65vh; }
