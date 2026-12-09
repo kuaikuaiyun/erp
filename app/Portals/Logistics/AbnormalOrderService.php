@@ -45,6 +45,26 @@ class AbnormalOrderService
         return LogisticsOrder::query()
             ->where('order_created_at', '>=', self::STATISTICS_START_AT)
             ->whereIn('subscription_type', ['订阅首次购买', '无订阅'])
+            ->where(function (Builder $owner): void {
+                $owner->where(function (Builder $assigned): void {
+                    $assigned->where('assigned_owner_user_id', '>', 0)
+                        ->where(function (Builder $name): void {
+                            $name->whereNull('assigned_owner_name')
+                                ->orWhere('assigned_owner_name', 'not like', '%刷单%');
+                        });
+                })->orWhere(function (Builder $fallback): void {
+                    $fallback->where(function (Builder $unassigned): void {
+                        $unassigned->whereNull('assigned_owner_user_id')
+                            ->orWhere('assigned_owner_user_id', '<=', 0);
+                    })->where(function (Builder $store): void {
+                        $store->whereDoesntHave('store')
+                            ->orWhereHas('store', function (Builder $storeOwner): void {
+                                $storeOwner->whereNull('user_name')
+                                    ->orWhere('user_name', 'not like', '%刷单%');
+                            });
+                    });
+                });
+            })
             ->where(function (Builder $abnormal) use ($keys): void {
                 if ($keys['skus'] !== [] || $keys['product_codes'] !== []) {
                     $abnormal->whereHas('items', fn (Builder $items) => $this->scopeNonRunnableItems($items, $keys));
