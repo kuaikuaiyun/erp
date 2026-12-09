@@ -103,7 +103,7 @@
 
 @push('scripts')
     <script>window.ErpAikaipinProductLibraryConfig = @json($clientConfig);</script>
-    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261208-3"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261209-1"></script>
 @endpush
 
 @section('content')
@@ -130,7 +130,7 @@
                     </div>
                     <div class="aikaipin-filter-field">
                         <label for="aikaipin-source" class="flt-field-label">{{ $t('filters.source') }}</label>
-                        <select id="aikaipin-source" name="source" data-aikaipin-filter="source" data-filter-searchable>
+                        <select id="aikaipin-source" name="source" data-aikaipin-filter="source" data-filter-searchable data-filter-include-empty>
                             <option value="">{{ $t('filters.all') }}</option>
                             @foreach (trans('aikaipin.upload.source_options') as $value => $label)
                                 <option value="{{ $value }}" @selected($filters['source'] === $value)>{{ $label }}</option>

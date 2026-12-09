@@ -156,8 +156,10 @@
 
             function drawOptions() {
                 var query = search.value.trim().toLocaleLowerCase();
+                var includeEmpty = select.hasAttribute('data-filter-include-empty');
                 var visible = Array.prototype.filter.call(select.options, function (option) {
-                    return option.value !== '' && option.textContent.toLocaleLowerCase().indexOf(query) !== -1;
+                    return (includeEmpty || option.value !== '')
+                        && option.textContent.toLocaleLowerCase().indexOf(query) !== -1;
                 });
                 options.replaceChildren();
                 if (!visible.length) {

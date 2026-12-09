@@ -1299,10 +1299,13 @@ class OperationAiProductLibraryController extends Controller
         $perPage = (int) $request->query('per_page', 15);
         if (! in_array($perPage, [15, 30, 50, 100], true)) $perPage = 15;
 
+        $source = $request->has('source') ? (string) $request->query('source', '') : 'shopify';
+        if (! in_array($source, ['', 'shopify', 'shopline'], true)) $source = 'shopify';
+
         return [
             'keyword' => trim((string) $request->query('keyword', '')),
             'category' => trim((string) $request->query('category', '')),
-            'source' => in_array($request->query('source'), ['shopify', 'shopline'], true) ? (string) $request->query('source') : '',
+            'source' => $source,
             'type' => in_array($request->query('type'), ['general', 'xiaohei'], true) ? (string) $request->query('type') : '',
             'per_page' => $perPage,
         ];
