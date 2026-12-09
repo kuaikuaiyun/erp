@@ -187,7 +187,7 @@ class PortalDepartmentAuthorizationTest extends TestCase
             \Ladmin\Middleware\Permission::class,
         ]);
         config(['app.key' => 'base64:'.base64_encode(str_repeat('k', 32))]);
-        $url = '/kky/portal/portals/'.$this->portal->id;
+        $url = admin_url('portal/portals/'.$this->portal->id);
         $selection = [
             'name' => 'Portal', 'status' => 'enabled', 'authorization_type' => 'member',
             'member_ids' => [$member->id], 'confirm_authorization_switch' => '0',

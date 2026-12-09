@@ -704,6 +704,8 @@ Route::prefix('uppay')->name('uppay.risk.')->controller(\App\Portals\Uppay\RiskP
     Route::get('risk/{period}', 'index')->whereIn('period', ['10', '20', '30', '60', '90'])->name('index');
     Route::get('risk/{period}/alerts/{alert}', 'detail')->whereIn('period', ['10', '20', '30', '60', '90'])
         ->whereNumber('alert')->name('detail');
+    Route::get('risk/{period}/checks/{revision}/alerts/{alert}', 'displayDetail')->whereIn('period', ['10', '20', '30', '60', '90'])
+        ->where('revision', '[a-f0-9]{64}')->whereNumber('alert')->name('display.detail');
     Route::get('risk-permissions', 'permissions')->name('permissions');
     Route::post('risk-permissions', 'savePermissions')->name('permissions.save');
 });

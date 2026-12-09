@@ -7,7 +7,7 @@
             @endforeach
             <label for="risk-page-size">每页</label>
             <select id="risk-page-size" class="form-control" name="per_page" data-risk-page-size>
-                @foreach([10, 20, 50, 100] as $size)
+                @foreach([5, 10, 20, 50, 100] as $size)
                     <option value="{{ $size }}" @selected($alerts->perPage() === $size)>{{ $size }}</option>
                 @endforeach
             </select>
