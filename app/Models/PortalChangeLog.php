@@ -19,6 +19,10 @@ class PortalChangeLog extends Model
 
     public const EVENT_DEPARTMENT_REVOKED_ON_DISSOLUTION = 'department_revoked_on_dissolution';
 
+    public const EVENT_MEMBER_GRANTED = 'member_granted';
+
+    public const EVENT_MEMBER_REVOKED = 'member_revoked';
+
     protected $fillable = [
         'portal_id',
         'department_id',

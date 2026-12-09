@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AdminUser;
 use App\Models\Department;
 use App\Models\Portal;
+use App\Portal\Services\PortalAccessService;
 use App\Portal\Services\PortalMenuAuthorizationService;
 use App\Services\DepartmentAuthorizationService;
 use Illuminate\Database\Schema\Blueprint;
@@ -217,6 +218,27 @@ class PortalMenuDepartmentScopeTest extends TestCase
             ['home', 'stores'],
             app(PortalMenuAuthorizationService::class)->visibleMenus($portal, $user)->pluck('code')->values()->all(),
         );
+    }
+
+    public function test_member_entrance_does_not_grant_department_page_permissions(): void
+    {
+        (require database_path('migrations/2026_12_09_000001_create_portal_members_table.php'))->up();
+        $department = Department::create(['name' => 'Other operations', 'slug' => 'other-operations']);
+        $user = new AdminUser();
+        $user->forceFill(['username' => 'member', 'name' => 'Named member', 'status' => 1])->save();
+        $user->roles()->attach($department->id);
+        $permissionId = DB::table('admin_permissions')->insertGetId(['name' => 'Private reports', 'slug' => 'portal.member.reports']);
+        DB::table('admin_role_permissions')->insert(['role_id' => $department->id, 'permission_id' => $permissionId]);
+
+        $portal = Portal::create(['name' => 'Members only', 'code' => 'member', 'status' => Portal::STATUS_ENABLED]);
+        $portal->memberGrants()->create(['user_id' => $user->id, 'granted_by' => 100]);
+        $menu = $portal->menus()->create(['code' => 'reports', 'path' => '/reports', 'permission_slug' => 'portal.member.reports']);
+        $menus = app(PortalMenuAuthorizationService::class);
+
+        self::assertTrue(app(PortalAccessService::class)->canEnter($portal, $user));
+        self::assertFalse($menus->canAccess($user, $menu, $portal));
+        DB::table('admin_user_permissions')->insert(['user_id' => $user->id, 'permission_id' => $permissionId]);
+        self::assertTrue($menus->canAccess($user, $menu, $portal));
     }
 
     public function test_shared_route_uses_query_specific_menu_permission(): void

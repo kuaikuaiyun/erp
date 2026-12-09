@@ -317,6 +317,10 @@
 .portal-status-option input:focus + span { outline: 2px solid rgba(60, 141, 188, .28); outline-offset: 1px; }
 .portal-status-option input:checked + span { border-color: #57a5d5; background: #e9f5fc; color: #267eaf; font-weight: 600; }
 .portal-side-box .box-body { padding: 15px; }
+.portal-authorization-types { margin-bottom: 12px; }
+.portal-management-form [data-portal-authorization-panel][hidden],
+.portal-management-form [data-portal-member-option][hidden],
+.portal-management-form [data-portal-member-no-match][hidden] { display: none !important; }
 .portal-side-note {
     margin: 0 0 14px;
     padding: 11px 12px 10px;

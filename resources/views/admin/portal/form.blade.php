@@ -4,6 +4,10 @@
         ->filter(fn ($id) => is_numeric($id))
         ->map(fn ($id) => (int) $id)
         ->all();
+    $selectedMemberIds = collect(session()->hasOldInput() ? (array) old('member_ids', []) : $grantedMemberIds)
+        ->filter(fn ($id) => is_numeric($id))->map(fn ($id) => (int) $id)->all();
+    $savedAuthorizationType = $grantedDepartmentIds !== [] ? 'department' : ($grantedMemberIds !== [] ? 'member' : '');
+    $memberMode = $memberAuthorizationAvailable && old('authorization_type', $savedAuthorizationType) === 'member';
     $formAction = $isEditing
         ? admin_url('portal/portals/'.$portal->getKey())
         : admin_url('portal/portals');
@@ -110,9 +114,26 @@
         <div class="col-lg-5">
             <section class="box box-default portal-side-box portal-departments-box">
                 <div class="box-header with-border">
-                    <h3 class="box-title"><i class="fa fa-sitemap"></i> {{ __('portal.management.authorized_departments') }}</h3>
+                    <h3 class="box-title"><i class="fa fa-sitemap"></i> {{ __('portal.management.access_authorization') }}</h3>
                 </div>
                 <div class="box-body">
+                    @if ($memberAuthorizationAvailable)
+                        <div class="portal-status-options portal-authorization-types" role="group" aria-label="{{ __('portal.management.access_authorization') }}"
+                             data-portal-authorization-types data-saved-type="{{ $savedAuthorizationType }}"
+                             data-confirm-switch="{{ __('portal.management.confirm_authorization_switch') }}">
+                            <label class="portal-status-option">
+                                <input type="radio" name="authorization_type" value="department" @checked(!$memberMode)>
+                                <span>{{ __('portal.management.authorized_departments') }}</span>
+                            </label>
+                            <label class="portal-status-option">
+                                <input type="radio" name="authorization_type" value="member" @checked($memberMode)>
+                                <span>{{ __('portal.management.authorized_members') }}</span>
+                            </label>
+                        </div>
+                    @elseif ($portal?->code === \App\Models\Portal::CODE_UPPAY)
+                        <p class="help-block">{{ __('portal.management.uppay_authorization_hint') }}</p>
+                    @endif
+                    <fieldset data-portal-authorization-panel="department" @disabled($memberMode) @if ($memberMode) hidden @endif>
                     <div class="portal-side-note">
                         <i class="fa fa-info-circle"></i>
                         <p>{{ __('portal.management.department_hint') }}</p>
@@ -156,6 +177,18 @@
                     @error('department_ids.*')
                         <span class="help-block text-red">{{ $message }}</span>
                     @enderror
+                    </fieldset>
+                    @if ($memberAuthorizationAvailable)
+                        <fieldset data-portal-authorization-panel="member" @disabled(!$memberMode) @unless ($memberMode) hidden @endunless>
+                            @include('admin.portal.partials.member-authorization')
+                        </fieldset>
+                        <input type="hidden" name="confirm_authorization_switch" value="0">
+                    @endif
+                    @foreach (['authorization_type', 'confirm_authorization_switch'] as $field)
+                        @error($field)
+                            <span class="help-block text-red">{{ $message }}</span>
+                        @enderror
+                    @endforeach
                 </div>
             </section>
 

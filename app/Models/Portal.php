@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Portal extends Model
 {
+    public const CODE_UPPAY = 'uppay';
+
     public const STATUS_ENABLED = 'enabled';
 
     public const STATUS_MAINTENANCE = 'maintenance';
@@ -40,6 +42,17 @@ class Portal extends Model
     public function departmentGrants(): HasMany
     {
         return $this->hasMany(PortalDepartment::class);
+    }
+
+    public function memberGrants(): HasMany
+    {
+        return $this->hasMany(PortalMember::class);
+    }
+
+    public function supportsMemberAuthorization(): bool
+    {
+        return $this->code !== self::CODE_UPPAY
+            && $this->getConnection()->getSchemaBuilder()->hasTable('portal_members');
     }
 
     public function changeLogs(): HasMany

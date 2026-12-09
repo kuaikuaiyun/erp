@@ -24,7 +24,7 @@
                     <tr>
                         <td>{{ $date->setTimezone('Asia/Shanghai')->translatedFormat(__('portal.history.compact_datetime_format')) }}</td>
                         <td>{{ $actor }}</td>
-                        <td>{{ __('portal.history.change_'.$row['status'], ['department' => $row['department_name']]) }}</td>
+                        <td>{{ __('portal.history.change_'.$row['status'], ['subject' => $row['subject_name']]) }}</td>
                         <td>
                             <span class="label {{ $isRevoked ? 'label-default' : 'label-success' }}">
                                 {{ __('portal.history.'.$row['status']) }}

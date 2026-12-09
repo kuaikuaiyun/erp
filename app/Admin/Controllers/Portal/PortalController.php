@@ -55,6 +55,7 @@ class PortalController extends Controller
             $this->normaliseCreationPayload($payload),
             (array) ($payload['department_ids'] ?? []),
             $this->administrator(),
+            (array) ($payload['member_ids'] ?? []),
         );
 
         admin_success(__('portal.management.title'), __('portal.management.created'));
@@ -85,6 +86,8 @@ class PortalController extends Controller
             ],
             (array) ($payload['department_ids'] ?? []),
             $this->administrator(),
+            isset($payload['authorization_type']) || isset($payload['member_ids']) ? (array) ($payload['member_ids'] ?? []) : null,
+            $request->boolean('confirm_authorization_switch'),
         );
 
         admin_success(__('portal.management.title'), __('portal.management.updated'));
@@ -138,7 +141,8 @@ class PortalController extends Controller
             'statusChangeConfirm' => __('portal.management.status_change_confirm'),
             'statusUpdateFailed' => __('portal.management.status_update_failed'),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES).';');
-        $grid = new Grid(new Portal());
+        $model = new Portal();
+        $grid = new Grid($model);
         $controller = $this;
 
         $grid->setName('portal-management');
@@ -176,6 +180,21 @@ class PortalController extends Controller
 
             return GridLabelList::render($labels, __('portal.management.authorized_departments'), __('portal.management.no_authorized_departments'));
         });
+        if ($model->supportsMemberAuthorization()) {
+            $grid->model()->with(['memberGrants.account:id,name,username,status']);
+            $grid->column('members', __('portal.management.authorized_members'))->display(function (): string {
+                if ($this->code === Portal::CODE_UPPAY) {
+                    return e(__('portal.management.uppay_authorization'));
+                }
+
+                $labels = $this->memberGrants->pluck('account')->filter()->map(fn ($account): string =>
+                    __('portal.management.member_label', ['name' => $account->name, 'username' => $account->username])
+                    .((int) $account->status === AdminUser::STATUS_ACTIVE ? '' : ' '.__('portal.management.member_inactive'))
+                )->all();
+
+                return GridLabelList::render($labels, __('portal.management.authorized_members'), __('portal.management.no_authorized_members'));
+            });
+        }
         $grid->column('status', __('portal.common.status'))->display(function () use ($controller): string {
             return $controller->statusSwitcher($this);
         });
@@ -223,11 +242,18 @@ class PortalController extends Controller
                 return $ids;
             })->unique()->values()->all()
             : [];
+        $memberAuthorizationAvailable = ($portal ?? new Portal())->supportsMemberAuthorization();
+        $grantedMemberIds = $memberAuthorizationAvailable && $portal
+            ? $portal->memberGrants()->pluck('user_id')->map(fn ($id): int => (int) $id)->all()
+            : [];
 
         return view('admin.portal.form', [
             'portal' => $portal,
             'rootDepartments' => $this->portals->rootDepartmentOptions(),
             'grantedDepartmentIds' => $grantedDepartmentIds,
+            'memberAuthorizationAvailable' => $memberAuthorizationAvailable,
+            'grantedMemberIds' => $grantedMemberIds,
+            'memberOptions' => $memberAuthorizationAvailable ? $this->portals->memberOptions($grantedMemberIds) : collect(),
             'history' => $portal ? $this->portals->authorizationHistory($portal) : collect(),
             'domain' => $portal ? $this->domains->portalDomain($portal) : null,
             'rootDomain' => $this->domains->rootDomain(),
@@ -255,9 +281,7 @@ class PortalController extends Controller
             ],
             'remark' => ['nullable', 'string', 'max:1000'],
             'status' => ['required', Rule::in(array_keys($this->statusOptions()))],
-            'department_ids' => ['nullable', 'array'],
-            'department_ids.*' => ['integer'],
-        ];
+        ] + $this->authorizationRules();
     }
 
     /** @return array<string, array<int, mixed>> */
@@ -267,8 +291,18 @@ class PortalController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'remark' => ['nullable', 'string', 'max:1000'],
             'status' => ['required', Rule::in(array_keys($this->statusOptions()))],
-            'department_ids' => ['nullable', 'array'],
+        ] + $this->authorizationRules();
+    }
+
+    private function authorizationRules(): array
+    {
+        return [
+            'authorization_type' => ['nullable', Rule::in(['department', 'member'])],
+            'department_ids' => ['prohibited_if:authorization_type,member', 'nullable', 'array'],
             'department_ids.*' => ['integer'],
+            'member_ids' => ['prohibited_if:authorization_type,department', 'nullable', 'array'],
+            'member_ids.*' => ['integer', 'min:1', 'distinct'],
+            'confirm_authorization_switch' => ['required_with:authorization_type', 'nullable', 'boolean'],
         ];
     }
 
@@ -287,6 +321,15 @@ class PortalController extends Controller
             'status.in' => __('portal.validation.status_invalid'),
             'department_ids.array' => __('portal.validation.department_array'),
             'department_ids.*.integer' => __('portal.validation.invalid_department'),
+            'department_ids.prohibited_if' => __('portal.validation.exclusive_grants'),
+            'member_ids.prohibited_if' => __('portal.validation.exclusive_grants'),
+            'member_ids.array' => __('portal.validation.member_array'),
+            'member_ids.*.integer' => __('portal.validation.invalid_member'),
+            'member_ids.*.min' => __('portal.validation.invalid_member'),
+            'member_ids.*.distinct' => __('portal.validation.invalid_member'),
+            'authorization_type.in' => __('portal.validation.invalid_authorization_type'),
+            'confirm_authorization_switch.required_with' => __('portal.validation.incomplete_authorization_form'),
+            'confirm_authorization_switch.boolean' => __('portal.validation.confirm_authorization_switch'),
         ];
     }
 

@@ -73,6 +73,54 @@
         });
     }
 
+    function bindMemberAuthorization() {
+        $('[data-portal-authorization-types]').each(function () {
+            var types = this;
+            var form = types.closest('form');
+            var confirmation = form.elements.confirm_authorization_switch;
+
+            function updatePanels() {
+                var mode = form.elements.authorization_type.value;
+                form.querySelectorAll('[data-portal-authorization-panel]').forEach(function (panel) {
+                    panel.hidden = panel.disabled = panel.dataset.portalAuthorizationPanel !== mode;
+                });
+            }
+
+            function filterMembers(search) {
+                var terms = search.value.trim().toLocaleLowerCase().split(/\s+/);
+                var hasMatch = false;
+                form.querySelectorAll('[data-portal-member-option]').forEach(function (option) {
+                    var text = option.textContent.toLocaleLowerCase();
+                    option.hidden = !terms.every(function (term) { return text.includes(term); });
+                    if (!option.hidden) hasMatch = true;
+                });
+                form.querySelector('[data-portal-member-no-match]').hidden = hasMatch;
+            }
+
+            updatePanels();
+            var search = form.querySelector('[data-portal-member-search]');
+            if (search) filterMembers(search);
+
+            $(form).off('.portalMemberAuthorization')
+                .on('change.portalMemberAuthorization', '[name="authorization_type"]', updatePanels)
+                .on('change.portalMemberAuthorization', '[data-portal-member-option] input', function () { syncDepartmentOption(this); })
+                .on('input.portalMemberAuthorization', '[data-portal-member-search]', function () { filterMembers(this); })
+                .on('keydown.portalMemberAuthorization', '[data-portal-member-search]', function (event) {
+                    if (event.key === 'Enter') event.preventDefault();
+                })
+                .on('submit.portalMemberAuthorization', function (event) {
+                    confirmation.value = '0';
+                    if (types.dataset.savedType && form.elements.authorization_type.value !== types.dataset.savedType) {
+                        if (!window.confirm(types.dataset.confirmSwitch)) {
+                            event.preventDefault();
+                            return;
+                        }
+                        confirmation.value = '1';
+                    }
+                });
+        });
+    }
+
     function workspaceCopy() {
         return window.ErpPortalWorkspace || {};
     }
@@ -253,6 +301,7 @@
     $(function () {
         bindDomainPreview();
         bindDepartmentOptions();
+        bindMemberAuthorization();
         bindHistoryModal();
         bindStatusSwitcher();
     });
@@ -260,6 +309,7 @@
     $(document).on('pjax:end', function () {
         bindDomainPreview();
         bindDepartmentOptions();
+        bindMemberAuthorization();
         bindHistoryModal();
         bindStatusSwitcher();
     });

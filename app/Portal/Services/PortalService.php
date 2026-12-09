@@ -8,6 +8,7 @@ use App\Models\Portal;
 use App\Models\PortalChangeLog;
 use App\Models\PortalDepartment;
 use App\Models\PortalMenu;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -27,11 +28,12 @@ class PortalService
 
     /**
      * @param array{name:string, code:string, remark?:string|null, status:string} $attributes
-     * @param array<int|string, int|string> $departmentIds
+     * @param array<int, int|string> $departmentIds
+     * @param array<int, int|string> $memberIds
      */
-    public function create(array $attributes, array $departmentIds, AdminUser $actor): Portal
+    public function create(array $attributes, array $departmentIds, AdminUser $actor, array $memberIds = []): Portal
     {
-        return DB::connection($this->connectionName())->transaction(function () use ($attributes, $departmentIds, $actor): Portal {
+        return DB::connection($this->connectionName())->transaction(function () use ($attributes, $departmentIds, $actor, $memberIds): Portal {
             $portal = Portal::create([
                 'name' => $attributes['name'],
                 'code' => $attributes['code'],
@@ -47,7 +49,7 @@ class PortalService
                 'remark' => $portal->remark,
                 'status' => $portal->status,
             ]);
-            $this->syncDepartmentGrants($portal, $departmentIds, $actor);
+            $this->syncGrants($portal, $departmentIds, $memberIds, $actor);
 
             return $portal;
         });
@@ -55,11 +57,12 @@ class PortalService
 
     /**
      * @param array{name:string, remark?:string|null, status:string} $attributes
-     * @param array<int|string, int|string> $departmentIds
+     * @param array<int, int|string> $departmentIds
+     * @param array<int, int|string>|null $memberIds
      */
-    public function update(Portal $portal, array $attributes, array $departmentIds, AdminUser $actor): Portal
+    public function update(Portal $portal, array $attributes, array $departmentIds, AdminUser $actor, ?array $memberIds = null, bool $confirmSwitch = false): Portal
     {
-        return DB::connection($this->connectionName())->transaction(function () use ($portal, $attributes, $departmentIds, $actor): Portal {
+        return DB::connection($this->connectionName())->transaction(function () use ($portal, $attributes, $departmentIds, $actor, $memberIds, $confirmSwitch): Portal {
             $portal = Portal::query()->lockForUpdate()->findOrFail($portal->getKey());
             $before = [
                 'name' => $portal->name,
@@ -92,10 +95,20 @@ class PortalService
                 ]);
             }
 
-            $this->syncDepartmentGrants($portal, $departmentIds, $actor);
+            $this->syncGrants($portal, $departmentIds, $memberIds, $actor, $confirmSwitch);
 
             return $portal;
         });
+    }
+
+    /** @param list<int> $grantedIds */
+    public function memberOptions(array $grantedIds): EloquentCollection
+    {
+        return AdminUser::query()->with('departments:id,name')
+            ->where(function (Builder $query) use ($grantedIds): void {
+                $query->where($this->activeMemberAccounts(...))->orWhereIn('id', $grantedIds);
+            })
+            ->orderBy('name')->orderBy('username')->get(['id', 'name', 'username', 'status']);
     }
 
     /**
@@ -153,19 +166,26 @@ class PortalService
                 PortalChangeLog::EVENT_DEPARTMENT_GRANTED,
                 PortalChangeLog::EVENT_DEPARTMENT_REVOKED,
                 PortalChangeLog::EVENT_DEPARTMENT_REVOKED_ON_DISSOLUTION,
+                PortalChangeLog::EVENT_MEMBER_GRANTED,
+                PortalChangeLog::EVENT_MEMBER_REVOKED,
             ])
             ->orderBy('id')
             ->get();
         $rows = collect();
 
         foreach ($logs as $log) {
-            $departmentId = (int) $log->department_id;
+            $isMember = in_array($log->event, [PortalChangeLog::EVENT_MEMBER_GRANTED, PortalChangeLog::EVENT_MEMBER_REVOKED], true);
+            $subjectType = $isMember ? 'member' : 'department';
+            $subjectId = (int) ($isMember ? $log->payload['member_id'] : $log->department_id);
 
-            if ($log->event === PortalChangeLog::EVENT_DEPARTMENT_GRANTED) {
+            if (in_array($log->event, [PortalChangeLog::EVENT_DEPARTMENT_GRANTED, PortalChangeLog::EVENT_MEMBER_GRANTED], true)) {
                 $rows->push([
-                    'department_id' => $departmentId,
-                    'department_name' => $log->department_name_snapshot,
-                    'scope' => (string) data_get($log->payload, 'scope', 'descendants'),
+                    'subject_type' => $subjectType,
+                    'subject_id' => $subjectId,
+                    'subject_name' => $isMember ? __('portal.management.member_label', [
+                        'name' => $log->payload['member_name'], 'username' => $log->payload['member_username'],
+                    ]) : $log->department_name_snapshot,
+                    'scope' => $isMember ? 'member' : (string) data_get($log->payload, 'scope', 'descendants'),
                     'granted_at' => $log->created_at,
                     'granted_by' => $log->actor_name_snapshot,
                     'revoked_at' => null,
@@ -179,7 +199,8 @@ class PortalService
             $rowIndex = $rows
                 ->keys()
                 ->reverse()
-                ->first(fn ($index) => (int) $rows[$index]['department_id'] === $departmentId
+                ->first(fn ($index) => $rows[$index]['subject_type'] === $subjectType
+                    && $rows[$index]['subject_id'] === $subjectId
                     && $rows[$index]['revoked_at'] === null);
 
             if ($rowIndex === null) {
@@ -196,6 +217,65 @@ class PortalService
         return $rows
             ->sortByDesc('granted_at')
             ->values();
+    }
+
+    private function syncGrants(Portal $portal, array $departmentIds, ?array $memberIds, AdminUser $actor, bool $confirmSwitch = false): void
+    {
+        if ($departmentIds !== [] && !empty($memberIds)) {
+            throw ValidationException::withMessages(['member_ids' => __('portal.validation.exclusive_grants')]);
+        }
+
+        if (!$portal->supportsMemberAuthorization()) {
+            if (!empty($memberIds)) {
+                throw ValidationException::withMessages(['member_ids' => __('portal.validation.member_grants_unavailable')]);
+            }
+            $this->syncDepartmentGrants($portal, $departmentIds, $actor);
+
+            return;
+        }
+
+        $existingMemberGrants = $portal->memberGrants()->lockForUpdate()->get()->keyBy('user_id');
+        if (!$confirmSwitch && (($departmentIds !== [] && $existingMemberGrants->isNotEmpty())
+            || (!empty($memberIds) && $portal->departmentGrants()->exists()))) {
+            throw ValidationException::withMessages(['confirm_authorization_switch' => __('portal.validation.confirm_authorization_switch')]);
+        }
+
+        // Older callers without a member selection may edit the portal without clearing these grants.
+        if ($memberIds === null && $departmentIds === [] && $existingMemberGrants->isNotEmpty()) {
+            return;
+        }
+
+        $this->syncDepartmentGrants($portal, $departmentIds, $actor);
+        $this->syncMemberGrants($portal, $memberIds ?? [], $existingMemberGrants, $actor);
+    }
+
+    private function activeMemberAccounts(Builder $query): Builder
+    {
+        return $query->where('status', AdminUser::STATUS_ACTIVE)
+            ->whereDoesntHave('roles', fn (Builder $role) => $role->where('slug', Department::SYSTEM_SLUG));
+    }
+
+    private function syncMemberGrants(Portal $portal, array $memberIds, EloquentCollection $existing, AdminUser $actor): void
+    {
+        $desiredIds = collect($memberIds)->map(fn ($id): int => (int) $id)->unique();
+        $newIds = $desiredIds->diff($existing->keys())->values();
+        $newMembers = $newIds->isEmpty() ? new EloquentCollection() : $this->activeMemberAccounts(AdminUser::query())
+            ->whereKey($newIds->all())->orderBy('id')->lockForUpdate()->get(['id', 'name', 'username']);
+        if ($newMembers->count() !== $newIds->count()) {
+            throw ValidationException::withMessages(['member_ids' => __('portal.validation.invalid_member')]);
+        }
+
+        foreach ($existing->toBase()->except($desiredIds->all()) as $grant) {
+            $this->record($portal, $actor, PortalChangeLog::EVENT_MEMBER_REVOKED, ['member_id' => (int) $grant->user_id]);
+            $grant->delete();
+        }
+
+        foreach ($newMembers as $member) {
+            $portal->memberGrants()->create(['user_id' => $member->getKey(), 'granted_by' => $actor->getKey()]);
+            $this->record($portal, $actor, PortalChangeLog::EVENT_MEMBER_GRANTED, [
+                'member_id' => (int) $member->getKey(), 'member_name' => $member->name, 'member_username' => $member->username,
+            ]);
+        }
     }
 
     /**

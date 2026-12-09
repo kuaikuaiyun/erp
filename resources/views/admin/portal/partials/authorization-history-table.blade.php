@@ -5,7 +5,7 @@
         <table class="table table-hover portal-history-table">
             <thead>
                 <tr>
-                    <th>{{ __('portal.history.department') }}</th>
+                    <th>{{ __('portal.history.subject') }}</th>
                     <th>{{ __('portal.history.scope') }}</th>
                     <th>{{ __('portal.history.granted_at') }}</th>
                     <th>{{ __('portal.history.granted_by') }}</th>
@@ -25,7 +25,7 @@
                             : $row['revoked_at'];
                     @endphp
                     <tr>
-                        <td>{{ $row['department_name'] }}</td>
+                        <td>{{ $row['subject_name'] }}</td>
                         <td>{{ __('portal.history.scope_'.$row['scope']) }}</td>
                         <td>{{ $grantedAt }}</td>
                         <td>{{ $row['granted_by'] }}</td>
