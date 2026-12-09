@@ -446,7 +446,7 @@ class ProductLibraryController extends Controller
             /** @var UploadedFile $shopifyFile */
             try {
                 $shopifyImports[] = [
-                    'payload' => $this->shopifyCsvImporter->parse($shopifyFile->getRealPath()),
+                    'payload' => $this->shopifyCsvImporter->parse($shopifyFile->getRealPath(), (string) $data['source_platform']),
                     'source_name' => $shopifyFile->getClientOriginalName(),
                     'landing_page_url' => trim((string) $shopifyLandingUrls[$index]),
                 ];
@@ -691,7 +691,7 @@ class ProductLibraryController extends Controller
         $file = $data['shopify_csv'];
 
         try {
-            $payload = $this->shopifyCsvImporter->parse($file->getRealPath());
+            $payload = $this->shopifyCsvImporter->parse($file->getRealPath(), (string) $product->source_platform);
         } catch (\Throwable $exception) {
             return response()->json(['message' => $exception->getMessage()], 422);
         }

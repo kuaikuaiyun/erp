@@ -11,8 +11,12 @@ use RuntimeException;
 class ShopifyProductCsvImporter
 {
     /** @return array<string, mixed> */
-    public function parse(string $path): array
+    public function parse(string $path, string $platform = 'shopify'): array
     {
+        $platform = strtolower(trim($platform)) === 'shopline' ? 'shopline' : 'shopify';
+        if ($platform === 'shopline') {
+            return $this->parseShopline($path);
+        }
         $handle = fopen($path, 'rb');
         if ($handle === false) {
             throw new RuntimeException('无法读取 CSV 文件。');
@@ -124,6 +128,139 @@ class ShopifyProductCsvImporter
             'variants' => $variants,
             'images' => $images,
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private function parseShopline(string $path): array
+    {
+        $input = fopen($path, 'rb');
+        if ($input === false) {
+            throw new RuntimeException('无法读取 CSV 文件。');
+        }
+
+        $temporary = tmpfile();
+        if ($temporary === false) {
+            fclose($input);
+            throw new RuntimeException('无法创建 CSV 临时文件。');
+        }
+
+        try {
+            $bom = fread($input, 3);
+            if ($bom !== "\xEF\xBB\xBF") rewind($input);
+
+            $firstRow = fgetcsv($input, escape: '');
+            if (! is_array($firstRow)) throw new RuntimeException('CSV 文件没有表头。');
+            $headers = $this->shoplineHeaders($firstRow);
+            $firstValues = null;
+            if (! $this->hasShoplineRequiredHeaders($headers)) {
+                $secondRow = fgetcsv($input, escape: '');
+                if (! is_array($secondRow)) throw new RuntimeException('CSV 文件没有有效表头。');
+                $secondHeaders = $this->shoplineHeaders($secondRow);
+                if (! $this->hasShoplineRequiredHeaders($secondHeaders)) {
+                    $missing = $this->missingShoplineHeader($secondHeaders);
+                    throw new RuntimeException('CSV 缺少必要字段：'.$missing.'。请使用 Shopline 后台导出的商品 CSV。');
+                }
+                $headers = $secondHeaders;
+            } else {
+                $firstValues = null;
+            }
+
+            $canonicalHeaders = [
+                'Handle', 'Title', 'Body (HTML)', 'Vendor', 'Type', 'Published',
+                'Option1 Name', 'Option1 Value', 'Option2 Name', 'Option2 Value',
+                'Option3 Name', 'Option3 Value', 'Variant SKU', 'Variant Inventory Tracker',
+                'Variant Inventory Qty', 'Variant Inventory Policy', 'Variant Fulfillment Service',
+                'Variant Price', 'Variant Requires Shipping', 'Image Src', 'Image Position',
+                'Image Alt Text', 'Status', 'Variant Image',
+            ];
+            fputcsv($temporary, $canonicalHeaders, escape: '');
+
+            $write = function (array $values) use ($temporary, $canonicalHeaders, $headers): void {
+                $row = [];
+                foreach ($canonicalHeaders as $canonical) {
+                    $index = $headers[$canonical] ?? null;
+                    $row[] = $index === null ? '' : ($values[$index] ?? '');
+                }
+                fputcsv($temporary, $row, escape: '');
+            };
+            if (is_array($firstValues)) $write($firstValues);
+            while (($values = fgetcsv($input, escape: '')) !== false) {
+                if ($values !== [null] && $values !== []) $write($values);
+            }
+
+            $meta = stream_get_meta_data($temporary);
+            $payload = $this->parse((string) $meta['uri'], 'shopify');
+            $payload['source'] = 'shopline_csv';
+            return $payload;
+        } finally {
+            fclose($input);
+            fclose($temporary);
+        }
+    }
+
+    /** @param list<mixed> $rawHeaders @return array<string, int> */
+    private function shoplineHeaders(array $rawHeaders): array
+    {
+        $available = [];
+        foreach ($rawHeaders as $index => $header) {
+            $name = trim(preg_replace('/^\x{FEFF}/u', '', (string) $header) ?? '');
+            // Shopline marks required export columns with a trailing asterisk (for example Title*).
+            $name = trim(preg_replace('/\s*\*+\s*$/u', '', $name) ?? $name);
+            $available[mb_strtolower($name)] = (int) $index;
+        }
+        $aliases = [
+            'Handle' => ['Handle', '商品标识', '商品句柄'],
+            'Title' => ['Title', '商品标题', '商品名称'],
+            'Body (HTML)' => ['Product description html', 'Body (HTML)', '商品描述', '商品详情'],
+            'Vendor' => ['Vendor', '供应商'], 'Type' => ['Product type', 'Type', '商品类型'],
+            'Published' => ['Published', '是否发布'],
+            'Variant SKU' => ['SKU', 'Variant SKU', '规格编码', '商品规格编码'],
+            'Variant Price' => ['SKU price', 'Variant Price', '规格价格', '售价'],
+            'Variant Inventory Qty' => ['SKU inventory quantity', 'Inventory quantity', 'Variant Inventory Qty', '规格库存数量', '库存数量'],
+            'Variant Inventory Tracker' => ['Inventory tracker', 'Variant Inventory Tracker', '库存跟踪'],
+            'Variant Inventory Policy' => ['Continue selling when out of stock', 'Variant Inventory Policy', '缺货时继续销售'],
+            'Variant Fulfillment Service' => ['Variant Fulfillment Service'],
+            'Variant Requires Shipping' => ['Requires shipping', 'Variant Requires Shipping'],
+            'Image Src' => ['Master image', 'Image Src', '主图', '商品主图'],
+            'Image Position' => ['Image position', 'Image Position', '图片位置'],
+            'Image Alt Text' => ['Image alt text', 'Image Alt Text', '图片替代文本'],
+            'Status' => ['Status', '商品状态', '状态'],
+            'Variant Image' => ['Variant image', 'Variant Image', 'Image', '规格图片'],
+        ];
+        for ($index = 1; $index <= 5; $index++) {
+            $aliases['Option'.$index.' Name'] = ['Option'.$index.' name', 'Option'.$index.' Name', '选项'.$index.'名称'];
+            $aliases['Option'.$index.' Value'] = ['Option'.$index.' value', 'Option'.$index.' Value', '选项'.$index.'值'];
+        }
+        $headers = [];
+        foreach ($aliases as $canonical => $names) {
+            foreach ($names as $name) {
+                $key = mb_strtolower($name);
+                if (array_key_exists($key, $available)) {
+                    $headers[$canonical] = $available[$key];
+                    break;
+                }
+            }
+        }
+        return $headers;
+    }
+
+    /** @param array<string, int> $headers */
+    private function hasShoplineRequiredHeaders(array $headers): bool
+    {
+        return $this->missingShoplineHeader($headers) === '';
+    }
+
+    /** @param array<string, int> $headers */
+    private function missingShoplineHeader(array $headers): string
+    {
+        foreach (['Handle', 'Title', 'Variant SKU', 'Variant Price', 'Image Src'] as $header) {
+            if (! array_key_exists($header, $headers)) {
+                return match ($header) {
+                    'Variant SKU' => 'SKU', 'Variant Price' => 'SKU price', 'Image Src' => 'Master image', default => $header,
+                };
+            }
+        }
+        return '';
     }
 
     /** @param array<string, mixed> $payload */

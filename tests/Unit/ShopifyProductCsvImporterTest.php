@@ -7,6 +7,49 @@ use PHPUnit\Framework\TestCase;
 
 class ShopifyProductCsvImporterTest extends TestCase
 {
+    public function test_it_parses_shopline_csv_with_chinese_headers(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'shopline-product-');
+        $csv = <<<'CSV'
+"商品标识","商品标题","规格编码","规格价格","主图","选项1名称","选项1值","商品描述","供应商","商品状态"
+"storage-bag","收纳袋","bag-blue","12.90","https://cdn.example.com/bag.jpg","颜色","蓝色","<p>Bag</p>","Vendor","active"
+CSV;
+        file_put_contents($path, "\xEF\xBB\xBF".$csv);
+
+        try {
+            $payload = (new ShopifyProductCsvImporter)->parse($path, 'shopline');
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame('shopline_csv', $payload['source']);
+        $this->assertSame('收纳袋', $payload['title']);
+        $this->assertSame('bag-blue', $payload['variants'][0]['sku']);
+    }
+
+    public function test_it_parses_shopline_csv_with_description_and_field_header_rows(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'shopline-product-');
+        $csv = <<<'CSV'
+"商品标识","商品标题","规格编码","规格价格","主图"
+"Handle","Title*","SKU","SKU price","Master image","Option1 name","Option1 value","Product description html","Vendor","Status"
+"storage-bag","Storage Bag","bag-blue","12.90","https://cdn.example.com/bag.jpg","Color","Blue","<p>Bag</p>","Vendor","active"
+CSV;
+        file_put_contents($path, "\xEF\xBB\xBF".$csv);
+
+        try {
+            $payload = (new ShopifyProductCsvImporter)->parse($path, 'shopline');
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame('shopline_csv', $payload['source']);
+        $this->assertSame('storage-bag', $payload['handle']);
+        $this->assertSame('bag-blue', $payload['variants'][0]['sku']);
+        $this->assertSame(12.9, $payload['variants'][0]['price']);
+        $this->assertSame('https://cdn.example.com/bag.jpg', $payload['images'][0]['url']);
+    }
+
     public function test_it_parses_shopify_csv_product_variants_images_and_multiline_html(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'shopify-product-');
