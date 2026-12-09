@@ -103,7 +103,7 @@
 
 @push('scripts')
     <script>window.ErpAikaipinProductLibraryConfig = @json($clientConfig);</script>
-    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261209-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261209-2"></script>
 @endpush
 
 @section('content')
@@ -459,6 +459,7 @@
                                         </form>
                                         <button class="flt-row-action" type="button" data-aikaipin-action="shopify-import"
                                             data-aikaipin-product-id="{{ $product->getKey() }}" data-aikaipin-product-code="{{ $product->product_code }}"
+                                            data-aikaipin-source-platform="{{ $product->source_platform }}"
                                             data-aikaipin-product-name="{{ $productName }}" data-aikaipin-landing-page-url="{{ $product->landing_page_url }}"
                                             title="新增产品页资料" aria-label="新增产品页资料">
                                             <i class="fa fa-file-excel-o" aria-hidden="true"></i> 新增资料
@@ -682,7 +683,7 @@
                     <section class="aikaipin-upload-section aikaipin-shopify-edit-section" hidden data-aikaipin-shopify-edit-section>
                         <header class="aikaipin-upload-section-heading">
                             <span class="aikaipin-upload-section-number"><i class="fa fa-shopping-bag"></i></span>
-                            <h5>已导入的 Shopify 商品资料</h5>
+                            <h5 data-aikaipin-imported-product-heading>已导入的 Shopify 商品资料</h5>
                         </header>
                         <div class="aikaipin-upload-section-body" data-aikaipin-shopify-edit-content></div>
                     </section>
@@ -927,8 +928,8 @@
                         <label class="aikaipin-shopify-import-dropzone">
                             <input type="file" accept=".csv,text/csv" data-aikaipin-shopify-import-file>
                             <i class="fa fa-cloud-upload"></i>
-                            <strong>点击选择 Shopify 商品 CSV</strong>
-                            <small>系统会先校验并预览，确认后保存为新的产品页；文件不超过 20 MB</small>
+                            <strong data-aikaipin-import-file-label>点击选择 Shopify 商品 CSV</strong>
+                            <small data-aikaipin-import-file-hint>请选择从 Shopify 后台导出的商品 CSV；系统会先校验并预览，确认后保存为新的产品页；文件不超过 20 MB</small>
                         </label>
                         <div class="aikaipin-shopify-import-file-name" hidden data-aikaipin-shopify-import-file-name></div>
                         <div class="aikaipin-shopify-import-preview" data-aikaipin-shopify-import-preview></div>

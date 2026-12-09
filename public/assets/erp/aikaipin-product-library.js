@@ -78,12 +78,15 @@
     var uploadTitle = document.querySelector('[data-aikaipin-upload-title]');
     var shopifyEditSection = document.querySelector('[data-aikaipin-shopify-edit-section]');
     var shopifyEditContent = document.querySelector('[data-aikaipin-shopify-edit-content]');
+    var importedProductHeading = document.querySelector('[data-aikaipin-imported-product-heading]');
     var shopifyImportModal = document.getElementById('aikaipin-shopify-import-modal');
     var shopifyImportProduct = document.querySelector('[data-aikaipin-shopify-import-product]');
     var shopifyImportFile = document.querySelector('[data-aikaipin-shopify-import-file]');
     var shopifyImportPageName = document.querySelector('[data-aikaipin-shopify-page-name]');
     var shopifyImportLandingPageUrl = document.querySelector('[data-aikaipin-shopify-landing-page-url]');
     var shopifyImportFileName = document.querySelector('[data-aikaipin-shopify-import-file-name]');
+    var shopifyImportFileLabel = document.querySelector('[data-aikaipin-import-file-label]');
+    var shopifyImportFileHint = document.querySelector('[data-aikaipin-import-file-hint]');
     var shopifyImportPreview = document.querySelector('[data-aikaipin-shopify-import-preview]');
     var shopifyImportPreviewButton = document.querySelector('[data-aikaipin-shopify-import-preview-button]');
     var shopifyImportConfirm = document.querySelector('[data-aikaipin-shopify-import-confirm]');
@@ -1300,8 +1303,9 @@
     }
 
     function shopifySummaryGrid(data) {
+        var platformLabel = editingProductPayload && String(editingProductPayload.source_platform || '').toLowerCase() === 'shopline' ? 'Shopline' : 'Shopify';
         var items = [
-            ['Shopify 标题', data.title || '—'], ['Handle', data.handle || '—'],
+            [platformLabel + ' 标题', data.title || '—'], ['Handle', data.handle || '—'],
             ['供应商', data.vendor || '—'], ['商品类型', data.product_type || '—'],
             ['状态', data.status || '—'], ['来源文件', data.source_file || '—'],
             ['导入时间', data.imported_at || '—'], ['商品描述', String(data.description_length || 0) + ' 字'],
@@ -1359,6 +1363,7 @@
         button.setAttribute('data-aikaipin-product-id', String(editingProductId));
         button.setAttribute('data-aikaipin-product-name', editingProductPayload.name || '');
         button.setAttribute('data-aikaipin-product-code', editingProductPayload.product_code || '');
+        button.setAttribute('data-aikaipin-source-platform', editingProductPayload.source_platform || 'shopify');
         button.setAttribute('data-aikaipin-landing-page-url', '');
         if (uploadModal && window.jQuery) window.jQuery(uploadModal).modal('hide');
         window.setTimeout(function () { openShopifyImport(button); }, 220);
@@ -1396,6 +1401,8 @@
 
     function renderShopifyEditData(data, pages) {
         if (!shopifyEditSection || !shopifyEditContent) return;
+        var platformLabel = editingProductPayload && String(editingProductPayload.source_platform || '').toLowerCase() === 'shopline' ? 'Shopline' : 'Shopify';
+        if (importedProductHeading) importedProductHeading.textContent = '已导入的 ' + platformLabel + ' 商品资料';
         var productPages = Array.isArray(pages) ? pages : [];
         shopifyEditSection.hidden = !editingProductId && !data && !productPages.length;
         if (productPages.length) {
@@ -1431,6 +1438,10 @@
     function openShopifyImport(button) {
         resetShopifyImport();
         importingProductId = Number(button.getAttribute('data-aikaipin-product-id'));
+        var sourcePlatform = String(button.getAttribute('data-aikaipin-source-platform') || '').trim().toLowerCase();
+        var platformLabel = sourcePlatform === 'shopline' ? 'Shopline' : 'Shopify';
+        if (shopifyImportFileLabel) shopifyImportFileLabel.textContent = '点击选择 ' + platformLabel + ' 商品 CSV';
+        if (shopifyImportFileHint) shopifyImportFileHint.textContent = '请选择从 ' + platformLabel + ' 后台导出的商品 CSV；系统会先校验并预览，确认后保存为新的产品页；文件不超过 20 MB';
         if (shopifyImportLandingPageUrl) shopifyImportLandingPageUrl.value = button.getAttribute('data-aikaipin-landing-page-url') || '';
         if (shopifyImportProduct) {
             shopifyImportProduct.innerHTML = '<strong>' + escapeHtml(button.getAttribute('data-aikaipin-product-name')) + '</strong><span>' +
