@@ -32,7 +32,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ $origin }}/css/frontend-list-template.css?v=20261123-19">
 <link rel="stylesheet" href="{{ $origin }}/assets/erp/logistics.css?v=20261109-1">
-<link rel="stylesheet" href="{{ $origin }}/assets/erp/credit-card-analysis.css?v=20261203-1">
+<link rel="stylesheet" href="{{ $origin }}/assets/erp/credit-card-analysis.css?v=20261209-1">
 <link rel="stylesheet" href="{{ $origin }}/assets/erp/logistics-horizontal-slider.css?v=1">
 @endpush
 
@@ -95,28 +95,75 @@
                     @endphp
                     <tr data-logistics-handling-row="{{ $record->id }}" class="{{ $record->first_handled_at ? 'ca-record-handled' : '' }}">
                         <td class="ca-dispute-select-cell"><input class="ca-record-check" type="checkbox" value="{{ $record->id }}" aria-label="{{ $t('select_record',['reference'=>$reference]) }}"></td>
-                        <td><div class="ca-block"><b>{{ $t('fields.store_id') }}：</b>{{ $text($order?->store_name) }}<br><b>{{ $t('fields.collection_account') }}：</b>{{ $text($order?->collection_account) }}<br>@foreach(['refund_reference','bill_number'] as $key)<b>{{ $t('fields.'.$key) }}：</b><span class="ca-mono">{{ $text($record->$key) }}</span>@if(filled($record->$key))<button class="ca-copy-button" type="button" data-copy-value="{{ $record->$key }}" title="{{ $t('copy') }}" aria-label="{{ $t('copy').' '.$t('fields.'.$key) }}"><i class="fa fa-copy"></i></button>@endif<br>@endforeach</div></td>
-                        <td><div class="ca-block">
-                            <b>{{ $t('fields.customer_email') }}：</b>{{ $text($order?->buyer_email) }}
-                            @if(filled($order?->buyer_email))
-                                <button class="ca-copy-button" type="button" data-copy-value="{{ trim($order->buyer_email) }}" title="{{ __('logistics.common.copy_customer_email') }}" aria-label="{{ __('logistics.common.copy_customer_email') }}"><i class="fa fa-copy" aria-hidden="true"></i></button>
-                            @endif
-                            <br><b>{{ $t('fields.shopify_order_number') }}：</b>{{ $text($order?->shopify_order_number) }}
-                            <br><b>{{ $t('fields.date') }}：</b>{{ $date($record->occurred_at) }}
-                            <br><b>{{ $t('fields.order_date') }}：</b>{{ $date($order?->order_created_at) }}
-                            <br><b>{{ $t('fields.matched') }}：</b>{{ $order ? $t('matched') : $t('unmatched') }}
-                        </div></td>
-                        <td><div class="ca-block"><b>{{ $t('fields.refund_amount') }}：</b>{{ $money($record->refund_amount_usd) }}<br><b>{{ $t('fields.order_amount') }}：</b>{{ $money($order?->paid_amount_usd) }}</div></td>
-                        <td><div class="ca-block"><b>{{ $t('fields.subscription_type') }}：</b>{{ $text($order?->subscription_type) }}<br><b>{{ $t('fields.post_upsell') }}：</b>{{ $order ? $flag($order->is_add_on === '已加购') : $t('unmatched') }}<br><b>{{ $t('fields.repurchase') }}：</b>{{ $order ? $flag(filled($order->subscription_origin_order_id)) : $t('unmatched') }}<br><b>{{ $t('fields.subscription_cancelled') }}：</b><span class="ca-manual">{{ $flag($record->subscription_cancelled) }}</span><br><b>{{ $t('fields.add_on_cancelled') }}：</b><span class="ca-manual">{{ $flag($record->add_on_cancelled) }}</span></div></td>
-                        <td><div class="ca-block"><b>{{ $t('fields.category') }}：</b><span class="ca-category ca-category-{{ $category }}">{{ $categories[$category] }}</span><br><b>{{ $t('fields.reason') }}：</b>{{ $text($record->refund_reason) }}<br><b>{{ $t('fields.imported_at') }}：</b>{{ $date($record->last_imported_at) }}<br><b>{{ $t('fields.imported_by') }}：</b>{{ $text($record->imported_by_name) }}</div></td>
-                        <td><div class="ca-block">
-                            <b>{{ $t('current_logistics') }}：</b>{{ $text($order?->logistics_status) }}
-                            @include('portals.logistics.orders.partials.manual-delivery-label', ['order' => $order])
-                            <br><b>{{ $t('fields.shipped') }}：</b>{{ $order ? $flag($shipped) : $t('unmatched') }}
-                            <br><b>{{ $t('fields.tracking_number') }}：</b><span class="ca-mono">{{ $text($order?->tracking_number) }}</span>
-                        </div></td>
-                        <td><div class="ca-block ca-product-block"><b>{{ $t('fields.tongtu_order_number') }}：</b>{{ $text($order?->tongtu_order_number) }}<br><b>{{ $t('fields.sku') }}：</b>{{ $text($items->pluck('tongtu_sku')->filter()->unique()->implode(' | ')) }}<br><b>{{ $t('fields.product_name') }}：</b>{{ $text($items->map(fn ($item) => $item->tongtu_product_name ?: $item->product_title)->filter()->unique()->implode(' | ')) }}</div></td>
-                        <td><div class="ca-block"><b>{{ $t('fields.handled') }}：</b>{{ $record->first_handled_at ? $t('handled') : $t('unhandled') }}<br><b>{{ $t('fields.first_handled_at') }}：</b>{{ $date($record->first_handled_at) }}<br><b>{{ $t('fields.first_handled_by') }}：</b>{{ $text($record->first_handled_by_name) }}<hr><b>{{ $t('fields.latest_note') }}：</b><div class="ca-latest-note">{{ $text($latestNote) }}</div>@if($record->operations->isNotEmpty())<button class="ca-operation-history-link" type="button" data-toggle="modal" data-target="#ca-history-{{ $record->id }}">{{ $t('history') }} ({{ $record->operations->count() }})</button>@endif</div></td>
+                        <td><dl class="ca-block">
+                            <dt>{{ $t('fields.store_id') }}：</dt><dd>{{ $text($order?->store_name) }}</dd>
+                            <dt>{{ $t('fields.collection_account') }}：</dt><dd>{{ $text($order?->collection_account) }}</dd>
+                            @foreach(['refund_reference','bill_number'] as $key)
+                                <dt>{{ $t('fields.'.$key) }}：</dt>
+                                <dd><span class="ca-copyable-value">
+                                    <span class="ca-mono">{{ $text($record->$key) }}</span>
+                                    @if(filled($record->$key))
+                                        <button class="ca-copy-button" type="button" data-copy-value="{{ $record->$key }}" title="{{ $t('copy') }}" aria-label="{{ $t('copy').' '.$t('fields.'.$key) }}"><i class="fa fa-copy"></i></button>
+                                    @endif
+                                </span></dd>
+                            @endforeach
+                        </dl></td>
+                        <td><dl class="ca-block">
+                            <dt>{{ $t('fields.customer_email') }}：</dt>
+                            <dd><span class="ca-copyable-value">
+                                <span>{{ $text($order?->buyer_email) }}</span>
+                                @if(filled($order?->buyer_email))
+                                    <button class="ca-copy-button" type="button" data-copy-value="{{ trim($order->buyer_email) }}" title="{{ __('logistics.common.copy_customer_email') }}" aria-label="{{ __('logistics.common.copy_customer_email') }}"><i class="fa fa-copy" aria-hidden="true"></i></button>
+                                @endif
+                            </span></dd>
+                            <dt>{{ $t('fields.shopify_order_number') }}：</dt><dd>{{ $text($order?->shopify_order_number) }}</dd>
+                            <dt>{{ $t('fields.date') }}：</dt><dd>{{ $date($record->occurred_at) }}</dd>
+                            <dt>{{ $t('fields.order_date') }}：</dt><dd>{{ $date($order?->order_created_at) }}</dd>
+                            <dt>{{ $t('fields.matched') }}：</dt><dd>{{ $order ? $t('matched') : $t('unmatched') }}</dd>
+                        </dl></td>
+                        <td><dl class="ca-block">
+                            <dt>{{ $t('fields.refund_amount') }}：</dt><dd>{{ $money($record->refund_amount_usd) }}</dd>
+                            <dt>{{ $t('fields.order_amount') }}：</dt><dd>{{ $money($order?->paid_amount_usd) }}</dd>
+                        </dl></td>
+                        <td><dl class="ca-block">
+                            <dt>{{ $t('fields.subscription_type') }}：</dt><dd>{{ $text($order?->subscription_type) }}</dd>
+                            <dt>{{ $t('fields.post_upsell') }}：</dt><dd>{{ $order ? $flag($order->is_add_on === '已加购') : $t('unmatched') }}</dd>
+                            <dt>{{ $t('fields.repurchase') }}：</dt><dd>{{ $order ? $flag(filled($order->subscription_origin_order_id)) : $t('unmatched') }}</dd>
+                            <dt>{{ $t('fields.subscription_cancelled') }}：</dt><dd class="ca-manual">{{ $flag($record->subscription_cancelled) }}</dd>
+                            <dt>{{ $t('fields.add_on_cancelled') }}：</dt><dd class="ca-manual">{{ $flag($record->add_on_cancelled) }}</dd>
+                        </dl></td>
+                        <td><dl class="ca-block">
+                            <dt>{{ $t('fields.category') }}：</dt><dd><span class="ca-category ca-category-{{ $category }}">{{ $categories[$category] }}</span></dd>
+                            <dt>{{ $t('fields.reason') }}：</dt><dd>{{ $text($record->refund_reason) }}</dd>
+                            <dt>{{ $t('fields.imported_at') }}：</dt><dd>{{ $date($record->last_imported_at) }}</dd>
+                            <dt>{{ $t('fields.imported_by') }}：</dt><dd>{{ $text($record->imported_by_name) }}</dd>
+                        </dl></td>
+                        <td><dl class="ca-block">
+                            <dt>{{ $t('current_logistics') }}：</dt>
+                            <dd>
+                                {{ $text($order?->logistics_status) }}
+                                @include('portals.logistics.orders.partials.manual-delivery-label', ['order' => $order])
+                            </dd>
+                            <dt>{{ $t('fields.shipped') }}：</dt><dd>{{ $order ? $flag($shipped) : $t('unmatched') }}</dd>
+                            <dt>{{ $t('fields.tracking_number') }}：</dt><dd><span class="ca-mono">{{ $text($order?->tracking_number) }}</span></dd>
+                        </dl></td>
+                        <td><dl class="ca-block ca-product-block">
+                            <dt>{{ $t('fields.tongtu_order_number') }}：</dt><dd>{{ $text($order?->tongtu_order_number) }}</dd>
+                            <dt>{{ $t('fields.sku') }}：</dt><dd>{{ $text($items->pluck('tongtu_sku')->filter()->unique()->implode(' | ')) }}</dd>
+                            <dt>{{ $t('fields.product_name') }}：</dt><dd>{{ $text($items->map(fn ($item) => $item->tongtu_product_name ?: $item->product_title)->filter()->unique()->implode(' | ')) }}</dd>
+                        </dl></td>
+                        <td><dl class="ca-block">
+                            <dt>{{ $t('fields.handled') }}：</dt><dd>{{ $record->first_handled_at ? $t('handled') : $t('unhandled') }}</dd>
+                            <dt>{{ $t('fields.first_handled_at') }}：</dt><dd>{{ $date($record->first_handled_at) }}</dd>
+                            <dt>{{ $t('fields.first_handled_by') }}：</dt><dd>{{ $text($record->first_handled_by_name) }}</dd>
+                            <dt class="ca-note-field">{{ $t('fields.latest_note') }}：</dt>
+                            <dd class="ca-note-field">
+                                <div class="ca-latest-note">{{ $text($latestNote) }}</div>
+                                @if($record->operations->isNotEmpty())
+                                    <button class="ca-operation-history-link" type="button" data-toggle="modal" data-target="#ca-history-{{ $record->id }}">{{ $t('history') }} ({{ $record->operations->count() }})</button>
+                                @endif
+                            </dd>
+                        </dl></td>
                         <td><button class="btn btn-primary btn-sm" type="button" data-toggle="modal" data-target="#ca-handle-{{ $record->id }}" data-logistics-handling-open><i class="fa fa-pencil"></i> {{ $t('handle') }}</button></td>
                     </tr>
                 @empty<tr><td colspan="10" class="text-center ca-empty">{{ $t('empty') }}</td></tr>@endforelse</tbody>

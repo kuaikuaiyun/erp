@@ -14,12 +14,29 @@
 .credit-card-analysis-table tbody tr.ca-record-handled > td:last-child { background: #a7e9bb !important; }
 .credit-card-analysis-table.table-hover tbody tr.ca-record-handled:hover > td { background: #92dfaa !important; }
 .credit-card-analysis-table.table-hover tbody tr.ca-record-handled:hover > td:last-child { background: #92dfaa !important; }
-.ca-block { color: #526f8b; font-size: 13px; line-height: 21px; white-space: nowrap; }
-.ca-block b { color: #365875; font-size: 13px; font-weight: 800; white-space: nowrap; }
-.ca-block hr { margin: 5px 0 4px; border-top: 1px dashed #dce5ee; }
+.ca-block {
+    display: grid;
+    grid-template-columns: var(--ca-label-width, 6.5em) minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: baseline;
+    margin: 0;
+    color: #526f8b;
+    font-size: 13px;
+    line-height: 21px;
+    text-align: left;
+    white-space: normal;
+}
+.ca-block dt { color: #365875; font-weight: 800; }
+.ca-block dt, .ca-block dd { line-height: inherit; }
+.ca-block dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.ca-block .ca-note-field { align-self: stretch; margin-top: 4px; padding-top: 4px; border-top: 1px dashed #dce5ee; }
 .ca-mono { color: #2f73ae; font-family: SFMono-Regular, Consolas, 'Liberation Mono', monospace; font-size: 12px; white-space: nowrap; overflow-wrap: normal; }
 .ca-copy-button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 4px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #5584a9; font-size: 12px; vertical-align: middle; }
 .ca-copy-button:hover, .ca-copy-button:focus { background: #dcebf6; color: #1f6c9f; outline: 0; }
+.ca-block .ca-mono { white-space: normal; overflow-wrap: anywhere; }
+.ca-copyable-value { display: inline-flex; align-items: flex-start; gap: 4px; max-width: 100%; vertical-align: top; }
+.ca-copyable-value > span { min-width: 0; }
+.ca-copyable-value .ca-copy-button { flex: 0 0 auto; margin-left: 0; }
 .ca-manual { color: #b16c18; font-weight: 800; }
 .ca-latest-note { margin-top: 3px; color: #526f8b; line-height: 1.58; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ca-operation-history-link { display: block; margin: 4px 0 0; padding: 0; border: 0; background: transparent; color: #6b8298; font-size: 11px; line-height: 16px; text-align: left; }
@@ -60,9 +77,9 @@
 .credit-card-analysis-scroll::-webkit-scrollbar-thumb { border: 3px solid #e7edf3; border-radius: 9px; background: #71869d; }
 .credit-card-analysis-scroll::-webkit-scrollbar-thumb:hover { background: #536c86; }
 
-.credit-card-analysis-table td:nth-child(2) { min-width: 270px; width: 270px; }
-.credit-card-analysis-table td:nth-child(3) { min-width: 260px; width: 260px; }
-.credit-card-analysis-table td:nth-child(4) { min-width: 210px; width: 210px; white-space: nowrap; }
+.credit-card-analysis-table td:nth-child(2) { min-width: 290px; width: 290px; }
+.credit-card-analysis-table td:nth-child(3) { min-width: 320px; width: 320px; --ca-label-width: 7em; }
+.credit-card-analysis-table td:nth-child(4) { min-width: 210px; width: 210px; --ca-label-width: 8.5em; }
 .credit-card-analysis-table td:nth-child(5) { min-width: 260px; width: 260px; }
 .credit-card-analysis-table td:nth-child(6) { min-width: 260px; width: 260px; }
 .credit-card-analysis-table td:nth-child(7) { min-width: 240px; width: 240px; }

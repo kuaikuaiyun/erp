@@ -38,6 +38,9 @@
 .pd-mono { color: #2f73ae; font-family: SFMono-Regular, Consolas, 'Liberation Mono', monospace; font-size: 12px; }
 .pd-copy-button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 4px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #5584a9; font-size: 12px; vertical-align: middle; }
 .pd-copy-button:hover, .pd-copy-button:focus { background: #dcebf6; color: #1f6c9f; outline: 0; }
+.pd-copyable-email { display: inline-flex; align-items: flex-start; gap: 4px; max-width: 100%; vertical-align: top; }
+.pd-copyable-email > span { min-width: 0; }
+.pd-copyable-email .pd-copy-button { flex: 0 0 auto; margin-left: 0; }
 .pd-manual { color: #b16c18; font-weight: 800; }
 .pd-latest-note { line-height: 1.58; white-space: pre-wrap; }
 .paypal-dispute-table td.pd-customer-message-cell {

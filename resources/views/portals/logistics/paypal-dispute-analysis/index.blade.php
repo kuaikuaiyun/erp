@@ -63,7 +63,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ $origin }}/css/frontend-list-template.css?v=20261123-19">
     <link rel="stylesheet" href="{{ $origin }}/assets/erp/logistics.css?v=20261109-1">
-    <link rel="stylesheet" href="{{ $origin }}/assets/erp/paypal-dispute-analysis.css?v=20261203-3">
+    <link rel="stylesheet" href="{{ $origin }}/assets/erp/paypal-dispute-analysis.css?v=20261209-1">
     <link rel="stylesheet" href="{{ $origin }}/assets/erp/logistics-horizontal-slider.css?v=1">
 @endpush
 
@@ -162,10 +162,12 @@
                             <td><dl class="pd-block">
                                 <dt>{{ $fields['customer_email'] }}</dt>
                                 <dd>
-                                    {{ $text($order?->buyer_email ?: $unmatched) }}
-                                    @if(filled($order?->buyer_email))
-                                        <button class="pd-copy-button" type="button" data-copy-value="{{ trim($order->buyer_email) }}" title="{{ __('logistics.common.copy_customer_email') }}" aria-label="{{ __('logistics.common.copy_customer_email') }}"><i class="fa fa-copy" aria-hidden="true"></i></button>
-                                    @endif
+                                    <span class="pd-copyable-email">
+                                        <span>{{ $text($order?->buyer_email ?: $unmatched) }}</span>
+                                        @if(filled($order?->buyer_email))
+                                            <button class="pd-copy-button" type="button" data-copy-value="{{ trim($order->buyer_email) }}" title="{{ __('logistics.common.copy_customer_email') }}" aria-label="{{ __('logistics.common.copy_customer_email') }}"><i class="fa fa-copy" aria-hidden="true"></i></button>
+                                        @endif
+                                    </span>
                                 </dd>
                                 <dt>{{ $fields['dispute_date'] }}</dt><dd>{{ $date($dispute->dispute_created_at) ?: $notAvailable }}</dd>
                                 <dt>{{ $fields['order_date'] }}</dt><dd>{{ $date($order?->order_created_at) ?: $unmatched }}</dd>
