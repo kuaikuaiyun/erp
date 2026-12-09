@@ -2958,11 +2958,17 @@ HTML;
         $creatorId = trim((string) $request->query('creator_id', ''));
         $createdDate = trim((string) $request->query('created_date', ''));
         $createdMonth = trim((string) $request->query('created_month', ''));
+        $source = $request->has('source')
+            ? trim((string) $request->query('source', ''))
+            : 'shopify';
+        if (! in_array($source, ['', 'shopify', 'shopline'], true)) {
+            $source = 'shopify';
+        }
 
         return [
             'keyword' => trim((string) $request->query('keyword', '')),
             'category' => trim((string) $request->query('category', '')),
-            'source' => trim((string) $request->query('source', '')),
+            'source' => $source,
             'type' => trim((string) $request->query('type', '')),
             'creator_id' => ctype_digit($creatorId) && (int) $creatorId > 0 ? $creatorId : '',
             'created_date' => $this->normalizeCalendarFilter($createdDate, 'Y-m-d'),
