@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Portals\Uppay;
+
+use App\Portal\Http\Controllers\PortalEntryController;
+use App\Services\DepartmentAuthorizationService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
+
+final class ProductAnalysisController
+{
+    public const PERMISSION = 'portal.uppay.product_analysis';
+
+    public function __construct(
+        private readonly PortalEntryController $entry,
+        private readonly DepartmentAuthorizationService $authorization,
+        private readonly ProductAnalysisStore $store,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        $context = $this->entry->portalContext($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+        abort_unless($context['portal']->code === 'uppay', 404);
+        $user = $context['user'];
+        abort_unless($user->isAdministrator()
+            || $this->authorization->hasPermissionForPortal($user, $context['portal'], self::PERMISSION), 403);
+
+        $filters = Validator::make($request->query(), [
+            'q' => 'nullable|string|max:120',
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
+            'sort' => ['nullable', Rule::in(['order_count', 'dispute_count', 'dispute_rate'])],
+            'per_page' => ['nullable', 'integer', Rule::in([20, 50, 100])],
+        ], __('uppay_products.validation'))->validate();
+
+        return response()->view('portals.uppay.product-analysis', $context + [
+            'filters' => $filters,
+            'products' => $this->store->products($filters),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function preview(Request $request): Response
+    {
+        $this->importer($request);
+        [$numbers, $duplicates] = $this->numbers($request);
+        $matches = $this->store->matches($numbers);
+        $lines = array_map(fn (string $number) => [
+            'number' => $number,
+            'matches' => $matches->get($number, collect())->map(fn (object $order) => [
+                'id' => (string) $order->id,
+                'store' => $order->shop_name ?: $order->domain,
+                'domain' => $order->domain,
+                'platform' => $order->source_platform,
+                'paid_at' => $order->paid_at_utc,
+                'registered' => $order->dispute_id !== null,
+            ])->values(),
+        ], $numbers);
+
+        return response()->json(compact('lines', 'duplicates'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function import(Request $request): Response
+    {
+        $userId = $this->importer($request);
+        [$numbers] = $this->numbers($request);
+        $data = $request->validate([
+            'orders' => 'required|array|min:1|max:200',
+            'orders.*' => 'required|integer|min:1|distinct',
+        ], __('uppay_products.validation'));
+        $matches = $this->store->matches($numbers);
+        $orders = [];
+        foreach ($data['orders'] as $line => $id) {
+            $number = $numbers[$line] ?? null;
+            $order = $number === null ? null : $matches->get($number, collect())
+                ->first(fn (object $candidate) => (string) $candidate->id === (string) $id);
+            if (! $order) {
+                throw ValidationException::withMessages(['orders' => __('uppay_products.changed')]);
+            }
+            $orders[] = $order;
+        }
+        $added = $this->store->record($orders, $userId);
+
+        return response()->json([
+            'message' => __('uppay_products.import_done', ['added' => $added, 'skipped' => count($orders) - $added]),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function importer(Request $request): int
+    {
+        $context = $this->entry->portalContext($request);
+        abort_if($context instanceof Response, 403);
+        abort_unless($context['portal']->code === 'uppay', 404);
+        abort_unless($context['user']->isAdministrator(), 403);
+
+        return (int) $context['user']->getKey();
+    }
+
+    private function numbers(Request $request): array
+    {
+        $data = $request->validate(['numbers' => 'required|string|max:25000'], __('uppay_products.validation'));
+        $lines = array_values(array_filter(array_map(
+            ProductAnalysisStore::orderNumber(...), preg_split('/\R/u', $data['numbers']) ?: [],
+        ), fn (string $line) => $line !== ''));
+        if ($lines === [] || count($lines) > 200 || collect($lines)->contains(fn (string $line) => mb_strlen($line) > 100)) {
+            throw ValidationException::withMessages(['numbers' => __('uppay_products.number_limits')]);
+        }
+        $numbers = array_values(array_unique($lines));
+
+        return [$numbers, count($lines) - count($numbers)];
+    }
+}

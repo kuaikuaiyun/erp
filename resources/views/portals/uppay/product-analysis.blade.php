@@ -1,0 +1,143 @@
+@extends('portal.layout')
+@section('page_title', __('uppay_products.title'))
+
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v={{ substr(hash_file('sha256', public_path('css/frontend-list-template.css')), 0, 12) }}">
+    <link rel="stylesheet" href="{{ asset('assets/erp/uppay-product-analysis.css') }}?v={{ substr(hash_file('sha256', public_path('assets/erp/uppay-product-analysis.css')), 0, 12) }}">
+@endpush
+
+@push('scripts')
+    <script defer src="{{ asset('assets/erp/uppay-product-analysis.js') }}?v={{ substr(hash_file('sha256', public_path('assets/erp/uppay-product-analysis.js')), 0, 12) }}"></script>
+@endpush
+
+@section('content')
+    <section class="content-header"><h1>{{ __('uppay_products.title') }}</h1></section>
+    <section class="content flt uppay-products" data-uppay-products>
+        <form class="flt-card flt-filters" method="get" action="{{ route('uppay.product-analysis.index') }}" data-loading="region" data-loading-target="#uppay-product-records">
+            <input type="hidden" name="per_page" value="{{ $products->perPage() }}">
+            <div class="flt-filter-grid">
+                <label>{{ __('uppay_products.keyword') }}
+                    <input type="search" name="q" maxlength="120" placeholder="{{ __('uppay_products.keyword_hint') }}" value="{{ $filters['q'] ?? '' }}">
+                </label>
+                <div class="flt-time-range">
+                    <label>{{ __('uppay_products.from') }}<input type="date" name="from" value="{{ $filters['from'] ?? '' }}"></label>
+                    <label>{{ __('uppay_products.to') }}<input type="date" name="to" value="{{ $filters['to'] ?? '' }}"></label>
+                </div>
+                <label>{{ __('uppay_products.sort') }}
+                    <select name="sort">
+                        @foreach(['order_count', 'dispute_count', 'dispute_rate'] as $sort)
+                            <option value="{{ $sort }}" @selected(($filters['sort'] ?? 'order_count') === $sort)>{{ __('uppay_products.'.$sort) }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            </div>
+            <div class="flt-filter-actions">
+                <button class="flt-btn flt-primary" type="submit"><i class="fa fa-search" aria-hidden="true"></i> {{ __('uppay_products.query') }}</button>
+                <a class="flt-btn" href="{{ route('uppay.product-analysis.index') }}">{{ __('uppay_products.reset') }}</a>
+            </div>
+        </form>
+        @if($errors->any())<p class="alert alert-danger" role="alert">{{ $errors->first() }}</p>@endif
+        <p class="alert alert-info">{{ __('uppay_products.dispute_formula') }}</p>
+        <p class="alert alert-success" role="status" data-product-import-result hidden></p>
+        <section class="flt-card flt-records" id="uppay-product-records">
+            <div class="flt-toolbar">
+                <span class="flt-selection">{{ __('uppay_products.total', ['count' => $products->total()]) }}</span>
+                @if($user->isAdministrator())
+                    <div class="flt-toolbar-actions">
+                        <button class="flt-btn flt-primary" type="button" data-product-import-open><i class="fa fa-upload" aria-hidden="true"></i> {{ __('uppay_products.import') }}</button>
+                    </div>
+                @endif
+            </div>
+            <div class="flt-table-scroll">
+                <table>
+                    <thead><tr>
+                        @foreach(['product', 'store', 'order_count', 'dispute_count', 'dispute_rate'] as $heading)
+                            <th scope="col">{{ __('uppay_products.'.$heading) }}</th>
+                        @endforeach
+                    </tr></thead>
+                    <tbody>
+                        @forelse($products as $product)
+                            <tr>
+                                <td class="flt-name"><div class="uppay-product-label">
+                                    @if(preg_match('~^https?://~i', $product->image_url ?? ''))
+                                        <img src="{{ $product->image_url }}" alt="" width="42" height="42" loading="lazy" referrerpolicy="no-referrer">
+                                    @endif
+                                    <div>
+                                        <strong>{{ $product->product_name ?: __('uppay_products.unnamed') }}</strong>
+                                        @if($product->identity_type === 'unidentified')<small>{{ __('uppay_products.unidentified') }}</small>@endif
+                                    </div>
+                                </div></td>
+                                <td>{{ $product->shop_name ?: $product->domain }}<br><small>{{ $product->source_platform }}</small></td>
+                                <td>{{ number_format($product->order_count) }}</td>
+                                <td>{{ number_format($product->dispute_count) }}</td>
+                                <td>{{ number_format($product->dispute_rate, 2) }}%</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="5" class="flt-empty">{{ __('uppay_products.empty') }}</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <nav class="flt-pagination" aria-label="{{ __('uppay_products.pagination') }}" data-loading="region" data-loading-target="#uppay-product-records">
+                <form method="get" action="{{ route('uppay.product-analysis.index') }}">
+                    @foreach(collect($filters)->except('per_page')->filter(fn ($value) => filled($value)) as $key => $value)
+                        <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                    @endforeach
+                    <label>{{ __('uppay_products.per_page') }}
+                        <select name="per_page" data-product-page-size>
+                            @foreach([20, 50, 100] as $size)
+                                <option value="{{ $size }}" @selected($products->perPage() === $size)>{{ $size }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </form>
+                @if($products->previousPageUrl())
+                    <a class="flt-btn" href="{{ $products->previousPageUrl() }}">{{ __('uppay_products.previous') }}</a>
+                @else
+                    <button class="flt-btn" type="button" disabled>{{ __('uppay_products.previous') }}</button>
+                @endif
+                <strong>{{ __('uppay_products.page_label', ['page' => $products->currentPage(), 'pages' => $products->lastPage()]) }}</strong>
+                @if($products->nextPageUrl())
+                    <a class="flt-btn" href="{{ $products->nextPageUrl() }}">{{ __('uppay_products.next') }}</a>
+                @else
+                    <button class="flt-btn" type="button" disabled>{{ __('uppay_products.next') }}</button>
+                @endif
+                @if($products->hasPages())
+                    <form method="get" action="{{ route('uppay.product-analysis.index') }}">
+                        @foreach(collect($filters)->filter(fn ($value) => filled($value)) as $key => $value)
+                            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                        @endforeach
+                        <input name="page" type="number" min="1" max="{{ $products->lastPage() }}" required aria-label="{{ __('uppay_products.jump_placeholder') }}" placeholder="{{ __('uppay_products.jump_placeholder') }}">
+                        <button class="flt-btn flt-primary" type="submit">{{ __('uppay_products.jump') }}</button>
+                    </form>
+                @endif
+            </nav>
+        </section>
+
+        @if($user->isAdministrator())
+            <dialog class="flt-dialog uppay-product-import" data-product-import-dialog aria-labelledby="uppay-product-import-title"
+                data-preview-url="{{ route('uppay.product-analysis.preview') }}" data-import-url="{{ route('uppay.product-analysis.import') }}"
+                data-ready="{{ __('uppay_products.ready') }}" data-not-found="{{ __('uppay_products.not_found') }}"
+                data-registered="{{ __('uppay_products.registered') }}" data-choose="{{ __('uppay_products.choose_order') }}"
+                data-duplicates="{{ __('uppay_products.duplicates') }}" data-failure="{{ __('uppay_products.request_failed') }}">
+                <form method="post" data-product-import-form data-loading="off">
+                    @csrf
+                    <header><h3 id="uppay-product-import-title">{{ __('uppay_products.import') }}</h3></header>
+                    <div class="flt-dialog-content">
+                        <label for="uppay-product-numbers">{{ __('uppay_products.numbers') }}</label>
+                        <textarea id="uppay-product-numbers" name="numbers" rows="6" maxlength="25000" required aria-describedby="uppay-product-numbers-help"></textarea>
+                        <p id="uppay-product-numbers-help">{{ __('uppay_products.numbers_help') }}</p>
+                        <p data-product-import-error role="alert" hidden></p>
+                        <p data-product-import-duplicates role="status" hidden></p>
+                        <ul data-product-import-preview class="uppay-product-preview" hidden></ul>
+                    </div>
+                    <footer>
+                        <button class="flt-btn" type="button" data-product-import-close>{{ __('uppay_products.close') }}</button>
+                        <button class="flt-btn flt-primary" type="submit" data-product-preview>{{ __('uppay_products.preview') }}</button>
+                        <button class="flt-btn flt-primary" type="button" data-product-import-confirm disabled>{{ __('uppay_products.confirm') }}</button>
+                    </footer>
+                </form>
+            </dialog>
+        @endif
+    </section>
+@endsection

@@ -1,0 +1,129 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AdminUser;
+use App\Models\Portal;
+use App\Portal\Http\Controllers\PortalEntryController;
+use App\Portals\Uppay\ProductAnalysisStore;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class UppayProductAnalysisTest extends TestCase
+{
+    public function test_disputes_are_imported_once_and_counted_per_distinct_product_and_store(): void
+    {
+        config(['admin.database.connection' => null, 'database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+        DB::purge('sqlite');
+        $this->withoutMiddleware();
+        $this->createSourceTables();
+
+        DB::table('assistant_domain_stores')->insert([
+            ['id' => 1, 'project' => '单包百货项目', 'shop_name' => 'A', 'domain' => 'a.example'],
+            ['id' => 2, 'project' => '单包百货运营系统', 'shop_name' => 'B', 'domain' => 'b.example'],
+            ['id' => 3, 'project' => '单包服装项目', 'shop_name' => 'C', 'domain' => 'c.example'],
+        ]);
+        $this->addOrder(1, 1, '#0007', 'paid', '2026-11-30 23:59:59');
+        $this->addOrder(2, 1, '0008', 'refunded', '2026-11-01 00:00:00');
+        $this->addOrder(3, 2, '0007', 'paid', '2026-11-30 10:00:00');
+        $this->addOrder(4, 3, '0009', 'paid', '2026-11-30 10:00:00');
+        $this->addOrder(5, 1, '0010', 'pending', '2026-11-30 10:00:00');
+        $this->addOrder(6, 1, '0011', 'paid', '2026-12-01 00:00:00');
+        foreach ([[1, 99, '原商品名称'], [1, 99, '原商品名称'], [1, 100, '沙发靠垫'],
+            [2, 99, '新款沙发'], [3, 99, '另一家沙发'], [4, 99, '服装'], [5, 99, '未付款'], [6, 99, '新款沙发']] as [$order, $product, $name]) {
+            DB::table('fashion_logistics_order_items')->insert([
+                'fashion_logistics_order_id' => $order, 'product_id' => $product, 'product_name' => $name, 'quantity' => 1,
+            ]);
+        }
+
+        $user = \Mockery::mock(AdminUser::class)->makePartial();
+        $user->id = 30;
+        $user->shouldReceive('isAdministrator')->andReturn(false, true);
+        $entry = \Mockery::mock(PortalEntryController::class);
+        $entry->shouldReceive('portalContext')->andReturn(['portal' => new Portal(['code' => 'uppay']), 'user' => $user]);
+        $this->app->instance(PortalEntryController::class, $entry);
+        $payload = ['numbers' => "#0007\r\n0007\n0009\n0010\n0008"];
+        $preview = '/uppay/product-analysis/preview';
+        $import = '/uppay/product-analysis/import';
+
+        $this->postJson($import, $payload + ['orders' => [0 => 1]])->assertForbidden();
+        $this->postJson($preview, $payload)->assertOk()->assertJsonPath('duplicates', 1)
+            ->assertJsonCount(2, 'lines.0.matches')->assertJsonCount(0, 'lines.1.matches')
+            ->assertJsonCount(0, 'lines.2.matches')->assertJsonPath('lines.3.matches.0.id', '2');
+        $this->postJson($import, $payload + ['orders' => [0 => 4]])->assertUnprocessable();
+        $this->postJson($import, $payload + ['orders' => [0 => 1]])->assertOk();
+        $this->postJson($import, $payload + ['orders' => [0 => 1]])->assertOk();
+        $this->assertDatabaseCount(ProductAnalysisStore::DISPUTES, 1);
+        $this->assertDatabaseHas(ProductAnalysisStore::DISPUTES, ['external_order_id' => '1', 'imported_by' => 30]);
+
+        $products = app(ProductAnalysisStore::class)->products(['q' => '沙发', 'from' => '2026-11-01', 'to' => '2026-11-30']);
+        self::assertSame(3, $products->total());
+        $rows = $products->getCollection()->keyBy('product_name');
+        self::assertEquals([2, 1, 50], [$rows['新款沙发']->order_count, $rows['新款沙发']->dispute_count, $rows['新款沙发']->dispute_rate]);
+        self::assertEquals(1, $rows['沙发靠垫']->dispute_count);
+        self::assertEquals(0, $rows['另一家沙发']->dispute_count);
+    }
+
+    private function addOrder(int $id, int $store, string $number, string $status, string $paidAt): void
+    {
+        DB::table('fashion_logistics_orders')->insert([
+            'id' => $id, 'assistant_domain_store_id' => $store, 'order_number' => $number, 'external_order_id' => (string) $id,
+            'source_platform' => 'shopline', 'payment_status' => $status, 'paid_at_utc' => $paidAt,
+        ]);
+    }
+
+    private function createSourceTables(): void
+    {
+        Schema::create('assistant_domain_stores', function (Blueprint $table): void {
+            $table->id();
+            foreach (['project', 'shop_name', 'domain'] as $field) {
+                $table->string($field);
+            }
+        });
+        Schema::create('fashion_logistics_orders', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('assistant_domain_store_id');
+            foreach (['order_number', 'external_order_id', 'source_platform', 'payment_status', 'status'] as $field) {
+                $table->string($field)->nullable();
+            }
+            $table->timestamp('paid_at')->nullable();
+            $table->timestamp('paid_at_utc')->nullable();
+        });
+        Schema::create('fashion_logistics_order_items', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('fashion_logistics_order_id');
+            $table->unsignedBigInteger('product_id')->nullable();
+            $table->unsignedBigInteger('variation_id')->nullable();
+            $table->string('sku')->nullable();
+            $table->string('product_name');
+            $table->string('image_url')->nullable();
+            $table->integer('quantity');
+        });
+        Schema::create('portals', function (Blueprint $table): void {
+            $table->id();
+            $table->string('code');
+        });
+        DB::table('portals')->insert(['code' => 'uppay']);
+        Schema::create('portal_menus', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedInteger('portal_id');
+            $table->unsignedInteger('parent_id');
+            foreach (['code', 'title', 'title_key', 'path', 'icon', 'permission_slug'] as $field) {
+                $table->string($field);
+            }
+            $table->integer('sort');
+            $table->boolean('is_enabled');
+            $table->timestamps();
+        });
+        Schema::create(config('admin.database.permissions_table'), function (Blueprint $table): void {
+            $table->id();
+            foreach (['name', 'slug', 'http_path', 'http_method'] as $field) {
+                $table->string($field);
+            }
+            $table->timestamps();
+        });
+        (require database_path('migrations/2026_12_10_000002_install_uppay_product_analysis.php'))->up();
+    }
+}

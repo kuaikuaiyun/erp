@@ -1,0 +1,35 @@
+.uppay-products .flt-table-scroll table {
+    min-width: 740px;
+    table-layout: auto;
+}
+
+.uppay-products .flt-table-scroll th:nth-child(1) { width: 42%; }
+.uppay-products .flt-table-scroll th:nth-child(2) { width: 22%; }
+.uppay-products .flt-table-scroll th:nth-child(n+3) { width: 12%; }
+.uppay-products .flt-table-scroll th:last-child,
+.uppay-products .flt-table-scroll td:last-child {
+    position: static;
+    box-shadow: none;
+}
+
+.uppay-product-label { display: flex; align-items: center; gap: 12px; }
+.uppay-product-label img {
+    flex: 0 0 42px;
+    object-fit: contain;
+    border: 1px solid var(--flt-line);
+    border-radius: 5px;
+}
+
+.uppay-product-import textarea + p { margin-top: 8px; }
+.uppay-product-import [role="alert"] { color: #a94442; }
+.uppay-product-preview { list-style: none; margin: 0; padding: 0; }
+.uppay-product-preview li {
+    display: grid;
+    grid-template-columns: minmax(80px, 1fr) minmax(0, 3fr);
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--flt-line);
+}
+.uppay-product-preview li label,
+.uppay-product-preview li select { margin: 0; overflow-wrap: anywhere; }
