@@ -22,7 +22,7 @@ return [
     'not_registered' => '未登记',
     'detail_empty' => '当前范围内暂无订单。',
     'detail_pagination' => '明细分页',
-    'detail_count' => '共 :count 笔订单',
+    'detail_page_summary' => '显示 :from–:to 笔，共 :count 笔',
     'tabs' => [
         'overview' => '概览',
         'orders' => '关联订单',

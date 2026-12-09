@@ -30,25 +30,205 @@
 .uppay-product-preview li select { margin: 0; overflow-wrap: anywhere; }
 
 .uppay-product-detail[open] {
-    width: min(1080px, 94vw);
-    max-height: min(850px, 90dvh);
+    width: min(1200px, calc(100vw - 32px));
+    max-width: none;
+    height: min(760px, calc(100dvh - 32px));
+    max-height: none;
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
     overflow: hidden;
 }
+.uppay-product-detail[open][data-active-tab="overview"] { height: min(430px, calc(100dvh - 32px)); }
+html:has(.uppay-product-detail:modal) { overflow: hidden; }
+
+.uppay-product-detail .uppay-detail-header {
+    padding: 16px 24px;
+    align-items: flex-start;
+    gap: 16px;
+    background: #f7fafd;
+}
+.uppay-detail-identity { min-width: 0; display: flex; gap: 14px; align-items: center; }
+.uppay-detail-heading { min-width: 0; }
+.uppay-detail-heading h3 {
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.35;
+}
+.uppay-detail-source { margin: 4px 0 0; color: #607a8f; font-size: 12px; overflow-wrap: anywhere; }
+.uppay-detail-image {
+    position: relative;
+    flex: 0 0 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border: 1px solid var(--flt-line);
+    border-radius: 8px;
+    color: #8ca6bb;
+    background: #fff;
+}
+.uppay-detail-image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.uppay-product-detail .flt-icon-close {
+    flex: 0 0 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--flt-line);
+    border-radius: 6px;
+    color: #537289;
+    background: #fff;
+    font-size: 22px;
+}
+.uppay-product-detail .flt-icon-close:hover { background: #edf5fb; }
+
 .uppay-product-detail-tabs {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 12px 20px;
+    gap: 20px;
+    padding: 0 24px;
     border-bottom: 1px solid var(--flt-line);
 }
-.uppay-product-detail-tabs [aria-selected="true"] { color: #fff; background: #2188be; }
-.uppay-product-detail-scroll { overflow: auto; min-height: min(30vh, 210px); overscroll-behavior: contain; }
-.uppay-product-detail [role="status"] { display: flex; align-items: center; gap: 8px; }
-.uppay-product-detail-fields { margin-top: 18px !important; }
-.uppay-product-detail-filter { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-bottom: 14px !important; }
-.uppay-product-detail-filter input { margin-top: 5px; }
-.uppay-product-detail-table { max-height: min(44vh, 450px); }
-.uppay-products .uppay-product-detail-table table { min-width: 660px; }
+.uppay-product-detail-tabs button {
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    padding: 12px 4px 9px;
+    color: #536e83;
+    font-weight: 600;
+}
+.uppay-product-detail-tabs button:hover,
+.uppay-product-detail-tabs [aria-selected="true"] { color: #1478ab; }
+.uppay-product-detail-tabs [aria-selected="true"] { border-bottom-color: #2188be; }
+.uppay-product-detail-tabs button:focus-visible { outline: 2px solid #80b3d2; outline-offset: -3px; }
+
+.uppay-detail-body { min-width: 0; min-height: 0; overflow: hidden; }
+.uppay-detail-feedback {
+    height: 100%;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 10px;
+    padding: 20px;
+    text-align: center;
+    color: #607a8f;
+}
+.uppay-detail-overview { height: 100%; overflow: auto; padding: 24px; }
+.uppay-detail-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.uppay-detail-metrics article {
+    display: grid;
+    gap: 8px;
+    background: #f5f9fd;
+    border: 1px solid var(--flt-line);
+    border-radius: 8px;
+    padding: 15px 16px;
+    color: #56758b;
+}
+.uppay-detail-metrics strong { color: #245472; font-size: 26px; font-variant-numeric: tabular-nums; }
+.uppay-product-detail .uppay-product-detail-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+    margin-top: 18px;
+    border: 1px solid var(--flt-line);
+    border-radius: 8px;
+    overflow: hidden;
+}
+.uppay-product-detail-fields div { min-width: 0; display: grid; gap: 5px; padding: 12px 16px; }
+.uppay-product-detail-fields div:nth-child(-n+2) { border-bottom: 1px solid var(--flt-line); }
+.uppay-product-detail-fields div:nth-child(odd) { border-right: 1px solid var(--flt-line); }
+.uppay-product-detail-fields code { color: #245472; background: #eef5fb; }
+
+.uppay-detail-orders {
+    height: 100%;
+    min-width: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: 16px 24px 0;
+}
+.uppay-product-detail .uppay-product-detail-filter {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #f8fafc;
+    border: 1px solid var(--flt-line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+}
+.uppay-product-detail .uppay-product-detail-filter label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    white-space: nowrap;
+}
+.uppay-product-detail .uppay-product-detail-filter input { width: min(270px, 43vw); margin: 0; }
+.uppay-product-detail-table {
+    align-self: start;
+    max-height: 100%;
+    border: 1px solid var(--flt-line);
+    border-radius: 8px;
+    overflow: auto;
+}
+.uppay-products .uppay-product-detail-table table { min-width: 640px; table-layout: fixed; }
+.uppay-products .uppay-product-detail-table .uppay-detail-dispute-table { min-width: 870px; }
+.uppay-detail-col-number { width: 27%; }
+.uppay-detail-col-paid { width: 24%; }
+.uppay-detail-col-sku { width: 24%; }
+.uppay-detail-col-quantity { width: 11%; }
+.uppay-detail-col-status { width: 14%; }
+.uppay-detail-dispute-table .uppay-detail-col-number { width: 21%; }
+.uppay-detail-dispute-table .uppay-detail-col-paid { width: 17%; }
+.uppay-detail-dispute-table .uppay-detail-col-sku { width: 16%; }
+.uppay-detail-dispute-table .uppay-detail-col-quantity { width: 8%; }
+.uppay-detail-dispute-table .uppay-detail-col-status { width: 11%; }
+.uppay-detail-col-registered { width: 16%; }
+.uppay-detail-col-importer { width: 11%; }
+.uppay-product-detail-table thead th,
+.uppay-product-detail-table tbody td { padding: 10px 12px; }
+.uppay-product-detail-table thead th:first-child,
+.uppay-product-detail-table thead th:last-child { left: auto; right: auto; box-shadow: none; }
+.uppay-product-detail-table tbody td:first-child,
+.uppay-product-detail-table tbody td:last-child { position: static; box-shadow: none; white-space: normal; }
+.uppay-product-detail-table th:first-child,
+.uppay-product-detail-table td:first-child:not([colspan]) { text-align: left; }
 .uppay-product-detail-table td { overflow-wrap: anywhere; }
+.uppay-detail-status {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: #edf3f8;
+    color: #4e6d83;
+    font-size: 12px;
+    white-space: nowrap;
+}
+.uppay-detail-status.is-disputed { background: #fff1df; color: #904b18; }
+
+.uppay-product-detail .uppay-detail-pagination {
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 0;
+    background: #fff;
+}
+.uppay-detail-page-controls,
+.uppay-detail-page-buttons { display: flex; align-items: center; gap: 8px; }
+.uppay-detail-page-controls { flex-wrap: wrap; }
+.uppay-product-detail .uppay-detail-pagination label { display: flex; margin: 0; white-space: nowrap; }
+.uppay-product-detail .uppay-detail-pagination :is(input, select) { margin: 0; min-height: 32px; }
+.uppay-detail-page-buttons strong { white-space: nowrap; }
+
+@media (max-width: 600px) {
+    .uppay-product-detail[open] { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
+    .uppay-product-detail[open][data-active-tab="overview"] { height: min(430px, calc(100dvh - 16px)); }
+    .uppay-product-detail .uppay-detail-header { padding: 12px; }
+    .uppay-detail-heading h3 { font-size: 16px; }
+    .uppay-product-detail-tabs { gap: 14px; padding: 0 12px; }
+    .uppay-detail-overview { padding: 12px; }
+    .uppay-detail-metrics { gap: 6px; }
+    .uppay-detail-metrics article { padding: 8px; }
+    .uppay-detail-metrics strong { font-size: 19px; }
+    .uppay-detail-orders { padding: 10px 12px 0; }
+    .uppay-product-detail .uppay-detail-pagination { justify-content: flex-start; }
+    .uppay-product-detail .uppay-detail-pagination form { flex-basis: auto; margin: 0; }
+}

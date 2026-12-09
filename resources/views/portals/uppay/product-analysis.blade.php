@@ -79,7 +79,8 @@
                                     'identity_value' => $product->identity_value,
                                     'from' => $filters['from'] ?? null,
                                     'to' => $filters['to'] ?? null,
-                                ]) }}" data-product-title="{{ $product->product_name ?: __('uppay_products.unnamed') }}">{{ __('uppay_products.view_detail') }}</button></td>
+                                ]) }}" data-product-title="{{ $product->product_name ?: __('uppay_products.unnamed') }}"
+                                    data-product-store="{{ $product->shop_name ?: $product->domain }}" data-product-platform="{{ $product->source_platform }}">{{ __('uppay_products.view_detail') }}</button></td>
                             </tr>
                         @empty
                             <tr><td colspan="6" class="flt-empty">{{ __('uppay_products.empty') }}</td></tr>
@@ -124,25 +125,36 @@
         </section>
 
         <dialog class="flt-dialog uppay-product-detail" data-product-detail aria-labelledby="uppay-product-detail-title">
-            <header><h3 id="uppay-product-detail-title" data-product-detail-title></h3></header>
+            <header class="uppay-detail-header">
+                <div class="uppay-detail-identity">
+                    <div class="uppay-detail-image" aria-hidden="true">
+                        <i class="fa fa-cube"></i>
+                        <img data-product-detail-image alt="" width="52" height="52" referrerpolicy="no-referrer" hidden>
+                    </div>
+                    <div class="uppay-detail-heading">
+                        <h3 id="uppay-product-detail-title" data-product-detail-title></h3>
+                        <p class="uppay-detail-source" data-product-detail-source></p>
+                    </div>
+                </div>
+                <button type="button" class="flt-icon-close" data-product-detail-close aria-label="{{ __('uppay_products.close') }}"><span aria-hidden="true">×</span></button>
+            </header>
             <div class="uppay-product-detail-tabs" role="tablist" aria-label="{{ __('uppay_products.view_detail') }}">
                 @foreach(['overview', 'orders', 'disputes'] as $tab)
-                    <button type="button" class="flt-btn" role="tab" id="uppay-product-tab-{{ $tab }}"
+                    <button type="button" role="tab" id="uppay-product-tab-{{ $tab }}"
                         aria-controls="uppay-product-panel-{{ $tab }}" aria-selected="false" tabindex="-1" data-product-detail-tab="{{ $tab }}">{{ __('uppay_products.tabs.'.$tab) }}</button>
                 @endforeach
             </div>
-            <div class="flt-dialog-content uppay-product-detail-scroll" data-product-detail-scroll>
-                <div role="status" data-product-detail-loading hidden><span class="flt-spinner" aria-hidden="true"></span> {{ __('uppay_products.detail_loading') }}</div>
-                <div data-product-detail-error hidden>
+            <div class="uppay-detail-body" data-product-detail-scroll>
+                <div class="uppay-detail-feedback" role="status" data-product-detail-loading hidden><span class="flt-spinner" aria-hidden="true"></span> {{ __('uppay_products.detail_loading') }}</div>
+                <div class="uppay-detail-feedback" data-product-detail-error hidden>
                     <p role="alert" data-product-detail-error-message data-fallback="{{ __('uppay_products.detail_failed') }}"></p>
                     <button type="button" class="flt-btn" data-product-detail-retry>{{ __('uppay_products.detail_retry') }}</button>
                 </div>
                 @foreach(['overview', 'orders', 'disputes'] as $tab)
-                    <div role="tabpanel" id="uppay-product-panel-{{ $tab }}" aria-labelledby="uppay-product-tab-{{ $tab }}"
+                    <div class="{{ $tab === 'overview' ? 'uppay-detail-overview' : 'uppay-detail-orders' }}" role="tabpanel" id="uppay-product-panel-{{ $tab }}" aria-labelledby="uppay-product-tab-{{ $tab }}"
                         tabindex="0" data-product-detail-panel="{{ $tab }}" hidden></div>
                 @endforeach
             </div>
-            <footer><button type="button" class="flt-btn" data-product-detail-close>{{ __('uppay_products.close') }}</button></footer>
         </dialog>
 
         @if($user->isAdministrator())

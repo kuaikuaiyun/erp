@@ -22,7 +22,7 @@ return [
     'not_registered' => 'Not registered',
     'detail_empty' => 'No orders match this selection.',
     'detail_pagination' => 'Detail pages',
-    'detail_count' => ':count orders',
+    'detail_page_summary' => 'Showing :from–:to of :count orders',
     'tabs' => [
         'overview' => 'Overview',
         'orders' => 'Related orders',

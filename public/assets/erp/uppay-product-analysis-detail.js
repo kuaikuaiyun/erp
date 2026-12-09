@@ -24,6 +24,7 @@
 
     function selectTab(tab) {
         activeTab = tab;
+        dialog.dataset.activeTab = tab;
         tabs.forEach(button => {
             const selected = button.dataset.productDetailTab === tab;
             button.setAttribute('aria-selected', String(selected));
@@ -40,7 +41,6 @@
         const restoreFocus = panel.contains(document.activeElement)
             || document.activeElement === dialog.querySelector('[data-product-detail-retry]');
         panels.forEach(element => { element.hidden = true; });
-        region.scrollTop = 0;
         if (current.loaded) {
             panel.hidden = false;
             return;
@@ -100,6 +100,13 @@
         state = {};
         panels.forEach(panel => panel.replaceChildren());
         dialog.querySelector('[data-product-detail-title]').textContent = button.dataset.productTitle;
+        dialog.querySelector('[data-product-detail-source]').textContent =
+            [button.dataset.productStore, button.dataset.productPlatform].filter(Boolean).join(' · ');
+        const image = dialog.querySelector('[data-product-detail-image]');
+        const imageUrl = button.closest('tr')?.querySelector('.uppay-product-label img')?.getAttribute('src');
+        image.hidden = !imageUrl;
+        if (imageUrl) image.src = imageUrl;
+        else image.removeAttribute('src');
         dialog.showModal();
         selectTab('overview');
         tabs[0].focus();
