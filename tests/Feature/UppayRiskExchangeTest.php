@@ -86,6 +86,23 @@ class UppayRiskExchangeTest extends TestCase
         (require database_path('migrations/2026_12_08_230010_verify_uppay_risk_scope_catalogs.php'))->up();
         (require database_path('migrations/2026_12_09_000001_create_portal_members_table.php'))->up();
         (require database_path('migrations/2026_12_09_230001_create_uppay_risk_display_snapshots.php'))->up();
+        DB::table('uppay_risk_display_snapshots')->where('period', 60)->update([
+            'check_id' => 1, 'revision' => str_repeat('f', 64), 'accounts' => json_encode([
+                ['account' => '', 'label' => '全部账户', 'check' => [
+                    'id' => 1, 'checked_at' => '2026-12-01 01:00:00', 'orders_from' => '2026-10-01', 'orders_to' => '2026-12-01',
+                    'covered_through' => '2026-12-01', 'range_label' => '下单后第 0–60 天', 'references' => [], 'rows' => [[
+                        'dimension' => 'domain', 'project' => '单包服装', 'domain' => 'backfill.example', 'owner' => '示例运营',
+                        'currency' => 'USD', 'status' => 'red', 'orders' => 60, 'settled' => 60, 'ratio' => '0.150',
+                        'peers' => 5, 'median' => '0.09', 'trimmed_mean' => '0.10', 'yellow_line' => '0.11', 'red_line' => '0.12',
+                        'links' => [['domain' => 'backfill.example', 'owner' => '示例运营', 'team' => '深圳团队', 'region' => '深圳']],
+                    ]],
+                ]],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        (require database_path('migrations/2026_12_10_000003_create_uppay_risk_remediation.php'))->up();
+        $this->assertDatabaseHas('uppay_risk_remediation_groups', ['domain' => 'backfill.example']);
+        (require database_path('migrations/2026_12_10_000004_add_uppay_risk_channels.php'))->up();
+        $this->assertDatabaseHas('uppay_risk_remediation_groups', ['domain' => 'backfill.example', 'channel' => 'ye']);
 
         $url = '/api/v1/uppay/ye-risk/batches/10';
         $alerts = [
@@ -129,6 +146,7 @@ class UppayRiskExchangeTest extends TestCase
         };
 
         $this->assertFalse($access->canEnter($portal, $user));
+
         $this->assertCount(0, $store->visibleAlerts($user, 10)->get());
         $portal->memberGrants()->create(['user_id' => $user->id, 'granted_by' => $admin->id]);
         $this->assertTrue($access->canEnter($portal, $user));
@@ -222,6 +240,7 @@ class UppayRiskExchangeTest extends TestCase
         $refreshHeaders = ['X-Uppay-Risk-Refresh' => '1'];
         $this->get($riskPage.'&per_page=10&page=2', $refreshHeaders)->assertOk()
             ->assertSee('data-risk-source-id="11" data-risk-page-number="2"', false)
+            ->assertDontSee('type="hidden" name="page"', false)
             ->assertSeeText('显示 11–20 条，共 23 条');
         $this->get($riskPage.'&per_page=10&page=4', $refreshHeaders)->assertOk()
             ->assertSee('data-risk-page-number="3"', false)->assertSeeText('显示 21–23 条，共 23 条');
@@ -253,12 +272,14 @@ class UppayRiskExchangeTest extends TestCase
                 ['domain' => 'shared.example', 'owner' => '示例运营', 'links' => [$allowed]] + $result + $reference,
                 ['domain' => 'outside.example', 'owner' => '外部运营', 'links' => [$outside]] + $result + $reference,
                 ['domain' => 'non-alert.example', 'owner' => '示例运营', 'status' => 'normal', 'links' => [$allowed]] + $result + $reference,
+                ['domain' => 'unsettled.example', 'owner' => '示例运营', 'status' => 'unsettled', 'settled' => 205, 'links' => [$allowed]] + $result + $reference,
                 ['dimension' => 'owner', 'domain' => '混合运营', 'owner' => '混合运营', 'links' => [$allowed, $outside]] + $result + $reference,
             ]];
         $displayUrl = '/api/v1/uppay/ye-risk/display/10';
         $displayPayload = ['revision' => $revision = str_repeat('a', 64), 'accounts' => [
             ['account' => '', 'label' => '全部账户', 'check' => $check],
-            ['account' => 'account-example', 'label' => '示例通道账户', 'check' => ['id' => 4000] + $check],
+            ['account' => 'account-example', 'label' => '示例通道账户', 'check' => ['id' => 4000, 'orders_to' => '2026-12-01', 'rows' => [$check['rows'][0]]] + $check],
+            ['account' => 'pending-account', 'label' => '待检查账户', 'check' => null],
         ]];
         $this->postJson($displayUrl, $displayPayload, ['Authorization' => ''])->assertUnauthorized();
         $this->withToken($token)->postJson($displayUrl, $displayPayload)->assertOk()->assertJsonPath('status', 'published');
@@ -268,21 +289,146 @@ class UppayRiskExchangeTest extends TestCase
         Admin::guard()->setUser($admin);
         $this->get($riskPage, $refreshHeaders)->assertOk()
             ->assertViewHas('alerts', fn ($alerts) => $alerts->pluck('domain')->all() === ['shared.example', 'outside.example'])
-            ->assertSeeText('12.32%')->assertSeeText('检查 #3268');
+            ->assertSeeText('12.32%')->assertSeeText('检查 #3268')->assertSeeText('查看最新结果');
         $this->get($riskPage.'&account=account-example', $refreshHeaders)->assertOk()
-            ->assertSeeText('检查 #4000')->assertSeeText('示例通道账户');
+            ->assertViewHas('alerts', fn ($alerts) => $alerts->pluck('domain')->all() === ['shared.example'])
+            ->assertSeeText('检查 #4000')->assertSeeText('示例通道账户')->assertSeeText('2026-11-22 至 2026-12-01')
+            ->assertSee('<dt>最新账单交易日</dt><dd>2026-12-02</dd>', false);
+        $this->get($riskPage.'&account=pending-account', $refreshHeaders)->assertOk()
+            ->assertSeeText('尚未收到检查结果。')->assertDontSeeText('检查 #3268');
+        $this->get($riskPage.'&status=yellow', $refreshHeaders)->assertOk()
+            ->assertSeeText('暂无符合所选预警状态的记录。')->assertSeeText('共 3 笔')->assertSeeText('检查参考线');
+        $this->get($riskUrl.'/checks/'.$revision.'/alerts/0?account=account-example')->assertOk()
+            ->assertSeeText('示例通道账户')->assertSeeText('检查 #4000')->assertSeeText('61')
+            ->assertSeeText('按原始精度超过P85 红线 12.32%')->assertSeeText('2026-11-22 至 2026-12-01');
+
+        foreach ([20, 30, 60, 90] as $period) {
+            $periodRevision = hash('sha256', (string) $period);
+            $periodCheck = ['id' => 4100 + $period, 'range_label' => '下单后第 0–'.$period.' 天'] + $check;
+            $this->withToken($token)->postJson('/api/v1/uppay/ye-risk/display/'.$period, [
+                'revision' => $periodRevision,
+                'accounts' => [['account' => '', 'label' => '全部账户', 'check' => $periodCheck]],
+            ])->assertOk()->assertJsonPath('status', 'published');
+            $periodUrl = $riskBase.'/risk/'.$period;
+            $this->call('HEAD', $periodUrl)->assertOk()->assertHeader('X-Uppay-Risk-Source-Id', $periodRevision);
+            $this->get($periodUrl.'?dimension=owner&check_sort=ratio')->assertOk()
+                ->assertSeeText('检查 #'.(4100 + $period))->assertSeeText($periodCheck['range_label'])
+                ->assertViewHas('alerts', fn ($alerts) => $alerts->pluck('domain')->all() === ['混合运营']);
+        }
         Admin::guard()->setUser($user);
         $this->get($riskPage, $refreshHeaders)->assertOk()
             ->assertViewHas('alerts', fn ($alerts) => $alerts->pluck('domain')->all() === ['shared.example'])
             ->assertSeeText('12.32%')->assertDontSeeText('outside.example');
         $this->get($riskUrl.'?dimension=owner', $refreshHeaders)->assertOk()->assertDontSeeText('混合运营');
         $this->get($riskUrl.'/checks/'.$revision.'/alerts/1')->assertNotFound();
-        $this->get($riskUrl.'/checks/'.$revision.'/alerts/3')->assertNotFound();
+        $this->get($riskUrl.'/checks/'.$revision.'/alerts/4')->assertNotFound();
         $this->get($riskUrl.'/checks/'.$revision.'/alerts/0')->assertOk()->assertSeeText('12.32%');
+        $ledger = $riskBase.'/risk/remediation';
+        $cases = DB::table('uppay_risk_remediation_cases as cases')
+            ->join('uppay_risk_remediation_groups as groups', 'groups.id', '=', 'cases.group_id');
+        $case = (clone $cases)->where('domain', 'shared.example')->sole(['cases.*']);
+        $outsideCase = (clone $cases)->where('domain', 'outside.example')->sole(['cases.*']);
+        $checks = DB::table('uppay_risk_remediation_checks')->where('case_id', $case->id);
+        $this->assertEqualsCanonicalizing([10, 20, 30, 60, 90], (clone $checks)->distinct()->pluck('period')->all());
+        $this->assertSame(6, (clone $checks)->count());
+        $domainUrl = $ledger.'/domain/shared.example';
+        $this->get($ledger)->assertOk()->assertSeeText('整改台账')->assertSeeText('域名负责人')
+            ->assertSeeText('示例运营')->assertSeeText('待认领')->assertSeeText('10天 · 红色异常')
+            ->assertDontSeeText('outside.example')->assertDontSeeText('混合运营');
+        $this->get($domainUrl)->assertOk()->assertSeeText('10天、20天、30天、60天、90天')->assertSeeText('去处理');
+        $this->get($ledger.'/domain/outside.example')->assertNotFound();
+        $this->get($riskPage)->assertOk()->assertSeeText('整改 · 待处理');
+        $this->get($ledger.'/'.$outsideCase->id)->assertNotFound();
+        $this->postJson($ledger.'/'.$outsideCase->id, ['action' => 'start'])->assertNotFound();
+
+        $caseUrl = $ledger.'/'.$case->id;
+        $this->get($caseUrl)->assertOk()->assertSee('method="post" data-loading="off"', false)
+            ->assertSee('name="action" value="start"', false);
+        $this->postJson($caseUrl, [])->assertUnprocessable()->assertJsonValidationErrors('action')
+            ->assertJsonMissingValidationErrors('note');
+        $this->postJson($caseUrl, ['action' => 'start'])->assertRedirect();
+        $this->postJson($caseUrl, ['action' => 'start'])->assertUnprocessable();
+        $this->postJson($caseUrl, ['action' => 'submit'])->assertUnprocessable()->assertJsonValidationErrors('note');
+        $this->postJson($caseUrl, ['action' => 'submit', 'note' => '调整站点售后分类并核对退款'])->assertRedirect();
+        $this->get($caseUrl)->assertOk()->assertSeeText('调整站点售后分类并核对退款')->assertSeeText('待复核');
+        $this->postJson($caseUrl, ['action' => 'close', 'note' => '等待复核'])->assertUnprocessable();
+
+        $publishDomain = function (int $period, int $checkId, string $day, string $status, string $ratio, bool $includeRow = true) use ($token, $check): string {
+            $row = array_replace($check['rows'][0], compact('status', 'ratio'));
+            $checkData = [
+                'id' => $checkId, 'covered_through' => $day, 'orders_to' => $day,
+                'range_label' => '下单后第 0–'.$period.' 天', 'rows' => $includeRow ? [$row] : [],
+            ] + $check;
+            $scopes = [['account' => '', 'label' => '全部账户', 'check' => $checkData]];
+            if ($period === 10) $scopes[] = ['account' => 'account-example', 'label' => '示例通道账户', 'check' => $checkData];
+            $version = hash('sha256', json_encode($scopes, JSON_THROW_ON_ERROR));
+            $this->withToken($token)->postJson('/api/v1/uppay/ye-risk/display/'.$period, ['revision' => $version, 'accounts' => $scopes])
+                ->assertOk()->assertJsonPath('status', 'published');
+
+            return $version;
+        };
+        // Keep the published status even if the supplied numbers would classify it differently.
+        $version = $publishDomain(10, 3268, '2026-12-02', 'red', '0.010000000000000001');
+        $this->get($caseUrl)->assertOk()->assertSeeText('预估合计占比 1.00%')->assertSeeText('红色异常');
+        $this->withToken($token)->postJson($displayUrl, $displayPayload)->assertOk()->assertJsonPath('status', 'duplicate');
+        $this->call('HEAD', $riskPage)->assertOk()->assertHeader('X-Uppay-Risk-Source-Id', $version);
+        $this->assertSame(8, (clone $checks)->count());
+
+        $version = $publishDomain(10, 5010, '2026-12-03', 'normal', '0.060');
+        foreach ([20, 30, 60, 90] as $period) $publishDomain($period, 5000 + $period, '2026-12-03', 'normal', '0.060');
+        $publishDomain(90, 5190, '2026-12-03', 'normal', '0.060', includeRow: false);
+        $this->get($caseUrl)->assertOk()->assertSeeText('当前批次未返回');
+        $this->postJson($caseUrl, ['action' => 'close', 'note' => '缺少90天结果'])->assertUnprocessable();
+        $publishDomain(90, 5290, '2026-12-03', 'normal', '0.060');
+        $this->postJson($caseUrl, ['action' => 'close', 'note' => '五个周期及相关账户均恢复'])->assertRedirect();
+        $this->get($ledger.'?status=closed')->assertOk()->assertSeeText('shared.example');
+        $this->get($caseUrl)->assertOk()->assertSeeText('五个周期及相关账户均恢复');
+
+        $publishDomain(20, 5320, '2026-12-03', 'yellow', '0.110');
+        $this->assertSame(1, (clone $cases)->where('domain', 'shared.example')->count());
+        $recurrence = $publishDomain(20, 5420, '2026-12-04', 'red', '0.160');
+        $publishDomain(30, 5430, '2026-12-04', 'yellow', '0.110');
+        $newCase = (clone $cases)->where('domain', 'shared.example')->where('previous_id', $case->id)->sole(['cases.*']);
+        $this->assertSame(2, DB::table('uppay_risk_remediation_checks')->where('case_id', $newCase->id)->count());
+        $this->get($ledger.'/'.$newCase->id)->assertOk()->assertSeeText('上一轮整改 #'.$case->id);
+        $this->get($caseUrl)->assertOk()->assertSeeText('下一轮整改 #'.$newCase->id);
+        $this->get($ledger)->assertOk()->assertSeeText('已结案 1 轮')
+            ->assertSeeText('20天 · 红色异常')->assertSeeText('30天 · 黄色关注');
+        $this->get($ledger.'?status=all&q=shared.example')->assertOk()
+            ->assertViewHas('domains', fn ($domains) => $domains->total() === 1)->assertSeeText('已结案 1 单')->assertSeeText('待处理 1 单');
+        $oldAlerts = $ledger.'?status=all&alert_from=2026-12-02&alert_to=2026-12-02&per_page=5';
+        $this->get($oldAlerts.'&page=9')->assertOk()
+            ->assertViewHas('domains', fn ($domains) => $domains->total() === 1 && $domains->perPage() === 5 && $domains->currentPage() === 1)
+            ->assertViewHas('roundsByDomain', fn ($rounds) => $rounds->get('shared.example')->pluck('status')->all() === ['closed'])
+            ->assertSeeText('所选日期超线周期')->assertSeeText('最近基准日 2026-12-02')
+            ->assertSee('name="alert_from" value="2026-12-02"', false);
+        $this->get($ledger.'?status=all&alert_from=2026-12-05')->assertOk()
+            ->assertViewHas('domains', fn ($domains) => $domains->total() === 0);
+        $this->getJson($ledger.'?alert_from=2026-12-04&alert_to=2026-12-02')
+            ->assertUnprocessable()->assertJsonValidationErrors('alert_to');
+        $this->get($domainUrl)->assertOk()->assertSeeText('2 个预警基准日 · 最近 2026-12-03')
+            ->assertSeeText('五个周期及相关账户均恢复', false);
+
+        $otherScope = array_replace($allowed, ['team' => '厦门总部', 'region' => '厦门']);
+        $otherScopeCheck = ['id' => 5460, 'rows' => [array_replace($check['rows'][0], ['links' => [$otherScope]])]] + $check;
+        $this->withToken($token)->postJson('/api/v1/uppay/ye-risk/display/60', [
+            'revision' => hash('sha256', 'other-scope'),
+            'accounts' => [['account' => '', 'label' => '全部账户', 'check' => $otherScopeCheck]],
+        ])->assertOk()->assertJsonPath('status', 'published');
+        $separate = (clone $cases)->where('domain', 'shared.example')->where('groups.channel', 'ye')
+            ->where('cases.group_id', '!=', $case->group_id)->sole(['cases.*']);
+        $this->assertNull($separate->previous_id);
+        $this->get($ledger.'/'.$separate->id)->assertNotFound();
+        $this->get($domainUrl)->assertOk()->assertViewHas('openRounds', fn ($rounds) => $rounds->pluck('id')->all() === [$newCase->id]);
+        Admin::guard()->setUser($admin);
+        $this->get($ledger.'?q=shared.example')->assertOk()->assertViewHas('domains', fn ($domains) => $domains->total() === 1);
+        $this->get($domainUrl)->assertOk()->assertViewHas('openRounds', fn ($rounds) => $rounds->count() === 2);
+        Admin::guard()->setUser($user);
+
         $viewRevision = $this->call('HEAD', $riskPage)->assertOk()->headers->get('X-Uppay-Risk-View-Revision');
         $saveScope(['domains' => [$domain]])->assertRedirect(route('uppay.risk.permissions'));
         Admin::guard()->setUser($user);
-        $narrower = $this->call('HEAD', $riskPage)->assertOk()->assertHeader('X-Uppay-Risk-Source-Id', $revision);
+        $narrower = $this->call('HEAD', $riskPage)->assertOk()->assertHeader('X-Uppay-Risk-Source-Id', $version);
         $this->assertNotSame($viewRevision, $narrower->headers->get('X-Uppay-Risk-View-Revision'));
 
         $saveScope([])->assertRedirect(route('uppay.risk.permissions'));
@@ -292,9 +438,32 @@ class UppayRiskExchangeTest extends TestCase
         $this->get($riskPage, $refreshHeaders)->assertOk()->assertViewHas('batch', fn ($batch) => $batch === null)
             ->assertViewHas('dataAuthorized', false)->assertSee(__('portal.uppay.no_data_scope'))
             ->assertDontSee('shared.example')->assertDontSee('12.32%');
-        $this->get($riskUrl.'/checks/'.$revision.'/alerts/0')->assertNotFound();
+        $this->get($riskBase.'/risk/20/checks/'.$recurrence.'/alerts/0')->assertNotFound();
+        $this->get($ledger.'/'.$newCase->id)->assertNotFound();
+        $this->get($domainUrl)->assertNotFound();
         $portal->memberGrants()->delete();
         $this->assertFalse($access->canEnter($portal, $user));
+
+        Admin::guard()->setUser($admin);
+        $ownerRow = array_replace($check['rows'][4], ['group_current_owners' => true, 'links' => [
+            array_replace($allowed, ['owner' => '现任运营', 'metrics' => ['orders' => 34, 'settled' => 34, 'ratio' => '0.19']]),
+            array_replace($allowed, ['domain' => 'p75.example', 'owner' => '现任运营',
+                'metrics' => ['orders' => 12, 'settled' => 12, 'ratio' => $reference['yellow_line']]]),
+            array_replace($allowed, ['domain' => 'p85.example', 'owner' => '现任运营',
+                'metrics' => ['orders' => 20, 'settled' => 20, 'ratio' => $reference['red_line']]]),
+            $outside,
+        ]]);
+        $ownerRevision = str_repeat('b', 64);
+        $this->withToken($token)->postJson('/api/v1/uppay/ye-risk/display/90', ['revision' => $ownerRevision,
+            'accounts' => [['account' => '', 'label' => '全部账户', 'check' => ['id' => 6000, 'rows' => [$ownerRow]] + $check]],
+        ])->assertOk()->assertJsonPath('status', 'published');
+        $this->get($riskBase.'/risk/90?dimension=owner')->assertOk()
+            ->assertViewHas('alerts', fn ($alerts) => $alerts->pluck('domain')->sort()->values()->all() === ['外部运营', '现任运营']);
+        $this->get($riskBase.'/risk/90/checks/'.$ownerRevision.'/alerts/0?owner_group='.hash('sha256', '现任运营'))
+            ->assertOk()->assertSeeText('检查时统计运营 · 混合运营')->assertDontSeeText('outside.example')
+            ->assertSee('class="risk-level risk-red" title="超过 P85 红线">19.00%', false)
+            ->assertSee('class="risk-level risk-yellow" title="超过 P75 黄线">12.32%', false)
+            ->assertDontSee('title="超过 P75 黄线">10.76%', false);
     }
 
     private function alert(string $region, string $team, int $orders, array $overrides = []): array

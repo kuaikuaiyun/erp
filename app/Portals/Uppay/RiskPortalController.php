@@ -16,6 +16,7 @@ final class RiskPortalController
         private readonly PortalEntryController $entry,
         private readonly RiskStore $store,
         private readonly RiskDisplay $display,
+        private readonly RiskRemediation $remediation,
     ) {}
 
     public function index(Request $request, string $period): HttpResponse
@@ -57,30 +58,33 @@ final class RiskPortalController
 
         if ($dataAuthorized) {
             $snapshot = $this->store->displaySnapshots()->useWritePdo()->where('period', $period)->whereNotNull('revision')->first();
-            [$batch, $alerts, $facets, $references, $accountOptions, $facetLinks] = $snapshot !== null
+            [$batch, $alerts, $facets, $references, $accountOptions, $facetLinks, $checkSummary] = $snapshot !== null
                 ? $this->display->page($snapshot, $user, $filters, $dimension, $grant)
-                : $this->legacyPage($user, $period, $filters, $dimension, $refresh, $grant);
+                : $this->legacyPage($user, $period, $filters, $dimension, $grant);
         } else {
             $batch = null;
             $alerts = new LengthAwarePaginator([], 0, (int) ($filters['per_page'] ?? 20), 1);
             $facets = array_fill_keys(['currency', 'project', 'domain', 'owner', 'team', 'region'], collect());
             $references = $accountOptions = $facetLinks = collect();
+            $checkSummary = null;
         }
 
         if (isset($filters['page'])) {
             $filters['page'] = $alerts->currentPage();
         }
+        $remediationCases = isset($batch->covered_through)
+            ? $this->remediation->forAlerts($user, $alerts, $batch->covered_through) : [];
 
         $view = $refresh ? 'portals.uppay.risk-panel' : 'portals.uppay.risk';
-        return response()->view($view, $context + compact('period', 'batch', 'alerts', 'filters', 'dimensions', 'dimension', 'facets', 'references', 'accountOptions', 'facetLinks', 'dataAuthorized', 'scopeId'))
+        return response()->view($view, $context + compact('period', 'batch', 'alerts', 'filters', 'dimensions', 'dimension', 'facets', 'references', 'accountOptions', 'facetLinks', 'checkSummary', 'dataAuthorized', 'scopeId', 'remediationCases'))
             ->header('Cache-Control', 'private, no-store');
     }
 
-    private function legacyPage(AdminUser $user, int $period, array $filters, string $dimension, bool $refresh, array $grant): array
+    private function legacyPage(AdminUser $user, int $period, array $filters, string $dimension, array $grant): array
     {
         // A shared batch lock keeps the date header, facets and alerts on the
         // same publication while the sender can replace a completed batch.
-        return $this->store->database()->transaction(function () use ($user, $period, $filters, $dimension, $refresh, $grant): array {
+        return $this->store->database()->transaction(function () use ($user, $period, $filters, $dimension, $grant): array {
             $batch = $this->store->batches()->where('period', $period)->sharedLock()->first();
             $base = $this->store->visibleAlerts($user, $period, $grant);
             $accountOptions = (clone $base)
@@ -128,11 +132,11 @@ final class RiskPortalController
             $query->orderBy('alerts.domain')->orderBy('alerts.id');
             $perPage = (int) ($filters['per_page'] ?? 20);
             $alerts = $query->paginate($perPage);
-            if ($refresh && $alerts->currentPage() > $alerts->lastPage()) {
+            if ($alerts->currentPage() > $alerts->lastPage()) {
                 $alerts = $query->paginate($perPage, page: $alerts->lastPage(), total: $alerts->total());
             }
 
-            return [$batch, $alerts->withQueryString(), $facets, $references, $accountOptions, $facetLinks];
+            return [$batch, $alerts->withQueryString(), $facets, $references, $accountOptions, $facetLinks, null];
         });
     }
 
@@ -140,11 +144,17 @@ final class RiskPortalController
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
-        abort_if($this->store->displaySnapshots()->where('period', (int) $period)->whereNotNull('revision')->exists(), 404);
-        $row = $this->store->visibleAlerts($context['user'], (int) $period)->where('alerts.id', $alert)->first();
-        abort_unless($row, 404);
+        [$batch, $row] = $this->store->database()->transaction(function () use ($context, $period, $alert): array {
+            abort_if($this->store->displaySnapshots()->where('period', $period)->whereNotNull('revision')->exists(), 404);
+            $batch = $this->store->batches()->where('period', $period)->sharedLock()->first();
+            $row = $this->store->visibleAlerts($context['user'], (int) $period)->where('alerts.id', $alert)->first();
+            abort_unless($row, 404);
 
-        return response()->view('portals.uppay.detail', $context + compact('period', 'row'))
+            return [$batch, $row];
+        });
+        $accountLabel = $row->account ?: '全部账户';
+
+        return response()->view('portals.uppay.detail', $context + compact('period', 'batch', 'row', 'accountLabel'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -152,13 +162,15 @@ final class RiskPortalController
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
-        $filters = $request->validate(['account' => 'nullable|string|max:191']);
-        $snapshot = $this->store->displaySnapshots()->where(['period' => (int) $period, 'revision' => $revision])->first();
+        $filters = $request->validate(['account' => 'nullable|string|max:191',
+            'owner_group' => ['nullable', 'regex:/^[a-f0-9]{64}$/D']]);
+        $snapshot = $this->store->displaySnapshots()->useWritePdo()->where(['period' => (int) $period, 'revision' => $revision])->first();
         abort_unless($snapshot, 404);
-        $row = $this->display->detail($snapshot, $context['user'], $filters['account'] ?? '', (int) $alert);
-        abort_unless($row, 404);
+        $detail = $this->display->detail($snapshot, $context['user'], $filters['account'] ?? '', (int) $alert, $filters['owner_group'] ?? null);
+        abort_unless($detail, 404);
+        $remediationCases = $this->remediation->forAlerts($context['user'], [$detail['row']], $detail['batch']->covered_through);
 
-        return response()->view('portals.uppay.detail', $context + compact('period', 'row'))
+        return response()->view('portals.uppay.detail', $context + $detail + compact('period', 'remediationCases'))
             ->header('Cache-Control', 'private, no-store');
     }
 

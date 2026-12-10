@@ -2,6 +2,7 @@
     use App\Portals\Uppay\RiskDisplay;
     $rangeLabel = $batch->range_label ?? '下单后第 0–'.$period.' 天';
     $baseDate = $batch->covered_through ?? $batch->orders_to ?? '—';
+    $latestUrl = route('uppay.risk.index', ['period' => $period] + \Illuminate\Support\Arr::except($filters, 'page'));
 @endphp
 <section class="risk-panel" data-risk-source-id="{{ $batch->source_id ?? 0 }}" data-risk-page-number="{{ $alerts->currentPage() }}" data-risk-scope-id="{{ $scopeId }}">
     <script type="application/json" data-risk-facet-data>@json($facetLinks->all())</script>
@@ -18,11 +19,14 @@
             <input type="hidden" name="dimension" value="{{ $dimension }}">
         </form>
         <dl class="risk-meta">
-            <div><dt>最新账单交易日</dt><dd>{{ $batch->orders_to ?? '—' }}</dd></div>
+            <div><dt>最新账单交易日</dt><dd>{{ $baseDate }}</dd></div>
             <div><dt>最近检查</dt><dd>{{ isset($batch->checked_at) ? \Carbon\CarbonImmutable::parse($batch->checked_at, 'UTC')->setTimezone('Asia/Shanghai')->format('Y-m-d H:i') : '—' }}</dd></div>
         </dl>
     </div>
-    <nav class="risk-tabs" aria-label="域名风控"><a href="{{ route('uppay.risk.index', $period) }}">检查结果</a></nav>
+    <nav class="risk-tabs" aria-label="域名风控">
+        <a href="{{ $latestUrl }}" aria-current="page">检查结果</a>
+        <a href="{{ route('uppay.risk.remediation.index') }}">整改台账</a>
+    </nav>
     <div class="risk-content">
     <form class="risk-check-bar" method="get">
         <input type="hidden" name="account" value="{{ $filters['account'] ?? '' }}">
@@ -33,6 +37,7 @@
         @endif
         <div class="risk-form">
             <div class="form-group risk-range"><label for="risk-range">检查范围</label><input class="form-control" id="risk-range" value="{{ $rangeLabel }}" readonly></div>
+            <a class="btn btn-default" href="{{ $latestUrl }}">查看最新结果</a>
             <div class="form-group risk-dimension-filter"><label for="risk-dimension">结果维度</label>
                 <select class="form-control" id="risk-dimension" name="dimension" data-risk-dimension>
                     @foreach($dimensions as $value => $label)<option value="{{ $value }}" @selected($dimension === $value)>{{ $label }}</option>@endforeach
@@ -54,7 +59,7 @@
             </div>
             <div class="risk-filter-actions">
                 <button class="btn btn-primary" id="risk-query" type="submit"><i class="fa fa-search" aria-hidden="true"></i> 查询</button>
-                <a class="btn btn-default" href="{{ route('uppay.risk.index', ['period' => $period, 'account' => $filters['account'] ?? '']) }}">重置</a>
+                <a class="btn btn-default" href="{{ route('uppay.risk.index', ['period' => $period, 'account' => $filters['account'] ?? '', 'dimension' => $dimension, 'per_page' => $alerts->perPage()]) }}">重置</a>
             </div>
         </div>
         <div class="risk-facet-row" data-risk-facets>
@@ -69,7 +74,7 @@
                     </select>
                 </div>
             @endforeach
-            @if($batch?->received_at)
+            @if(!empty($batch->received_at))
                 <span class="risk-muted risk-check-meta">{{ $batch->orders_from }} 至 {{ $batch->orders_to }} · 基准日 {{ $baseDate }} · 检查 #{{ $batch->check_id ?? $batch->source_id }}</span>
             @endif
         </div>
@@ -100,29 +105,41 @@
             <tbody>
             @forelse($alerts as $row)
                 <tr>
-                    <td class="risk-domain"><strong>{{ $row->domain }}</strong><small>{{ $row->project }}</small>
-                        @if($dimension !== 'domain' && !empty($row->domain_names))<small>域名：{{ $row->domain_names }}</small>@endif
-                        @if($dimension !== 'owner' && ($row->owner_names ?? $row->owner))<small>运营：{{ $row->owner_names ?? $row->owner }}</small>@endif
-                        @if($dimension !== 'department' && $row->team_name)<small>团队：{{ $row->team_name }}</small>@endif
-                        @if($dimension !== 'region' && $row->region_label)<small>地区：{{ $row->region_label }}</small>@endif
-                    </td><td>{{ $row->owner ?: '待分配' }}</td><td>{{ $row->currency ?: '—' }}</td>
-                    <td>{{ $rangeLabel }}<br>{{ $batch->orders_from }} 至 {{ $batch->orders_to }}</td>
-                    <td>{{ $baseDate }}</td><td>{{ number_format($row->orders) }}</td>
-                    <td>{{ RiskDisplay::percent($row->ratio) }}</td><td>{{ $row->peers ?? '—' }}</td>
-                    <td>{{ RiskDisplay::percent($row->median) }}</td>
-                    <td>{{ RiskDisplay::percent($row->trimmed_mean) }}</td>
-                    <td>{{ RiskDisplay::percent($row->yellow_line) }}</td><td>{{ RiskDisplay::percent($row->red_line) }}</td>
-                    <td><span class="risk-level risk-{{ $row->status }}">{{ $row->status === 'red' ? '红色异常' : '黄色关注' }}</span>
-                        <br>按原始精度超过{{ $row->status === 'red' ? 'P85 红线 '.RiskDisplay::percent($row->red_line) : 'P75 黄线 '.RiskDisplay::percent($row->yellow_line) }}</td>
+                    <td class="risk-domain">@include('portals.uppay.risk-result-identity')</td>
+                    <td>{{ $row->owner ?: '待分配' }}</td>
+                    @include('portals.uppay.risk-result-metrics')
                     <td class="finance-ui-operation">
                         <a class="btn btn-link btn-xs" data-risk-open href="{{ isset($batch->revision)
-                            ? route('uppay.risk.display.detail', ['period' => $period, 'revision' => $batch->revision, 'alert' => $row->id, 'account' => $row->account])
+                            ? route('uppay.risk.display.detail', ['period' => $period, 'revision' => $batch->revision, 'alert' => $row->id, 'account' => $row->account, 'owner_group' => $row->owner_group ?? null])
                             : route('uppay.risk.detail', ['period' => $period, 'alert' => $row->id]) }}">查看详情 <i class="fa fa-angle-right" aria-hidden="true"></i></a>
-                        <template>@include('portals.uppay.risk-detail-content')</template>
+                        <template>@include('portals.uppay.risk-detail-content', ['accountLabel' => $accountOptions[$row->account] ?? ($row->account ?: '全部账户'), 'showClose' => true])</template>
+                        @if(isset($remediationCases[$row->id]))
+                            <div><a class="btn btn-link btn-xs" href="{{ route('uppay.risk.remediation.show', $remediationCases[$row->id]->id) }}">
+                                整改 · {{ \App\Portals\Uppay\RiskRemediation::STATUSES[$remediationCases[$row->id]->status] }}
+                            </a></div>
+                        @endif
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="14">{{ $dataAuthorized ? ($batch?->received_at ? '当前范围内暂无红黄预警。' : '尚未收到检查结果。') : __('portal.uppay.no_data_scope') }}</td></tr>
+                <tr><td colspan="14">
+                    @if(!$dataAuthorized)
+                        {{ __('portal.uppay.no_data_scope') }}
+                    @elseif(empty($batch->received_at))
+                        尚未收到检查结果。
+                    @else
+                        {{ isset($filters['status']) ? '暂无符合所选预警状态的记录。' : '当前范围内暂无红黄预警。' }}
+                        @if(($checkSummary['groups'] ?? 0) > 0)
+                            <div class="risk-muted">已检查 {{ number_format($checkSummary['groups']) }} 个分组。
+                                @if($checkSummary['unsettled'] > 0)
+                                    {{ number_format($checkSummary['unsettled']) }} 个分组含待结算订单，共 {{ number_format($checkSummary['unsettledOrders']) }} 笔。
+                                @endif
+                                @if($checkSummary['insufficientPeers'] > 0)
+                                    {{ number_format($checkSummary['insufficientPeers']) }} 个分组的参考样本不足。
+                                @endif
+                            </div>
+                        @endif
+                    @endif
+                </td></tr>
             @endforelse
             </tbody>
         </table>

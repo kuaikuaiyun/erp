@@ -40,13 +40,15 @@ final class RiskDisplay
             'accounts.*' => 'array:account,label,check',
             'accounts.*.account' => 'present|nullable|string|max:191|distinct:strict',
             'accounts.*.label' => 'required|string|max:191',
-            'accounts.*.check' => 'present|nullable|array:id,checked_at,orders_from,orders_to,covered_through,range_label|required_array_keys:id,checked_at,orders_from,orders_to,covered_through,range_label',
+            'accounts.*.check' => 'present|nullable|array:id,checked_at,orders_from,orders_to,covered_through,range_label,transaction_window,cumulative_window|required_array_keys:id,checked_at,orders_from,orders_to,covered_through,range_label',
             'accounts.*.check.id' => 'required_with:accounts.*.check|integer|min:1',
             'accounts.*.check.checked_at' => 'required_with:accounts.*.check|date_format:Y-m-d H:i:s',
             'accounts.*.check.orders_from' => 'required_with:accounts.*.check|date_format:Y-m-d',
             'accounts.*.check.orders_to' => 'required_with:accounts.*.check|date_format:Y-m-d',
             'accounts.*.check.covered_through' => 'required_with:accounts.*.check|date_format:Y-m-d',
             'accounts.*.check.range_label' => 'required_with:accounts.*.check|string|max:80',
+            'accounts.*.check.transaction_window' => 'sometimes|boolean',
+            'accounts.*.check.cumulative_window' => 'sometimes|boolean',
         ])->validate();
         foreach ($validated['accounts'] as $index => &$scope) {
             if ($scope['check'] === null) continue;
@@ -72,6 +74,7 @@ final class RiskDisplay
         if ($rows) {
             $fields += ['domain' => 'required|string|max:253', 'owner' => 'present|nullable|string|max:253',
                 'status' => 'required|string|max:30', 'orders' => 'required|integer|min:0', 'settled' => 'required|integer|min:0', 'ratio' => $decimal];
+            $fields['group_current_owners'] = 'sometimes|boolean';
         }
         $rules = ['entries.*' => 'array:'.implode(',', array_keys($fields))];
         foreach ($fields as $field => $rule) $rules['entries.*.'.$field] = $rule;
@@ -103,12 +106,21 @@ final class RiskDisplay
             throw ValidationException::withMessages(['links' => '财务检查的归属明细须为列表。']);
         }
         foreach ($links as $link) {
-            if (! is_array($link) || count($link) !== count($fields) || array_diff_key($link, $fields) !== []) {
+            if (! is_array($link) || array_diff_key($fields, $link) !== [] || array_diff_key($link, $fields + ['metrics' => true]) !== []) {
                 throw ValidationException::withMessages(['links' => '财务检查的归属明细字段无效。']);
             }
-            foreach ($link as $value) {
+            foreach (array_intersect_key($link, $fields) as $value) {
                 if ($value !== null && (! is_string($value) || mb_strlen($value) > 253)) {
                     throw ValidationException::withMessages(['links' => '财务检查的归属明细字段无效。']);
+                }
+            }
+            if (array_key_exists('metrics', $link)) {
+                $metrics = $link['metrics'];
+                if (! is_array($metrics) || count($metrics) !== 3 || ! is_int($metrics['orders'] ?? null) || $metrics['orders'] < 0
+                    || ! is_int($metrics['settled'] ?? null) || $metrics['settled'] < 0 || $metrics['settled'] > $metrics['orders']
+                    || ! array_key_exists('ratio', $metrics) || ($metrics['ratio'] !== null
+                        && (! is_string($metrics['ratio']) || ! preg_match('/^-?\d{1,12}(?:\.\d{1,18})?$/D', $metrics['ratio'])))) {
+                    throw ValidationException::withMessages(['links' => '运营域名明细的订单或占比无效。']);
                 }
             }
         }
@@ -132,6 +144,7 @@ final class RiskDisplay
                 ->mapWithKeys(fn ($value) => [$bindings[$field][$value] => $value]) : $values;
         }
         $facetLinks = $links->map(function (array $link) use ($bindings): array {
+            unset($link['metrics']);
             $link['region'] = (string) ($bindings['region'][$link['region'] ?? ''] ?? '');
             $link['team'] = (string) ($bindings['team'][$link['team'] ?? ''] ?? '');
 
@@ -161,14 +174,26 @@ final class RiskDisplay
         })->filter()->filter(static function (object $row) use ($term): bool {
             if ($term === '') return true;
 
-            return collect([$row->project, $row->owner, $row->domain, $row->team_name, $row->region_label, $row->domain_names, $row->owner_names])
-                ->contains(static fn ($field) => str_contains(mb_strtolower(FinanceCatalog::simplified($field)), $term));
+            return collect([$row->project, $row->owner, $row->domain, $row->team_name, $row->region_label, $row->domain_names,
+                $row->owner_names, ...array_column($row->visible_links, 'owner')])
+                ->contains(static fn ($field) => str_contains(mb_strtolower(FinanceCatalog::simplified((string) $field)), $term));
         });
 
         $visibleGroups = $rows->groupBy(['project', 'currency']);
         $references = collect($check['references'] ?? [])->where('dimension', $dimension)
             ->filter(fn (array $line) => isset($visibleGroups[$line['project']][$line['currency'] ?? '']))->map(fn ($line) => (object) $line);
+        $unsettled = $rows->whereStrict('status', 'unsettled');
+        $checkSummary = [
+            'groups' => $rows->count(),
+            'unsettled' => $unsettled->count(),
+            'unsettledOrders' => $unsettled->sum(fn ($row) => max(0, $row->orders - $row->settled)),
+            'insufficientPeers' => $rows->whereStrict('status', 'peers')->count(),
+        ];
         $rows = $rows->whereInStrict('status', isset($filters['status']) ? [$filters['status']] : self::ALERTS);
+        $rows = $rows->flatMap(fn (object $row) => $this->ownerRows((array) $row, $row->visible_links, $account, $row->id))
+            ->filter(static fn (object $row) => ! isset($row->owner_group) || $term === ''
+                || collect([$row->project, $row->domain, $row->domain_names, $row->team_name, $row->region_label])
+                    ->contains(static fn ($field) => str_contains(mb_strtolower(FinanceCatalog::simplified($field)), $term)));
         if ($dimension !== 'domain') $rows = $rows->sortBy('domain', SORT_NATURAL | SORT_FLAG_CASE);
         if (isset($filters['check_sort'])) {
             $field = $filters['check_sort'];
@@ -180,20 +205,53 @@ final class RiskDisplay
         $page = min((int) ($filters['page'] ?? 1), max(1, (int) ceil($rows->count() / $perPage)));
         $alerts = (new LengthAwarePaginator($rows->values()->forPage($page, $perPage), $rows->count(), $perPage, $page,
             ['path' => LengthAwarePaginator::resolveCurrentPath()]))->withQueryString();
-        $batch = (object) ($check === null ? [] : ['check_id' => $check['id'], 'received_at' => $check['checked_at']]
-            + array_diff_key($check, array_flip(['id', 'rows', 'references'])));
-        $batch->source_id = $batch->revision = $snapshot->revision;
-
-        return [$batch, $alerts, $facets, $references, $accountOptions, $facetLinks];
+        return [self::batch($snapshot, $check), $alerts, $facets, $references, $accountOptions, $facetLinks, $checkSummary];
     }
 
-    public function detail(object $snapshot, AdminUser $user, string $account, int $id): ?object
+    public function detail(object $snapshot, AdminUser $user, string $account, int $id, ?string $ownerGroup = null): ?array
     {
         [, $available] = $this->visibleAccounts($snapshot, $user);
-        $row = $available[$account]['check']['rows'][$id] ?? null;
+        $scope = $available[$account] ?? null;
+        $check = $scope['check'] ?? null;
+        $row = $check['rows'][$id] ?? null;
+        if ($row === null || ! in_array($row['status'], self::ALERTS, true)) return null;
 
-        return $row !== null && in_array($row['status'], self::ALERTS, true)
-            ? $this->present($row, $row['links'], $account, $id) : null;
+        $rows = $this->ownerRows($row, $row['links'], $account, $id);
+        $presentation = $ownerGroup === null ? $this->present($row, $row['links'], $account, $id)
+            : collect($rows)->first(fn ($item) => ($item->owner_group ?? null) === $ownerGroup);
+        if ($presentation === null) return null;
+
+        return [
+            'batch' => self::batch($snapshot, $check),
+            'row' => $presentation,
+            'accountLabel' => $scope['label'],
+        ];
+    }
+
+    private function ownerRows(array $row, array $links, string $account, int $id): array
+    {
+        if ($row['dimension'] !== 'owner' || empty($row['group_current_owners'])) {
+            return [$this->present($row, $links, $account, $id)];
+        }
+        $groups = collect($links)->filter(fn ($link) => filled($link['domain'] ?? null))->groupBy(fn ($link) => $link['owner'] ?? '');
+        if ($groups->isEmpty()) return [$this->present($row, $links, $account, $id)];
+
+        return $groups->map(function (Collection $items, $owner) use ($row, $account, $id): object {
+            $label = (string) $owner;
+            return $this->present(array_replace($row, [
+                'domain' => $label === '' ? '未分配归属人' : $label,
+                'owner' => $label,
+                'owner_group' => hash('sha256', $label),
+                'original_owner' => $row['domain'],
+            ]), $items->all(), $account, $id);
+        })->values()->all();
+    }
+
+    private static function batch(object $snapshot, ?array $check): object
+    {
+        return (object) (['source_id' => $snapshot->revision, 'revision' => $snapshot->revision]
+            + ($check === null ? [] : ['check_id' => $check['id'], 'received_at' => $check['checked_at']]
+                + Arr::except($check, ['id', 'rows', 'references'])));
     }
 
     private function visibleAccounts(object $snapshot, AdminUser $user, ?array $grant = null): array
@@ -249,7 +307,8 @@ final class RiskDisplay
 
         $row['owner'] ??= '';
 
-        return (object) ($row + ['id' => $id, 'account' => $account, 'team_name' => $labels['team'], 'region_label' => $labels['region'],
+        return (object) array_replace($row, ['id' => $id, 'account' => $account, 'visible_links' => $links,
+            'team_name' => $labels['team'], 'region_label' => $labels['region'],
             'owner_names' => $labels['owner'], 'domain_names' => $labels['domain']]);
     }
 }

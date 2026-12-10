@@ -700,6 +700,13 @@ Route::get('auth/session-status', \App\Http\Controllers\SessionStatusController:
     \App\Http\Middleware\EnforceDingTalkSession::class,
 ]);
 
+Route::prefix('uppay/risk/remediation')->name('uppay.risk.remediation.')->controller(\App\Portals\Uppay\RiskRemediationController::class)->group(function (): void {
+    Route::get('/', 'index')->name('index');
+    Route::get('/domain/{domain}', 'domain')->name('domain');
+    Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+    Route::post('/{id}', 'act')->whereNumber('id')->name('act');
+});
+
 Route::prefix('uppay')->name('uppay.risk.')->controller(\App\Portals\Uppay\RiskPortalController::class)->group(function (): void {
     Route::get('risk/{period}', 'index')->whereIn('period', ['10', '20', '30', '60', '90'])->name('index');
     Route::get('risk/{period}/alerts/{alert}', 'detail')->whereIn('period', ['10', '20', '30', '60', '90'])
