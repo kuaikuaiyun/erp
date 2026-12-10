@@ -1,5 +1,8 @@
 @php
     $t = fn (string $key, array $parameters = []): string => __('assistant.domain_stores.team_mapping.'.$key, $parameters);
+    $regionText = fn (?string $code): string => $regionLabels[$code] ?? __('assistant.domain_stores.regions.unset');
+    $selectedRegion = $preview === null ? $regions->get($team) : $preview['region'];
+    $companyBindings = $mappings->groupBy(fn (string $name) => $name, preserveKeys: true);
 @endphp
 
 <div data-team-mapping-content>
@@ -57,6 +60,21 @@
                     </select>
                 @endif
             </div>
+            @if ($team !== '')
+                <div class="form-group">
+                    <label for="store-team-region">{{ __('assistant.domain_stores.regions.default') }}</label>
+                    @if ($team === $manualRegionTeam)
+                        <input id="store-team-region" class="form-control" value="{{ __('assistant.domain_stores.regions.manual') }}" readonly>
+                    @else
+                        <select id="store-team-region" name="region" class="form-control">
+                            <option value="">{{ __('assistant.domain_stores.regions.unset') }}</option>
+                            @foreach ($regionLabels as $code => $label)
+                                <option value="{{ $code }}" @selected($selectedRegion === $code)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    @endif
+                </div>
+            @endif
         </div>
         <div class="flt-filter-actions">
             <button type="submit" class="flt-btn flt-primary" @disabled($team === '')>{{ $t('preview') }}</button>
@@ -90,6 +108,8 @@
                                     <th>{{ __('assistant.domain_stores.fields.domain') }}</th>
                                     <th>{{ $t('previous_team') }}</th>
                                     <th>{{ $t('new_team') }}</th>
+                                    <th>{{ __('assistant.domain_stores.regions.previous') }}</th>
+                                    <th>{{ __('assistant.domain_stores.regions.new') }}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -99,6 +119,8 @@
                                         <td>{{ $change['store']->domain }}</td>
                                         <td>{{ $change['before'] ?: $t('unassigned') }}</td>
                                         <td>{{ $team }}</td>
+                                        <td>{{ $regionText($change['before_region']) }}</td>
+                                        <td>{{ $regionText($change['new_region']) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -118,6 +140,9 @@
                     <input type="hidden" name="team" value="{{ $team }}">
                     <input type="hidden" name="action" value="apply">
                     <input type="hidden" name="revision" value="{{ $preview['revision'] }}">
+                    @if ($team !== $manualRegionTeam)
+                        <input type="hidden" name="region" value="{{ $selectedRegion }}">
+                    @endif
                     @foreach ($selected as $id)
                         <input type="hidden" name="company_ids[]" value="{{ $id }}">
                     @endforeach
@@ -130,11 +155,13 @@
     <section class="assistant-team-bindings" aria-labelledby="assistant-team-bindings-title">
         <h3 id="assistant-team-bindings-title">{{ $t('current') }}</h3>
         <ul class="assistant-team-bindings-list">
-            @forelse ($mappings->groupBy(fn (string $name) => $name, preserveKeys: true) as $name => $mapping)
+            @forelse ($companyBindings->keys()->merge($regions->keys())->unique() as $name)
+                @php($mapping = $companyBindings->get($name, collect()))
                 <li class="assistant-team-binding-row{{ $name === $team ? ' is-selected' : '' }}">
                     <div class="assistant-team-binding-name">
                         <strong>{{ $name }}</strong>
                         <span>{{ $t('company_count', ['count' => $mapping->count()]) }}</span>
+                        <span>{{ $name === $manualRegionTeam ? __('assistant.domain_stores.regions.manual') : $regionText($regions->get($name)) }}</span>
                     </div>
                     <div class="assistant-team-binding-departments">
                         @foreach ($mapping->keys() as $id)

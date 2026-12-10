@@ -55,6 +55,7 @@ class AccountCompanyAssignmentTest extends TestCase
             '2026_09_30_000013_create_assistant_domain_store_tables.php',
             '2026_10_20_000002_add_assistant_store_ownership.php',
             '2026_12_08_000002_create_assistant_store_team_company_mappings.php',
+            '2026_12_10_000003_add_regions_to_assistant_domain_stores.php',
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
@@ -69,6 +70,7 @@ class AccountCompanyAssignmentTest extends TestCase
             'shop_name' => 'Second shop', 'domain' => 'two.example.test', 'owner_user_id' => $otherOwner->id, 'team' => ['Original team'],
         ]);
         DB::table('assistant_store_team_company_mappings')->insert(['company_id' => $this->company->id, 'team' => 'Company team']);
+        DB::table('assistant_store_team_regions')->insert(['team' => 'Company team', 'region' => 'xiamen']);
 
         $request = $this->browser();
         Admin::guard()->login($actor);
@@ -76,6 +78,7 @@ class AccountCompanyAssignmentTest extends TestCase
         app(AccountController::class)->assignCompany($request);
 
         self::assertSame(['Company team'], $store->fresh()->team);
+        self::assertSame('xiamen', $store->fresh()->region);
         self::assertSame(['Original team'], $otherStore->fresh()->team);
         self::assertSame($owner->id, $store->fresh()->owner_user_id);
         $change = AssistantDomainStoreChangeLog::query()->sole();

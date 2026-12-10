@@ -309,6 +309,17 @@
                                 </select>
                             </div>
                             <div class="assistant-advanced-filter-field form-group"><label id="filter-project-label">{{ $t('fields.project') }}</label><select class="form-control" name="project[]" multiple data-filter-multiselect data-placeholder="{{ $t('filters.all_values', ['field' => $t('fields.project')]) }}" data-search-placeholder="{{ $t('filters.search_values', ['field' => $t('fields.project')]) }}" data-no-results="{{ $t('filters.no_matching_values') }}" data-clear-text="{{ $t('filters.clear_values') }}" data-select-all-text="{{ $t('filters.select_all_values') }}"><option value="{{ $unmatchedFilterValue }}" @selected(in_array($unmatchedFilterValue, $filters['project'], true))>{{ $t('filters.unmatched_value') }}</option>@foreach ($filterChoices['project'] as $value)<option value="{{ $value }}" @selected(in_array($value, $filters['project'], true))>{{ $value }}</option>@endforeach</select></div>
+                            <div class="assistant-advanced-filter-field form-group">
+                                <label for="filter-region">{{ $t('fields.region') }}</label>
+                                <select id="filter-region" class="form-control" name="region" data-filter-multiselect
+                                    data-placeholder="{{ $t('common.all') }}" data-search-placeholder="{{ $t('filters.search_values', ['field' => $t('fields.region')]) }}"
+                                    data-no-results="{{ $t('filters.no_matching_values') }}">
+                                    <option value="">{{ $t('common.all') }}</option>
+                                    @foreach (array_intersect_key($regionLabels, array_flip($filterChoices['region'])) as $code => $label)
+                                        <option value="{{ $code }}" @selected($filters['region'] === $code)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
                             <div class="assistant-advanced-filter-field form-group"><label for="filter-owner-assignment">{{ $t('filters.owner_assignment') }}</label><select id="filter-owner-assignment" class="form-control" name="owner_assignment" data-filter-multiselect data-placeholder="{{ $t('common.all') }}" data-search-placeholder="搜索{{ $t('filters.owner_assignment') }}"><option value="">{{ $t('common.all') }}</option><option value="assigned" @selected($filters['owner_assignment'] === 'assigned')>{{ $t('filters.owner_assigned') }}</option><option value="unassigned" @selected($filters['owner_assignment'] === 'unassigned')>{{ $t('filters.owner_unassigned') }}</option></select></div>
                             @if ($canSeeOrderAlerts ?? false)
                                 <div class="assistant-advanced-filter-field form-group">
@@ -458,6 +469,7 @@
                         <col class="assistant-boolean-column" data-column-key="email_bound">
                         <col class="assistant-boolean-column" data-column-key="email_purchased">
                         <col class="assistant-team-column" data-column-key="team">
+                        <col data-column-key="region" style="width: 76px">
                         <col class="assistant-project-column" data-column-key="project">
                         <col class="assistant-owner-user-column" data-column-key="owner_user">
                         <col class="assistant-owner-user-column" data-column-key="legacy_user_name">
@@ -491,6 +503,7 @@
                         <th class="assistant-boolean-column" data-column-key="email_bound">{{ $t('fields.email_binding') }}</th>
                         <th class="assistant-boolean-column" data-column-key="email_purchased">{{ $t('fields.email_purchase') }}</th>
                         <th class="assistant-team-column" data-column-key="team">{{ $t('fields.team') }}</th>
+                        <th data-column-key="region">{{ $t('fields.region') }}</th>
                         <th class="assistant-project-column" data-column-key="project">{{ $t('fields.project') }}</th>
                         <th class="assistant-owner-user-column" data-column-key="owner_user">{{ $t('fields.owner_user') }}</th>
                         <th class="assistant-owner-user-column" data-column-key="legacy_user_name">使用人</th>
@@ -545,6 +558,7 @@
                                 </span>
                             </td>
                             @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'team', 'value' => \App\Models\AssistantDomainStore::displayMultiValue($store->team) ?: $t('team_mapping.unassigned')])
+                            <td><span class="assistant-field-value">{{ $regionLabels[$store->region] ?? $t('regions.unset') }}</span></td>
                             @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'project', 'value' => $store->project, 'showPreviousValue' => false])
                             <td>
                                 <span class="assistant-owner-history-value">
@@ -611,11 +625,11 @@
                             </td>
                         </tr>
                         <tr class="assistant-store-note-row @if($store->shop_status === \App\Models\AssistantDomainStore::SHOP_STATUS_STOPPED) assistant-shop-status-stopped @elseif($store->shop_status === \App\Models\AssistantDomainStore::SHOP_STATUS_ABANDONED) assistant-shop-status-abandoned @endif">
-                            <td colspan="25"><span class="assistant-note-label">{{ $t('fields.remark') }}</span><span class="assistant-note-value">{{ $store->remark ?: $t('common.empty') }}</span></td>
+                            <td colspan="26"><span class="assistant-note-label">{{ $t('fields.remark') }}</span><span class="assistant-note-value">{{ $store->remark ?: $t('common.empty') }}</span></td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="26" class="assistant-empty-state">{{ $canManage ? $t('common.no_records') : $t('empty.readonly') }}</td>
+                            <td colspan="27" class="assistant-empty-state">{{ $canManage ? $t('common.no_records') : $t('empty.readonly') }}</td>
                         </tr>
                     @endforelse
                     </tbody>
@@ -926,13 +940,13 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-access-guide-20261009-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-quick-options-20261008-2.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261210-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261210-2"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-modal-20261009-1.js?v=20261121-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-3.js?v=20261210-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.js?v=20261023-1"></script>
     <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261207-3"></script>
     @if ($canManageDepartmentAccess)
-        <script src="{{ asset('js/assistant-store-team-mapping.js') }}?v=20261208-1"></script>
+        <script src="{{ asset('js/assistant-store-team-mapping.js') }}?v=20261210-1"></script>
     @endif
     @if (session('success'))
         <script>

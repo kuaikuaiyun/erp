@@ -131,6 +131,19 @@
         if (teamPreview) {
             var option = ownerSelect.options[ownerSelect.selectedIndex];
             teamPreview.value = (option && option.dataset.storeTeam) || teamPreview.dataset.teamFallback;
+            var manual = form.querySelector('[data-store-region-manual]');
+            var automatic = form.querySelector('[data-store-region-automatic]');
+            if (manual && automatic) {
+                var isManual = teamPreview.value === config.manualRegionTeam;
+                manual.hidden = !isManual;
+                automatic.hidden = isManual;
+                manual.querySelector('select').disabled = !isManual;
+                var regionByTeam = config.regionByTeam || {};
+                var preview = automatic.querySelector('[data-store-region-preview]');
+                preview.value = Object.prototype.hasOwnProperty.call(regionByTeam, teamPreview.value)
+                    ? regionByTeam[teamPreview.value]
+                    : (teamPreview.value === teamPreview.dataset.teamFallback ? config.regionFallback : config.translations.regionUnset);
+            }
         }
     });
 })(window, document);

@@ -26,6 +26,18 @@ class AssistantDomainStore extends Model
 
     public const SHOP_STATUS_STOPPED = 'stopped';
 
+    public const MANUAL_REGION_TEAM = '离职备用团队';
+
+    public const REGION_CODES = ['xiamen', 'shenzhen', 'xian', 'zhengzhou', 'jiang', 'yuguo'];
+
+    public static function regionLabels(): array
+    {
+        return array_combine(self::REGION_CODES, array_map(
+            fn (string $code): string => __('assistant.domain_stores.regions.'.$code),
+            self::REGION_CODES,
+        ));
+    }
+
     private const SITE_BUILDER_OPTIONS = [
         'xshopy' => 'xshopy',
         'xshoppy' => 'xshoppy',
@@ -369,6 +381,7 @@ class AssistantDomainStore extends Model
             'email_bound' => self::fieldLabel('email_bound'),
             'email_purchased' => self::fieldLabel('email_purchased'),
             'team' => self::fieldLabel('team'),
+            'region' => self::fieldLabel('region'),
             'project' => self::fieldLabel('project'),
             'erp' => self::fieldLabel('erp'),
             'credit_card' => self::fieldLabel('credit_card'),
@@ -441,6 +454,7 @@ class AssistantDomainStore extends Model
             'email_bound' => $this->email_bound ? '1' : '0',
             'email_purchased' => $this->email_purchased ? '1' : '0',
             'team' => $this->team,
+            'region' => $this->region,
             'project' => $this->project,
             'erp' => $this->erp,
             'credit_card' => $this->credit_card,
@@ -475,6 +489,7 @@ class AssistantDomainStore extends Model
 
         return match ($field) {
             'team', 'erp', 'authorized_departments' => self::displayMultiValue($value),
+            'region' => self::regionLabels()[(string) $value] ?? (string) $value,
             'site_builder' => self::siteBuilderOptions()[(string) $value] ?? (string) $value,
             'credit_card' => self::creditCardOptions()[(string) $value] ?? (string) $value,
             'wallet' => self::walletOptions()[(string) $value] ?? (string) $value,

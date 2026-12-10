@@ -527,6 +527,7 @@ class DomainStoreController extends Controller
         $this->permissions->ensureAllowed($context['user'], 'create');
         DomainStoreSaveDiagnostic::mark($request, 'form_validation');
         $data = $this->validatedData($request, null, $context['user']);
+        $manualRegion = $this->requestedStoreRegion($request);
         DomainStoreSaveDiagnostic::mark($request, 'department_access_validation');
         $departmentAccess = $this->departmentAccessForRequest($request, $context['user']);
         DomainStoreSaveDiagnostic::mark($request, 'owner_validation');
@@ -537,12 +538,12 @@ class DomainStoreController extends Controller
 
         $store = DomainStoreSaveDiagnostic::transaction($request,
             DB::connection(config('admin.database.connection') ?: config('database.default')),
-            function () use ($request, $data, $context, $departmentAccess, $ownerUserId, $ownerOperationDepartmentId, $ownerEffectiveAt): AssistantDomainStore {
+            function () use ($request, $data, $context, $departmentAccess, $ownerUserId, $ownerOperationDepartmentId, $ownerEffectiveAt, $manualRegion): AssistantDomainStore {
                 $store = new AssistantDomainStore($data);
                 $store->owner_department_id = $departmentAccess['owner_department_id'];
                 $store->owner_user_id = $ownerUserId;
                 $store->owner_operation_department_id = $ownerOperationDepartmentId;
-                $this->storeTeams->populate($store);
+                $this->storeTeams->populate($store, $manualRegion);
                 $this->setLastOperator($store, $context['user']);
                 DomainStoreSaveDiagnostic::mark($request, 'store_write');
                 $store->save();
@@ -619,9 +620,10 @@ class DomainStoreController extends Controller
         $domainStore = $this->findAccessibleStoreOrFail($context['user'], $domainStore->getKey());
         DomainStoreSaveDiagnostic::mark($request, 'form_validation');
         $data = $this->validatedData($request, $domainStore, $context['user']);
+        $manualRegion = $this->requestedStoreRegion($request);
         DomainStoreSaveDiagnostic::mark($request, 'department_access_validation');
         $departmentAccess = $this->departmentAccessForRequest($request, $context['user'], $domainStore);
-        $domainStore = DomainStoreSaveDiagnostic::transaction($request, DB::connection($domainStore->getConnectionName()), function () use ($request, $domainStore, $data, $context, $departmentAccess): AssistantDomainStore {
+        $domainStore = DomainStoreSaveDiagnostic::transaction($request, DB::connection($domainStore->getConnectionName()), function () use ($request, $domainStore, $data, $context, $departmentAccess, $manualRegion): AssistantDomainStore {
             $domainStore = $this->scopedStoreQuery($context['user'])->lockForUpdate()->findOrFail($domainStore->getKey());
             DomainStoreSaveDiagnostic::mark($request, 'owner_validation');
             $ownerUserId = $this->ownerAssignmentForRequest($request, $context['user'], $domainStore);
@@ -651,7 +653,7 @@ class DomainStoreController extends Controller
             $this->syncDepartmentAccess($domainStore, $departmentAccess['department_ids']);
             DomainStoreSaveDiagnostic::mark($request, 'audit_history_write');
             $this->history->recordUpdated($domainStore, $before, $domainStore->historySnapshot(), $context['user']);
-            $this->storeTeams->sync($domainStore, $context['user']);
+            $this->storeTeams->sync($domainStore, $context['user'], $manualRegion);
 
             return $domainStore;
         });
@@ -1201,6 +1203,7 @@ class DomainStoreController extends Controller
             'email_bound' => $this->filterBoolean($request, 'email_bound'),
             'email_purchased' => $this->filterBoolean($request, 'email_purchased'),
             'team' => $this->filterTextList($request, 'team'),
+            'region' => $this->filterEnum($request, 'region', array_flip(AssistantDomainStore::REGION_CODES)),
             'project' => $this->filterTextList($request, 'project'),
             'user_name' => $this->filterText($request, 'user_name'),
             'owner_assignment' => $this->filterEnum($request, 'owner_assignment', [
@@ -1243,6 +1246,9 @@ class DomainStoreController extends Controller
 
         if (($filters['order_alert'] ?? '') !== '' && $this->authorization->isAssistantDepartmentMember($user)) {
             $query->where('order_alert', $filters['order_alert'] === '1');
+        }
+        if (($filters['region'] ?? '') !== '') {
+            $query->where('region', $filters['region']);
         }
 
         $departmentId = (int) $filters['department_id'];
@@ -1366,7 +1372,7 @@ class DomainStoreController extends Controller
     /** @return array<string, list<string>> */
     private function visibleStoreFilterChoices(AdminUser $user): array
     {
-        $fields = ['site_builder', 'team', 'project', 'erp', 'credit_card', 'wallet', 'paypal', 'other_payment'];
+        $fields = ['site_builder', 'team', 'region', 'project', 'erp', 'credit_card', 'wallet', 'paypal', 'other_payment'];
         $choices = array_fill_keys($fields, []);
 
         foreach ($this->scopedStoreQuery($user)->select(['id', ...$fields])->lazyById() as $store) {
@@ -1396,6 +1402,7 @@ class DomainStoreController extends Controller
     {
         return [
             'siteBuilderOptions' => AssistantDomainStore::siteBuilderOptions(),
+            'regionLabels' => AssistantDomainStore::regionLabels(),
             'erpOptions' => AssistantDomainStore::erpOptions(),
             'creditCardOptions' => AssistantDomainStore::creditCardOptions(),
             'walletOptions' => AssistantDomainStore::walletOptions(),
@@ -1525,6 +1532,7 @@ class DomainStoreController extends Controller
 
         return [
             'canAssignStoreOwner' => $canAssignStoreOwner,
+            'teamRegions' => $departments->isEmpty() ? collect() : $this->storeTeams->regions(),
             'ownerOperationDepartments' => $departments,
             'ownerTeam' => $ownerIsReserve ? null
                 : collect($candidatesByDepartment[$operationDepartmentId] ?? [])->firstWhere('id', $ownerUserId)['team'] ?? null,
@@ -1936,6 +1944,17 @@ class DomainStoreController extends Controller
 
         return $this->domainStoresIndexRedirect($request)
             ->with($updated === 0 ? 'error' : 'success', $message);
+    }
+
+    private function requestedStoreRegion(Request $request): ?string
+    {
+        $validated = $request->validate([
+            'region' => ['nullable', Rule::in(AssistantDomainStore::REGION_CODES)],
+        ], [], [
+            'region' => __('assistant.domain_stores.fields.region'),
+        ]);
+
+        return array_key_exists('region', $validated) ? (string) ($validated['region'] ?? '') : null;
     }
 
     private function ownerEffectiveAt(Request $request, bool $required = false): Carbon

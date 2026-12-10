@@ -69,7 +69,7 @@ class ShoplineOrderController extends Controller
                 'items' => static fn ($items) => $items
                     ->select(['id', 'fashion_logistics_order_id', 'product_name', 'sku', 'quantity'])
                     ->orderBy('id')->limit(2),
-                'store:id,owner_user_id,user_name,team',
+                'store:id,domain,owner_user_id,user_name,team',
                 'store.ownerUser:id,name,username',
             ])
             ->withCount('items')

@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 final class AssistantStoreTeamService
 {
     private const TABLE = 'assistant_store_team_company_mappings';
+    private const REGIONS = 'assistant_store_team_regions';
 
     public function __construct(private readonly AssistantDomainStoreHistoryService $history) {}
 
@@ -20,6 +21,12 @@ final class AssistantStoreTeamService
     public function mappings(): Collection
     {
         return $this->connection()->table(self::TABLE)->orderBy('company_id')->pluck('team', 'company_id');
+    }
+
+    /** @return Collection<string, string> */
+    public function regions(): Collection
+    {
+        return $this->connection()->table(self::REGIONS)->pluck('region', 'team');
     }
 
     /** @return Collection<int, string> */
@@ -34,7 +41,7 @@ final class AssistantStoreTeamService
             ->orderBy('operation_department_id')->pluck('team', 'operation_department_id');
     }
 
-    public function populate(AssistantDomainStore $store): void
+    public function populate(AssistantDomainStore $store, ?string $manualRegion = null): void
     {
         $companyId = $store->owner_user_id === null ? null
             : $store->ownerUser()->sharedLock()->first()?->company_id;
@@ -45,15 +52,24 @@ final class AssistantStoreTeamService
         } elseif (!$store->exists) {
             $store->team = [];
         }
+
+        $teams = AssistantDomainStore::normalizeMultiValue($store->getAttributes()['team'] ?? null);
+        $team = count($teams) === 1 ? $teams[0] : null;
+        $default = $team === null || $team === AssistantDomainStore::MANUAL_REGION_TEAM ? null
+            : $this->connection()->table(self::REGIONS)->where('team', $team)->sharedLock()->value('region');
+        $region = $this->regionForTeam($store, $team, $default, $manualRegion);
+        if ($store->region !== $region) {
+            $store->region = $region;
+        }
     }
 
-    public function sync(AssistantDomainStore $store, AdminUser $actor): void
+    public function sync(AssistantDomainStore $store, AdminUser $actor, ?string $manualRegion = null): void
     {
-        $before = AssistantDomainStore::normalizeMultiValue($store->getRawOriginal('team'));
-        $this->populate($store);
-        if ($store->isDirty('team')) {
+        $before = $this->teamSnapshot($store);
+        $this->populate($store, $manualRegion);
+        if ($store->isDirty(['team', 'region'])) {
             $store->save();
-            $this->history->recordUpdated($store, ['team' => $before], ['team' => $store->team], $actor);
+            $this->history->recordUpdated($store, $before, $this->teamSnapshot($store), $actor);
         }
     }
 
@@ -71,7 +87,10 @@ final class AssistantStoreTeamService
         }
 
         $stores = AssistantDomainStore::query()->whereIntegerInRaw('owner_user_id', $accountIds);
-        $this->syncStores($stores, $team, $actor);
+        $region = $this->connection()->table(self::REGIONS)->where('team', $team)->sharedLock()->value('region');
+        foreach ($stores->lockForUpdate()->lazyById() as $store) {
+            $this->saveTeamAndRegion($store, $team, $region, $actor);
+        }
     }
 
     private function teamForCompany(int $companyId): ?string
@@ -97,17 +116,22 @@ final class AssistantStoreTeamService
     }
 
     /** @param list<int> $companyIds */
-    public function preview(Collection $proposed, string $team, array $companyIds): array
+    public function preview(Collection $proposed, string $team, array $companyIds, ?string $region = null): array
     {
         $changes = [];
         $count = 0;
-        foreach ($this->storesForCompanies($companyIds)
-            ->select(['id', 'shop_name', 'domain', 'team'])->lazyById() as $store) {
-            $before = AssistantDomainStore::normalizeMultiValue($store->getRawOriginal('team'));
-            if ($before !== [$team]) {
+        foreach ($this->teamSettingsStores($team, $companyIds) as $store) {
+            $before = $this->teamSnapshot($store);
+            $newRegion = $this->regionForTeam($store, $team, $region);
+            if ($before['team'] !== [$team] || $before['region'] !== $newRegion) {
                 $count++;
                 if (count($changes) < 50) {
-                    $changes[] = ['store' => $store, 'before' => implode('、', $before)];
+                    $changes[] = [
+                        'store' => $store,
+                        'before' => implode('、', $before['team']),
+                        'before_region' => $before['region'],
+                        'new_region' => $newRegion,
+                    ];
                 }
             }
         }
@@ -123,12 +147,14 @@ final class AssistantStoreTeamService
     }
 
     /** @param list<int> $companyIds */
-    public function replaceTeam(string $team, array $companyIds, string $revision, AdminUser $actor): int
+    public function replaceTeam(string $team, array $companyIds, string $revision, AdminUser $actor, ?string $region = null): int
     {
-        return $this->connection()->transaction(function () use ($team, $companyIds, $revision, $actor): int {
+        return $this->connection()->transaction(function () use ($team, $companyIds, $revision, $actor, $region): int {
             $table = $this->connection()->table(self::TABLE);
             $mappings = (clone $table)->orderBy('company_id')->lockForUpdate()->pluck('team', 'company_id');
-            if ($revision !== $this->revision($mappings, $team, $companyIds)) {
+            $regions = $this->connection()->table(self::REGIONS);
+            $previousRegion = (clone $regions)->where('team', $team)->lockForUpdate()->value('region');
+            if ($revision !== $this->revision($mappings, $team, $companyIds, $region, $previousRegion)) {
                 throw ValidationException::withMessages([
                     'company_ids' => __('assistant.domain_stores.team_mapping.preview_again'),
                 ]);
@@ -141,7 +167,21 @@ final class AssistantStoreTeamService
                 array_values(array_diff($companyIds, $mappings->keys()->all())),
             ));
 
-            return $this->syncStores($this->storesForCompanies($companyIds), $team, $actor);
+            if ($region === null) {
+                (clone $regions)->where('team', $team)->delete();
+            } else {
+                $regions->upsert(['team' => $team, 'region' => $region], ['team'], ['region']);
+            }
+
+            $updated = 0;
+            foreach ($this->teamSettingsStores($team, $companyIds) as $candidate) {
+                $store = AssistantDomainStore::query()->whereKey($candidate->id)->lockForUpdate()->first();
+                if ($store !== null && $this->saveTeamAndRegion($store, $team, $region, $actor)) {
+                    $updated++;
+                }
+            }
+
+            return $updated;
         }, 3);
     }
 
@@ -151,27 +191,63 @@ final class AssistantStoreTeamService
             fn (Builder $owners) => $owners->whereIn('company_id', $companyIds));
     }
 
-    private function syncStores(Builder $stores, string $team, AdminUser $actor): int
+    private function teamSettingsStores(string $team, array $companyIds): iterable
     {
-        $updated = 0;
-        foreach ($stores->lockForUpdate()->lazyById() as $store) {
-            $before = AssistantDomainStore::normalizeMultiValue($store->getRawOriginal('team'));
-            if ($before === [$team]) {
-                continue;
-            }
+        $companyStores = $this->storesForCompanies($companyIds)->pluck('id')->flip();
+
+        return AssistantDomainStore::query()->select(['id', 'shop_name', 'domain', 'team', 'region'])->lazyById()
+            ->filter(fn (AssistantDomainStore $store) => $companyStores->has($store->id)
+                || AssistantDomainStore::normalizeMultiValue($store->getRawOriginal('team')) === [$team]);
+    }
+
+    private function saveTeamAndRegion(AssistantDomainStore $store, string $team, ?string $region, AdminUser $actor): bool
+    {
+        $before = $this->teamSnapshot($store);
+        $region = $this->regionForTeam($store, $team, $region);
+        if ($before === ['team' => [$team], 'region' => $region]) {
+            return false;
+        }
+        if ($before['team'] !== [$team]) {
             $store->team = [$team];
-            $store->save();
-            $this->history->recordUpdated($store, ['team' => $before], ['team' => [$team]], $actor);
-            $updated++;
+        }
+        if ($before['region'] !== $region) {
+            $store->region = $region;
+        }
+        $store->save();
+        $this->history->recordUpdated($store, $before, ['team' => [$team], 'region' => $region], $actor);
+
+        return true;
+    }
+
+    private function teamSnapshot(AssistantDomainStore $store): array
+    {
+        return [
+            'team' => AssistantDomainStore::normalizeMultiValue($store->getRawOriginal('team')),
+            'region' => $store->getRawOriginal('region'),
+        ];
+    }
+
+    private function regionForTeam(
+        AssistantDomainStore $store,
+        ?string $team,
+        ?string $default,
+        ?string $manualRegion = null,
+    ): ?string {
+        if ($team !== AssistantDomainStore::MANUAL_REGION_TEAM) {
+            return $default;
+        }
+        if ($manualRegion !== null) {
+            return $manualRegion === '' ? null : $manualRegion;
         }
 
-        return $updated;
+        return $this->teamSnapshot($store)['team'] === [AssistantDomainStore::MANUAL_REGION_TEAM]
+            ? $store->getRawOriginal('region') : null;
     }
 
     /** @param list<int> $companyIds */
-    public function revision(Collection $mappings, string $team, array $companyIds): string
+    public function revision(Collection $mappings, string $team, array $companyIds, ?string $region = null, ?string $previousRegion = null): string
     {
-        return hash('sha256', json_encode([$mappings->sortKeys()->all(), $team, $companyIds], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$mappings->sortKeys()->all(), $team, $companyIds, $region, $previousRegion], JSON_THROW_ON_ERROR));
     }
 
     private function connection(): Connection

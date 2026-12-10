@@ -51,6 +51,7 @@ return [
     'stored_created_at' => '入库下单',
     'china_time' => '（中国）',
     'domain' => '域名',
+    'shop_domain' => '店铺域名',
     'order_status' => '订单状态',
     'all_order_statuses' => '全部订单状态',
     'payment_status' => '支付状态',
