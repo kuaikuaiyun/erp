@@ -87,7 +87,7 @@ Route::get('/fashion/applovin-spends/screenshots/{screenshot}', [FashionAppLovin
 Route::get('/fashion/applovin-account-statistics', [AppLovinAccountStatisticsController::class, 'index'])->name('fashion.applovin-account-statistics.index');
 Route::get('/fashion/applovin-account-statistics/accounts', [AppLovinAccountStatisticsController::class, 'spendBand'])->name('fashion.applovin-account-statistics.spend-band');
 Route::get('/fashion/applovin-account-statistics/{operator}', [AppLovinAccountStatisticsController::class, 'show'])->whereNumber('operator')->name('fashion.applovin-account-statistics.show');
-Route::get('/fashion/applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])->name('fashion.applovin-performance-reports.index');
+Route::get('/fashion/applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])->defaults('operation_project', 'fuzhuang')->name('fashion.applovin-performance-reports.index');
 Route::get('/fashion/performance-report', [PerformanceReportController::class, 'index'])->name('fashion.performance-report.index');
 Route::get('/fashion/performance-report/orders', [PerformanceReportController::class, 'orders'])->name('fashion.performance-report.orders');
 Route::get('/fashion/stores', [FashionStoreController::class, 'index'])->name('fashion.stores.index');
@@ -125,6 +125,7 @@ foreach (OperationProjectCatalog::all() as $operationPortalCode => $operationPro
         Route::get('/advertising-expenses/screenshots/{type}/{entry}', [AdvertisingExpenseController::class, 'screenshot'])->defaults('operation_project', $operationPortalCode)->whereIn('type', ['performance', 'advertising'])->whereNumber('entry')->name('advertising-expenses.screenshot');
         Route::get('/performance-report', [PerformanceReportController::class, 'index'])->defaults('operation_project', $operationPortalCode)->name('performance-report.index');
         Route::get('/performance-report/orders', [PerformanceReportController::class, 'orders'])->defaults('operation_project', $operationPortalCode)->name('performance-report.orders');
+        Route::get('/applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])->defaults('operation_project', $operationPortalCode)->name('applovin-performance-reports.index');
         Route::get('/stores', [FashionStoreController::class, 'index'])->defaults('operation_project', $operationPortalCode)->name('stores.index');
         Route::post('/stores/{store}/order-sync', [FashionStoreController::class, 'startOrderSync'])->defaults('operation_project', $operationPortalCode)->whereNumber('store')->name('stores.order-sync.start');
         Route::get('/stores/{store}/order-sync', [FashionStoreController::class, 'orderSyncStatus'])->defaults('operation_project', $operationPortalCode)->whereNumber('store')->name('stores.order-sync.status');
@@ -398,6 +399,8 @@ Route::get('/assistant/applovin-performance-reports', [AppLovinPerformanceReport
     ->name('assistant.applovin-performance-reports.index');
 Route::get('/assistant/fashion-applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])
     ->name('assistant.fashion-applovin-performance-reports.index');
+Route::get('/assistant/danbao-general-applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])
+    ->defaults('operation_project', 'danbao-general')->name('assistant.danbao-general-applovin-performance-reports.index');
 Route::post('/assistant/daily-submissions/applovin-spends/store-binding', [AppLovinSpendReviewController::class, 'bindStore'])
     ->name('assistant.applovin-spends.store-binding');
 Route::post('/assistant/daily-submissions/applovin-spends/account-details', [AppLovinSpendReviewController::class, 'saveAccountDetails'])
@@ -446,6 +449,8 @@ Route::get('/operation-dashboard/applovin-performance-reports', [AppLovinPerform
     ->name('operation-dashboard.applovin-performance-reports.index');
 Route::get('/operation-dashboard/fashion-applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])
     ->name('operation-dashboard.fashion-applovin-performance-reports.index');
+Route::get('/operation-dashboard/danbao-general-applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])
+    ->defaults('operation_project', 'danbao-general')->name('operation-dashboard.danbao-general-applovin-performance-reports.index');
 Route::get('/assistant/advertising-spend-summary', [AdvertisingSpendSummaryController::class, 'index'])->name('assistant.advertising-spend-summary.index');
 Route::get('/assistant/advertising-spend-analysis', [AdvertisingSpendAnalysisController::class, 'index'])->name('assistant.advertising-spend-analysis.index');
 Route::get('/assistant/fashion-advertising-reviews', [FashionAdvertisingReviewController::class, 'index'])->name('assistant.fashion-advertising-reviews.index');
