@@ -23,6 +23,16 @@
 .uppay-product-sort:focus-visible { outline: 2px solid #80b3d2; outline-offset: 3px; }
 
 .uppay-product-label { display: flex; align-items: center; gap: 12px; }
+.uppay-product-thumb {
+    display: grid;
+    flex: 0 0 auto;
+    border: 0;
+    padding: 0;
+    border-radius: 5px;
+    background: transparent;
+    cursor: zoom-in;
+}
+.uppay-product-thumb:focus-visible { outline: 2px solid #2188be; outline-offset: 2px; }
 .uppay-product-label img {
     flex: 0 0 42px;
     object-fit: contain;
@@ -54,7 +64,7 @@
     overflow: hidden;
 }
 .uppay-product-detail[open][data-active-tab="overview"] { height: min(430px, calc(100dvh - 32px)); }
-html:has(.uppay-product-detail:modal) { overflow: hidden; }
+html:has(.uppay-product-detail:modal, .uppay-image-preview:modal) { overflow: hidden; }
 
 .uppay-product-detail .uppay-detail-header {
     padding: 16px 24px;
@@ -85,7 +95,22 @@ html:has(.uppay-product-detail:modal) { overflow: hidden; }
     color: #8ca6bb;
     background: #fff;
 }
-.uppay-detail-image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.uppay-detail-image .uppay-product-thumb { position: absolute; inset: 0; }
+.uppay-detail-image .uppay-product-thumb:focus-visible { outline-offset: -3px; }
+.uppay-detail-image img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.uppay-image-preview {
+    width: min(980px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    overflow: hidden;
+}
+.uppay-image-preview > img {
+    display: block;
+    width: 100%;
+    height: min(68dvh, 680px);
+    padding: 12px;
+    object-fit: contain;
+    background: #f8fafc;
+}
 .uppay-product-detail .flt-icon-close {
     flex: 0 0 34px;
     height: 34px;

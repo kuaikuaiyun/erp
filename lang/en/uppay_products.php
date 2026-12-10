@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'preview_image' => 'Enlarge product image',
     'product_count' => 'Products',
     'filtered_scope' => 'Current filters',
     'overall_dispute_rate' => 'Overall dispute rate',

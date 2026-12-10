@@ -104,7 +104,8 @@
             [button.dataset.productStore, button.dataset.productPlatform].filter(Boolean).join(' · ');
         const image = dialog.querySelector('[data-product-detail-image]');
         const imageUrl = button.closest('tr')?.querySelector('.uppay-product-label img')?.getAttribute('src');
-        image.hidden = !imageUrl;
+        image.parentElement.hidden = !imageUrl;
+        image.alt = button.dataset.productTitle;
         if (imageUrl) image.src = imageUrl;
         else image.removeAttribute('src');
         dialog.showModal();

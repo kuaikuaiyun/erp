@@ -5,6 +5,29 @@
     const pageSize = root.querySelector('[data-product-page-size]');
     pageSize.addEventListener('change', () => pageSize.form.requestSubmit());
 
+    const imageDialog = root.querySelector('[data-product-image-dialog]');
+    const largeImage = imageDialog.querySelector('[data-product-image-large]');
+    let imageTrigger;
+    root.addEventListener('click', event => {
+        const button = event.target.closest('[data-product-image-preview]');
+        if (!button) return;
+        const thumbnail = button.querySelector('img');
+        const source = thumbnail.getAttribute('src');
+        if (!source) return;
+        imageTrigger = button;
+        largeImage.alt = thumbnail.alt;
+        largeImage.src = source;
+        imageDialog.showModal();
+    });
+    imageDialog.addEventListener('click', event => {
+        if (event.target === imageDialog || event.target.closest('[data-product-image-close]')) imageDialog.close();
+    });
+    imageDialog.addEventListener('close', () => {
+        if (imageDialog.open) return;
+        largeImage.removeAttribute('src');
+        imageTrigger?.focus();
+    });
+
     const result = root.querySelector('[data-product-import-result]');
     const noticeKey = 'uppay.product-analysis.import-result';
     const notice = sessionStorage.getItem(noticeKey);

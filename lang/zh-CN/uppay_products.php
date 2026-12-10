@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'preview_image' => '放大查看商品图片',
     'product_count' => '产品数',
     'filtered_scope' => '按当前筛选',
     'overall_dispute_rate' => '汇总争议率',

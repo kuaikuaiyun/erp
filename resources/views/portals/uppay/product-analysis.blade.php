@@ -100,7 +100,9 @@
                             <tr>
                                 <td class="flt-name"><div class="uppay-product-label">
                                     @if(preg_match('~^https?://~i', $product->image_url ?? ''))
-                                        <img src="{{ $product->image_url }}" alt="" width="42" height="42" loading="lazy" referrerpolicy="no-referrer">
+                                        <button type="button" class="uppay-product-thumb" data-product-image-preview aria-label="{{ __('uppay_products.preview_image') }}">
+                                            <img src="{{ $product->image_url }}" alt="{{ $product->product_name ?? '' }}" width="42" height="42" loading="lazy" referrerpolicy="no-referrer">
+                                        </button>
                                     @endif
                                     <div>
                                         <strong>{{ $product->product_name ?: __('uppay_products.unnamed') }}</strong>
@@ -166,9 +168,11 @@
         <dialog class="flt-dialog uppay-product-detail" data-product-detail aria-labelledby="uppay-product-detail-title">
             <header class="uppay-detail-header">
                 <div class="uppay-detail-identity">
-                    <div class="uppay-detail-image" aria-hidden="true">
-                        <i class="fa fa-cube"></i>
-                        <img data-product-detail-image alt="" width="52" height="52" referrerpolicy="no-referrer" hidden>
+                    <div class="uppay-detail-image">
+                        <i class="fa fa-cube" aria-hidden="true"></i>
+                        <button type="button" class="uppay-product-thumb" data-product-image-preview aria-label="{{ __('uppay_products.preview_image') }}" hidden>
+                            <img data-product-detail-image alt="" width="52" height="52" referrerpolicy="no-referrer">
+                        </button>
                     </div>
                     <div class="uppay-detail-heading">
                         <h3 id="uppay-product-detail-title" data-product-detail-title></h3>
@@ -194,6 +198,14 @@
                         tabindex="0" data-product-detail-panel="{{ $tab }}" hidden></div>
                 @endforeach
             </div>
+        </dialog>
+
+        <dialog class="flt-dialog uppay-image-preview" data-product-image-dialog aria-labelledby="uppay-image-preview-title">
+            <header>
+                <h3 id="uppay-image-preview-title">{{ __('uppay_products.preview_image') }}</h3>
+                <button type="button" class="flt-icon-close" data-product-image-close aria-label="{{ __('uppay_products.close') }}" autofocus><span aria-hidden="true">×</span></button>
+            </header>
+            <img data-product-image-large alt="" referrerpolicy="no-referrer">
         </dialog>
 
         @if($user->isAdministrator())
