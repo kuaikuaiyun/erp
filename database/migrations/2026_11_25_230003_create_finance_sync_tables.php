@@ -106,7 +106,9 @@ return new class extends Migration
     {
         $sources = [];
         foreach (Catalog::RESOURCES as $resource => [$table]) {
-            $sources[$resource] = [$table, Catalog::columns($resource, true)];
+            $columns = Catalog::columns($resource, true);
+            // Store regions are added and tracked by later migrations.
+            $sources[$resource] = [$table, $resource === 'stores' ? array_diff($columns, ['region']) : $columns];
         }
 
         // The ledger is used only as a source for the matching order's payment fields.

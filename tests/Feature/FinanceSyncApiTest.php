@@ -17,6 +17,7 @@ final class FinanceSyncApiTest extends TestCase
 
     private Connection $db;
     private ?Migration $migration = null;
+    private ?Migration $storeRegionSyncMigration = null;
     private array $fixtureTables = [];
     private string $token;
 
@@ -58,10 +59,14 @@ final class FinanceSyncApiTest extends TestCase
         $this->makeSourceFixtures();
         $this->migration = require database_path('migrations/2026_11_25_230003_create_finance_sync_tables.php');
         $this->migration->up();
+        $regions = require database_path('migrations/2026_12_10_000003_add_regions_to_assistant_domain_stores.php');
+        $regions->up();
+        $this->fixtureTables[] = 'assistant_store_team_regions';
     }
 
     protected function tearDown(): void
     {
+        $this->storeRegionSyncMigration?->down();
         $this->migration?->down();
         if (isset($this->db)) {
             foreach (array_reverse($this->fixtureTables) as $table) {
@@ -150,6 +155,53 @@ final class FinanceSyncApiTest extends TestCase
         $this->api('/snapshot/tongtu-sku-mappings')->assertJsonPath('data.0.goods_current_cost_cny', '12.75')
             ->assertJsonPath('data.0.cost_currency', 'CNY');
         $this->api('/changes/paypal-accounts?cursor='.$before)->assertUnprocessable()->assertJsonPath('code', 'INVALID_CURSOR');
+    }
+
+    public function test_store_regions_are_backfilled_and_published_with_existing_cursors(): void
+    {
+        $stores = $this->db->table(Catalog::table('stores'));
+        $stores->insert([
+            ['id' => 1, 'shop_name' => 'Ap-28'],
+            ['id' => 2, 'shop_name' => 'Ap-27'],
+        ]);
+        $this->publish();
+
+        // Emulate records published before region was included in the whitelist.
+        $records = $this->db->table(Catalog::RECORDS)->where('resource', 'stores');
+        foreach ($records->get(['source_id', 'payload']) as $record) {
+            $payload = json_decode($record->payload, true, 512, JSON_THROW_ON_ERROR);
+            unset($payload['region']);
+            (clone $records)->where('source_id', $record->source_id)->update([
+                'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
+            ]);
+        }
+        $cursor = $this->api('/snapshot/stores')->assertOk()->assertJsonMissingPath('data.0.region')
+            ->json('meta.changes_cursor');
+        $ordersCursor = $this->api('/snapshot/orders')->assertOk()->json('meta.changes_cursor');
+        (clone $stores)->where('id', 1)->update(['region' => 'xiamen']);
+        self::assertSame(0, $this->publish());
+
+        $this->storeRegionSyncMigration = require database_path('migrations/2026_12_10_000004_add_store_region_to_finance_sync.php');
+        $this->storeRegionSyncMigration->up();
+        self::assertSame(2, $this->publish());
+
+        $changes = $this->api('/changes/stores?cursor='.$cursor)->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.change_type', 'updated')->assertJsonPath('data.0.region', 'xiamen')
+            ->assertJsonPath('data.1.change_type', 'updated')->assertJsonPath('data.1.region', null);
+        $this->api('/snapshot/stores')->assertOk()->assertJsonPath('data.0.region', 'xiamen')
+            ->assertJsonPath('data.1.region', null);
+        $this->api('/changes/orders?cursor='.$ordersCursor)->assertOk()->assertJsonPath('data', []);
+
+        $cursor = $changes->json('meta.next_cursor');
+        (clone $stores)->where('id', 2)->update(['region' => 'shenzhen']);
+        self::assertSame(1, $this->publish());
+        $cursor = $this->api('/changes/stores?cursor='.$cursor)->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', '2')->assertJsonPath('data.0.change_type', 'updated')
+            ->assertJsonPath('data.0.region', 'shenzhen')->json('meta.next_cursor');
+
+        (clone $stores)->where('id', 2)->update(['region' => null]);
+        self::assertSame(1, $this->publish());
+        $this->api('/changes/stores?cursor='.$cursor)->assertOk()->assertJsonPath('data.0.region', null);
     }
 
     public function test_snapshot_and_delta_pagination_cover_interleaved_writes_and_removals(): void
@@ -342,6 +394,9 @@ final class FinanceSyncApiTest extends TestCase
     {
         foreach (Catalog::RESOURCES as $resource => [$table]) {
             $columns = Catalog::columns($resource, true);
+            if ($resource === 'stores') {
+                $columns = array_diff($columns, ['region']);
+            }
             $this->fixture($table, $resource === 'orders' ? [...$columns, ...Catalog::LOGISTICS] : $columns);
         }
         $this->fixture(Catalog::PAYPAL_LEDGER, [

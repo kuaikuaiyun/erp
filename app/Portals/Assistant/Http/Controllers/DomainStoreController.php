@@ -1218,7 +1218,9 @@ class DomainStoreController extends Controller
             'email_bound' => $this->filterBoolean($request, 'email_bound'),
             'email_purchased' => $this->filterBoolean($request, 'email_purchased'),
             'team' => $this->filterTextList($request, 'team'),
-            'region' => $this->filterEnum($request, 'region', array_flip(AssistantDomainStore::REGION_CODES)),
+            'region' => $this->filterEnum($request, 'region', array_fill_keys(
+                [...AssistantDomainStore::REGION_CODES, self::FILTER_UNMATCHED], '',
+            )),
             'project' => $this->filterTextList($request, 'project'),
             'user_name' => $this->filterText($request, 'user_name'),
             'owner_assignment' => $this->filterEnum($request, 'owner_assignment', [
@@ -1263,7 +1265,7 @@ class DomainStoreController extends Controller
             $query->where('order_alert', $filters['order_alert'] === '1');
         }
         if (($filters['region'] ?? '') !== '') {
-            $query->where('region', $filters['region']);
+            $this->applyScalarListFilter($query, 'region', [$filters['region']], true);
         }
 
         $departmentId = (int) $filters['department_id'];

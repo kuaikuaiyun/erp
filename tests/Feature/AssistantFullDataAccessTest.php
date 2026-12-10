@@ -601,6 +601,30 @@ class AssistantFullDataAccessTest extends TestCase
         self::assertContains('Private Wallet', $method->invoke($controller, $this->user)['wallet']);
     }
 
+    public function test_unset_region_filter_includes_only_visible_stores_with_no_region(): void
+    {
+        $this->memberships([[35, 'manager']]);
+        $stores = DB::table('assistant_domain_stores');
+        (clone $stores)->where('id', 2)->update(['region' => '']);
+        (clone $stores)->where('id', 3)->update(['region' => '', 'site_builder' => 'shopline']);
+        $stores->insert(['id' => 5, 'region' => 'xiamen']);
+        DB::table('assistant_domain_store_department_accesses')->insert(['domain_store_id' => 5, 'department_id' => 35]);
+
+        $controller = app(DomainStoreController::class);
+        $parseFilters = new \ReflectionMethod($controller, 'filters');
+        $storeQuery = new \ReflectionMethod($controller, 'storeQuery');
+        $idsFor = function (array $params) use ($controller, $parseFilters, $storeQuery): array {
+            $filters = $parseFilters->invoke($controller, Request::create('/domain-stores', 'GET', $params));
+
+            return $storeQuery->invoke($controller, $this->user, $filters)->orderBy('id')->pluck('id')->all();
+        };
+
+        self::assertSame([1, 3, 5], $idsFor([]));
+        self::assertSame([1, 3], $idsFor(['region' => '__unmatched__']));
+        self::assertSame([1], $idsFor(['region' => '__unmatched__', 'site_builder' => ['shopify']]));
+        self::assertSame([5], $idsFor(['region' => 'xiamen']));
+    }
+
     public function test_shopify_analytics_team_options_use_all_visible_shopify_stores(): void
     {
         $this->memberships([[35, 'manager']]);

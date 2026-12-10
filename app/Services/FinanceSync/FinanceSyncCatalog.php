@@ -44,7 +44,7 @@ final class FinanceSyncCatalog
         'stores' => [
             'assistant_domain_stores',
             ['id', 'domain', 'shop_name', 'owner_user_id', 'user_name', 'owner_operation_department_id',
-                'team', 'project', 'site_builder', 'shop_status'],
+                'team', 'region', 'project', 'site_builder', 'shop_status'],
         ],
         'store-owner-histories' => [
             'assistant_domain_store_owner_histories',

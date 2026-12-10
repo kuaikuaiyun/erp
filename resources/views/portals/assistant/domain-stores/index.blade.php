@@ -318,6 +318,7 @@
                                     data-placeholder="{{ $t('common.all') }}" data-search-placeholder="{{ $t('filters.search_values', ['field' => $t('fields.region')]) }}"
                                     data-no-results="{{ $t('filters.no_matching_values') }}">
                                     <option value="">{{ $t('common.all') }}</option>
+                                    <option value="{{ $unmatchedFilterValue }}" @selected($filters['region'] === $unmatchedFilterValue)>{{ $t('regions.unset') }}</option>
                                     @foreach (array_intersect_key($regionLabels, array_flip($filterChoices['region'])) as $code => $label)
                                         <option value="{{ $code }}" @selected($filters['region'] === $code)>{{ $label }}</option>
                                     @endforeach

@@ -52,7 +52,7 @@ ERP 按已确认的字段白名单提供数据。调用方使用现有 HTTPS 域
 | `orders` | 匹配字段 `id`、`assistant_domain_store_id`、`source_shop_domain`、`shopify_order_id`、`shopify_order_number`、`tongtu_order_number`、`transaction_id`、`bill_number`、`payment_gateway_order_id`、`paypal_account_id`、`collection_account`。订单字段 `store_name`、`payment_gateway`、`payment_method`、`payment_status`、`order_created_at`、`paid_at`、`paid_amount_usd`、`total_shipping_usd`、`subscription_type`、`subscription_status`、`subscription_origin_order_id`、`is_add_on`。归属字段 `assigned_owner_user_id`、`assigned_owner_name`、`owner_assignment_resolved_at`、`group_names`、`operator_name`。派生字段 `shop_order_currency`、`shop_order_amount`、`payment_original_currency`、`payment_original_amount`、`merchant_order_number` |
 | `order-payment-references` | `id`、`logistics_order_id`、`reference_number`、`reference_type`、`gateway_order_id`，以及交易粒度的 `payment_original_currency`、`payment_original_amount` |
 | `order-items` | `id`、`logistics_order_id`、`product_title`、`shopify_sku`、`tongtu_sku_mapping_id`、`tongtu_sku`、`tongtu_product_code`、`tongtu_product_name`、`tongtu_product_type`、`quantity`、`unit_price_usd`、`line_revenue_usd`、`sale_weight_gram`、`tongtu_goods_weight_gram`、`tongtu_package_weight_gram` |
-| `stores` | `id`、`domain`、`shop_name`、`owner_user_id`、`user_name`、`owner_operation_department_id`、`team`、`project`、`site_builder`、`shop_status` |
+| `stores` | `id`、`domain`、`shop_name`、`owner_user_id`、`user_name`、`owner_operation_department_id`、`team`、`region`、`project`、`site_builder`、`shop_status` |
 | `store-owner-histories` | `id`、`assistant_domain_store_id`、`owner_user_id`、`owner_name_snapshot`、`operation_department_id`、`operation_department_name_snapshot`、`event`、`effective_from`、`effective_to` |
 | `tongtu-sku-mappings` | `id`、`shopify_sku`、`tongtu_sku`、`tongtu_product_code`、`tongtu_product_name`、`tongtu_product_type`、`status`。配置开启后增加 `goods_current_cost_cny`、`goods_average_cost_cny`、`package_cost_cny`、`cost_currency` |
 | `pcl-skus` | `id`、`pcl_product_no`、`is_runnable`。用 `pcl_product_no` 对应商品行的 `tongtu_product_code` |
@@ -73,6 +73,7 @@ ERP 按已确认的字段白名单提供数据。调用方使用现有 HTTPS 域
 | `subscription_type` | `none`、`first_purchase`、`subscription`、`recurring_N`，例如第二次复购是 `recurring_2` |
 | `subscription_status` | `not_subscribed`、`subscribed`、`cancelled` |
 | `shop_status` | `in_use`、`abandoned`、`stopped` |
+| `stores.region` | `xiamen` 厦门、`shenzhen` 深圳、`xian` 西安、`zhengzhou` 郑州、`jiang` 蒋总、`yuguo` 雨果。未设置时返回 `null` |
 | 店铺归属 `event` | `baseline`、`assigned`、`transferred`、`cleared` |
 | 通途 `status` | `unmatched`、`queued`、`matched`、`not_found`、`conflict`、`failed` |
 | PayPal 退款 `status` | `completed`、`pending`、`denied`、`reversed`，分别对应渠道 `S`、`P`、`D`、`V` |
@@ -187,6 +188,8 @@ ERP 按已确认的字段白名单提供数据。调用方使用现有 HTTPS 域
 5. 重复带旧游标和新游标的轮询。核查 `finance_sync_records` 的快照和增量查询，使用 `EXPLAIN` 确认记录分页索引可用。在与生产相近的数据量下比较启用触发器前后的批量更新耗时和发布积压。用错误令牌、旧令牌、超限请求、异常参数、正常及变更来源 IP 验证鉴权和限流。
 
 ## 宝塔部署与回退
+
+店铺地区升级时，先确认地区字段迁移 `2026_12_10_000003_add_regions_to_assistant_domain_stores.php` 已执行，再执行 `2026_12_10_000004_add_store_region_to_finance_sync.php`。后者登记已有店铺并监听后续地区变更。运行 `php artisan finance-sync:publish`，等待该批店铺发布完成后，财务可用原 `changes/stores` 游标接收更新。以 `assistant_domain_store_id` 关联订单时，读取的是店铺当前地区。
 
 1. 本地验收通过后手动上传改动文件，逐项核对迁移、HTTPS、应用密钥以及源库无偏移时间的实际时区。保持 `FINANCE_SYNC_ENABLED=false` 做迁移和首次发布。实际部署使用项目对应的 PHP 8.2 可执行文件，线上迁移按需加 `--force`。
 2. 为对接方生成至少 32 字节随机令牌，经安全渠道交付原始令牌。部署配置填写 `FINANCE_SYNC_TOKEN_SHA256`。按轮换计划配置 `FINANCE_SYNC_TOKEN_EXPIRES_AT` 为 Unix 秒，`0` 表示未设置到期时间。轮换时将旧令牌哈希置于 `FINANCE_SYNC_PREVIOUS_TOKEN_SHA256` 和短期 `FINANCE_SYNC_PREVIOUS_TOKEN_EXPIRES_AT`，再配置新哈希。需要立即撤销时移除对应哈希并刷新配置。
