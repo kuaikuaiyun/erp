@@ -322,12 +322,14 @@ class AssistantStoreOwnerService
     }
 
     /** @return Collection<int, AdminUser> */
-    public function eligibleUsersForOperationDepartment(int $operationDepartmentId): Collection
+    public function eligibleUsersForOperationDepartment(int $operationDepartmentId, bool $includeDisabled = false): Collection
     {
         $allowedDepartmentIds = $this->departmentIdsIncludingDescendants([$operationDepartmentId]);
 
         return AdminUser::query()
-            ->where('status', AdminUser::STATUS_ACTIVE)
+            ->whereIn('status', $includeDisabled
+                ? [AdminUser::STATUS_ACTIVE, AdminUser::STATUS_BANNED]
+                : [AdminUser::STATUS_ACTIVE])
             ->whereHas('departments', fn ($query) => $query->whereIn('admin_roles.id', $allowedDepartmentIds))
             ->with(['departments' => fn ($query) => $query
                 ->whereIn('admin_roles.id', $allowedDepartmentIds)

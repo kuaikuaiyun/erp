@@ -355,7 +355,7 @@ class DomainStoreController extends Controller
                     // field is supplied, validate the complete pair using the create flow.
                     if (filled($data['owner_user_id'] ?? null) || filled($data['operation_department_id'] ?? null)) {
                         try {
-                            $ownerUserId = $this->ownerAssignmentForRequest($ownerRequest, $context['user']);
+                            $ownerUserId = $this->ownerAssignmentForRequest($ownerRequest, $context['user'], includeDisabled: false);
                             $ownerOperationDepartmentId = $this->ownerOperationDepartmentIdForRequest(
                                 $ownerRequest,
                                 null,
@@ -890,7 +890,7 @@ class DomainStoreController extends Controller
             ]);
         }
 
-        $candidates = $this->storeOwners->eligibleUsersForOperationDepartment($selectedDepartmentId);
+        $candidates = $this->storeOwners->eligibleUsersForOperationDepartment($selectedDepartmentId, includeDisabled: true);
         return response()->json([
             'users' => $candidates->map(static function (AdminUser $user): array {
                 $departmentNames = $user->departments
@@ -904,6 +904,7 @@ class DomainStoreController extends Controller
                     'id' => (int) $user->getKey(),
                     'name' => (string) ($user->name ?: $user->username),
                     'username' => (string) $user->username,
+                    'is_disabled' => (int) $user->status === AdminUser::STATUS_BANNED,
                     'departments' => $departmentNames,
                 ];
             })->values(),
@@ -1457,7 +1458,7 @@ class DomainStoreController extends Controller
 
         foreach ($departments as $department) {
             $candidatesByDepartment[(int) $department->getKey()] = $this->storeOwners
-                ->eligibleUsersForOperationDepartment((int) $department->getKey())
+                ->eligibleUsersForOperationDepartment((int) $department->getKey(), includeDisabled: true)
                 ->map(static function (AdminUser $candidate) use ($teamsByCompany): array {
                     $departmentNames = $candidate->departments
                         ->pluck('name')
@@ -1470,6 +1471,7 @@ class DomainStoreController extends Controller
                         'id' => (int) $candidate->getKey(),
                         'name' => (string) ($candidate->name ?: $candidate->username),
                         'username' => (string) $candidate->username,
+                        'is_disabled' => (int) $candidate->status === AdminUser::STATUS_BANNED,
                         'departments' => $departmentNames,
                         'team' => $candidate->company_id === null ? null : $teamsByCompany->get($candidate->company_id),
                     ];
@@ -1505,12 +1507,13 @@ class DomainStoreController extends Controller
         $currentOwner = null;
         if ($canAssignStoreOwner && $storedOwnerId !== null
             && !collect($candidatesByDepartment[$storedDepartmentId] ?? [])->contains('id', $storedOwnerId)) {
-            $owner = $store->ownerUser()->first(['id', 'name', 'username']);
+            $owner = $store->ownerUser()->first(['id', 'name', 'username', 'status']);
             if ($owner !== null) {
                 $currentOwner = [
                     'id' => (int) $owner->getKey(),
                     'name' => (string) ($owner->name ?: $owner->username),
                     'username' => (string) $owner->username,
+                    'is_disabled' => (int) $owner->status === AdminUser::STATUS_BANNED,
                 ];
             }
         }
@@ -1543,6 +1546,7 @@ class DomainStoreController extends Controller
         Request $request,
         AdminUser $user,
         ?AssistantDomainStore $existingStore = null,
+        bool $includeDisabled = true,
     ): ?int {
         if (!$this->permissions->forUser($user)['assign_owner']) {
             $request->validate([
@@ -1628,7 +1632,7 @@ class DomainStoreController extends Controller
             ]);
         }
 
-        $candidates = $this->storeOwners->eligibleUsersForOperationDepartment($operationDepartmentId);
+        $candidates = $this->storeOwners->eligibleUsersForOperationDepartment($operationDepartmentId, $includeDisabled);
         if (!$candidates->contains('id', $ownerUserId)) {
             throw ValidationException::withMessages([
                 'owner_user_id' => __('assistant.domain_stores.validation.invalid_owner_user'),
@@ -1868,7 +1872,7 @@ class DomainStoreController extends Controller
             }
 
             $ownerUserId = (int) $validated['owner_user_id'];
-            $candidates = $this->storeOwners->eligibleUsersForOperationDepartment($selectedDepartmentId);
+            $candidates = $this->storeOwners->eligibleUsersForOperationDepartment($selectedDepartmentId, includeDisabled: true);
 
             if (!$candidates->contains('id', $ownerUserId)) {
                 throw ValidationException::withMessages([

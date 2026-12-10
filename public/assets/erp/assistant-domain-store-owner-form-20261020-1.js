@@ -13,10 +13,14 @@
         ownerSelect.appendChild(option);
     }
 
-    function candidateLabel(candidate) {
+    function candidateLabel(candidate, translations) {
         var label = String(candidate.name || candidate.username || '');
+        var distinctUsername = candidate.username && String(candidate.username) !== label;
 
-        if (candidate.username && String(candidate.username) !== label) {
+        if (candidate.is_disabled) {
+            label += ' [' + translations.disabled + ']';
+        }
+        if (distinctUsername) {
             label += ' (' + candidate.username + ')';
         }
 
@@ -74,10 +78,10 @@
         appendOption(ownerSelect, '', departmentId && !rows.length ? translations.empty : translations.chooseOwner, !selectedOwnerId);
 
         rows.forEach(function (candidate) {
-            appendOption(ownerSelect, candidate.id, candidateLabel(candidate), String(candidate.id) === String(selectedOwnerId || ''), candidate.team);
+            appendOption(ownerSelect, candidate.id, candidateLabel(candidate, translations), String(candidate.id) === String(selectedOwnerId || ''), candidate.team);
         });
         if (outside) {
-            appendOption(ownerSelect, outside.id, candidateLabel(outside) + ' - ' + translations.outsideScope, true);
+            appendOption(ownerSelect, outside.id, candidateLabel(outside, translations) + ' - ' + translations.outsideScope, true);
         }
 
         ownerSelect.disabled = !outside && (!departmentId || rows.length === 0);

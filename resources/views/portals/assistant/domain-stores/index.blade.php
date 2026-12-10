@@ -90,6 +90,7 @@
             'loading' => $t('javascript.owner_candidates_loading'),
             'loadFailed' => $t('javascript.owner_candidates_failed'),
             'empty' => $t('javascript.owner_candidates_empty'),
+            'disabled' => $t('form.owner_disabled'),
             'chooseOwner' => $t('javascript.owner_choose_required'),
             'chooseDepartmentFirst' => $t('javascript.owner_department_required'),
             'clearConfirm' => $t('javascript.owner_clear_confirm', ['count' => '__count__']),
@@ -925,9 +926,9 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-access-guide-20261009-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-quick-options-20261008-2.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261209-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261210-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-modal-20261009-1.js?v=20261121-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-3.js?v=20261209-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-3.js?v=20261210-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.js?v=20261023-1"></script>
     <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261207-3"></script>
     @if ($canManageDepartmentAccess)

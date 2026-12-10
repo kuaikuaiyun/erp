@@ -195,6 +195,7 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         $department = Department::create(['name' => 'Operations', 'slug' => 'dept-000022']);
         $original = AdminUser::create(['name' => 'Original', 'username' => 'original']);
         $replacement = AdminUser::create(['name' => 'Replacement', 'username' => 'replacement']);
+        $replacement->forceFill(['status' => AdminUser::STATUS_BANNED])->save();
         \Illuminate\Support\Facades\DB::table('admin_role_users')->insert(['role_id' => $department->id, 'user_id' => $replacement->id]);
         \Illuminate\Support\Facades\DB::table('assistant_dept_operation_scopes')->insert(['assistant_department_id' => 5, 'operation_department_id' => $department->id]);
         $store = AssistantDomainStore::create(['owner_user_id' => $original->id, 'owner_operation_department_id' => $department->id]);
@@ -219,6 +220,14 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         $save = fn (array $data) => $controller->update(Request::create('/domain-stores/'.$store->id, 'PUT',
             array_replace($base, $data), [], [], ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']), $store);
 
+        $importRequest = Request::create('/', 'POST', ['operation_department_id' => $department->id, 'owner_user_id' => $replacement->id]);
+        try {
+            $this->invoke('ownerAssignmentForRequest', $importRequest, $this->actor, null, false);
+            self::fail('Import should still exclude disabled accounts.');
+        } catch (ValidationException $e) {
+            self::assertArrayHasKey('owner_user_id', $e->errors());
+        }
+
         // A cached form can still submit the old time with an ordinary edit.
         self::assertSame(200, $save(['owner_effective_at' => '2026-01-03T17:33'])->getStatusCode());
         self::assertSame('Updated note', $store->fresh()->remark);
@@ -241,6 +250,7 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         self::assertSame($original->id, (int) $store->fresh()->owner_user_id);
         self::assertSame(3, $store->ownerHistories()->count());
         self::assertSame($replacement->id, (int) $inside->fresh()->assigned_owner_user_id);
+        self::assertSame(AdminUser::STATUS_BANNED, (int) $replacement->fresh()->status);
         self::assertNull($outside->fresh()->owner_assignment_resolved_at);
     }
 }

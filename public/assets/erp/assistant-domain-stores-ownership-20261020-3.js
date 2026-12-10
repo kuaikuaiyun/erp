@@ -160,6 +160,7 @@
                 var option = document.createElement('option');
                 option.value = String(user.id);
                 option.textContent = user.name
+                    + (user.is_disabled ? ' [' + translations.disabled + ']' : '')
                     + (user.username ? ' (' + user.username + ')' : '')
                     + (user.departments ? ' - ' + user.departments : '');
                 ownerSelect.appendChild(option);

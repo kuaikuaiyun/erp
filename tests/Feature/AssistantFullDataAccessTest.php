@@ -50,6 +50,7 @@ class AssistantFullDataAccessTest extends TestCase
         Schema::create('admin_users', function (Blueprint $t): void {
             $t->id(); $t->string('name'); $t->string('username'); $t->timestamps();
             $t->unsignedBigInteger('company_id')->nullable();
+            $t->integer('status')->default(AdminUser::STATUS_ACTIVE);
         });
         Schema::create('admin_role_users', function (Blueprint $t): void {
             $t->unsignedBigInteger('role_id'); $t->unsignedBigInteger('user_id'); $t->string('position');
@@ -195,15 +196,14 @@ class AssistantFullDataAccessTest extends TestCase
         DB::table('assistant_store_team_company_mappings')->insert(['company_id' => 200, 'team' => 'Team A']);
         $department = Department::query()->findOrFail(100);
         $candidate = new AdminUser;
-        $candidate->forceFill(['name' => 'Operator', 'username' => 'operator', 'company_id' => 200])->save();
-        $candidate->setRelation('departments', collect([$department]));
+        $candidate->forceFill(['name' => 'Operator', 'username' => 'operator', 'company_id' => 200, 'status' => AdminUser::STATUS_BANNED])->save();
+        $candidate->departments()->attach($department->id, ['position' => 'member']);
 
         $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
             ->andReturn(['portal' => new Portal(['code' => 'zhuli']), 'user' => $this->user]);
-        $ownerService = $this->mock(AssistantStoreOwnerService::class);
+        $ownerService = $this->partialMock(AssistantStoreOwnerService::class);
         $ownerService->shouldReceive('scopeMap')->andReturn([35 => [100]]);
         $ownerService->shouldReceive('selectableScopeConfigurationDepartments')->andReturn(collect([$department]));
-        $ownerService->shouldReceive('eligibleUsersForOperationDepartment')->with(100)->andReturn(collect([$candidate]));
 
         $timeline = $this->mock(AssistantStoreOwnerTimelineService::class);
         $timeline->shouldReceive('assign')->once()->andReturnUsing(function ($store, $owner, $operationDepartment) {
@@ -217,6 +217,7 @@ class AssistantFullDataAccessTest extends TestCase
         $payload = ['selected_ids' => [3], 'operation_department_id' => 100, 'owner_user_id' => $candidate->getKey(), 'owner_effective_at' => '2026-01-01T12:00'];
         $options = $controller->ownerOptions(Request::create('/domain-stores/owners/options', 'POST', $payload));
         self::assertSame($candidate->getKey(), $options->getData(true)['users'][0]['id']);
+        self::assertTrue($options->getData(true)['users'][0]['is_disabled']);
         self::assertSame(302, $controller->assignOwnerBatch(Request::create('/domain-stores/owners/assign', 'POST', $payload))->getStatusCode());
         self::assertSame($candidate->getKey(), AssistantDomainStore::query()->findOrFail(3)->owner_user_id);
         self::assertSame(['Team A'], AssistantDomainStore::query()->findOrFail(3)->team);

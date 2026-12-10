@@ -85,6 +85,7 @@
             'empty' => $t('form.owner_candidates_empty'),
             'reserve' => $t('form.owner_reserve'),
             'outsideScope' => $t('form.owner_outside_scope'),
+            'disabled' => $t('form.owner_disabled'),
         ],
     ];
 @endphp
@@ -600,13 +601,13 @@
                                 @if ($ownerOperationDepartmentId !== null)
                                     @foreach (($ownerCandidatesByDepartment[$ownerOperationDepartmentId] ?? []) as $candidate)
                                         <option value="{{ $candidate['id'] }}" data-store-team="{{ $candidate['team'] }}" @selected((int) $ownerUserId === (int) $candidate['id'])>
-                                            {{ $candidate['name'] }}@if ($candidate['username']) ({{ $candidate['username'] }})@endif @if ($candidate['departments']) - {{ $candidate['departments'] }}@endif
+                                            {{ $candidate['name'] }}@if ($candidate['is_disabled']) [{{ $t('form.owner_disabled') }}]@endif @if ($candidate['username']) ({{ $candidate['username'] }})@endif @if ($candidate['departments']) - {{ $candidate['departments'] }}@endif
                                         </option>
                                     @endforeach
                                 @endif
                                 @if (!empty($currentOwnerOutsideScope) && !$ownerIsReserve && $ownerOperationDepartmentId == ($storedOwnerDepartmentValue ?? null))
                                     <option value="{{ $currentOwnerOutsideScope['id'] }}" @selected((int) $ownerUserId === $currentOwnerOutsideScope['id'])>
-                                        {{ $currentOwnerOutsideScope['name'] }}@if ($currentOwnerOutsideScope['username']) ({{ $currentOwnerOutsideScope['username'] }})@endif - {{ $t('form.owner_outside_scope') }}
+                                        {{ $currentOwnerOutsideScope['name'] }}@if ($currentOwnerOutsideScope['is_disabled']) [{{ $t('form.owner_disabled') }}]@endif @if ($currentOwnerOutsideScope['username']) ({{ $currentOwnerOutsideScope['username'] }})@endif - {{ $t('form.owner_outside_scope') }}
                                     </option>
                                 @endif
                             </select>
@@ -683,5 +684,5 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-domain-check-20261008-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-email-purchase-20261013-1.js?v=20261013-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261209-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261210-1"></script>
 @endpush
