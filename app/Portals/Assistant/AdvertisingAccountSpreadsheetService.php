@@ -62,7 +62,7 @@ class AdvertisingAccountSpreadsheetService
         foreach (['A'=>20,'B'=>20,'C'=>16,'D'=>26,'E'=>26,'F'=>16] as $column=>$width) $sheet->getColumnDimension($column)->setWidth($width);
         $sheet->getStyle("A3:F{$lastRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
 
-        $safeDepartment = preg_replace('/[\\\/:*?"<>|]+/u', '-', $departmentName) ?: '助理部门';
+        $safeDepartment = str_replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], '-', $departmentName) ?: '助理部门';
         return response()->streamDownload(function () use ($book): void {
             (new Xlsx($book))->save('php://output');
             $book->disconnectWorksheets();
