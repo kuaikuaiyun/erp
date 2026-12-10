@@ -195,6 +195,7 @@ class AssistantFullDataAccessTest extends TestCase
 
         DB::table('admin_roles')->insert(['id' => 100, 'name' => 'Operations', 'slug' => 'ops-root']);
         DB::table('assistant_store_team_company_mappings')->insert(['company_id' => 200, 'team' => 'Team A']);
+        DB::table('assistant_store_team_regions')->insert(['team' => 'Team A', 'region' => 'xiamen']);
         $department = Department::query()->findOrFail(100);
         $candidate = new AdminUser;
         $candidate->forceFill(['name' => 'Operator', 'username' => 'operator', 'company_id' => 200, 'status' => AdminUser::STATUS_BANNED])->save();
@@ -219,6 +220,7 @@ class AssistantFullDataAccessTest extends TestCase
         $options = $controller->ownerOptions(Request::create('/domain-stores/owners/options', 'POST', $payload));
         self::assertSame($candidate->getKey(), $options->getData(true)['users'][0]['id']);
         self::assertTrue($options->getData(true)['users'][0]['is_disabled']);
+        self::assertSame('xiamen', $options->getData(true)['users'][0]['region']);
         self::assertSame(302, $controller->assignOwnerBatch(Request::create('/domain-stores/owners/assign', 'POST', $payload))->getStatusCode());
         self::assertSame($candidate->getKey(), AssistantDomainStore::query()->findOrFail(3)->owner_user_id);
         self::assertSame(['Team A'], AssistantDomainStore::query()->findOrFail(3)->team);
@@ -375,20 +377,24 @@ class AssistantFullDataAccessTest extends TestCase
         $teams->proposedMappings($teams->mappings(), 'Other team', [100]);
     }
 
-    public function test_only_reserve_team_can_store_a_manual_region(): void
+    public function test_manual_region_depends_on_operations_department_and_reserve_state(): void
     {
         (require database_path('migrations/2026_12_08_000002_create_assistant_store_team_company_mappings.php'))->up();
         Schema::table('assistant_domain_stores', function (Blueprint $table): void {
             $table->unsignedBigInteger('owner_user_id')->nullable();
+            $table->unsignedBigInteger('owner_operation_department_id')->nullable();
             $table->string('team')->nullable();
         });
-        $reserve = AssistantDomainStore::MANUAL_REGION_TEAM;
+        DB::table('admin_roles')->insert([
+            ['id' => 100, 'name' => '刷单备用部门', 'slug' => 'reserve-operation'],
+            ['id' => 200, 'name' => '普通运营部门', 'slug' => 'normal-operation'],
+        ]);
         DB::table('admin_users')->insert([
             ['id' => 10, 'name' => 'Reserve user', 'username' => 'reserve', 'company_id' => 100],
             ['id' => 11, 'name' => 'Regular user', 'username' => 'regular', 'company_id' => 200],
         ]);
         DB::table('assistant_store_team_company_mappings')->insert([
-            ['company_id' => 100, 'team' => $reserve],
+            ['company_id' => 100, 'team' => 'Team A'],
             ['company_id' => 200, 'team' => 'Team A'],
         ]);
         DB::table('assistant_store_team_regions')->insert(['team' => 'Team A', 'region' => 'xiamen']);
@@ -398,20 +404,75 @@ class AssistantFullDataAccessTest extends TestCase
         $store = AssistantDomainStore::findOrFail(1);
 
         $store->owner_user_id = 10;
+        $store->owner_operation_department_id = 100;
         $teams->sync($store, $this->user, 'xian');
         self::assertSame('xian', $store->fresh()->region);
         $teams->sync($store, $this->user);
         self::assertSame('xian', $store->fresh()->region);
 
         $store->owner_user_id = 11;
+        $store->owner_operation_department_id = 200;
+        $store->unsetRelation('ownerOperationDepartment');
         $teams->sync($store, $this->user, 'yuguo');
         self::assertSame(['Team A'], $store->fresh()->team);
         self::assertSame('xiamen', $store->fresh()->region);
 
-        $store->owner_user_id = 10;
-        $teams->sync($store, $this->user);
-        self::assertSame([$reserve], $store->fresh()->team);
-        self::assertNull($store->fresh()->region);
+        $store->owner_user_id = null;
+        $store->owner_operation_department_id = null;
+        $store->unsetRelation('ownerOperationDepartment');
+        $teams->sync($store, $this->user, 'zhengzhou');
+        self::assertSame(['Team A'], $store->fresh()->team);
+        self::assertSame('zhengzhou', $store->fresh()->region);
+    }
+
+    public function test_bulk_reserve_can_set_regions_and_blank_keeps_manual_regions(): void
+    {
+        Schema::table('assistant_domain_stores', function (Blueprint $table): void {
+            $table->unsignedBigInteger('owner_user_id')->nullable();
+            $table->unsignedBigInteger('owner_operation_department_id')->nullable();
+            $table->unsignedBigInteger('last_operator_id')->nullable();
+            $table->string('last_operator_name')->nullable();
+            $table->string('team')->nullable();
+        });
+        DB::table('admin_roles')->insert(['id' => 100, 'name' => 'Operations', 'slug' => 'ops-root']);
+        DB::table('assistant_domain_stores')->whereIn('id', [1, 3])->update([
+            'owner_user_id' => $this->user->id,
+            'owner_operation_department_id' => 100,
+            'region' => 'xiamen',
+        ]);
+        DB::table('assistant_domain_stores')->where('id', 2)->update(['region' => 'xian']);
+
+        $this->user->systemAdministrator = true;
+        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
+            ->andReturn(['portal' => new Portal(['code' => 'zhuli']), 'user' => $this->user]);
+        $timeline = $this->mock(AssistantStoreOwnerTimelineService::class);
+        $timeline->shouldReceive('assign')->twice()->andReturnUsing(function ($store, $owner, $department) {
+            self::assertNull($owner);
+            self::assertNull($department);
+            $store->owner_user_id = null;
+            $store->owner_operation_department_id = null;
+            $store->unsetRelation('ownerOperationDepartment');
+
+            return true;
+        });
+        $this->mock(AssistantDomainStoreHistoryService::class)->shouldReceive('recordUpdated')->times(3);
+        $controller = app(DomainStoreController::class);
+        $save = fn (array $ids, string $region) => $controller->assignOwnerBatch(Request::create(
+            '/domain-stores/owners/assign', 'POST', [
+                'selected_ids' => $ids,
+                'operation_department_id' => 'reserve',
+                'owner_effective_at' => '2026-01-01T12:00',
+                'region' => $region,
+            ], [], [], ['HTTP_ACCEPT' => 'application/json'],
+        ));
+
+        self::assertSame(2, $save([1, 2], 'yuguo')->getData(true)['updated_count']);
+        self::assertSame('yuguo', AssistantDomainStore::findOrFail(1)->region);
+        self::assertSame('yuguo', AssistantDomainStore::findOrFail(2)->region);
+        self::assertSame(1, $save([2, 3], '')->getData(true)['updated_count']);
+        self::assertSame('yuguo', AssistantDomainStore::findOrFail(2)->region);
+        self::assertNull(AssistantDomainStore::findOrFail(3)->region);
+        self::assertNull(AssistantDomainStore::findOrFail(3)->owner_user_id);
     }
 
     public function test_store_ownership_permission_controls_all_history_time_edits(): void

@@ -629,6 +629,7 @@ class DomainStoreController extends Controller
             $ownerUserId = $this->ownerAssignmentForRequest($request, $context['user'], $domainStore);
             DomainStoreSaveDiagnostic::mark($request, 'audit_snapshot');
             $before = $domainStore->historySnapshot();
+            $hadManualRegion = $domainStore->allowsManualRegion();
             $previousOwnerId = $domainStore->owner_user_id === null ? null : (int) $domainStore->owner_user_id;
             $previousOperationDepartmentId = $domainStore->owner_operation_department_id === null ? null : (int) $domainStore->owner_operation_department_id;
             $ownerOperationDepartmentId = $this->authorization->canAssignStoreOwners($context['user'])
@@ -653,7 +654,9 @@ class DomainStoreController extends Controller
             $this->syncDepartmentAccess($domainStore, $departmentAccess['department_ids']);
             DomainStoreSaveDiagnostic::mark($request, 'audit_history_write');
             $this->history->recordUpdated($domainStore, $before, $domainStore->historySnapshot(), $context['user']);
-            $this->storeTeams->sync($domainStore, $context['user'], $manualRegion);
+            $matchesCurrent = $this->matchesCurrentOwnership($domainStore, $ownerUserId, $ownerOperationDepartmentId);
+            $this->storeTeams->sync($domainStore, $context['user'],
+                ($matchesCurrent ? $manualRegion : null) ?? ($hadManualRegion ? null : ''));
 
             return $domainStore;
         });
@@ -893,8 +896,15 @@ class DomainStoreController extends Controller
         }
 
         $candidates = $this->storeOwners->eligibleUsersForOperationDepartment($selectedDepartmentId, includeDisabled: true);
+        $teams = $this->storeTeams->mappings();
+        $regions = $this->storeTeams->regions();
+        $retainedRegions = $stores->map(static function (AssistantDomainStore $store) use ($regions): ?string {
+            $storeTeams = AssistantDomainStore::normalizeMultiValue($store->getRawOriginal('team'));
+
+            return count($storeTeams) === 1 ? $regions->get($storeTeams[0]) : null;
+        })->unique();
         return response()->json([
-            'users' => $candidates->map(static function (AdminUser $user): array {
+            'users' => $candidates->map(static function (AdminUser $user) use ($teams, $regions, $retainedRegions): array {
                 $departmentNames = $user->departments
                     ->pluck('name')
                     ->filter()
@@ -902,12 +912,16 @@ class DomainStoreController extends Controller
                     ->values()
                     ->implode(' / ');
 
+                $team = $teams->get($user->company_id);
+
                 return [
                     'id' => (int) $user->getKey(),
                     'name' => (string) ($user->name ?: $user->username),
                     'username' => (string) $user->username,
                     'is_disabled' => (int) $user->status === AdminUser::STATUS_BANNED,
                     'departments' => $departmentNames,
+                    'region' => $team === null ? $retainedRegions->first() : $regions->get($team),
+                    'region_varies' => $team === null && $retainedRegions->count() > 1,
                 ];
             })->values(),
             'selected_count' => $stores->count(),
@@ -1122,8 +1136,9 @@ class DomainStoreController extends Controller
                 $lockedHistory = AssistantDomainStoreOwnerHistory::query()
                     ->lockForUpdate()
                     ->findOrFail($ownerHistory->getKey());
+                $hadManualRegion = $domainStore->allowsManualRegion();
                 $this->ownerTimeline->reschedule($domainStore, $lockedHistory, $effectiveAt);
-                $this->storeTeams->sync($domainStore, $context['user']);
+                $this->storeTeams->sync($domainStore, $context['user'], $hadManualRegion ? null : '');
             });
         } catch (\InvalidArgumentException $exception) {
             throw ValidationException::withMessages([
@@ -1529,10 +1544,16 @@ class DomainStoreController extends Controller
             ? $this->ownerTimeline->resolveAt($store, now())['effective_from']?->timezone('Asia/Shanghai')->format('Y-m-d\\TH:i')
             : null;
         $ownerEffectiveAt = $store?->exists && !$ownershipChanged ? $storedEffectiveAt : old('owner_effective_at');
+        $selectedDepartment = $departments->firstWhere('id', $operationDepartmentId);
+        $selectedDepartment ??= $operationDepartmentId === (int) $storedDepartmentId ? $storedDepartment : null;
 
         return [
             'canAssignStoreOwner' => $canAssignStoreOwner,
             'teamRegions' => $departments->isEmpty() ? collect() : $this->storeTeams->regions(),
+            'canSelectStoreRegion' => $canAssignStoreOwner
+                ? $ownerIsReserve || AssistantDomainStore::isManualRegionDepartment($selectedDepartment?->name)
+                : ($store?->exists && $store->allowsManualRegion()),
+            'storedManualRegion' => $store?->exists && $store->allowsManualRegion() ? $store->region : null,
             'ownerOperationDepartments' => $departments,
             'ownerTeam' => $ownerIsReserve ? null
                 : collect($candidatesByDepartment[$operationDepartmentId] ?? [])->firstWhere('id', $ownerUserId)['team'] ?? null,
@@ -1852,12 +1873,15 @@ class DomainStoreController extends Controller
         if ($clear) {
             throw ValidationException::withMessages(['owner_user_id' => __('assistant.domain_stores.javascript.owner_choose_required')]);
         }
+        $clear = $request->input('operation_department_id') === 'reserve';
         $rules = [
             'selected_ids' => ['required', 'array', 'min:1', 'max:100'],
             'selected_ids.*' => ['required', 'integer', 'distinct'],
         ];
 
-        if (!$clear) {
+        if ($clear) {
+            $rules['owner_user_id'] = ['prohibited'];
+        } else {
             $rules['owner_user_id'] = ['required', 'integer'];
             $rules['operation_department_id'] = ['required', 'integer'];
         }
@@ -1888,14 +1912,18 @@ class DomainStoreController extends Controller
                 ]);
             }
 
-            $operationDepartment = Department::query()->findOrFail($selectedDepartmentId);
+            $operationDepartment = $availableDepartments[$selectedDepartmentId];
         }
 
+        $manualRegion = $this->requestedStoreRegion($request) ?: null;
+        if (!$clear && !AssistantDomainStore::isManualRegionDepartment($operationDepartment?->name)) {
+            $manualRegion = null;
+        }
         $effectiveAt = $this->ownerEffectiveAt($request, required: true);
         $updated = DB::connection(config('admin.database.connection') ?: config('database.default'))
-            ->transaction(function () use ($selectedIds, $ownerUserId, $operationDepartment, $context, $effectiveAt): int {
+            ->transaction(function () use ($selectedIds, $ownerUserId, $operationDepartment, $context, $effectiveAt, $manualRegion): int {
                 $stores = $this->scopedStoreQuery($context['user'])->whereKey($selectedIds->all())
-                    ->orderBy('id')->lockForUpdate()->get();
+                    ->with('ownerOperationDepartment:id,name')->orderBy('id')->lockForUpdate()->get();
                 if ($stores->count() !== $selectedIds->count()) {
                     throw ValidationException::withMessages([
                         'selected_ids' => __('assistant.domain_stores.validation.owner_selection_changed'),
@@ -1904,21 +1932,22 @@ class DomainStoreController extends Controller
 
                 $count = 0;
                 $newOwner = $ownerUserId === null ? null : AdminUser::query()->findOrFail($ownerUserId);
+                $departmentId = $operationDepartment === null ? null : (int) $operationDepartment->getKey();
 
                 foreach ($stores as $store) {
-                    $ownerUnchanged = ($store->owner_user_id === null ? null : (int) $store->owner_user_id) === $ownerUserId;
-                    $operationDepartmentUnchanged = ($store->owner_operation_department_id === null ? null : (int) $store->owner_operation_department_id)
-                        === ($operationDepartment === null ? null : (int) $operationDepartment->getKey());
-
-                    if ($ownerUnchanged && $operationDepartmentUnchanged) {
+                    $ownershipUnchanged = $this->matchesCurrentOwnership($store, $ownerUserId, $departmentId);
+                    $hadManualRegion = $store->allowsManualRegion();
+                    if ($ownershipUnchanged && (!$hadManualRegion || $manualRegion === null || $manualRegion === $store->region)) {
                         continue;
                     }
 
                     $before = $store->historySnapshot();
-                    if (!$this->ownerTimeline->assign($store, $newOwner, $operationDepartment, $effectiveAt, $context['user'])) {
+                    if (!$ownershipUnchanged && !$this->ownerTimeline->assign($store, $newOwner, $operationDepartment, $effectiveAt, $context['user'])) {
                         continue;
                     }
-                    $this->storeTeams->populate($store);
+                    $matchesCurrent = $this->matchesCurrentOwnership($store, $ownerUserId, $departmentId);
+                    $this->storeTeams->populate($store,
+                        ($matchesCurrent ? $manualRegion : null) ?? ($hadManualRegion ? null : ''));
                     $this->setLastOperator($store, $context['user']);
                     $store->save();
                     $this->history->recordUpdated($store, $before, $store->historySnapshot(), $context['user']);
@@ -1931,7 +1960,7 @@ class DomainStoreController extends Controller
         $message = $updated === 0
             ? __('assistant.domain_stores.messages.owner_unchanged')
             : __($clear
-                ? 'assistant.domain_stores.messages.owner_cleared'
+                ? 'assistant.domain_stores.messages.owner_set_to_reserve'
                 : 'assistant.domain_stores.messages.owner_assigned', ['count' => $updated]);
 
         if ($request->expectsJson()) {
@@ -1944,6 +1973,12 @@ class DomainStoreController extends Controller
 
         return $this->domainStoresIndexRedirect($request)
             ->with($updated === 0 ? 'error' : 'success', $message);
+    }
+
+    private function matchesCurrentOwnership(AssistantDomainStore $store, ?int $ownerId, ?int $departmentId): bool
+    {
+        return (string) $store->owner_user_id === (string) $ownerId
+            && (string) $store->owner_operation_department_id === (string) $departmentId;
     }
 
     private function requestedStoreRegion(Request $request): ?string

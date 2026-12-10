@@ -13,10 +13,9 @@
     var ownerSelect = document.getElementById('assistant-owner-user-select');
     var ownerOperationDepartmentSelect = document.getElementById('assistant-owner-operation-department-select');
     var ownerSubmit = ownerForm.querySelector('[data-owner-submit]');
-    var ownerMethod = ownerForm.querySelector('[data-owner-method]');
-    var assignFields = ownerForm.querySelector('[data-owner-assign-fields]');
+    var ownerField = ownerForm.querySelector('[data-owner-user-field]');
+    var regionSelect = ownerForm.querySelector('[name="region"]');
     var summary = ownerForm.querySelector('[data-owner-selection-summary]');
-    var currentMode = 'assign';
     var candidateRequestId = 0;
 
     function selectedIds() {
@@ -61,44 +60,28 @@
             && ownerSelect.getAttribute('data-candidates-ready') === '1'
             && Boolean(ownerSelect.value);
 
-        ownerSubmit.disabled = ids.length === 0 || (currentMode === 'assign' && !canAssign);
+        ownerSubmit.disabled = ids.length === 0 || (ownerOperationDepartmentSelect.value !== 'reserve' && !canAssign);
     }
 
-    function setOwnerMode(mode) {
-        var clear = mode === 'clear';
-        currentMode = clear ? 'clear' : 'assign';
-
-        ownerForm.setAttribute('data-owner-mode', currentMode);
-        ownerForm.action = clear
-            ? ownerForm.getAttribute('data-clear-url')
-            : ownerForm.getAttribute('data-assign-url');
-        ownerMethod.disabled = !clear;
-        assignFields.hidden = clear;
-        ownerOperationDepartmentSelect.disabled = clear;
-        ownerSelect.required = !clear;
-        ownerSelect.disabled = clear || ownerSelect.getAttribute('data-candidates-ready') !== '1';
-
-        Array.prototype.forEach.call(ownerForm.querySelectorAll('[data-owner-mode-choice]'), function (button) {
-            var selected = button.getAttribute('data-owner-mode-choice') === currentMode;
-            button.classList.toggle('is-selected', selected);
-            button.classList.toggle('btn-success', selected && !clear);
-            button.classList.toggle('btn-danger', selected && clear);
-            button.classList.toggle('btn-default', !selected);
-            button.setAttribute('aria-pressed', selected ? 'true' : 'false');
-        });
-
-        ownerSubmit.classList.toggle('btn-success', !clear);
-        ownerSubmit.classList.toggle('btn-danger', clear);
-        ownerForm.querySelector('[data-owner-submit-icon]').className = clear
-            ? 'fa fa-user-times'
-            : 'fa fa-check';
-        ownerForm.querySelector('[data-owner-submit-text]').textContent = clear
-            ? ownerForm.getAttribute('data-clear-label')
-            : ownerForm.getAttribute('data-assign-label');
-
-        summary.textContent = clear
+    function syncOwnerControls() {
+        var isReserve = ownerOperationDepartmentSelect.value === 'reserve';
+        ownerField.hidden = isReserve;
+        ownerSelect.required = !isReserve;
+        ownerSelect.disabled = isReserve || ownerSelect.getAttribute('data-candidates-ready') !== '1';
+        ownerForm.querySelector('[data-owner-submit-text]').textContent =
+            ownerForm.getAttribute(isReserve ? 'data-reserve-label' : 'data-assign-label');
+        summary.textContent = isReserve
             ? interpolate(translations.clearConfirm, selectedIds().length)
             : interpolate(translations.selectionCount, selectedIds().length);
+
+        if (!regionSelect.disabled) regionSelect.dataset.manualValue = regionSelect.value;
+        var department = ownerOperationDepartmentSelect.options[ownerOperationDepartmentSelect.selectedIndex];
+        var manual = department?.hasAttribute('data-manual-region');
+        var owner = ownerSelect.options[ownerSelect.selectedIndex];
+        regionSelect.disabled = !manual;
+        regionSelect.options[0].textContent = manual ? translations.keepManualRegion
+            : (owner?.dataset.regionVaries === '1' ? translations.regionVaries : translations.regionUnset);
+        regionSelect.value = (manual ? regionSelect.dataset.manualValue : owner?.dataset.region) || '';
         syncOwnerSubmit();
     }
 
@@ -112,7 +95,7 @@
         option.value = '';
         option.textContent = message || translations.chooseDepartmentFirst || '';
         ownerSelect.appendChild(option);
-        syncOwnerSubmit();
+        syncOwnerControls();
     }
 
     function loadCandidates(ids, operationDepartmentId) {
@@ -129,7 +112,7 @@
 
         ids.forEach(function (id) { params.append('selected_ids[]', id); });
         params.append('operation_department_id', operationDepartmentId);
-        syncOwnerSubmit();
+        syncOwnerControls();
 
         window.fetch(config.optionsUrl + '?' + params.toString(), {
             credentials: 'same-origin',
@@ -163,6 +146,8 @@
                     + (user.is_disabled ? ' [' + translations.disabled + ']' : '')
                     + (user.username ? ' (' + user.username + ')' : '')
                     + (user.departments ? ' - ' + user.departments : '');
+                if (user.region) option.dataset.region = user.region;
+                if (user.region_varies) option.dataset.regionVaries = '1';
                 ownerSelect.appendChild(option);
             });
 
@@ -170,7 +155,7 @@
                 ownerSelect.setAttribute('data-candidates-ready', '1');
             }
 
-            setOwnerMode(currentMode);
+            syncOwnerControls();
         }).catch(function (error) {
             if (requestId !== candidateRequestId) {
                 return;
@@ -182,7 +167,7 @@
             option.textContent = error.message || translations.loadFailed || '';
             ownerSelect.appendChild(option);
             ownerSelect.removeAttribute('data-candidates-ready');
-            setOwnerMode(currentMode);
+            syncOwnerControls();
         });
     }
 
@@ -277,18 +262,10 @@
         }
     });
 
-    ownerForm.addEventListener('click', function (event) {
-        var button = event.target.closest('[data-owner-mode-choice]');
-        if (button && ownerForm.contains(button)) {
-            setOwnerMode(button.getAttribute('data-owner-mode-choice'));
-        }
-    });
-
-    ownerSelect.addEventListener('change', syncOwnerSubmit);
+    ownerSelect.addEventListener('change', syncOwnerControls);
     ownerOperationDepartmentSelect.addEventListener('change', function () {
-        if (!ownerOperationDepartmentSelect.value) {
+        if (!ownerOperationDepartmentSelect.value || ownerOperationDepartmentSelect.value === 'reserve') {
             resetOwnerCandidates(translations.chooseDepartmentFirst || '');
-            setOwnerMode(currentMode);
             return;
         }
 
@@ -309,11 +286,13 @@
             fillSelectedInputs(ownerForm.querySelector('[data-owner-selected-inputs]'), ids);
             ownerOperationDepartmentSelect.value = '';
             ownerForm.elements.owner_effective_at.value = '';
+            regionSelect.value = '';
+            regionSelect.dataset.manualValue = '';
             resetOwnerCandidates(translations.chooseDepartmentFirst || '');
-            setOwnerMode('assign');
         });
     }
 
     syncTrigger();
+    syncOwnerControls();
     initializeScopeTree();
 })(window, document);

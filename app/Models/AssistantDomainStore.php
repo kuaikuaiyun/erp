@@ -26,7 +26,7 @@ class AssistantDomainStore extends Model
 
     public const SHOP_STATUS_STOPPED = 'stopped';
 
-    public const MANUAL_REGION_TEAM = '离职备用团队';
+    private const MANUAL_REGION_DEPARTMENT_NAME = '刷单备用部门';
 
     public const REGION_CODES = ['xiamen', 'shenzhen', 'xian', 'zhengzhou', 'jiang', 'yuguo'];
 
@@ -36,6 +36,18 @@ class AssistantDomainStore extends Model
             fn (string $code): string => __('assistant.domain_stores.regions.'.$code),
             self::REGION_CODES,
         ));
+    }
+
+    public static function isManualRegionDepartment(?string $departmentName): bool
+    {
+        return $departmentName === self::MANUAL_REGION_DEPARTMENT_NAME;
+    }
+
+    public function allowsManualRegion(): bool
+    {
+        return $this->owner_operation_department_id === null
+            ? $this->owner_user_id === null
+            : self::isManualRegionDepartment($this->ownerOperationDepartment?->name);
     }
 
     private const SITE_BUILDER_OPTIONS = [

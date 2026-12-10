@@ -55,9 +55,9 @@ final class AssistantStoreTeamService
 
         $teams = AssistantDomainStore::normalizeMultiValue($store->getAttributes()['team'] ?? null);
         $team = count($teams) === 1 ? $teams[0] : null;
-        $default = $team === null || $team === AssistantDomainStore::MANUAL_REGION_TEAM ? null
-            : $this->connection()->table(self::REGIONS)->where('team', $team)->sharedLock()->value('region');
-        $region = $this->regionForTeam($store, $team, $default, $manualRegion);
+        $default = $team !== null && !$store->allowsManualRegion()
+            ? $this->connection()->table(self::REGIONS)->where('team', $team)->sharedLock()->value('region') : null;
+        $region = $this->regionForStore($store, $default, $manualRegion);
         if ($store->region !== $region) {
             $store->region = $region;
         }
@@ -88,7 +88,7 @@ final class AssistantStoreTeamService
 
         $stores = AssistantDomainStore::query()->whereIntegerInRaw('owner_user_id', $accountIds);
         $region = $this->connection()->table(self::REGIONS)->where('team', $team)->sharedLock()->value('region');
-        foreach ($stores->lockForUpdate()->lazyById() as $store) {
+        foreach ($stores->with('ownerOperationDepartment:id,name')->lockForUpdate()->lazyById() as $store) {
             $this->saveTeamAndRegion($store, $team, $region, $actor);
         }
     }
@@ -122,7 +122,7 @@ final class AssistantStoreTeamService
         $count = 0;
         foreach ($this->teamSettingsStores($team, $companyIds) as $store) {
             $before = $this->teamSnapshot($store);
-            $newRegion = $this->regionForTeam($store, $team, $region);
+            $newRegion = $this->regionForStore($store, $region);
             if ($before['team'] !== [$team] || $before['region'] !== $newRegion) {
                 $count++;
                 if (count($changes) < 50) {
@@ -195,7 +195,9 @@ final class AssistantStoreTeamService
     {
         $companyStores = $this->storesForCompanies($companyIds)->pluck('id')->flip();
 
-        return AssistantDomainStore::query()->select(['id', 'shop_name', 'domain', 'team', 'region'])->lazyById()
+        return AssistantDomainStore::query()
+            ->select(['id', 'shop_name', 'domain', 'team', 'region', 'owner_user_id', 'owner_operation_department_id'])
+            ->with('ownerOperationDepartment:id,name')->lazyById()
             ->filter(fn (AssistantDomainStore $store) => $companyStores->has($store->id)
                 || AssistantDomainStore::normalizeMultiValue($store->getRawOriginal('team')) === [$team]);
     }
@@ -203,7 +205,7 @@ final class AssistantStoreTeamService
     private function saveTeamAndRegion(AssistantDomainStore $store, string $team, ?string $region, AdminUser $actor): bool
     {
         $before = $this->teamSnapshot($store);
-        $region = $this->regionForTeam($store, $team, $region);
+        $region = $this->regionForStore($store, $region);
         if ($before === ['team' => [$team], 'region' => $region]) {
             return false;
         }
@@ -227,21 +229,16 @@ final class AssistantStoreTeamService
         ];
     }
 
-    private function regionForTeam(
-        AssistantDomainStore $store,
-        ?string $team,
-        ?string $default,
-        ?string $manualRegion = null,
-    ): ?string {
-        if ($team !== AssistantDomainStore::MANUAL_REGION_TEAM) {
+    private function regionForStore(AssistantDomainStore $store, ?string $default, ?string $manualRegion = null): ?string
+    {
+        if (!$store->allowsManualRegion()) {
             return $default;
         }
         if ($manualRegion !== null) {
             return $manualRegion === '' ? null : $manualRegion;
         }
 
-        return $this->teamSnapshot($store)['team'] === [AssistantDomainStore::MANUAL_REGION_TEAM]
-            ? $store->getRawOriginal('region') : null;
+        return $store->region;
     }
 
     /** @param list<int> $companyIds */

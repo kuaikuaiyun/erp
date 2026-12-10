@@ -63,16 +63,12 @@
             @if ($team !== '')
                 <div class="form-group">
                     <label for="store-team-region">{{ __('assistant.domain_stores.regions.default') }}</label>
-                    @if ($team === $manualRegionTeam)
-                        <input id="store-team-region" class="form-control" value="{{ __('assistant.domain_stores.regions.manual') }}" readonly>
-                    @else
-                        <select id="store-team-region" name="region" class="form-control">
-                            <option value="">{{ __('assistant.domain_stores.regions.unset') }}</option>
-                            @foreach ($regionLabels as $code => $label)
-                                <option value="{{ $code }}" @selected($selectedRegion === $code)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    @endif
+                    <select id="store-team-region" name="region" class="form-control">
+                        <option value="">{{ __('assistant.domain_stores.regions.unset') }}</option>
+                        @foreach ($regionLabels as $code => $label)
+                            <option value="{{ $code }}" @selected($selectedRegion === $code)>{{ $label }}</option>
+                        @endforeach
+                    </select>
                 </div>
             @endif
         </div>
@@ -140,9 +136,7 @@
                     <input type="hidden" name="team" value="{{ $team }}">
                     <input type="hidden" name="action" value="apply">
                     <input type="hidden" name="revision" value="{{ $preview['revision'] }}">
-                    @if ($team !== $manualRegionTeam)
-                        <input type="hidden" name="region" value="{{ $selectedRegion }}">
-                    @endif
+                    <input type="hidden" name="region" value="{{ $selectedRegion }}">
                     @foreach ($selected as $id)
                         <input type="hidden" name="company_ids[]" value="{{ $id }}">
                     @endforeach
@@ -161,7 +155,7 @@
                     <div class="assistant-team-binding-name">
                         <strong>{{ $name }}</strong>
                         <span>{{ $t('company_count', ['count' => $mapping->count()]) }}</span>
-                        <span>{{ $name === $manualRegionTeam ? __('assistant.domain_stores.regions.manual') : $regionText($regions->get($name)) }}</span>
+                        <span>{{ $regionText($regions->get($name)) }}</span>
                     </div>
                     <div class="assistant-team-binding-departments">
                         @foreach ($mapping->keys() as $id)

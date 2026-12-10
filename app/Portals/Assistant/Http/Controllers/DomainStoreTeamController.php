@@ -72,13 +72,11 @@ final class DomainStoreTeamController extends Controller
             'company_ids' => ['nullable', 'array'],
             'company_ids.*' => ['required', 'integer', 'distinct', Rule::in($companyIds)],
             'revision' => ['required_if:action,apply', 'nullable', 'string', 'size:64'],
-            'region' => $team === AssistantDomainStore::MANUAL_REGION_TEAM
-                ? ['prohibited'] : ['nullable', Rule::in(AssistantDomainStore::REGION_CODES)],
+            'region' => ['nullable', Rule::in(AssistantDomainStore::REGION_CODES)],
         ], [], [
             'region' => __('assistant.domain_stores.fields.region'),
         ]);
-        $region = $team === AssistantDomainStore::MANUAL_REGION_TEAM ? null
-            : ($request->has('region') ? (($selection['region'] ?? null) ?: null) : $previousRegion);
+        $region = $request->has('region') ? (($selection['region'] ?? null) ?: null) : $previousRegion;
         $selected = array_map('intval', $selection['company_ids'] ?? []);
         sort($selected);
 
@@ -117,7 +115,6 @@ final class DomainStoreTeamController extends Controller
             'legacyMappings' => $legacyMappings,
             'regions' => $regions,
             'regionLabels' => AssistantDomainStore::regionLabels(),
-            'manualRegionTeam' => AssistantDomainStore::MANUAL_REGION_TEAM,
             'departmentNames' => Department::query()->whereKey($legacyMappings->keys()->all())->pluck('name', 'id'),
             'teamNames' => $this->teamNames($mappings, $legacyMappings, $regions),
             'team' => $team,

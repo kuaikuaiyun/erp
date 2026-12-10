@@ -93,7 +93,10 @@
             'disabled' => $t('form.owner_disabled'),
             'chooseOwner' => $t('javascript.owner_choose_required'),
             'chooseDepartmentFirst' => $t('javascript.owner_department_required'),
-            'clearConfirm' => $t('javascript.owner_clear_confirm', ['count' => '__count__']),
+            'clearConfirm' => $t('javascript.owner_reserve_confirm', ['count' => '__count__']),
+            'regionUnset' => $t('regions.unset'),
+            'regionVaries' => $t('regions.by_store'),
+            'keepManualRegion' => $t('regions.keep_existing'),
             'scopeSaving' => $t('javascript.owner_scope_saving'),
         ],
     ];
@@ -808,41 +811,49 @@
     @if ($canManageStoreOwnership)
         <div class="modal fade" id="assistant-batch-owner-modal" tabindex="-1" role="dialog" aria-labelledby="assistant-batch-owner-title">
                 <div class="modal-dialog" role="document">
-                    <form method="post" action="{{ route('assistant.domain-stores.owners.assign') }}" class="modal-content" id="assistant-batch-owner-form" data-assign-url="{{ route('assistant.domain-stores.owners.assign') }}" data-clear-url="{{ route('assistant.domain-stores.owners.clear') }}" data-assign-label="{{ $t('selection.confirm_assign_owner') }}" data-clear-label="{{ $t('selection.confirm_clear_owner') }}">
+                    <form method="post" action="{{ route('assistant.domain-stores.owners.assign') }}" class="modal-content" id="assistant-batch-owner-form" data-assign-label="{{ $t('selection.confirm_assign_owner') }}" data-reserve-label="{{ $t('selection.confirm_reserve_owner') }}">
                         @csrf
-                        <input type="hidden" name="_method" value="DELETE" data-owner-method disabled>
                         <input type="hidden" name="return_to" value="{{ request()->fullUrl() }}">
                         <div class="modal-header">
                             <button type="button" class="close" data-dismiss="modal" aria-label="{{ $t('common.close') }}"><span aria-hidden="true">&times;</span></button>
                             <h4 class="modal-title" id="assistant-batch-owner-title"><i class="fa fa-user"></i> {{ $t('selection.batch_manage_owner') }}</h4>
                         </div>
                         <div class="modal-body">
-                            <div class="btn-group assistant-batch-action-switch" role="group" aria-label="{{ $t('selection.batch_manage_owner') }}">
-                                <button type="button" class="btn btn-success is-selected" data-owner-mode-choice="assign" aria-pressed="true"><i class="fa fa-user-plus"></i> {{ $t('selection.assign_owner_action') }}</button>
-                            </div>
                             <p class="text-muted" data-owner-selection-summary></p>
-                            <div data-owner-assign-fields>
-                                <div class="form-group">
+                            <div class="form-group">
                                     <label for="assistant-owner-operation-department-select">{{ $t('selection.choose_operation_department') }}</label>
                                     <select class="form-control" id="assistant-owner-operation-department-select" name="operation_department_id" required>
                                         <option value="">{{ $t('selection.choose_operation_department_placeholder') }}</option>
+                                        <option value="reserve" data-manual-region>{{ $t('form.owner_reserve') }}</option>
                                         @foreach ($ownerAssignableOperationDepartments as $department)
-                                            <option value="{{ $department->getKey() }}">{{ str_repeat('-- ', (int) ($department->tree_depth ?? 0)) }}{{ $department->name }}</option>
+                                            <option value="{{ $department->getKey() }}" @if(\App\Models\AssistantDomainStore::isManualRegionDepartment($department->name)) data-manual-region @endif>
+                                                {{ str_repeat('-- ', (int) ($department->tree_depth ?? 0)) }}{{ $department->name }}
+                                            </option>
                                         @endforeach
                                     </select>
                                     <span class="help-block">{{ $t('selection.operation_department_assignment_notice') }}</span>
-                                </div>
-                                <div class="form-group">
+                            </div>
+                            <div class="form-group" data-owner-user-field>
                                     <label for="assistant-owner-user-select">{{ $t('selection.choose_owner') }}</label>
                                     <select class="form-control" id="assistant-owner-user-select" name="owner_user_id" required disabled>
                                         <option value="">{{ $t('javascript.owner_department_required') }}</option>
                                     </select>
-                                </div>
                             </div>
-                            <div class="form-group">
-                                <label for="assistant-owner-effective-at">{{ $t('form.owner_effective_at') }} <span class="text-red">*</span></label>
-                                <input id="assistant-owner-effective-at" name="owner_effective_at" type="datetime-local" class="form-control" max="{{ now('Asia/Shanghai')->format('Y-m-d\\TH:i') }}" required>
-                                <span class="help-block">{{ $t('form.owner_effective_at_batch_hint') }}</span>
+                            <div class="row">
+                                <div class="form-group col-sm-6">
+                                    <label for="assistant-owner-effective-at">{{ $t('form.owner_effective_at') }} <span class="text-red">*</span></label>
+                                    <input id="assistant-owner-effective-at" name="owner_effective_at" type="datetime-local" class="form-control" max="{{ now('Asia/Shanghai')->format('Y-m-d\\TH:i') }}" required>
+                                    <span class="help-block">{{ $t('form.owner_effective_at_batch_hint') }}</span>
+                                </div>
+                                <div class="form-group col-sm-6">
+                                    <label for="assistant-batch-owner-region">{{ $t('fields.region') }}</label>
+                                    <select id="assistant-batch-owner-region" name="region" class="form-control" disabled>
+                                        <option value="">{{ $t('regions.unset') }}</option>
+                                        @foreach ($regionLabels as $code => $label)
+                                            <option value="{{ $code }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
                             </div>
                             <p class="text-muted assistant-owner-help">{{ $t('selection.owner_assignment_only_notice') }}</p>
                             <span data-owner-selected-inputs></span>
@@ -940,9 +951,9 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-access-guide-20261009-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-quick-options-20261008-2.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261210-2"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261210-3"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-modal-20261009-1.js?v=20261121-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-3.js?v=20261210-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-3.js?v=20261210-2"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.js?v=20261023-1"></script>
     <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261207-3"></script>
     @if ($canManageDepartmentAccess)

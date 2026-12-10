@@ -18,11 +18,12 @@
     $teamFallback = \App\Models\AssistantDomainStore::displayMultiValue($store->team) ?: $t('team_mapping.unassigned');
     $displayTeam = $ownerTeam ?? $teamFallback;
     $regionLabels = $regionLabels ?? \App\Models\AssistantDomainStore::regionLabels();
-    $manualRegionTeam = \App\Models\AssistantDomainStore::MANUAL_REGION_TEAM;
-    $isManualRegion = $displayTeam === $manualRegionTeam;
-    $regionFallback = $regionLabels[$store->region] ?? $t('regions.unset');
-    $regionByTeam = collect($teamRegions ?? [])->map(fn ($code) => $regionLabels[$code] ?? $t('regions.unset'));
-    $displayRegion = $regionByTeam->get($displayTeam, $displayTeam === $teamFallback ? $regionFallback : $t('regions.unset'));
+    $isManualRegion = $canSelectStoreRegion ?? false;
+    $manualRegion = old('region', $storedManualRegion ?? null);
+    $regionFallback = ($storedManualRegion ?? null) === null ? $store->region : null;
+    $regionByTeam = collect($teamRegions ?? []);
+    $displayRegion = $isManualRegion ? $manualRegion
+        : $regionByTeam->get($displayTeam, $displayTeam === $teamFallback ? $regionFallback : null);
     $erpValues = $tagValues('erp');
     $domainCheckStoredStatus = (string) $value('domain_check_status', \App\Models\AssistantDomainStore::DOMAIN_CHECK_NOT_CHECKED);
     $domainCheckChoice = in_array($domainCheckStoredStatus, [
@@ -86,7 +87,6 @@
         'storedDepartmentId' => $storedOwnerDepartmentValue ?? null,
         'storedOwnerId' => $storedOwnerId ?? null,
         'storedOwnerOutsideScope' => $currentOwnerOutsideScope ?? null,
-        'manualRegionTeam' => $manualRegionTeam,
         'regionByTeam' => (object) $regionByTeam->all(),
         'regionFallback' => $regionFallback,
         'translations' => [
@@ -96,6 +96,7 @@
             'outsideScope' => $t('form.owner_outside_scope'),
             'disabled' => $t('form.owner_disabled'),
             'regionUnset' => $t('regions.unset'),
+            'regionChoose' => $t('regions.choose'),
         ],
     ];
 @endphp
@@ -196,22 +197,6 @@
                         <label for="team">{{ $t('fields.team') }}</label>
                         <input id="team" class="form-control" value="{{ $displayTeam }}" data-store-team-preview data-team-fallback="{{ $teamFallback }}" readonly>
                         <span class="help-block">{{ $t('team_mapping.form_hint') }}</span>
-                    </div>
-                    <div class="form-group col-md-4 @error('region') has-error @enderror">
-                        <label id="store-region-label">{{ $t('fields.region') }}</label>
-                        <div data-store-region-automatic @if($isManualRegion) hidden @endif>
-                            <input type="text" class="form-control" value="{{ $displayRegion }}" data-store-region-preview
-                                aria-labelledby="store-region-label" readonly>
-                        </div>
-                        <div data-store-region-manual @unless($isManualRegion) hidden @endunless>
-                            <select class="form-control" name="region" aria-labelledby="store-region-label" @disabled(!$isManualRegion)>
-                                <option value="">{{ $t('regions.choose') }}</option>
-                                @foreach ($regionLabels as $code => $label)
-                                    <option value="{{ $code }}" @selected((string) old('region', $teamFallback === $manualRegionTeam ? $store->region : null) === $code)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        @error('region')<span class="help-block">{{ $message }}</span>@enderror
                     </div>
                     <div class="form-group col-md-4 @error('project') has-error @enderror" data-store-required-field="project" data-store-required-message="{{ $t('validation.required_field', ['field' => $t('fields.project')]) }}">
                         <label for="project">{{ $t('fields.project') }} <span class="text-red">*</span></label>
@@ -597,10 +582,10 @@
                 </div>
             </div>
 
-            @if ($canAssignStoreOwner)
                 <div class="box box-solid assistant-form-section assistant-form-owner-section">
                     <div class="box-header with-border"><h3 class="box-title">{{ $t('sections.operation_owner') }}</h3></div>
                     <div class="box-body row assistant-form-grid">
+                        @if ($canAssignStoreOwner)
                         <div class="form-group assistant-owner-form-field @error('operation_department_id') has-error @enderror"
                             @unless(!empty($storedOwnerId) && ($storedOwnerDepartmentValue ?? null) === null)
                                 data-store-required-field="operation_department_id" data-store-required-message="{{ $t('javascript.owner_department_required') }}"
@@ -608,12 +593,14 @@
                             <label for="operation_department_id">{{ $t('fields.owner_operation_department') }} <span class="text-red">*</span></label>
                             <select id="operation_department_id" name="operation_department_id" class="form-control" data-owner-operation-department>
                                 <option value="">{{ $t('form.owner_department_choose') }}</option>
-                                <option value="reserve" @selected($ownerIsReserve ?? false)>{{ $t('form.owner_reserve') }}</option>
+                                <option value="reserve" data-manual-region @selected($ownerIsReserve ?? false)>{{ $t('form.owner_reserve') }}</option>
                                 @foreach ($ownerOperationDepartments as $department)
-                                    <option value="{{ $department->getKey() }}" @selected((int) $ownerOperationDepartmentId === (int) $department->getKey())>{{ str_repeat('-- ', (int) ($department->tree_depth ?? 0)) }}{{ $department->name }}</option>
+                                    <option value="{{ $department->getKey() }}" @if(\App\Models\AssistantDomainStore::isManualRegionDepartment($department->name)) data-manual-region @endif
+                                        @selected((int) $ownerOperationDepartmentId === (int) $department->getKey())>{{ str_repeat('-- ', (int) ($department->tree_depth ?? 0)) }}{{ $department->name }}</option>
                                 @endforeach
                                 @if (is_numeric($storedOwnerDepartmentValue ?? null) && !$ownerOperationDepartments->contains('id', $storedOwnerDepartmentValue))
-                                    <option value="{{ $storedOwnerDepartmentValue }}" @selected($ownerOperationDepartmentId == $storedOwnerDepartmentValue)>
+                                    <option value="{{ $storedOwnerDepartmentValue }}" @if(\App\Models\AssistantDomainStore::isManualRegionDepartment($storedOwnerDepartment?->name)) data-manual-region @endif
+                                        @selected($ownerOperationDepartmentId == $storedOwnerDepartmentValue)>
                                         {{ $storedOwnerDepartment?->name ?? '#'.$storedOwnerDepartmentValue }}
                                     </option>
                                 @endif
@@ -652,13 +639,26 @@
                             <span class="help-block">{{ $t($isCreate ? 'form.owner_effective_at_hint' : 'form.owner_effective_at_edit_hint') }}</span>
                             @error('owner_effective_at')<span class="help-block">{{ $message }}</span>@enderror
                         </div>
+                        @endif
+                        <div class="form-group assistant-owner-form-field @error('region') has-error @enderror">
+                            <label for="store-region">{{ $t('fields.region') }}</label>
+                            <select id="store-region" class="form-control" name="region" data-store-region
+                                data-manual-value="{{ $manualRegion }}" @disabled(!$isManualRegion)>
+                                <option value="">{{ $t($isManualRegion ? 'regions.choose' : 'regions.unset') }}</option>
+                                @foreach ($regionLabels as $code => $label)
+                                    <option value="{{ $code }}" @selected($displayRegion === $code)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            @error('region')<span class="help-block">{{ $message }}</span>@enderror
+                        </div>
+                        @if ($canAssignStoreOwner)
                         <div class="assistant-owner-form-note">
                             <i class="fa fa-info-circle" aria-hidden="true"></i>
                             <span>{{ $t('form.owner_assignment_hint') }} {{ $t('form.owner_reserve_hint') }}</span>
                         </div>
+                        @endif
                     </div>
                 </div>
-            @endif
 
             @if ($canManageDepartmentAccess)
                 <div class="box box-solid assistant-form-section assistant-form-access-section">
@@ -710,5 +710,5 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-domain-check-20261008-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-email-purchase-20261013-1.js?v=20261013-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261210-2"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261210-3"></script>
 @endpush

@@ -125,24 +125,25 @@
             }
             populateOwners(form, departmentSelect, ownerSelect);
         }
-        updateEffectiveTime(form, form.querySelector('[data-owner-operation-department]'), ownerSelect, config);
+        var selectedDepartment = form.querySelector('[data-owner-operation-department]');
+        updateEffectiveTime(form, selectedDepartment, ownerSelect, config);
 
         var teamPreview = form.querySelector('[data-store-team-preview]');
         if (teamPreview) {
             var option = ownerSelect.options[ownerSelect.selectedIndex];
             teamPreview.value = (option && option.dataset.storeTeam) || teamPreview.dataset.teamFallback;
-            var manual = form.querySelector('[data-store-region-manual]');
-            var automatic = form.querySelector('[data-store-region-automatic]');
-            if (manual && automatic) {
-                var isManual = teamPreview.value === config.manualRegionTeam;
-                manual.hidden = !isManual;
-                automatic.hidden = isManual;
-                manual.querySelector('select').disabled = !isManual;
+            var region = form.querySelector('[data-store-region]');
+            if (region) {
+                if (!region.disabled) region.dataset.manualValue = region.value;
+                var departmentOption = selectedDepartment.options[selectedDepartment.selectedIndex];
+                var isManual = departmentOption?.hasAttribute('data-manual-region');
                 var regionByTeam = config.regionByTeam || {};
-                var preview = automatic.querySelector('[data-store-region-preview]');
-                preview.value = Object.prototype.hasOwnProperty.call(regionByTeam, teamPreview.value)
+                var automaticRegion = Object.prototype.hasOwnProperty.call(regionByTeam, teamPreview.value)
                     ? regionByTeam[teamPreview.value]
-                    : (teamPreview.value === teamPreview.dataset.teamFallback ? config.regionFallback : config.translations.regionUnset);
+                    : (teamPreview.value === teamPreview.dataset.teamFallback ? config.regionFallback : '');
+                region.disabled = !isManual;
+                region.options[0].textContent = isManual ? config.translations.regionChoose : config.translations.regionUnset;
+                region.value = (isManual ? region.dataset.manualValue : automaticRegion) || '';
             }
         }
     });
