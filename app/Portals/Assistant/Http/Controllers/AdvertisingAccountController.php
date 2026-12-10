@@ -114,6 +114,27 @@ class AdvertisingAccountController extends Controller
         return $this->spreadsheets->template();
     }
 
+    public function export(Request $request): Response
+    {
+        $context = $this->context($request);
+        if ($context instanceof Response) return $context;
+        $department = $this->scope->selectedDepartment($context['user'], $request->input('assistant_department_id'));
+        $agency = trim((string) $request->input('agency', ''));
+        $media = trim((string) $request->input('media', ''));
+        $keyword = trim((string) $request->input('keyword', ''));
+        $accounts = AssistantAdvertisingAccount::query()
+            ->where('assistant_department_id', $department->id)
+            ->when($agency !== '', fn ($query) => $query->where('agency', $agency))
+            ->when($media !== '', fn ($query) => $query->where('media', $media))
+            ->when($keyword !== '', fn ($query) => $query->where(function ($scope) use ($keyword): void {
+                $scope->where('account_name', 'like', '%'.$keyword.'%')
+                    ->orWhere('account_number', 'like', '%'.$keyword.'%');
+            }))
+            ->orderBy('agency')->orderBy('media')->orderBy('account_name')->get();
+
+        return $this->spreadsheets->export($accounts, (string) $department->name);
+    }
+
     public function import(Request $request): RedirectResponse
     {
         $context = $this->context($request); if ($context instanceof Response) return redirect()->back();

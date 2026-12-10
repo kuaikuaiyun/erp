@@ -2,6 +2,7 @@
 
 namespace App\Portals\Assistant;
 
+use Illuminate\Support\Collection;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -35,6 +36,37 @@ class AdvertisingAccountSpreadsheetService
             (new Xlsx($book))->save('php://output');
             $book->disconnectWorksheets();
         }, '广告账号导入模板.xlsx', ['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    public function export(Collection $accounts, string $departmentName): StreamedResponse
+    {
+        $book = new Spreadsheet();
+        $sheet = $book->getActiveSheet();
+        $sheet->setTitle('广告账号');
+        $sheet->setShowGridlines(false);
+        $sheet->mergeCells('A1:F1')->setCellValue('A1', $departmentName.'广告账号');
+        $sheet->fromArray(['助理部门', '代理', '社媒', '账号名称', '账号编号', '时区'], null, 'A3');
+        $rows = $accounts->map(fn ($account): array => [
+            $departmentName,
+            (string) $account->agency,
+            (string) $account->media,
+            (string) $account->account_name,
+            (string) $account->account_number,
+            $account->timezone ? 'UTC'.$account->timezone : '',
+        ])->all();
+        if ($rows !== []) $sheet->fromArray($rows, null, 'A4');
+        $lastRow = max(3, 3 + count($rows));
+        $sheet->freezePane('A4')->setAutoFilter("A3:F{$lastRow}");
+        $sheet->getStyle('A1:F1')->applyFromArray(['font'=>['bold'=>true,'size'=>16,'color'=>['rgb'=>'233B50']]]);
+        $sheet->getStyle('A3:F3')->applyFromArray(['font'=>['bold'=>true,'color'=>['rgb'=>'FFFFFF']], 'fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['rgb'=>'278DC1']], 'alignment'=>['horizontal'=>Alignment::HORIZONTAL_CENTER]]);
+        foreach (['A'=>20,'B'=>20,'C'=>16,'D'=>26,'E'=>26,'F'=>16] as $column=>$width) $sheet->getColumnDimension($column)->setWidth($width);
+        $sheet->getStyle("A3:F{$lastRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+
+        $safeDepartment = preg_replace('/[\\\/:*?"<>|]+/u', '-', $departmentName) ?: '助理部门';
+        return response()->streamDownload(function () use ($book): void {
+            (new Xlsx($book))->save('php://output');
+            $book->disconnectWorksheets();
+        }, $safeDepartment.'-广告账号-'.now()->format('Ymd-His').'.xlsx', ['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     /** @return list<array<string, string>> */

@@ -213,6 +213,7 @@ Route::delete('/advertising-agencies/{advertisingAgency}', [AdvertisingAgencyCon
 Route::get('/advertising-accounts', [AdvertisingAccountController::class, 'index'])->name('assistant.advertising-accounts.index');
 Route::post('/advertising-accounts', [AdvertisingAccountController::class, 'store'])->name('assistant.advertising-accounts.store');
 Route::put('/advertising-accounts/{assistantAdvertisingAccount}', [AdvertisingAccountController::class, 'update'])->name('assistant.advertising-accounts.update');
+Route::get('/advertising-accounts/export', [AdvertisingAccountController::class, 'export'])->name('assistant.advertising-accounts.export');
 Route::get('/advertising-accounts/import-template', [AdvertisingAccountController::class, 'importTemplate'])->name('assistant.advertising-accounts.import-template');
 Route::post('/advertising-accounts/import', [AdvertisingAccountController::class, 'import'])->name('assistant.advertising-accounts.import');
 Route::get('/assistant-projects', [AssistantProjectController::class, 'index'])->name('assistant.projects.index');
