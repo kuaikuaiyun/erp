@@ -5,6 +5,7 @@ namespace App\Portals\Uppay;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Services\DepartmentAuthorizationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -27,20 +28,61 @@ final class ProductAnalysisController
             return $context;
         }
 
-        $filters = Validator::make($request->query(), [
+        return response()->view('portals.uppay.product-analysis', $context + [
+            'filters' => $this->listFilters($request),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function listData(Request $request): Response
+    {
+        $context = $this->viewer($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+
+        $filters = $this->listFilters($request);
+        $products = $this->store->products($filters)->withPath(route('uppay.product-analysis.index'));
+
+        return response()->json([
+            'html' => view('portals.uppay.product-analysis-records', [
+                'filters' => Arr::except($filters, 'page'),
+                'products' => $products,
+            ])->render(),
+            'total' => number_format($products->total()),
+            'label' => __('uppay_products.total', ['count' => $products->total()]),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function totals(Request $request): Response
+    {
+        $context = $this->viewer($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+
+        $totals = $this->store->orderTotals($this->listFilters($request));
+        $rate = $totals->order_count > 0 ? 100 * $totals->dispute_count / $totals->order_count : 0;
+
+        return response()->json([
+            'rate' => number_format($rate, 2).'%',
+            'note' => __('uppay_products.overall_dispute_counts', [
+                'disputed' => number_format($totals->dispute_count),
+                'paid' => number_format($totals->order_count),
+            ]),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function listFilters(Request $request): array
+    {
+        return Validator::make($request->query(), [
             'q' => 'nullable|string|max:120',
             'from' => 'nullable|date_format:Y-m-d',
             'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
             'sort' => ['nullable', Rule::in(['order_count', 'dispute_count', 'dispute_rate'])],
             'direction' => ['nullable', Rule::in(['asc', 'desc'])],
             'per_page' => ['nullable', 'integer', Rule::in([20, 50, 100])],
+            'page' => 'nullable|integer|min:1|max:1000000',
         ], __('uppay_products.validation'))->validate();
-
-        return response()->view('portals.uppay.product-analysis', $context + [
-            'filters' => $filters,
-            'products' => $this->store->products($filters),
-            'orderTotals' => $this->store->orderTotals($filters),
-        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function detail(Request $request): Response

@@ -2,9 +2,6 @@
     const root = document.querySelector('[data-uppay-products]');
     if (!root) return;
 
-    const pageSize = root.querySelector('[data-product-page-size]');
-    pageSize.addEventListener('change', () => pageSize.form.requestSubmit());
-
     const imageDialog = root.querySelector('[data-product-image-dialog]');
     const largeImage = imageDialog.querySelector('[data-product-image-large]');
     let imageTrigger;

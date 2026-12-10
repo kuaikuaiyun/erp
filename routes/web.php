@@ -713,6 +713,8 @@ Route::prefix('uppay')->name('uppay.risk.')->controller(\App\Portals\Uppay\RiskP
 Route::prefix('uppay/product-analysis')->name('uppay.product-analysis.')
     ->controller(\App\Portals\Uppay\ProductAnalysisController::class)->group(function (): void {
         Route::get('/', 'index')->name('index');
+        Route::get('list', 'listData')->name('list');
+        Route::get('totals', 'totals')->name('totals');
         Route::get('detail', 'detail')->name('detail');
         Route::post('preview', 'preview')->name('preview');
         Route::post('import', 'import')->name('import');

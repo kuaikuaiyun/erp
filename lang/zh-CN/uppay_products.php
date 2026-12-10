@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'list_loading' => '正在加载商品列表…',
+    'list_failed' => '商品列表加载失败，请重试。',
+    'totals_loading' => '正在统计争议率…',
+    'totals_failed' => '汇总争议率加载失败。',
     'preview_image' => '放大查看商品图片',
     'product_count' => '产品数',
     'filtered_scope' => '按当前筛选',
@@ -53,6 +57,7 @@ return [
         'tab.*' => '请选择有效的明细标签。',
         'page.*' => '请输入有效的页码。',
         'per_page.*' => '请选择有效的每页条数。',
+        'page.*' => '请输入有效的页码。',
         'keyword.*' => '订单号关键词不能超过 100 个字符。',
     ],
     'title' => '单包百货商品分析',

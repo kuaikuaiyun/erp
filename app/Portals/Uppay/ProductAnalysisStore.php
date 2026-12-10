@@ -10,10 +10,14 @@ use App\Portals\Fashion\OperationProjectCatalog;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 final class ProductAnalysisStore
 {
     public const DISPUTES = 'uppay_product_disputes';
+    private const CACHE_SECONDS = 45;
+    private const MAX_CACHED_PRODUCTS = 4000;
     private const IDENTITY_TYPE = "CASE WHEN items.product_id > 0 THEN 'product' WHEN TRIM(COALESCE(items.sku, '')) <> '' THEN 'sku'
         WHEN items.variation_id > 0 THEN 'variation' ELSE 'unidentified' END";
     private const IDENTITY_VALUE = "CASE WHEN items.product_id > 0 THEN CAST(items.product_id AS CHAR) WHEN TRIM(COALESCE(items.sku, '')) <> '' THEN TRIM(items.sku)
@@ -44,9 +48,31 @@ final class ProductAnalysisStore
 
     public function products(array $filters): LengthAwarePaginator
     {
-        return $this->filteredProducts($filters)->orderBy($filters['sort'] ?? 'order_count', $filters['direction'] ?? 'desc')
-            ->orderByDesc('products.representative_id')
-            ->paginate((int) ($filters['per_page'] ?? 50))->appends($filters);
+        $sort = $filters['sort'] ?? 'order_count';
+        $direction = $filters['direction'] ?? 'desc';
+        $perPage = (int) ($filters['per_page'] ?? 50);
+        $page = (int) ($filters['page'] ?? 1);
+        $query = $this->filteredProducts($filters);
+        $key = $this->cacheKey('products', $filters);
+        $candidates = Cache::remember($key, self::CACHE_SECONDS, function () use ($query) {
+            $rows = (clone $query)->limit(self::MAX_CACHED_PRODUCTS + 1)->get();
+
+            return $rows->count() <= self::MAX_CACHED_PRODUCTS ? $rows->all() : false;
+        });
+        if ($candidates === false) {
+            $total = Cache::remember($key.':count', self::CACHE_SECONDS, fn () => (clone $query)->count());
+
+            return $query->orderBy($sort, $direction)->orderByDesc('products.representative_id')
+                ->paginate($perPage, page: $page, total: $total)->appends($filters);
+        }
+
+        $sorted = collect($candidates)->sortBy([
+            [$sort, $direction],
+            ['representative_id', 'desc'],
+        ]);
+
+        return (new LengthAwarePaginator($sorted->forPage($page, $perPage)->values(), $sorted->count(), $perPage, $page))
+            ->withPath(LengthAwarePaginator::resolveCurrentPath())->appends($filters);
     }
 
     private function filteredProducts(array $filters): Builder
@@ -61,6 +87,30 @@ final class ProductAnalysisStore
     }
 
     public function orderTotals(array $filters): object
+    {
+        return Cache::remember($this->cacheKey('totals', $filters), self::CACHE_SECONDS,
+            fn () => $this->calculateOrderTotals($filters));
+    }
+
+    private function cacheKey(string $segment, array $filters): string
+    {
+        $prefix = $this->cachePrefix();
+        return $prefix.':'.$segment.':'.hash('sha256', json_encode([
+            Cache::get($prefix.':revision', ''),
+            trim($filters['q'] ?? ''),
+            $filters['from'] ?? '',
+            $filters['to'] ?? '',
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    private function cachePrefix(): string
+    {
+        $connection = (new FashionLogisticsOrder())->getConnection();
+
+        return 'uppay:product-analysis:v1:'.hash('sha256', $connection->getName().'|'.$connection->getDatabaseName().'|'.$connection->getTablePrefix());
+    }
+
+    private function calculateOrderTotals(array $filters): object
     {
         $items = $this->items($filters);
         if (trim($filters['q'] ?? '') !== '') {
@@ -187,6 +237,17 @@ final class ProductAnalysisStore
             'created_at' => $now,
         ], $orders);
 
-        return (new FashionLogisticsOrder())->getConnection()->table(self::DISPUTES)->insertOrIgnore($rows);
+        $connection = (new FashionLogisticsOrder())->getConnection();
+        $added = $connection->table(self::DISPUTES)->insertOrIgnore($rows);
+        if ($added > 0) {
+            $invalidate = fn () => Cache::put($this->cachePrefix().':revision', (string) Str::uuid(), 300);
+            if ($connection->transactionLevel() > 0) {
+                $connection->afterCommit($invalidate);
+            } else {
+                $invalidate();
+            }
+        }
+
+        return $added;
     }
 }

@@ -11,6 +11,7 @@
 @push('styles')
     <link rel="stylesheet" href="{{ request()->getSchemeAndHttpHost() }}/css/frontend-list-template.css?v=20261125-1">
     <style>
+        .ae-selection .flt-filters .flt-field-label { margin-bottom: 8px; }
         .ae-selection .flt-table-scroll table { min-width: 900px; table-layout: auto; }
         .ae-selection .flt-table-scroll th { width: auto; }
         .ae-selection .ae-product { min-width: 190px; }

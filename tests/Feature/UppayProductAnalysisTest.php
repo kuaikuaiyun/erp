@@ -57,7 +57,16 @@ class UppayProductAnalysisTest extends TestCase
             ->assertJsonCount(2, 'lines.0.matches')->assertJsonCount(0, 'lines.1.matches')
             ->assertJsonCount(0, 'lines.2.matches')->assertJsonPath('lines.3.matches.0.id', '2');
         $this->postJson($import, $payload + ['orders' => [0 => 4]])->assertUnprocessable();
+        $summaryQuery = http_build_query(['q' => '沙发', 'from' => '2026-11-01', 'to' => '2026-11-30']);
+        $listUrl = '/uppay/product-analysis/list?'.$summaryQuery;
+        $totalsUrl = '/uppay/product-analysis/totals?'.$summaryQuery;
+        $this->getJson($listUrl)->assertOk()->assertJsonPath('total', '3');
+        $this->getJson($totalsUrl)->assertOk()->assertJsonPath('rate', '0.00%');
         $this->postJson($import, $payload + ['orders' => [0 => 1]])->assertOk();
+        $this->getJson($totalsUrl)->assertOk()->assertJsonPath('rate', '33.33%');
+        $refreshed = $this->getJson($listUrl)->assertOk()->json('html');
+        self::assertStringContainsString('50.00%', $refreshed);
+        self::assertStringContainsString('100.00%', $refreshed);
         $this->postJson($import, $payload + ['orders' => [0 => 1]])->assertOk();
         $this->assertDatabaseCount(ProductAnalysisStore::DISPUTES, 1);
         $this->assertDatabaseHas(ProductAnalysisStore::DISPUTES, ['external_order_id' => '1', 'imported_by' => 30]);
@@ -66,6 +75,16 @@ class UppayProductAnalysisTest extends TestCase
         $filters = ['from' => '2026-11-01', 'to' => '2026-11-30'];
         $products = $store->products($filters + ['q' => '沙发']);
         self::assertSame(3, $products->total());
+        $db = DB::connection();
+        $db->enableQueryLog();
+        try {
+            $store->products($filters + ['q' => '沙发', 'page' => 2, 'sort' => 'dispute_rate', 'direction' => 'asc']);
+            $store->orderTotals($filters + ['q' => '沙发']);
+            self::assertSame([], $db->getQueryLog());
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
         self::assertEquals(['order_count' => 3, 'dispute_count' => 1], (array) $store->orderTotals($filters));
         self::assertEquals(['order_count' => 3, 'dispute_count' => 1], (array) $store->orderTotals($filters + ['q' => '沙发']));
         self::assertEquals(['order_count' => 2, 'dispute_count' => 1], (array) $store->orderTotals($filters + ['q' => '新款']));

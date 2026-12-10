@@ -7,6 +7,15 @@
 .uppay-products .flt-records th:nth-child(2) { width: 18%; }
 .uppay-products .flt-records th:nth-child(n+3) { width: 12%; }
 .uppay-products .uppay-product-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.uppay-product-list-state {
+    display: flex;
+    min-height: 160px;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #607a8f;
+    padding: 20px;
+}
 
 .uppay-product-sort {
     display: inline-flex;

@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'list_loading' => 'Loading products…',
+    'list_failed' => 'Products could not be loaded. Please try again.',
+    'totals_loading' => 'Calculating the overall dispute rate…',
+    'totals_failed' => 'The overall dispute rate could not be loaded.',
     'preview_image' => 'Enlarge product image',
     'product_count' => 'Products',
     'filtered_scope' => 'Current filters',
@@ -53,6 +57,7 @@ return [
         'tab.*' => 'Select a valid detail tab.',
         'page.*' => 'Enter a valid page number.',
         'per_page.*' => 'Select a valid page size.',
+        'page.*' => 'Enter a valid page number.',
         'keyword.*' => 'The order number search must be at most 100 characters.',
     ],
     'title' => 'Single-package general merchandise analysis',
