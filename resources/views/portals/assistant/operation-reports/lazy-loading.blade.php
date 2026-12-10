@@ -23,7 +23,7 @@
         <p>正在后台统计订单、广告费及个人业绩，请稍候……</p>
         <div class="subscription-report-loading-progress"><span></span></div>
         <div class="subscription-report-loading-error" id="subscription-report-loading-error">
-            <div><i class="fa fa-exclamation-circle"></i> 报表加载失败，请重新加载。</div>
+            <div><i class="fa fa-exclamation-circle"></i> <span data-loading-error-message>报表加载失败，请重新加载。</span></div>
             <button type="button" class="btn btn-primary" onclick="window.location.reload()"><i class="fa fa-refresh"></i> 重新加载</button>
         </div>
     </div>
@@ -33,17 +33,36 @@
 @push('scripts')
 <script>
 (function(){
-    var url=@json($reportLoadUrl),errorBox=document.getElementById('subscription-report-loading-error');
-    fetch(url,{credentials:'same-origin',headers:{'X-Requested-With':'XMLHttpRequest'}})
-        .then(function(response){if(!response.ok)throw new Error('HTTP '+response.status);return response.text();})
+    var url=@json($reportLoadUrl),errorBox=document.getElementById('subscription-report-loading-error'),maxAttempts=3;
+    function delay(milliseconds){return new Promise(function(resolve){window.setTimeout(resolve,milliseconds);});}
+    function loadReport(attempt){
+        return fetch(url,{credentials:'same-origin',headers:{'X-Requested-With':'XMLHttpRequest','Accept':'text/html'}})
+            .then(function(response){
+                if(response.ok)return response.text();
+                var error=new Error('HTTP '+response.status);
+                error.status=response.status;
+                throw error;
+            })
+            .catch(function(error){
+                var retryable=!error.status||error.status===429||error.status>=500;
+                if(retryable&&attempt<maxAttempts)return delay(1200*attempt).then(function(){return loadReport(attempt+1);});
+                throw error;
+            });
+    }
+    loadReport(1)
         .then(function(html){
+            if(!html||!html.trim())throw new Error('EMPTY_RESPONSE');
             document.open();
             document.write(html);
             document.close();
         })
-        .catch(function(){
+        .catch(function(error){
             document.querySelector('.subscription-report-loading-icon').style.animation='none';
             document.querySelector('.subscription-report-loading-progress').style.display='none';
+            var message=errorBox.querySelector('[data-loading-error-message]');
+            message.textContent=error&&error.status
+                ? '报表加载失败（HTTP '+error.status+'），请重新加载。'
+                : '网络波动或统计超时，请重新加载。';
             errorBox.style.display='block';
         });
 })();

@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="{{ rtrim(request()->getSchemeAndHttpHost(), '/') }}/css/frontend-list-template.css?v=20261124-20">
 <style>
 .weekly-page{padding:15px}.weekly-page .weekly-filter{margin-bottom:15px;padding:18px 20px 15px}.weekly-filter-grid{display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:14px 18px;align-items:end}.weekly-filter-grid>label{min-width:0}.weekly-single-field{min-width:0}.weekly-single-field>.flt-field-label{margin-bottom:8px}.weekly-single-picker summary{color:#24455b}.weekly-single-picker[open] summary:after{transform:translateY(-20%) rotate(225deg)}.weekly-single-picker .flt-picker-panel{z-index:108}.weekly-single-picker .flt-picker-options{margin-top:0}.weekly-single-picker .flt-picker-options label{font-weight:400}.weekly-single-picker .flt-picker-options span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.weekly-filter-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;margin-top:13px}.weekly-range{margin-right:auto;padding:8px 13px;border-radius:6px;background:#edf6fb;color:#315f7e;font-weight:600}.weekly-kpis{display:grid;grid-template-columns:repeat(6,minmax(145px,1fr));gap:12px;margin:15px 0}.weekly-kpi{padding:15px 17px;border:1px solid #e1eaf1;border-left:4px solid #3498db;border-radius:10px;background:#fff;box-shadow:0 3px 12px rgba(22,63,99,.06)}.weekly-kpi span{display:block;color:#74889a;font-size:12px}.weekly-kpi strong{display:block;margin-top:5px;color:#163d60;font-size:22px}.weekly-data{overflow:hidden}.weekly-data .flt-toolbar{padding:12px 18px}.weekly-table-wrap{max-height:calc(100vh - 330px);overflow:auto}.weekly-table{width:100%;min-width:2850px!important;margin:0;border-collapse:separate!important;border-spacing:0!important;table-layout:auto!important}.weekly-table.details-collapsed{min-width:1600px!important}.weekly-table.details-collapsed tr>th:nth-child(n+6):nth-child(-n+19),.weekly-table.details-collapsed tbody tr>td:nth-child(n+6):nth-child(-n+19),.weekly-table.details-collapsed tfoot tr>td:nth-child(n+6):nth-child(-n+19){display:none}.weekly-table th{position:sticky;top:0;z-index:4;background:#eaf4fa!important;color:#345c75!important;text-align:center;white-space:nowrap;padding:11px 9px!important;border-right:1px solid #dce8ef!important}.weekly-table td{vertical-align:middle!important;padding:10px 9px!important;border-right:1px solid #e7eef3!important;border-bottom:1px solid #e7eef3!important}.weekly-table tbody tr:nth-child(odd)>td{background:#fff}.weekly-table tbody tr:nth-child(even)>td{background:#f3f9fd}.weekly-table tbody tr:hover>td{background:#eaf5fb!important}.weekly-table .identity{font-weight:600;color:#285b7e}.weekly-table .number,.weekly-table .money{text-align:right}.weekly-table .ad-spend{color:#15618f;font-weight:700}.weekly-table .positive{color:#16815d;font-weight:700}.weekly-table .negative{color:#d9534f;font-weight:700}.weekly-table .domains{min-width:190px;white-space:normal}.weekly-table .media-summary{min-width:360px;white-space:normal;line-height:1.55}.weekly-media-item{padding:5px 7px;margin-bottom:5px;border:1px solid #d7e6ef;border-radius:5px;background:rgba(255,255,255,.72)}.weekly-media-main{display:block;font-weight:600}.weekly-account-spends{display:flex;flex-wrap:wrap;gap:3px 9px;margin-top:3px;color:#607b8e;font-size:11px}.weekly-account-spend b{color:#285d7e}.weekly-table tfoot td{background:#dcebf4!important;font-weight:700}.weekly-detail-toggle i{margin-right:5px}@media(max-width:1250px){.weekly-filter-grid{grid-template-columns:repeat(3,minmax(160px,1fr))}.weekly-kpis{grid-template-columns:repeat(3,1fr)}}@media(max-width:767px){.weekly-page{padding:10px}.weekly-filter-grid{grid-template-columns:1fr}.weekly-kpis{grid-template-columns:repeat(2,1fr)}.weekly-filter-actions{justify-content:flex-start}.weekly-range{width:100%;margin:0}.weekly-single-picker .flt-picker-panel{position:relative;top:5px}}
+.weekly-picker-search-wrap{margin-bottom:8px}.weekly-picker-search{width:100%;height:34px;padding:6px 10px;border:1px solid #ccdbe5;border-radius:5px;outline:none}.weekly-picker-search:focus{border-color:#58a6d4;box-shadow:0 0 0 2px rgba(52,152,219,.12)}.weekly-single-picker .flt-picker-options label[hidden]{display:none!important}.weekly-picker-empty{padding:10px;text-align:center;color:#8a9ba7;font-size:12px}
 </style>
 @endpush
 
@@ -18,7 +19,7 @@
                 @include('portals.operation.reports.partials.weekly-single-picker', ['label'=>'运营部门','name'=>'operation_department_id','selected'=>$selectedDepartmentId === null ? '' : (string)$selectedDepartmentId,'options'=>[''=>'全部运营部门'] + $operationDepartments->mapWithKeys(fn($department)=>[(int)$department->id=>$department->name])->all(),'autoSubmit'=>true,'departmentPicker'=>true])
             @endif
             @if($canSelectOperator)
-                @include('portals.operation.reports.partials.weekly-single-picker', ['label'=>'运营人员','name'=>'operator_user_id','selected'=>$selectAllOperators ? 'all' : (string)($selectedOperator?->id ?? ''),'options'=>['all'=>'全部运营人员'] + $operatorOptions->mapWithKeys(fn($option)=>[(int)$option->id=>($option->name ?: $option->username)])->all()])
+                @include('portals.operation.reports.partials.weekly-single-picker', ['label'=>'运营人员','name'=>'operator_user_id','selected'=>$selectAllOperators ? 'all' : (string)($selectedOperator?->id ?? ''),'options'=>['all'=>'全部运营人员'] + $operatorOptions->mapWithKeys(fn($option)=>[(int)$option->id=>($option->name ?: $option->username)])->all(),'searchable'=>true,'searchPlaceholder'=>'搜索运营人员'])
             @endif
             <label>开始日期<input type="date" name="date_from" value="{{ $inputDateFrom }}" required></label>
             <label>结束日期<input type="date" name="date_to" value="{{ $inputDateTo }}" required></label>
@@ -59,6 +60,30 @@
     var pickers = Array.prototype.slice.call(document.querySelectorAll('[data-weekly-single-picker]'));
     pickers.forEach(function (picker) {
         var summary = picker.querySelector('[data-picker-summary]');
+        var search = picker.querySelector('[data-picker-search]');
+        var options = Array.prototype.slice.call(picker.querySelectorAll('[data-picker-option]'));
+        var empty = picker.querySelector('[data-picker-empty]');
+        if (search) {
+            search.addEventListener('input', function () {
+                var keyword = search.value.trim().toLocaleLowerCase();
+                var visibleCount = 0;
+                options.forEach(function (option) {
+                    var matched = !keyword || option.textContent.trim().toLocaleLowerCase().indexOf(keyword) !== -1;
+                    option.hidden = !matched;
+                    if (matched) visibleCount++;
+                });
+                if (empty) empty.hidden = visibleCount !== 0;
+            });
+            picker.addEventListener('toggle', function () {
+                if (picker.open) {
+                    search.focus();
+                } else {
+                    search.value = '';
+                    options.forEach(function (option) { option.hidden = false; });
+                    if (empty) empty.hidden = true;
+                }
+            });
+        }
         picker.querySelectorAll('input[type="radio"]').forEach(function (input) {
             input.addEventListener('change', function () {
                 summary.textContent = input.closest('label').querySelector('span').textContent;
