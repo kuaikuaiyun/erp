@@ -238,8 +238,43 @@ class OperationReportDashboardController extends Controller
                 $this->normalizeOperatorName((string) ($operator->name ?: $operator->username)),
             ]);
         })->map->count();
-        // 广告费始终跟随当前运营筛选范围；待审核或驳回记录只用于显示状态，不参与任何金额和 ROI 计算。
-        $allReports = $allReports->whereIn('operator_user_id', $operatorIds->all())->values();
+        // 广告费始终跟随当前运营筛选范围。历史导入或账号重建后，报表里的
+        // operator_user_id 可能已经不是当前账号 ID，因此不能在姓名兜底匹配前
+        // 直接按当前 ID 删除这些记录。仅为同部门、同姓名且当前唯一的运营人员
+        // 保留历史记录，避免同名人员之间串数据。
+        $operatorIdLookup = array_fill_keys($operatorIds->all(), true);
+        $fallbackOperatorKeys = $operators
+            ->filter(function (AdminUser $operator) use ($operatorDepartments, $operatorFallbackNameCounts): bool {
+                $department = $operatorDepartments->get((int) $operator->getKey());
+                if (! $department) {
+                    return false;
+                }
+
+                $key = (int) $department->getKey().'|'.$this->normalizeOperatorName(
+                    (string) ($operator->name ?: $operator->username)
+                );
+
+                return (int) $operatorFallbackNameCounts->get($key, 0) === 1;
+            })
+            ->mapWithKeys(function (AdminUser $operator) use ($operatorDepartments): array {
+                $department = $operatorDepartments->get((int) $operator->getKey());
+
+                return [
+                    (int) $department->getKey().'|'.$this->normalizeOperatorName(
+                        (string) ($operator->name ?: $operator->username)
+                    ) => true,
+                ];
+            });
+        $allReports = $allReports->filter(function (OperationReport $report) use ($operatorIdLookup, $fallbackOperatorKeys): bool {
+            if (isset($operatorIdLookup[(int) $report->operator_user_id])) {
+                return true;
+            }
+
+            $fallbackKey = (int) $report->operation_department_id.'|'
+                .$this->normalizeOperatorName((string) $report->operator_name);
+
+            return (bool) $fallbackOperatorKeys->get($fallbackKey, false);
+        })->values();
         // 同一运营、同一日期可能保留过历史重提记录。展示时优先使用已审核记录，
         // 避免旧的待审核/驳回记录覆盖已经审核通过的广告费。
         $preferredReport = static function ($reports): ?OperationReport {
@@ -1166,6 +1201,28 @@ class OperationReportDashboardController extends Controller
 
                 return $domain !== '' && ! in_array($domain, ['—', '未知店铺'], true);
             });
+
+            // Approved advertising spend is a valid report row even when there
+            // are no orders (and therefore no shop domain) in the selected
+            // range. Keep one placeholder row so the table agrees with its KPI
+            // and totals instead of silently dropping the operator.
+            if ($storeRows->isEmpty() && $actualAdSpend > 0) {
+                return collect([array_merge($row, $shared, [
+                    'shop_domain' => '—',
+                    'media_source' => '汇总',
+                    'media_roi' => null,
+                    'allocated_actual_ad_spend' => $actualAdSpend,
+                    'first_total_cost' => $firstCost,
+                    'first_profit' => $firstProfit,
+                    'first_loss_rate' => $firstCost > 0 ? $firstProfit / $firstCost : null,
+                    'store_media_names' => $mediaNames,
+                    'store_media_order_counts' => $mediaOrderCounts,
+                    'store_media_rois' => $mediaRois,
+                    'store_first_roi' => ! $timezoneMissing && $actualAdSpend > 0
+                        ? (float) $row['first_total_revenue'] / $actualAdSpend
+                        : null,
+                ])]);
+            }
 
             return $storeRows
                 ->groupBy(fn (array $item) => mb_strtolower(trim((string) ($item['shop_domain'] ?? '—'))))
