@@ -5,8 +5,10 @@ namespace App\Portals\Assistant;
 use Illuminate\Support\Collection;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -51,16 +53,43 @@ class AdvertisingAccountSpreadsheetService
             (string) $account->agency,
             (string) $account->media,
             (string) $account->account_name,
-            (string) $account->account_number,
+            '',
             $account->timezone ? 'UTC'.$account->timezone : '',
         ])->all();
         if ($rows !== []) $sheet->fromArray($rows, null, 'A4');
         $lastRow = max(3, 3 + count($rows));
+        foreach ($accounts->values() as $index => $account) {
+            $sheet->setCellValueExplicit('E'.($index + 4), (string) $account->account_number, DataType::TYPE_STRING);
+        }
         $sheet->freezePane('A4')->setAutoFilter("A3:F{$lastRow}");
-        $sheet->getStyle('A1:F1')->applyFromArray(['font'=>['bold'=>true,'size'=>16,'color'=>['rgb'=>'233B50']]]);
-        $sheet->getStyle('A3:F3')->applyFromArray(['font'=>['bold'=>true,'color'=>['rgb'=>'FFFFFF']], 'fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['rgb'=>'278DC1']], 'alignment'=>['horizontal'=>Alignment::HORIZONTAL_CENTER]]);
-        foreach (['A'=>20,'B'=>20,'C'=>16,'D'=>26,'E'=>26,'F'=>16] as $column=>$width) $sheet->getColumnDimension($column)->setWidth($width);
-        $sheet->getStyle("A3:F{$lastRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('A1:F1')->applyFromArray([
+            'font'=>['bold'=>true,'size'=>16,'color'=>['rgb'=>'17324D']],
+            'fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['rgb'=>'EAF4FA']],
+            'alignment'=>['horizontal'=>Alignment::HORIZONTAL_LEFT,'vertical'=>Alignment::VERTICAL_CENTER],
+            'borders'=>['bottom'=>['borderStyle'=>Border::BORDER_MEDIUM,'color'=>['rgb'=>'000000']]],
+        ]);
+        $sheet->getStyle("A3:F{$lastRow}")->applyFromArray([
+            'font'=>['size'=>10,'color'=>['rgb'=>'000000']],
+            'alignment'=>['vertical'=>Alignment::VERTICAL_CENTER],
+            'borders'=>['allBorders'=>['borderStyle'=>Border::BORDER_THIN,'color'=>['rgb'=>'000000']]],
+        ]);
+        $sheet->getStyle('A3:F3')->applyFromArray([
+            'font'=>['bold'=>true,'size'=>11,'color'=>['rgb'=>'FFFFFF']],
+            'fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['rgb'=>'278DC1']],
+            'alignment'=>['horizontal'=>Alignment::HORIZONTAL_CENTER,'vertical'=>Alignment::VERTICAL_CENTER],
+            'borders'=>['allBorders'=>['borderStyle'=>Border::BORDER_THIN,'color'=>['rgb'=>'000000']]],
+        ]);
+        if ($rows !== []) {
+            $sheet->getStyle("A4:C{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("D4:D{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setWrapText(true);
+            $sheet->getStyle("E4:F{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("E4:E{$lastRow}")->getNumberFormat()->setFormatCode('@');
+        }
+        foreach (['A'=>20,'B'=>20,'C'=>16,'D'=>42,'E'=>22,'F'=>16] as $column=>$width) $sheet->getColumnDimension($column)->setWidth($width);
+        $sheet->getRowDimension(1)->setRowHeight(28);
+        $sheet->getRowDimension(2)->setRowHeight(8);
+        $sheet->getRowDimension(3)->setRowHeight(24);
+        for ($row = 4; $row <= $lastRow; $row++) $sheet->getRowDimension($row)->setRowHeight(22);
 
         $safeDepartment = str_replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], '-', $departmentName) ?: '助理部门';
         return response()->streamDownload(function () use ($book): void {
