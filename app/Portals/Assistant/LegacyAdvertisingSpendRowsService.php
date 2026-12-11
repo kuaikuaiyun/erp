@@ -84,6 +84,7 @@ class LegacyAdvertisingSpendRowsService
                     'operator_user_id' => (int) ($row->admin_user_id ?? 0),
                     'operator_name' => trim((string) $row->employee_name) ?: trim((string) $row->submitter_username) ?: '历史账号',
                     'entry_id' => null,
+                    'assistant_domain_store_id' => null,
                 ];
             })->values();
     }
