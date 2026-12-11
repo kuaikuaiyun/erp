@@ -78,6 +78,15 @@ class MailboxVerificationCodeService
             }
 
             $this->command($socket, 'LOGIN '.$this->quote($email).' '.$this->quote($password), '邮箱账号、密码或授权码不正确。');
+            // NetEase mailboxes accept LOGIN first but reject mailbox access as
+            // "Unsafe Login" unless third-party clients identify themselves.
+            if (in_array($host, ['imap.163.com', 'imap.126.com', 'imap.yeah.net'], true)) {
+                $this->command(
+                    $socket,
+                    'ID ("name" "KKY ERP Mailbox Verification" "version" "1.0" "vendor" "KKY")',
+                    '网易邮箱拒绝第三方客户端标识，请稍后重试或检查邮箱安全设置。'
+                );
+            }
             $this->command($socket, 'EXAMINE INBOX', '无法以只读方式打开收件箱。');
             $since = now()->subHours($hours)->subDay()->locale('en')->format('d-M-Y');
             $search = $this->command($socket, 'UID SEARCH SINCE '.$since, '搜索收件箱失败。');

@@ -25,12 +25,12 @@ class MailboxAccountController extends Controller
         if ($context instanceof Response) return $context;
         $department = $this->scope->selectedDepartment($context['user'], $request->input('assistant_department_id'));
         $keyword = trim((string) $request->input('keyword'));
+        $perPage = in_array((int) $request->input('per_page'), [20, 50, 100], true) ? (int) $request->input('per_page') : 20;
         $accounts = AssistantMailboxAccount::query()
             ->select('*')->selectRaw("login_password IS NOT NULL AND login_password <> '' AS login_password_configured")
             ->selectRaw("credential IS NOT NULL AND credential <> '' AS credential_configured")
-            ->where('assistant_department_id', $department->id)
             ->when($keyword !== '', fn ($query) => $query->where('email', 'like', '%'.$keyword.'%'))
-            ->orderBy('provider')->orderBy('email')->paginate(50)->withQueryString();
+            ->orderBy('provider')->orderBy('email')->paginate($perPage)->withQueryString();
 
         return view('portals.assistant.mailbox-accounts.index', [
             'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'],
@@ -67,9 +67,8 @@ class MailboxAccountController extends Controller
     {
         $context = $this->context($request); if ($context instanceof Response) return $context;
         $this->authorization->ensureCanManage($context['user']);
-        $department = $this->scope->selectedDepartment($context['user'], $request->input('assistant_department_id'));
-        $accounts = AssistantMailboxAccount::query()->where('assistant_department_id', $department->id)->orderBy('provider')->orderBy('email')->get();
-        return $this->spreadsheets->export($accounts, $department->name);
+        $accounts = AssistantMailboxAccount::query()->orderBy('provider')->orderBy('email')->get();
+        return $this->spreadsheets->export($accounts, '助理系统共享');
     }
 
     public function import(Request $request): RedirectResponse
@@ -89,8 +88,9 @@ class MailboxAccountController extends Controller
             $credential = preg_replace('/\s+/', '', trim((string) ($row['客户端授权码'] ?? ''))) ?? '';
             $validDomain = match ($provider) {'gmail'=>(bool)preg_match('/@(gmail|googlemail)\.com$/i',$email),'163'=>(bool)preg_match('/@163\.com$/i',$email),'outlook'=>(bool)preg_match('/@(outlook|hotmail|live)\.com$/i',$email),default=>false};
             if (! filter_var($email, FILTER_VALIDATE_EMAIL) || ! $provider || ! $validDomain) { $errors[] = '第 '.$row['_row'].' 行邮箱或类型不正确'; continue; }
-            $account = AssistantMailboxAccount::query()->where('assistant_department_id', $department->id)->where('email', $email)->first();
+            $account = AssistantMailboxAccount::query()->where('email', $email)->first();
             if (! $account && ($loginPassword === '' || (in_array($provider, ['gmail','163'], true) && $credential === ''))) { $errors[] = '第 '.$row['_row'].' 行缺少登录密码或授权码'; continue; }
+            if (in_array($provider, ['gmail','163'], true) && $credential !== '' && $credential !== '已加密保存' && mb_strlen($credential) < 8) { $errors[] = '第 '.$row['_row'].' 行客户端授权码长度不正确'; continue; }
             $values = ['provider'=>$provider,'remark'=>trim((string)($row['备注']??'')) ?: null,'is_enabled'=>!in_array(strtolower(trim((string)($row['是否启用']??'是'))),['否','no','0'],true),'updated_by'=>$context['user']->getKey()];
             if ($loginPassword !== '' && $loginPassword !== '已加密保存') $values['login_password'] = $loginPassword;
             if (in_array($provider,['gmail','163'],true) && $credential !== '' && $credential !== '已加密保存') $values['credential'] = $credential;
@@ -108,7 +108,6 @@ class MailboxAccountController extends Controller
         $context = $this->context($request);
         abort_if($context instanceof Response, 403);
         $this->authorization->ensureCanManage($context['user']);
-        abort_unless($this->scope->canAccessDepartment($context['user'], $mailboxAccount->assistant_department_id), 403);
         $data = $this->validated($request, $mailboxAccount, (int) $mailboxAccount->assistant_department_id);
         $values = ['email' => $data['email'], 'provider' => $data['provider'], 'remark' => $data['remark'] ?? null, 'updated_by' => $context['user']->getKey()];
         if (! empty($data['login_password'])) $values['login_password'] = $this->normalizePassword((string) $data['login_password']);
@@ -123,7 +122,6 @@ class MailboxAccountController extends Controller
         $context = $this->context($request);
         abort_if($context instanceof Response, 403);
         $this->authorization->ensureCanManage($context['user']);
-        abort_unless($this->scope->canAccessDepartment($context['user'], $mailboxAccount->assistant_department_id), 403);
         $mailboxAccount->update(['is_enabled' => ! $mailboxAccount->is_enabled, 'updated_by' => $context['user']->getKey()]);
         return back()->with('success', $mailboxAccount->is_enabled ? '邮箱账号已启用。' : '邮箱账号已停用。');
     }
@@ -134,12 +132,12 @@ class MailboxAccountController extends Controller
         $hasCredential = $account && filled($account->getRawOriginal('credential'));
         $hasLoginPassword = $account && filled($account->getRawOriginal('login_password'));
         $data = $request->validate([
-            'email' => ['required', 'email:rfc', 'max:191', Rule::unique(AssistantMailboxAccount::class, 'email')->where('assistant_department_id', $departmentId)->ignore($account?->id)],
+            'email' => ['required', 'email:rfc', 'max:191', Rule::unique(AssistantMailboxAccount::class, 'email')->ignore($account?->id)],
             'provider' => ['required', Rule::in(['outlook', 'gmail', '163'])],
             'login_password' => [Rule::requiredIf(! $hasLoginPassword), 'nullable', 'string', 'max:512'],
-            'credential' => [Rule::requiredIf(in_array($provider, ['gmail', '163'], true) && ! $hasCredential), 'nullable', 'string', 'max:512'],
+            'credential' => [Rule::requiredIf(in_array($provider, ['gmail', '163'], true) && ! $hasCredential), 'nullable', 'string', 'min:8', 'max:512'],
             'remark' => ['nullable', 'string', 'max:500'],
-        ], ['email.unique' => '该邮箱账号已经存在。', 'login_password.required' => '请填写邮箱登录密码。', 'credential.required' => '请填写邮箱服务商生成的客户端授权码。']);
+        ], ['email.unique' => '该邮箱账号已经存在。', 'login_password.required' => '请填写邮箱登录密码。', 'credential.required' => '请填写邮箱服务商生成的客户端授权码。', 'credential.min' => '客户端授权码长度不正确，请填写邮箱服务商生成的完整授权码，不要填写网页登录密码。']);
         $email = strtolower(trim((string) $data['email']));
         $validDomain = match ($provider) {
             'gmail' => preg_match('/@(gmail|googlemail)\.com$/i', $email),
