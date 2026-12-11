@@ -80,6 +80,47 @@
 
     <section class="content assistant-shopify-analytics-page">
         <div class="flt assistant-shopify-overview">
+            <section class="flt-stat-grid assistant-shopify-kpis" aria-label="{{ $t('overview.title') }}">
+                @foreach ([
+                    ['stores', 'stores_count', 'fa-shopping-bag', 'blue', false],
+                    ['synced_stores', 'synced_stores_count', 'fa-cloud-download', 'green', false],
+                    ['total_sales', 'total_sales', 'fa-usd', 'cyan', true],
+                    ['orders', 'orders_count', 'fa-list-alt', 'blue', false],
+                    ['refunds', 'refund_amount', 'fa-reply', 'orange', true],
+                    ['net_sales', 'net_sales', 'fa-line-chart', 'green', true],
+                ] as [$label, $key, $icon, $tone, $isMoney])
+                    <article class="flt-stat" data-stat-tone="{{ $tone }}">
+                        <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
+                        <div>
+                            <h3>{{ $t('overview.'.$label) }}</h3>
+                            <p><strong>{{ $isMoney ? $usd.$money($summary[$key]) : $number($summary[$key]) }}</strong></p>
+                            @if ($key === 'synced_stores_count')
+                                <small>{{ $t('overview.synced_stores_hint') }}</small>
+                            @endif
+                        </div>
+                    </article>
+                @endforeach
+            </section>
+
+            <section class="assistant-shopify-order-kpis" aria-label="{{ $t('subscriptions.title') }}">
+                @foreach ([
+                    ['regular', 'fa-shopping-cart', 'gray'],
+                    ['subscribed', 'fa-check-circle', 'blue'],
+                    ['recurring', 'fa-repeat', 'green'],
+                ] as [$key, $icon, $tone])
+                    <article class="flt-stat assistant-shopify-order-kpi" data-stat-tone="{{ $tone }}">
+                        <header>
+                            <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
+                            <h3>{{ $t('subscriptions.'.$key) }}</h3>
+                        </header>
+                        <dl>
+                            <div><dt>{{ $t('subscriptions.orders') }}</dt><dd>{{ $number($summary[$key.'_orders_count']) }}</dd></div>
+                            <div><dt>{{ $t('subscriptions.sales') }}</dt><dd>{{ $usd }}{{ $money($summary[$key.'_total_sales']) }}</dd></div>
+                        </dl>
+                    </article>
+                @endforeach
+            </section>
+
             <form method="get" action="{{ route('assistant.shopify-analytics.index') }}" class="flt-card flt-filters"
                   aria-label="{{ $t('filters.title') }}" data-loading="region" data-loading-target=".assistant-shopify-analytics-page">
                 <div class="flt-filter-grid">
@@ -150,47 +191,6 @@
                 </div>
                 <input type="hidden" name="per_page" value="{{ $filters['per_page'] }}">
             </form>
-
-            <section class="flt-stat-grid assistant-shopify-kpis" aria-label="{{ $t('overview.title') }}">
-                @foreach ([
-                    ['stores', 'stores_count', 'fa-shopping-bag', 'blue', false],
-                    ['synced_stores', 'synced_stores_count', 'fa-cloud-download', 'green', false],
-                    ['total_sales', 'total_sales', 'fa-usd', 'cyan', true],
-                    ['orders', 'orders_count', 'fa-list-alt', 'blue', false],
-                    ['refunds', 'refund_amount', 'fa-reply', 'orange', true],
-                    ['net_sales', 'net_sales', 'fa-line-chart', 'green', true],
-                ] as [$label, $key, $icon, $tone, $isMoney])
-                    <article class="flt-stat" data-stat-tone="{{ $tone }}">
-                        <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
-                        <div>
-                            <h3>{{ $t('overview.'.$label) }}</h3>
-                            <p><strong>{{ $isMoney ? $usd.$money($summary[$key]) : $number($summary[$key]) }}</strong></p>
-                            @if ($key === 'synced_stores_count')
-                                <small>{{ $t('overview.synced_stores_hint') }}</small>
-                            @endif
-                        </div>
-                    </article>
-                @endforeach
-            </section>
-
-            <section class="assistant-shopify-order-kpis" aria-label="{{ $t('subscriptions.title') }}">
-                @foreach ([
-                    ['regular', 'fa-shopping-cart', 'gray'],
-                    ['subscribed', 'fa-check-circle', 'blue'],
-                    ['recurring', 'fa-repeat', 'green'],
-                ] as [$key, $icon, $tone])
-                    <article class="flt-stat assistant-shopify-order-kpi" data-stat-tone="{{ $tone }}">
-                        <header>
-                            <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
-                            <h3>{{ $t('subscriptions.'.$key) }}</h3>
-                        </header>
-                        <dl>
-                            <div><dt>{{ $t('subscriptions.orders') }}</dt><dd>{{ $number($summary[$key.'_orders_count']) }}</dd></div>
-                            <div><dt>{{ $t('subscriptions.sales') }}</dt><dd>{{ $usd }}{{ $money($summary[$key.'_total_sales']) }}</dd></div>
-                        </dl>
-                    </article>
-                @endforeach
-            </section>
 
             <details class="flt-guidance">
                 <summary>
