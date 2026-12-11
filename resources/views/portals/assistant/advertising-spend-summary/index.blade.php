@@ -16,7 +16,7 @@
 @endpush
 
 @section('content')
-<section class="content-header"><h1>广告费汇总 <small>统计 Shopify 订阅项目与服装项目审核通过的广告费提报</small></h1></section>
+<section class="content-header"><h1>广告费汇总 <small>统计所有的广告费汇总</small></h1></section>
 <section class="content assistant-review-template">
     <div class="box ad-summary-filter assistant-review-filter-card"><div class="box-body">
         <form method="get" action="{{ route('assistant.advertising-spend-summary.index') }}" class="ad-summary-toolbar review-filter" id="ad-summary-filter">
@@ -34,7 +34,6 @@
         </form>
     </div></div>
 
-    <div class="alert alert-info"><i class="fa fa-info-circle"></i> 单包百货历史导入广告费也参与汇总；同一运营同一天已有正式审核通过的广告费提报时，以正式提报为准，历史导入数据不重复累计。</div>
     <div class="box ad-summary-box review-card">
         <div class="box-header with-border"><h3 class="box-title">每日代理与渠道消耗</h3><p class="ad-summary-note">逐条显示 Shopify 订阅项目与服装项目的广告明细；待审核和审核不通过的数据不参与统计。</p></div>
         <div class="box-body no-padding table-responsive">

@@ -10,9 +10,8 @@
 @endpush
 
 @section('content')
-<section class="content-header"><h1>广告费分析 <small>分析 Shopify 订阅项目与服装项目的广告代理、媒体费用</small></h1></section>
+<section class="content-header"><h1>广告费分析 <small>广告费分析汇总</small></h1></section>
 <section class="content assistant-review-template">
-<div class="alert alert-info"><i class="fa fa-info-circle"></i> 单包百货历史导入广告费已纳入分析；同一运营同一天存在正式审核通过的广告费提报时，以正式提报为准。</div>
     <div class="box analysis-filter assistant-review-filter-card"><div class="box-body">
         <form method="get" action="{{ route('assistant.advertising-spend-analysis.index') }}" class="analysis-toolbar review-filter">
             <div class="form-group"><label>开始日期</label><input class="form-control" type="date" name="date_from" value="{{ $dateFrom }}" required></div>
