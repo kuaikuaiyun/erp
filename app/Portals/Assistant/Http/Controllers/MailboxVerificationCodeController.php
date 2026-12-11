@@ -29,9 +29,15 @@ class MailboxVerificationCodeController extends Controller
         RateLimiter::hit($rateKey, 60);
         $data = $request->validate([
             'mailbox_account_id' => ['required', 'integer'],
+            'assistant_department_id' => ['required', 'integer'],
             'hours' => ['required', 'integer', Rule::in([1, 6, 24, 72])],
         ], ['mailbox_account_id.required' => '请选择邮箱账号。']);
-        $account = AssistantMailboxAccount::query()->whereKey($data['mailbox_account_id'])->where('is_enabled', true)->first();
+        $department = $this->scope->selectedDepartment($context['user'], $data['assistant_department_id']);
+        $account = AssistantMailboxAccount::query()
+            ->whereKey($data['mailbox_account_id'])
+            ->where('assistant_department_id', $department->id)
+            ->where('is_enabled', true)
+            ->first();
         if (! $account) return $this->page($request, null, '所选邮箱账号不存在或已停用。', $data);
 
         $result = null;
@@ -71,7 +77,10 @@ class MailboxVerificationCodeController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
         $department = $this->scope->selectedDepartment($context['user'], $request->input('assistant_department_id'));
-        $accounts = AssistantMailboxAccount::query()->where('is_enabled', true)->orderBy('provider')->orderBy('email')->get(['id', 'email', 'provider']);
+        $accounts = AssistantMailboxAccount::query()
+            ->where('assistant_department_id', $department->id)
+            ->where('is_enabled', true)
+            ->orderBy('provider')->orderBy('email')->get(['id', 'email', 'provider']);
         return response()->view('portals.assistant.mailbox-verification-code.index', [
             'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'], 'accounts' => $accounts, 'assistantDepartments' => $this->scope->departmentsFor($context['user']), 'selectedAssistantDepartment' => $department,
             'result' => $result, 'mailboxError' => $mailboxError, 'input' => $input,
