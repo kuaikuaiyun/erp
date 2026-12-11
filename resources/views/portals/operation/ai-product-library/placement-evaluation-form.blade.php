@@ -1,4 +1,4 @@
-<form method="post" enctype="multipart/form-data" action="{{ route('operation.ai-product-library.placement-evaluations.store', $product) }}">
+<form method="post" enctype="multipart/form-data" action="{{ route($libraryRoutePrefix.'.placement-evaluations.store', $product) }}">
     @csrf
     <div class="alert alert-info"><i class="fa fa-info-circle"></i> 当前产品：<strong>{{ $product->product_code }} · {{ $product->name }}</strong>。此处只显示您本人提交的测评记录。</div>
     <div class="row">
@@ -12,7 +12,7 @@
                     <i class="fa fa-info-circle"></i> 提示
                 </button>
             </label>
-            <div style="position:relative" data-placement-material-picker data-search-url="{{ route('operation.ai-product-library.placement-evaluations.material-videos', $product) }}">
+            <div style="position:relative" data-placement-material-picker data-search-url="{{ route($libraryRoutePrefix.'.placement-evaluations.material-videos', $product) }}">
                 <input class="form-control" type="text" maxlength="191" name="material_name" autocomplete="off" placeholder="输入素材名称，模糊搜索素材库视频" required data-placement-material-search>
                 <input type="hidden" name="material_video_id" value="" data-placement-material-video-id>
                 <div class="list-group" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:1060;max-height:260px;overflow:auto;box-shadow:0 6px 14px rgba(0,0,0,.15)" data-placement-material-results></div>
@@ -37,6 +37,6 @@
 <div class="table-responsive"><table class="table table-bordered table-striped"><thead><tr><th>测评编号</th><th>测试周期</th><th>平台</th><th>消耗</th><th>出单量</th><th>ROI</th><th>素材名称</th><th>投放视频</th></tr></thead><tbody>
 @forelse($evaluations as $evaluation) @foreach($evaluation->records as $record)
 @php($videoCode = $record->video_name ? pathinfo((string) $record->video_name, PATHINFO_FILENAME) : null)
-<tr><td>{{ $evaluation->evaluation_code }}</td><td>{{ $evaluation->test_started_on?->format('Y-m-d') }} 至 {{ $evaluation->data_ended_on?->format('Y-m-d') }}</td><td>{{ ucfirst($record->platform) }}</td><td>{{ strtoupper($record->currency) }} {{ $record->actual_spend }}</td><td>{{ $record->orders }}</td><td>{{ $record->roi !== null ? number_format((float) $record->roi, 2) : '—' }}</td><td>{{ $record->material_name ?: '—' }}</td><td>@if($record->video_path)<a class="btn btn-xs btn-info" target="_blank" href="{{ route('operation.ai-product-library.placement-evaluations.video', [$evaluation, $record]) }}"><i class="fa fa-play"></i> {{ $videoCode ?: '投放视频' }}</a>@elseif($videoCode)<code>{{ $videoCode }}</code>@else — @endif</td></tr>
+<tr><td>{{ $evaluation->evaluation_code }}</td><td>{{ $evaluation->test_started_on?->format('Y-m-d') }} 至 {{ $evaluation->data_ended_on?->format('Y-m-d') }}</td><td>{{ ucfirst($record->platform) }}</td><td>{{ strtoupper($record->currency) }} {{ $record->actual_spend }}</td><td>{{ $record->orders }}</td><td>{{ $record->roi !== null ? number_format((float) $record->roi, 2) : '—' }}</td><td>{{ $record->material_name ?: '—' }}</td><td>@if($record->video_path)<a class="btn btn-xs btn-info" target="_blank" href="{{ route($libraryRoutePrefix.'.placement-evaluations.video', [$evaluation, $record]) }}"><i class="fa fa-play"></i> {{ $videoCode ?: '投放视频' }}</a>@elseif($videoCode)<code>{{ $videoCode }}</code>@else — @endif</td></tr>
 @endforeach @empty <tr><td colspan="8" class="text-center text-muted">暂无本人提交的投放记录</td></tr> @endforelse
 </tbody></table></div>

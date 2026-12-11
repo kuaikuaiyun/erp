@@ -135,6 +135,33 @@ foreach (OperationProjectCatalog::all() as $operationPortalCode => $operationPro
     });
 }
 
+Route::prefix('danbao-general/ai-product-reference')
+    ->name('danbao-general.ai-product-reference.')
+    ->group(function (): void {
+        $defaults = static fn ($route) => $route->defaults('library_portal', 'danbao-general')
+            ->defaults('library_source', 'shopline')
+            ->defaults('library_route_prefix', 'danbao-general.ai-product-reference');
+
+        $defaults(Route::get('/', [OperationAiProductLibraryController::class, 'index']))->name('index');
+        $defaults(Route::get('/{product}/push-members', [OperationAiProductLibraryController::class, 'pushMembers'])->whereNumber('product'))->name('push-members');
+        $defaults(Route::post('/{product}/push-members', [OperationAiProductLibraryController::class, 'pushToMembers'])->whereNumber('product'))->name('push-members.store');
+        $defaults(Route::get('/{product}/publish', [OperationAiProductLibraryController::class, 'publishForm'])->whereNumber('product'))->name('publish.form');
+        $defaults(Route::post('/{product}/publish', [OperationAiProductLibraryController::class, 'publish'])->whereNumber('product'))->name('publish');
+        $defaults(Route::get('/{product}/detail', [OperationAiProductLibraryController::class, 'detail'])->whereNumber('product'))->name('detail');
+        $defaults(Route::get('/{product}/images/{imageIndex}', [OperationAiProductLibraryController::class, 'image'])->whereNumber('product')->whereNumber('imageIndex'))->name('images.show');
+        $defaults(Route::get('/{product}/package', [OperationAiProductLibraryController::class, 'downloadPackage'])->whereNumber('product'))->name('package.download');
+        $defaults(Route::get('/{product}/reference-preview', [OperationAiProductLibraryController::class, 'referencePreview'])->whereNumber('product'))->name('reference-preview');
+        $defaults(Route::get('/{product}/reference-preview/content', [OperationAiProductLibraryController::class, 'referencePreviewContent'])->whereNumber('product'))->name('reference-preview.content');
+        $defaults(Route::post('/reference-videos/upload', [OperationAiProductLibraryController::class, 'uploadReferenceVideoFromLibrary']))->name('reference-videos.upload');
+        $defaults(Route::post('/{product}/reference-videos', [OperationAiProductLibraryController::class, 'uploadReferenceVideo'])->whereNumber('product'))->name('reference-videos.upload.by-product');
+        $defaults(Route::get('/{product}/reference-videos/{video}/preview', [OperationAiProductLibraryController::class, 'previewReferenceVideo'])->whereNumber('product')->whereNumber('video'))->name('reference-videos.preview');
+        $defaults(Route::get('/{product}/reference-videos/{video}/download', [OperationAiProductLibraryController::class, 'downloadReferenceVideo'])->whereNumber('product')->whereNumber('video'))->name('reference-videos.download');
+        $defaults(Route::get('/{product}/placement-evaluations', [OperationAiProductLibraryController::class, 'placementEvaluationForm'])->whereNumber('product'))->name('placement-evaluations.form');
+        $defaults(Route::get('/{product}/placement-evaluations/material-videos', [OperationAiProductLibraryController::class, 'searchPlacementMaterialVideos'])->whereNumber('product'))->name('placement-evaluations.material-videos');
+        $defaults(Route::post('/{product}/placement-evaluations', [OperationAiProductLibraryController::class, 'storePlacementEvaluation'])->whereNumber('product'))->name('placement-evaluations.store');
+        $defaults(Route::get('/placement-evaluations/{evaluation}/records/{record}/video', [OperationAiProductLibraryController::class, 'placementEvaluationVideo'])->whereNumber('evaluation')->whereNumber('record'))->name('placement-evaluations.video');
+    });
+
 Route::prefix('finance')->name('finance.')->middleware([RedirectFinanceDomain::class, \App\Http\Middleware\MonitorFinancePerformance::class])->controller(FinanceController::class)->group(function (): void {
     Route::get('/management/menus', [PortalMenuConfigurationController::class, 'index'])->name('menus.index');
     Route::post('/management/menus/order', [PortalMenuConfigurationController::class, 'saveOrder'])->name('menus.order');

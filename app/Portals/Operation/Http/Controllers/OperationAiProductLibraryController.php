@@ -67,8 +67,11 @@ class OperationAiProductLibraryController extends Controller
             'user' => $context['user'],
             'products' => $this->productQuery($filters)->paginate($filters['per_page'])->withQueryString(),
             'filters' => $filters,
-            'categories' => $this->categoryOptions(),
+            'categories' => $this->categoryOptions($filters['source']),
             'canPushProducts' => $this->listingPush->canPushFromLibrary($context['user']),
+            'libraryRoutePrefix' => $this->libraryRoutePrefix($request),
+            'fixedSource' => $filters['source'],
+            'libraryPageTitle' => $filters['source'] === 'shopline' ? 'AI开品' : __('aikaipin.operation_library.title'),
         ]);
     }
 
@@ -309,13 +312,13 @@ class OperationAiProductLibraryController extends Controller
             'type_label' => (string) __('aikaipin.upload.type_options.'.$product->product_type),
             'landing_page_url' => $product->landing_page_url,
             'images' => array_map(
-                fn (int $index): string => route('operation.ai-product-library.images.show', ['product' => $product, 'imageIndex' => $index]),
+                fn (int $index): string => route($this->libraryRoutePrefix($request).'.images.show', ['product' => $product, 'imageIndex' => $index]),
                 array_keys($product->imageFiles()),
             ),
             'reference_file_name' => $product->referenceFilePayload()['original_name'] ?? null,
             'package_file_name' => $product->packageFilePayload()['original_name'] ?? null,
             'package_download_url' => $product->packageFilePayload() !== null
-                ? route('operation.ai-product-library.package.download', ['product' => $product])
+                ? route($this->libraryRoutePrefix($request).'.package.download', ['product' => $product])
                 : null,
             'created_by_name' => $product->created_by_name,
             'updated_by_name' => $product->updated_by_name,
@@ -358,10 +361,10 @@ class OperationAiProductLibraryController extends Controller
                 'file_name' => (string) $video->file_name,
                 'size' => number_format(((int) $video->size) / 1048576, 2).' MB',
                 'uploaded_by_name' => (string) ($video->uploaded_by_name ?: '—'),
-                'preview_url' => route('operation.ai-product-library.reference-videos.preview', [$product, $video], false),
-                'download_url' => route('operation.ai-product-library.reference-videos.download', [$product, $video], false),
+                'preview_url' => route($this->libraryRoutePrefix($request).'.reference-videos.preview', [$product, $video], false),
+                'download_url' => route($this->libraryRoutePrefix($request).'.reference-videos.download', [$product, $video], false),
             ])->values()->all(),
-            'material_video_upload_url' => route('operation.ai-product-library.reference-videos.upload', absolute: false),
+            'material_video_upload_url' => route($this->libraryRoutePrefix($request).'.reference-videos.upload', absolute: false),
         ]);
     }
 
@@ -378,6 +381,7 @@ class OperationAiProductLibraryController extends Controller
                 ->where('product_id', $product->getKey())
                 ->where('created_by', $context['user']->getKey())
                 ->latest('updated_at')->limit(20)->get(),
+            'libraryRoutePrefix' => $this->libraryRoutePrefix($request),
         ]);
     }
 
@@ -415,7 +419,7 @@ class OperationAiProductLibraryController extends Controller
                 default => '素材视频',
             },
             'size' => number_format(((int) $video->size) / 1048576, 2).' MB',
-            'preview_url' => route('operation.ai-product-library.reference-videos.preview', [$product, $video]),
+            'preview_url' => route($this->libraryRoutePrefix($request).'.reference-videos.preview', [$product, $video]),
         ])->values()->all()]);
     }
 
@@ -502,10 +506,10 @@ class OperationAiProductLibraryController extends Controller
         }
 
         if ($request->expectsJson()) {
-            return response()->json(['message' => '投放测评已保存。', 'redirect_url' => route('operation.ai-product-library.index')]);
+            return response()->json(['message' => '投放测评已保存。', 'redirect_url' => route($this->libraryRoutePrefix($request).'.index')]);
         }
 
-        return redirect()->route('operation.ai-product-library.index')->with('success', '投放测评已保存。');
+        return redirect()->route($this->libraryRoutePrefix($request).'.index')->with('success', '投放测评已保存。');
     }
 
     public function placementEvaluationVideo(Request $request, AikaipinPlacementEvaluation $evaluation, AikaipinPlacementEvaluationRecord $record): Response
@@ -515,6 +519,7 @@ class OperationAiProductLibraryController extends Controller
         abort_unless(AikaipinProduct::query()
             ->whereKey($evaluation->product_id)
             ->where('is_published', true)
+            ->where('source_platform', $this->fixedSource($request))
             ->exists(), 404);
         abort_unless((int) $record->evaluation_id === (int) $evaluation->getKey(), 404);
         abort_if(
@@ -541,8 +546,8 @@ class OperationAiProductLibraryController extends Controller
 
         return view('portals.aikaipin.product-library.reference-preview', [
             'product' => $product,
-            'contentUrl' => route('operation.ai-product-library.reference-preview.content', ['product' => $product, 'embedded' => 1, 'viewer' => $this->referencePreviewContent->version($file)]),
-            'libraryUrl' => route('operation.ai-product-library.index'),
+            'contentUrl' => route($this->libraryRoutePrefix($request).'.reference-preview.content', ['product' => $product, 'embedded' => 1, 'viewer' => $this->referencePreviewContent->version($file)]),
+            'libraryUrl' => route($this->libraryRoutePrefix($request).'.index'),
         ]);
     }
 
@@ -566,6 +571,9 @@ class OperationAiProductLibraryController extends Controller
         $product = AikaipinProduct::query()->find($productId);
         if (! $product) {
             throw ValidationException::withMessages(['product_id' => '产品不存在或已被删除，请刷新页面后重试。']);
+        }
+        if ($product->source_platform !== $this->fixedSource($request)) {
+            throw ValidationException::withMessages(['product_id' => '该产品不属于当前产品库。']);
         }
 
         $request->attributes->set('operation_material_upload_user', $user);
@@ -618,7 +626,7 @@ class OperationAiProductLibraryController extends Controller
             }
 
             return redirect()
-                ->route('operation.ai-product-library.reference-preview', ['product' => $product])
+                ->route($this->libraryRoutePrefix($request).'.reference-preview', ['product' => $product])
                 ->with('success', '视频已上传成功，无需重复上传。');
         }
 
@@ -698,7 +706,7 @@ class OperationAiProductLibraryController extends Controller
         }
 
         return redirect()
-            ->route('operation.ai-product-library.reference-preview', ['product' => $product])
+            ->route($this->libraryRoutePrefix($request).'.reference-preview', ['product' => $product])
             ->with('success', '视频上传成功，文件名：'.$fileName);
     }
 
@@ -738,7 +746,7 @@ class OperationAiProductLibraryController extends Controller
     public function referencePreviewContent(Request $request, AikaipinProduct $product): Response
     {
         if (! $request->boolean('embedded')) {
-            return redirect()->route('operation.ai-product-library.reference-preview', ['product' => $product]);
+            return redirect()->route($this->libraryRoutePrefix($request).'.reference-preview', ['product' => $product]);
         }
         $context = $this->portalContext($request);
         if ($context instanceof Response) {
@@ -787,6 +795,7 @@ class OperationAiProductLibraryController extends Controller
             'skus' => $product->skuValues(),
             'productPages' => $product->productPages,
             'shopifyData' => $defaultPage?->shopifyData() ?? $product->shopifyData(),
+            'libraryRoutePrefix' => $this->libraryRoutePrefix($request),
         ]);
     }
 
@@ -1287,8 +1296,14 @@ class OperationAiProductLibraryController extends Controller
             return $context;
         }
 
-        $this->access->assertPortal($context['portal'], ProductRequestAccessService::OPERATION_PORTAL_CODE);
+        $expectedPortal = (string) $request->route('library_portal', ProductRequestAccessService::OPERATION_PORTAL_CODE);
+        $this->access->assertPortal($context['portal'], $expectedPortal);
         abort_unless($this->access->canViewOperationAiProductLibrary($context['user']), 404);
+
+        $product = $request->route('product');
+        if ($product instanceof AikaipinProduct) {
+            abort_unless($product->source_platform === $this->fixedSource($request), 404);
+        }
 
         return $context;
     }
@@ -1299,8 +1314,7 @@ class OperationAiProductLibraryController extends Controller
         $perPage = (int) $request->query('per_page', 15);
         if (! in_array($perPage, [15, 30, 50, 100], true)) $perPage = 15;
 
-        $source = $request->has('source') ? (string) $request->query('source', '') : 'shopify';
-        if (! in_array($source, ['', 'shopify', 'shopline'], true)) $source = 'shopify';
+        $source = $this->fixedSource($request);
 
         return [
             'keyword' => trim((string) $request->query('keyword', '')),
@@ -1343,10 +1357,11 @@ class OperationAiProductLibraryController extends Controller
     }
 
     /** @return list<string> */
-    private function categoryOptions(): array
+    private function categoryOptions(string $source): array
     {
         return AikaipinProduct::query()
             ->where('is_published', true)
+            ->where('source_platform', $source)
             ->whereNotNull('categories')
             ->get(['categories'])
             ->flatMap(static fn (AikaipinProduct $product): array => $product->categoryValues())
@@ -1356,6 +1371,18 @@ class OperationAiProductLibraryController extends Controller
             ->sort(static fn (string $left, string $right): int => strnatcasecmp($left, $right))
             ->values()
             ->all();
+    }
+
+    private function fixedSource(Request $request): string
+    {
+        $source = strtolower(trim((string) $request->route('library_source', 'shopify')));
+
+        return in_array($source, ['shopify', 'shopline'], true) ? $source : 'shopify';
+    }
+
+    private function libraryRoutePrefix(Request $request): string
+    {
+        return (string) $request->route('library_route_prefix', 'operation.ai-product-library');
     }
 
     private function productPlatform(AikaipinProduct $product): string

@@ -1,6 +1,6 @@
 @extends('portal.layout')
 
-@section('page_title', __('aikaipin.operation_library.title'))
+@section('page_title', $libraryPageTitle ?? __('aikaipin.operation_library.title'))
 
 @push('styles')
     <link rel="stylesheet" href="{{ rtrim(request()->getSchemeAndHttpHost(), '/') }}/assets/erp/aikaipin-product-library.css?v=20261023-1">
@@ -154,30 +154,31 @@
         @media (max-width:767px) { .operation-ai-store-options { grid-template-columns:1fr; max-height:220px; } .operation-ai-store-heading { align-items:flex-start; flex-direction:column; } .operation-ai-store-search { width:100%; max-width:none; } .operation-ai-publish-actions > span { display:none; } .operation-ai-publish-actions { justify-content:flex-end; } }
         .operation-ai-material-upload-progress { height:9px; margin:12px 0 5px; }
         @media (max-width:767px) { .operation-ai-detail-grid,.operation-ai-detail-pages,.operation-ai-detail-videos { grid-template-columns:1fr; } .operation-ai-detail-item.is-wide { grid-column:auto; } }
-        .operation-ai-product-page.flt{padding:15px}.operation-ai-product-page .operation-ai-template-filters{margin-bottom:15px;padding:18px 20px 15px}.operation-ai-template-filter-grid{display:grid;grid-template-columns:minmax(280px,2fr) repeat(3,minmax(170px,1fr));align-items:start;gap:14px 18px}.operation-ai-template-filter-grid>label>input{margin-top:8px}.operation-ai-template-picker-field{min-width:0}.operation-ai-template-picker-field>.flt-field-label{margin-bottom:8px}.operation-ai-template-picker[open] summary:after{transform:translateY(-20%) rotate(225deg)}.operation-ai-template-picker .flt-picker-panel{z-index:108}.operation-ai-template-picker-search{min-height:34px!important;margin-bottom:5px;padding:7px 10px!important}.operation-ai-template-picker .flt-picker-options{margin-top:0}.operation-ai-template-picker .flt-picker-options label{font-weight:400}.operation-ai-template-filter-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:13px}.operation-ai-template-records{overflow:hidden}.operation-ai-template-records .flt-toolbar{padding:12px 18px}.operation-ai-template-table-scroll{max-height:calc(100vh - 285px);overflow:auto}.operation-ai-template-table{min-width:1120px!important;margin:0!important;border-collapse:separate!important;border-spacing:0!important}.operation-ai-template-table thead th{position:sticky;top:0;z-index:4;padding:11px 10px!important;background:#eaf4fa!important;color:#345c75!important;border-right:1px solid #dce8ef!important}.operation-ai-template-table tbody td{padding:11px 10px!important;border-right:1px solid #e7eef3!important;border-bottom:1px solid #e7eef3!important}.operation-ai-template-table tbody tr:nth-child(odd)>td{background:#fff}.operation-ai-template-table tbody tr:nth-child(even)>td{background:#f3f9fd}.operation-ai-template-table tbody tr:hover>td{background:#eaf5fb!important}.operation-ai-product-actions{display:grid;grid-template-columns:repeat(3,minmax(82px,1fr));gap:6px;width:100%;max-width:318px;margin:0 auto}.operation-ai-product-actions .flt-row-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:100%;min-width:0;min-height:30px;white-space:nowrap}.operation-ai-product-actions button.flt-row-action{border-left:0}.operation-ai-product-actions .flt-row-action .fa{width:13px;margin:0;text-align:center}.operation-ai-template-pagination{justify-content:flex-end;border-top:1px solid #e3edf4}.operation-ai-template-pagination .is-disabled{pointer-events:none;opacity:.45}.operation-ai-template-pagination form{display:flex;align-items:center;gap:8px;margin:0}.operation-ai-template-pagination input[type=hidden]{display:none}.operation-ai-template-pagination .operation-ai-page-jump input{width:64px!important}@media(max-width:1100px){.operation-ai-template-filter-grid{grid-template-columns:repeat(2,minmax(180px,1fr))}}@media(max-width:650px){.operation-ai-template-filter-grid{grid-template-columns:1fr}.operation-ai-product-actions{grid-template-columns:repeat(2,minmax(82px,1fr))}.operation-ai-template-pagination{justify-content:flex-end}}
+        .operation-ai-product-page.flt{padding:15px}.operation-ai-product-page .operation-ai-template-filters{margin-bottom:15px;padding:18px 20px 15px}.operation-ai-template-filter-grid{display:grid;grid-template-columns:minmax(280px,2fr) repeat(2,minmax(170px,1fr));align-items:start;gap:14px 18px}.operation-ai-template-filter-grid>label>input{margin-top:8px}.operation-ai-template-picker-field{min-width:0}.operation-ai-template-picker-field>.flt-field-label{margin-bottom:8px}.operation-ai-template-picker[open] summary:after{transform:translateY(-20%) rotate(225deg)}.operation-ai-template-picker .flt-picker-panel{z-index:108}.operation-ai-template-picker-search{min-height:34px!important;margin-bottom:5px;padding:7px 10px!important}.operation-ai-template-picker .flt-picker-options{margin-top:0}.operation-ai-template-picker .flt-picker-options label{font-weight:400}.operation-ai-template-filter-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:13px}.operation-ai-template-records{overflow:hidden}.operation-ai-template-records .flt-toolbar{padding:12px 18px}.operation-ai-template-table-scroll{max-height:calc(100vh - 285px);overflow:auto}.operation-ai-template-table{min-width:1120px!important;margin:0!important;border-collapse:separate!important;border-spacing:0!important}.operation-ai-template-table thead th{position:sticky;top:0;z-index:4;padding:11px 10px!important;background:#eaf4fa!important;color:#345c75!important;border-right:1px solid #dce8ef!important}.operation-ai-template-table tbody td{padding:11px 10px!important;border-right:1px solid #e7eef3!important;border-bottom:1px solid #e7eef3!important}.operation-ai-template-table tbody tr:nth-child(odd)>td{background:#fff}.operation-ai-template-table tbody tr:nth-child(even)>td{background:#f3f9fd}.operation-ai-template-table tbody tr:hover>td{background:#eaf5fb!important}.operation-ai-product-actions{display:grid;grid-template-columns:repeat(3,minmax(82px,1fr));gap:6px;width:100%;max-width:318px;margin:0 auto}.operation-ai-product-actions .flt-row-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:100%;min-width:0;min-height:30px;white-space:nowrap}.operation-ai-product-actions button.flt-row-action{border-left:0}.operation-ai-product-actions .flt-row-action .fa{width:13px;margin:0;text-align:center}.operation-ai-template-pagination{justify-content:flex-end;border-top:1px solid #e3edf4}.operation-ai-template-pagination .is-disabled{pointer-events:none;opacity:.45}.operation-ai-template-pagination form{display:flex;align-items:center;gap:8px;margin:0}.operation-ai-template-pagination input[type=hidden]{display:none}.operation-ai-template-pagination .operation-ai-page-jump input{width:64px!important}@media(max-width:1100px){.operation-ai-template-filter-grid{grid-template-columns:repeat(2,minmax(180px,1fr))}}@media(max-width:650px){.operation-ai-template-filter-grid{grid-template-columns:1fr}.operation-ai-product-actions{grid-template-columns:repeat(2,minmax(82px,1fr))}.operation-ai-template-pagination{justify-content:flex-end}}
         .operation-ai-template-table .aikaipin-name-cell{min-width:260px;max-width:420px}.operation-ai-template-table .aikaipin-name-cell>strong{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;word-break:break-word}.operation-ai-template-table .aikaipin-sku-line{display:flex;width:100%;max-width:100%;align-items:center}.operation-ai-template-table .aikaipin-sku-line>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.operation-ai-template-table .aikaipin-sku-more{flex:0 0 auto}
     </style>
 @endpush
 
 @section('content')
 <section class="content aikaipin-product-library-page operation-ai-product-page flt">
-    <form class="flt-card flt-filters operation-ai-template-filters" method="get" action="{{ route('operation.ai-product-library.index') }}">
+    <form class="flt-card flt-filters operation-ai-template-filters" method="get" action="{{ route($libraryRoutePrefix.'.index') }}">
         <div class="operation-ai-template-filter-grid">
             <label>{{ __('aikaipin.filters.keyword') }}<input type="search" name="keyword" value="{{ $filters['keyword'] }}" placeholder="{{ __('aikaipin.filters.keyword_placeholder') }}" autocomplete="off"></label>
             @include('portals.operation.ai-product-library.partials.filter-single-picker',['label'=>__('aikaipin.filters.category'),'name'=>'category','selected'=>$filters['category'],'options'=>[''=>__('aikaipin.filters.all')] + collect($categories)->mapWithKeys(fn($category)=>[$category=>$category])->all(),'searchable'=>true])
-            @include('portals.operation.ai-product-library.partials.filter-single-picker',['label'=>__('aikaipin.filters.source'),'name'=>'source','selected'=>$filters['source'],'options'=>[''=>__('aikaipin.filters.all')] + trans('aikaipin.upload.source_options')])
             @include('portals.operation.ai-product-library.partials.filter-single-picker',['label'=>__('aikaipin.filters.type'),'name'=>'type','selected'=>$filters['type'],'options'=>[''=>__('aikaipin.filters.all')] + trans('aikaipin.upload.type_options')])
             <input type="hidden" name="per_page" value="{{ $filters['per_page'] }}">
         </div>
-        <div class="operation-ai-template-filter-actions"><button class="flt-btn flt-primary" type="submit"><i class="fa fa-search"></i> {{ __('aikaipin.filters.search') }}</button><a class="flt-btn" href="{{ route('operation.ai-product-library.index') }}"><i class="fa fa-refresh"></i> {{ __('aikaipin.filters.reset') }}</a></div>
+        <div class="operation-ai-template-filter-actions"><button class="flt-btn flt-primary" type="submit"><i class="fa fa-search"></i> {{ __('aikaipin.filters.search') }}</button><a class="flt-btn" href="{{ route($libraryRoutePrefix.'.index') }}"><i class="fa fa-refresh"></i> {{ __('aikaipin.filters.reset') }}</a></div>
     </form>
 
     <div class="flt-card flt-records operation-ai-template-records">
         <div class="flt-toolbar">
             <div class="flt-selection"><i class="fa fa-cubes"></i><span>{{ trans_choice('aikaipin.product_library.record_count', $products->total(), ['count' => $products->total()]) }}</span></div>
-            <a class="flt-btn flt-primary" href="https://www.kuaiyun888.com/blog/ai-shopify-import-guide.html" target="_blank" rel="noopener noreferrer">
-                <i class="fa fa-exclamation-circle"></i> 上架教程与注意事项
-            </a>
+            @if($fixedSource === 'shopify')
+                <a class="flt-btn flt-primary" href="https://www.kuaiyun888.com/blog/ai-shopify-import-guide.html" target="_blank" rel="noopener noreferrer">
+                    <i class="fa fa-exclamation-circle"></i> 上架教程与注意事项
+                </a>
+            @endif
         </div>
         <div class="flt-table-scroll operation-ai-template-table-scroll">
                 <table class="aikaipin-product-table operation-ai-template-table">
@@ -201,7 +202,7 @@
                             <td class="aikaipin-image-cell">
                                 <span class="aikaipin-product-image">
                                     @if ($images !== [])
-                                        <img src="{{ route('operation.ai-product-library.images.show', ['product' => $product, 'imageIndex' => 0]) }}" alt="{{ $product->name }}" loading="lazy">
+                                        <img src="{{ route($libraryRoutePrefix.'.images.show', ['product' => $product, 'imageIndex' => 0]) }}" alt="{{ $product->name }}" loading="lazy">
                                     @else
                                         <i class="fa fa-picture-o" aria-hidden="true"></i>
                                     @endif
@@ -243,32 +244,32 @@
                             <td class="aikaipin-operation-cell">
                                 <div class="operation-ai-product-actions">
                                 @if($product->referenceFilePayload())
-                                    <a class="flt-row-action action-primary" href="{{ route('operation.ai-product-library.reference-preview', ['product' => $product]) }}" target="_blank" rel="noopener noreferrer">
+                                    <a class="flt-row-action action-primary" href="{{ route($libraryRoutePrefix.'.reference-preview', ['product' => $product]) }}" target="_blank" rel="noopener noreferrer">
                                         <i class="fa fa-external-link"></i> 参考页
                                     </a>
                                 @endif
                                 <button type="button" class="flt-row-action" data-operation-ai-detail
-                                    data-detail-url="{{ route('operation.ai-product-library.detail', ['product' => $product]) }}">
+                                    data-detail-url="{{ route($libraryRoutePrefix.'.detail', ['product' => $product]) }}">
                                     <i class="fa fa-eye"></i> {{ __('aikaipin.operation_library.detail') }}
                                 </button>
                                 <button type="button" class="flt-row-action action-primary" data-operation-ai-material-upload-trigger
-                                    data-upload-url="{{ route('operation.ai-product-library.reference-videos.upload', absolute: false) }}"
+                                    data-upload-url="{{ route($libraryRoutePrefix.'.reference-videos.upload', absolute: false) }}"
                                     data-product-id="{{ $product->getKey() }}"
                                     data-product-label="{{ $product->product_code }} · {{ $product->name }}">
                                     <i class="fa fa-upload"></i> 上传素材
                                 </button>
                                 <button type="button" class="flt-row-action action-warning" data-operation-ai-placement
-                                    data-placement-url="{{ route('operation.ai-product-library.placement-evaluations.form', $product) }}">
+                                    data-placement-url="{{ route($libraryRoutePrefix.'.placement-evaluations.form', $product) }}">
                                     <i class="fa fa-line-chart"></i> 投放测评
                                 </button>
                                 <button type="button" class="flt-row-action action-success" data-operation-ai-publish
-                                    data-publish-url="{{ route('operation.ai-product-library.publish.form', $product) }}">
+                                    data-publish-url="{{ route($libraryRoutePrefix.'.publish.form', $product) }}">
                                     <i class="fa fa-cloud-upload"></i> 上架
                                 </button>
                                 @if($canPushProducts)
                                     <button type="button" class="flt-row-action action-danger" data-operation-ai-push
-                                        data-members-url="{{ route('operation.ai-product-library.push-members', $product) }}"
-                                        data-push-url="{{ route('operation.ai-product-library.push-members.store', $product) }}">
+                                        data-members-url="{{ route($libraryRoutePrefix.'.push-members', $product) }}"
+                                        data-push-url="{{ route($libraryRoutePrefix.'.push-members.store', $product) }}">
                                         <i class="fa fa-paper-plane"></i> 推送
                                     </button>
                                 @endif

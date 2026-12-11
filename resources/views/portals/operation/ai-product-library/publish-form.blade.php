@@ -1,4 +1,4 @@
-<form method="post" action="{{ route('operation.ai-product-library.publish', $product) }}" class="operation-ai-publish-form" data-publish-platform-label="{{ $platformLabel }}">
+<form method="post" action="{{ route($libraryRoutePrefix.'.publish', $product) }}" class="operation-ai-publish-form" data-publish-platform-label="{{ $platformLabel }}">
     @csrf
     <div class="operation-ai-publish-scroll">
     @if($platform === 'shopline')
