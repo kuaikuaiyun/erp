@@ -13,6 +13,7 @@ use App\Portals\Assistant\AdvertisingAccountDirectory;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\AssistantAdvertisingScopeService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -107,22 +108,28 @@ class AdvertisingAccountController extends Controller
         ], ['advertising_agency_id.required'=>'请选择代理。','advertising_media_id.required'=>'请选择社媒。','account_name.required'=>'请填写账号名称。','account_number.required'=>'请填写账号编号。']);
 
         abort_unless($assistantAdvertisingAccount->is_enabled, 404);
-        $duplicate = AssistantAdvertisingAccount::query()
-            ->where('assistant_department_id', $assistantAdvertisingAccount->assistant_department_id)
-            ->where('account_number', trim($data['account_number']))
-            ->where('id', '<>', $assistantAdvertisingAccount->id)
-            ->exists();
-        if ($duplicate) return back()->withErrors(['account_number'=>'当前助理部门已存在相同账号编号。'])->withInput();
-
         $agency = AssistantAdvertisingAgency::query()->where('assistant_department_id', $assistantAdvertisingAccount->assistant_department_id)->where('is_enabled', true)->findOrFail($data['advertising_agency_id']);
         $media = AssistantAdvertisingMedia::query()->where('assistant_department_id', $assistantAdvertisingAccount->assistant_department_id)->where('is_enabled', true)->findOrFail($data['advertising_media_id']);
         $agency = $this->agencyForMedia($agency, $media);
-        $assistantAdvertisingAccount->update([
-            'advertising_agency_id'=>$agency->id,'advertising_media_id'=>$media->id,
-            'agency'=>$agency->name,'media'=>$media->name,'account_name'=>trim($data['account_name']),
-            'account_number'=>trim($data['account_number']),'timezone'=>$data['timezone'] ?? null,
-            'operator_user_id'=>null,'operation_department_id'=>null,
-        ]);
+        $number = trim($data['account_number']);
+        try {
+            $assistantAdvertisingAccount->update([
+                'advertising_agency_id' => $agency->id, 'advertising_media_id' => $media->id,
+                'agency' => $agency->name, 'media' => $media->name, 'account_name' => trim($data['account_name']),
+                'account_number' => $number, 'timezone' => $data['timezone'] ?? null,
+                'operator_user_id' => null, 'operation_department_id' => null,
+            ]);
+        } catch (UniqueConstraintViolationException $exception) {
+            $duplicate = AssistantAdvertisingAccount::query()->useWritePdo()
+                ->where('assistant_department_id', $department->id)
+                ->where('is_enabled', true)->where('account_number', $number)
+                ->whereKeyNot($assistantAdvertisingAccount->getKey())->first();
+            if (! $duplicate) throw $exception;
+
+            return back()->withErrors(['account_number' =>
+                "当前助理部门的账号编号「{$number}」已由「{$duplicate->account_name}」（代理：{$duplicate->agency}）使用。",
+            ])->withInput();
+        }
 
         return redirect()->route('assistant.advertising-accounts.index', ['assistant_department_id'=>$department->id])->with('success', '广告账号已更新。');
     }
@@ -221,13 +228,20 @@ class AdvertisingAccountController extends Controller
 
     private function saveAccount(int $assistantDepartmentId, AssistantAdvertisingAgency $agency, AssistantAdvertisingMedia $media, array $data): void
     {
-        $existing = AssistantAdvertisingAccount::query()->where('assistant_department_id', $assistantDepartmentId)->where('account_number', trim($data['account_number']))->first();
-        AssistantAdvertisingAccount::query()->updateOrCreate(
-            ['assistant_department_id'=>$assistantDepartmentId,'account_number'=>trim($data['account_number'])],
-            ['advertising_agency_id'=>$agency->id,'advertising_media_id'=>$media->id,'agency'=>$agency->name,'media'=>$media->name,
-             'account_name'=>trim($data['account_name']),
-             'timezone'=>($data['timezone'] ?? null) ?: $existing?->timezone,'operator_user_id'=>null,'operation_department_id'=>null,'is_enabled'=>true]
-        );
+        $identity = [
+            'assistant_department_id' => $assistantDepartmentId,
+            'account_number' => trim($data['account_number']),
+            'is_enabled' => true,
+        ];
+        $values = [
+            'advertising_agency_id' => $agency->id, 'advertising_media_id' => $media->id,
+            'agency' => $agency->name, 'media' => $media->name,
+            'account_name' => trim($data['account_name']),
+            'operator_user_id' => null, 'operation_department_id' => null,
+        ];
+        // 空时区保留启用账号的现值，新账号不继承停用档案。
+        if (!empty($data['timezone'])) $values['timezone'] = $data['timezone'];
+        AssistantAdvertisingAccount::query()->updateOrCreate($identity, $values);
     }
 
     private function context(Request $request): array|Response
