@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'selected_reports' => '已选 :count 份',
+    'confirm_approve' => '确认通过选中的 :count 份报表？',
+    'confirm_reject' => '确认将选中的 :count 份报表标记为审核不通过？',
+    'select_pending' => '全选本页待审核报表',
+    'empty_reports' => '没有符合条件的报表',
+    'entry_count' => '明细 · :count 条',
     'number_hint' => '请输入账号编号',
     'name_hint' => '匹配后自动带出',
     'unknown' => '未匹配到可用的广告账号，请核对编号或联系助理。',

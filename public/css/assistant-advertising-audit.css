@@ -1,0 +1,113 @@
+.ad-audit {
+    container: audit / inline-size;
+    color: #203d54;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    --line: #e1e9f1;
+    --blue: #116eae;
+    --muted: #60778c;
+}
+.audit-bar, .audit-group { display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
+.audit-bar { justify-content: space-between }
+.audit-heading { margin: 4px 0 16px }
+.audit-heading h1, .audit-tools h2 { margin: 0; font-weight: 650; line-height: 1.5; color: #18364e }
+.audit-heading h1 { font-size: 22px }
+.audit-tools h2 { font-size: 16px; border-left: 4px solid #2288c5; padding-left: 10px }
+.audit-tools h2 small, #bulk-review-count { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px }
+.ad-audit .btn { border-radius: 7px }
+.ad-audit .fa-file-excel-o { color: #168465 }
+.ad-audit .btn-success { background: #128165; color: white; border-color: #128165 }
+.ad-audit .btn-success:hover { background: #106c55; color: white }
+.ad-audit .btn-danger { background: #fff }
+.ad-audit .btn-danger, .ad-audit .js-delete-report { color: #bc4245; border-color: #eccaca }
+.ad-audit .btn-danger:hover, .ad-audit .js-delete-report:hover { background: #fff1f1; color: #a52930 }
+.ad-audit .assistant-review-filter-card > .box-body { padding: 16px 20px 18px }
+.ad-audit.assistant-review-template .review-filter { margin: 0; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 18px 20px !important }
+.ad-audit .review-filter label { margin-bottom: 5px }
+.ad-audit .review-filter :is(.review-filter-actions,.assistant-review-filter-actions) { grid-column: auto; margin: 0; flex-wrap: wrap }
+.ad-audit .review-filter .btn { flex: 1; height: 36px }
+.ad-audit .review-filter :is(.review-team-hint,.fashion-department-filter-hint) { margin: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis }
+.audit-panel { background: white; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 14px #1d425709; overflow: hidden }
+.audit-tools { padding: 15px 20px }
+.ad-audit [hidden] { display: none !important }
+#bulk-reject-box { padding: 14px 20px; background: #fff7f6; border-top: 1px solid #fae2df }
+#bulk-review-reason { margin-bottom: 10px; border-radius: 6px }
+.audit-grid {
+    display: grid;
+    grid-template-columns: 20px 1fr 1.22fr 1.1fr 1fr .68fr 1.15fr 1.45fr 84px;
+    gap: 16px;
+    align-items: center;
+    padding: 14px 20px;
+    overflow-wrap: anywhere;
+}
+.audit-grid > *, .audit-entry > * { min-width: 0 }
+.audit-labels { padding-block: 12px; color: #47647d; font-size: 12px; font-weight: 600; background: #f1f6fb; border-top: 1px solid var(--line) }
+.audit-labels label { margin: 0; display: flex; align-items: center; gap: 8px }
+.audit-labels label span, .audit-num em { display: none }
+.audit-grid input[type=checkbox] { width: 16px; height: 16px; margin: 0; vertical-align: middle; cursor: pointer; accent-color: var(--blue) }
+.audit-record { display: flow-root; border-top: 1px solid var(--line) }
+.audit-record:hover { background: #f9fcff }
+.audit-record:has(.report-checkbox:checked) { background: #eff8ff; box-shadow: inset 3px 0 #278ac6 }
+.audit-record small, .audit-num em { color: var(--muted); font-size: 12px; font-weight: 400; font-style: normal }
+.audit-record small { display: block; margin-top: 4px }
+.audit-person strong, .audit-spend { font-size: 14px; font-weight: 650 }
+.audit-num { text-align: right }
+.audit-spend { color: #125e94 }
+.audit-media span { font-weight: 600; display: block }
+.audit-media button, .audit-links button { border: none; padding: 0; background: transparent; color: var(--blue) }
+.audit-media button { margin-top: 3px; font-size: 12px }
+.audit-media [aria-expanded=true] i { transform: rotate(180deg) }
+.audit-links { display: flex; gap: 10px; align-items: center }
+.audit-links a { color: var(--blue); font-weight: 600 }
+.audit-links button { padding: 4px; border-radius: 4px }
+.audit-links a:hover, .audit-media button:hover { text-decoration: underline }
+.audit-state { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 550; color: #576a7e; background: #edf1f5 }
+.audit-progress .audit-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
+.audit-state.pending { background: #fff3d8; color: #986007 }
+.audit-state.approved { background: #e1f7ef; color: #087155 }
+.audit-state.rejected, .audit-reason { background: #fff0ef; color: #b43d42 }
+.audit-reason { margin: 0 20px 12px; padding: 8px 12px; border-radius: 6px; overflow-wrap: anywhere }
+.audit-entries { margin: 0 20px 14px; padding: 0 16px; border-radius: 8px; border: 1px solid #dae8f4; background: #f6faff }
+.audit-entry { display: grid; grid-template-columns: 1.1fr 2fr 1.65fr repeat(4,1fr); gap: 12px; padding: 12px 0; overflow-wrap: anywhere }
+.audit-entry + .audit-entry { border-top: 1px solid #dbe6ef }
+.audit-entry > div:nth-child(n+4) { text-align: right }
+.audit-entry small:first-child { margin: 0 0 4px }
+.audit-empty { padding: 54px 0; color: var(--muted); text-align: center }
+.audit-empty i { display: block; font-size: 32px; color: #91acc0; margin-bottom: 8px }
+@container audit (max-width: 1160px) {
+    .audit-grid { gap: 9px; padding-inline: 12px }
+    .audit-labels { font-size: 11px }
+}
+@container audit (max-width: 990px) {
+    .ad-audit.assistant-review-template .review-filter { grid-template-columns: repeat(2,minmax(0,1fr)) }
+    .audit-grid { grid-template-columns: 20px repeat(3,minmax(0,1fr)); gap: 12px; padding-inline: 16px }
+    .audit-check { grid-row: 1 / 4; align-self: start }
+    .audit-progress { grid-column: 2 / 4; display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+    .audit-links { justify-content: flex-end }
+    .audit-labels { display: block; font-size: 12px }
+    .audit-labels > span { display: none }
+    .audit-labels label span, .audit-num em { display: block }
+    .audit-num { text-align: left; border-top: 1px dashed var(--line); padding-top: 8px }
+    .audit-entry { grid-template-columns: repeat(4,minmax(0,1fr)) }
+    .audit-entry > div:nth-child(2) { grid-column: span 2 }
+    .audit-entry > div:nth-child(n+4) { text-align: left }
+}
+@container audit (max-width: 580px) {
+    .audit-heading h1 { font-size: 18px }
+    .audit-group { gap: 6px }
+    .ad-audit .btn { padding-inline: 8px }
+    .ad-audit .assistant-review-filter-card > .box-body, .audit-tools { padding: 12px }
+    .ad-audit.assistant-review-template .review-filter { gap: 18px 8px !important }
+    .ad-audit .review-filter .form-control { padding-inline: 5px }
+    .audit-grid { gap: 10px 6px; padding-inline: 9px; font-size: 12px }
+    .audit-progress { gap: 2px }
+    .audit-grid small, .audit-num em { font-size: 11px }
+    .audit-entries, .audit-reason { margin-inline: 8px; padding-inline: 10px }
+    .audit-entry { grid-template-columns: repeat(2,minmax(0,1fr)) }
+    .audit-entry > div:nth-child(2) { grid-column: auto }
+    .audit-entry > div:nth-child(3) { grid-column: span 2 }
+}
+@container audit (max-width: 350px) {
+    .ad-audit.assistant-review-template .review-filter { grid-template-columns: 1fr }
+    .audit-links { gap: 4px }
+}

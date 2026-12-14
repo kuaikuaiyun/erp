@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'selected_reports' => ':count selected',
+    'confirm_approve' => 'Approve :count selected reports?',
+    'confirm_reject' => 'Reject :count selected reports?',
+    'select_pending' => 'Select all pending reports on this page',
+    'empty_reports' => 'No matching reports',
+    'entry_count' => 'Details · :count',
     'number_hint' => 'Enter account number',
     'name_hint' => 'Filled automatically',
     'unknown' => 'No available account matches. Check the number or contact your assistant.',
