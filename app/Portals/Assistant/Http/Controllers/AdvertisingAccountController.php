@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -73,6 +74,7 @@ class AdvertisingAccountController extends Controller
         ], ['advertising_agency_id.required'=>'请选择代理。','advertising_media_id.required'=>'请选择社媒。','account_name.required'=>'请填写账号名称。','account_number.required'=>'请填写账号编号。']);
         $agency = AssistantAdvertisingAgency::query()->where('assistant_department_id', $department->id)->where('is_enabled', true)->with('advertisingMedia')->findOrFail($data['advertising_agency_id']);
         $media = AssistantAdvertisingMedia::query()->where('assistant_department_id', $department->id)->where('is_enabled', true)->findOrFail($data['advertising_media_id']);
+        $agency = $this->agencyForMedia($agency, $media);
         $this->saveAccount((int) $department->id, $agency, $media, $data);
         return redirect()->route('assistant.advertising-accounts.index', ['assistant_department_id'=>$department->id])->with('success', '广告账号已保存。');
     }
@@ -98,6 +100,7 @@ class AdvertisingAccountController extends Controller
 
         $agency = AssistantAdvertisingAgency::query()->where('assistant_department_id', $assistantAdvertisingAccount->assistant_department_id)->where('is_enabled', true)->findOrFail($data['advertising_agency_id']);
         $media = AssistantAdvertisingMedia::query()->where('assistant_department_id', $assistantAdvertisingAccount->assistant_department_id)->where('is_enabled', true)->findOrFail($data['advertising_media_id']);
+        $agency = $this->agencyForMedia($agency, $media);
         $assistantAdvertisingAccount->update([
             'advertising_agency_id'=>$agency->id,'advertising_media_id'=>$media->id,
             'agency'=>$agency->name,'media'=>$media->name,'account_name'=>trim($data['account_name']),
@@ -161,6 +164,23 @@ class AdvertisingAccountController extends Controller
         });
         $redirect = redirect()->route('assistant.advertising-accounts.index', ['assistant_department_id'=>$department->id])->with('success', "成功导入 {$saved} 个广告账号。");
         return $errors === [] ? $redirect : $redirect->with('import_warnings', array_slice($errors, 0, 20));
+    }
+
+    // The form shows one option per agency name, while each medium has its own agency ID and rate.
+    private function agencyForMedia(AssistantAdvertisingAgency $agency, AssistantAdvertisingMedia $media): AssistantAdvertisingAgency
+    {
+        if ($agency->advertising_media_id === (int) $media->id) return $agency;
+
+        $matches = AssistantAdvertisingAgency::query()
+            ->where('assistant_department_id', $agency->assistant_department_id)
+            ->where('advertising_media_id', $media->id)->where('is_enabled', true)
+            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($agency->name))])
+            ->limit(2)->get();
+        if ($matches->count() !== 1) {
+            throw ValidationException::withMessages(['advertising_media_id' => __('advertising.invalid')]);
+        }
+
+        return $matches->first();
     }
 
     private function saveAccount(int $assistantDepartmentId, AssistantAdvertisingAgency $agency, AssistantAdvertisingMedia $media, array $data): void
