@@ -1,0 +1,155 @@
+/* AppLovin 账号消耗 */
+.al-layout {
+    container-type: inline-size;
+    color: #24435e;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+.al-filters, .al-card, .al-empty {
+    background: white;
+    border: 1px solid #dce6ef;
+    border-radius: 12px;
+    box-shadow: 0 3px 10px rgba(33, 67, 98, .045);
+}
+.al-filters {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: end;
+    gap: 14px 18px;
+    padding: 18px 20px;
+}
+.al-filters .form-group { margin: 0; min-width: 0; }
+.al-filters .form-group > label { font-size: 13px; color: #425f79; margin-bottom: 6px; }
+.al-filters .spend-range-inputs, .al-actions, .al-details form, .al-gift {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+.al-spend .al-filters .form-group > .form-control,
+.al-spend .al-filters .spend-range-inputs input,
+.al-spend .al-filters .form-group summary, .al-actions .btn {
+    min-width: 0;
+    width: 100%;
+    height: 38px;
+    border-radius: 7px;
+    font-size: 13px;
+}
+.al-spend .al-filters .spend-range-inputs input { padding: 6px; }
+.al-spend .al-filters .form-group summary { display: flex; align-items: center; }
+.al-actions { grid-column-end: -1; }
+.al-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.al-heading, .al-heading h2 { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.al-heading { justify-content: space-between; margin: 21px 3px 12px; font-size: 13px; color: #536d85; }
+.al-heading h2 { margin: 0; font-size: 17px; font-weight: 700; color: #1c405c; }
+.al-heading i { color: #2584bd; }
+.al-heading .fa-gift { color: #bc7926; margin-right: 4px; }
+.al-heading h2 span, .al-current, .al-media, .al-pending {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 20px;
+    padding: 0 7px;
+    border-radius: 6px;
+    color: #21689b;
+    background: #e6f3ff;
+}
+.al-current { color: #137460; background: #e2f7ef; }
+.al-pending { color: #94570c; background: #fff2d9; }
+.al-card { margin-bottom: 12px; overflow-wrap: anywhere; }
+.al-card:hover { border-color: #b0ccdf; }
+.al-overview, .al-details {
+    display: grid;
+    grid-template-columns: 1.45fr .9fr 1.2fr 1fr 1fr;
+    align-items: center;
+    gap: 14px 22px;
+    padding: 15px 20px;
+}
+.al-overview > div, .al-field { min-width: 0; }
+.al-identity h3, .al-identity .al-name { display: grid; grid-template-columns: 52px minmax(0, 1fr); column-gap: 10px; align-items: baseline; }
+.al-identity-label { font-size: 13px; font-weight: 500; color: #536d85; white-space: nowrap; }
+.al-identity h3 { font-size: 20px; font-weight: 700; line-height: 1.3; color: #173a57; margin: 0 0 5px; }
+.al-number { user-select: all; overflow-wrap: anywhere; }
+.al-name { color: #536d85; font-size: 14px; }
+.al-label, .al-muted, .al-total small { color: #60778d; font-size: 12px; }
+.al-label { display: block; margin-bottom: 5px; }
+.al-user + .al-user { margin-top: 8px; }
+.al-total strong { color: #146ca8; font-size: 21px; line-height: 1.1; }
+.al-track { height: 4px; margin-top: 6px; max-width: 165px; background: #e3edf5; border-radius: 4px; }
+.al-track span { display: block; height: 100%; background: #309ada; border-radius: inherit; }
+.al-gift { flex-wrap: wrap; gap: 5px; }
+.al-gift .gift-thumb { width: 48px; height: 32px; object-fit: cover; border-radius: 4px; }
+.al-gift .gift-example-btn { padding: 1px; }
+.al-details {
+    grid-template-columns: 1.2fr .8fr .8fr 1fr 2fr;
+    background: #f7fafd;
+    border-top: 1px solid #e7eef5;
+    border-radius: 0 0 12px 12px;
+    align-items: start;
+    padding-block: 12px;
+    font-size: 13px;
+}
+.al-review { grid-template-columns: 1.6fr 1fr 1fr .83fr .9fr 1fr; gap: 12px; }
+.al-review .al-risk { grid-column-end: -1; }
+.al-review:not(:has(.account-status-preview)) .al-risk { grid-column: span 2; }
+.al-details form > :is(.form-control,.assistant-filter-multiselect,.select2-container,textarea) { flex: 1; min-width: 0; }
+.al-details form .btn { height: 32px; padding: 0 8px; border-radius: 6px; }
+.al-spend .al-details .form-control, .al-spend .al-details summary, .al-details .select2-selection--single, .al-details textarea {
+    width: 100%;
+    height: 32px;
+    border: 1px solid #cbdbe8;
+    background: white;
+    padding: 5px 7px;
+    border-radius: 6px;
+    font-size: 13px;
+}
+.al-details .select2-container .select2-selection--single { padding: 0; height: 32px; }
+.al-details textarea { min-height: 32px; resize: vertical; }
+.al-details form { margin: 0; }
+.al-details .applovin-risk-readonly { white-space: pre-wrap; }
+.al-details .account-status-preview {
+    width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    text-align: left; color: #176da3; border: 0; background: transparent; padding: 6px 0;
+}
+.al-empty { text-align: center; padding: 48px 16px; color: #647e95; }
+.al-empty i { display: block; margin-bottom: 10px; font-size: 32px; }
+@container (max-width: 1200px) {
+    .al-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .al-review { grid-template-columns: 1.4fr 1fr 1fr; }
+}
+@container (max-width: 980px) {
+    .al-filters, .al-overview, .al-details { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .al-risk { grid-column: span 2; }
+    .al-review .al-risk { grid-column: auto; }
+    .al-overview > div:last-child { grid-column: span 2; }
+}
+@container (max-width: 700px) {
+    .al-filters, .al-overview, .al-details { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px; }
+    .al-identity, .al-filters .form-group:has(.spend-range-inputs), .al-store, .al-actions { grid-column: 1 / -1; }
+    .al-overview > div:last-child { grid-column: auto; }
+}
+@container (max-width: 450px) {
+    .al-details { grid-template-columns: minmax(0, 1fr); }
+    .al-details .al-risk, .al-review:not(:has(.account-status-preview)) .al-risk { grid-column: auto; }
+    .al-filters .form-group:has(.flt-picker-panel) { grid-column: 1 / -1; }
+}
+.al-spend .gift-example-modal .modal-dialog{width:min(1100px,94vw)}
+.al-spend .gift-example-image{display:block;width:100%;height:auto;border:1px solid #d8e4ec;border-radius:6px}
+.al-spend .gift-example-tip{margin:0 0 12px;color:#667f91}
+.al-spend .pager-wrap{display:flex;justify-content:center;align-items:center;gap:5px;padding:14px}
+.al-spend .pager-wrap a,.pager-wrap span{min-width:34px;height:34px;line-height:34px;text-align:center;border:1px solid #d8e4ec;border-radius:7px;background:#fff;color:#39769d;text-decoration:none}
+.al-spend .pager-wrap a:hover{background:#eaf5fb;border-color:#74b4d8}
+.al-spend .pager-wrap .active{background:#3498db;border-color:#3498db;color:#fff;font-weight:700}
+.al-spend .pager-wrap .disabled{color:#b6c1c9;background:#f6f8f9}
+.al-spend .upload-drop{display:block;border:2px dashed #42a5e8;border-radius:10px;background:#eef8ff;padding:36px 20px;text-align:center;color:#7891a6;cursor:pointer}
+.al-spend .upload-drop.drag{background:#dff2ff}
+.al-spend .upload-drop i{display:block;font-size:34px;color:#689bc0;margin-bottom:12px}
+.al-spend .upload-drop input{display:none!important}
+.al-spend .upload-paste-btn{border:0;border-radius:4px;background:#348dc1;color:#fff;padding:7px 14px;box-shadow:0 2px 5px rgba(33,106,150,.25)}
+.al-spend .upload-paste-btn i{display:inline-block;font-size:13px;color:#fff;margin:0 4px 0 0}
+.al-spend .upload-paste-btn{margin-top:10px}
+.al-spend .upload-paste-btn kbd{margin-left:4px;background:#3c4650;color:#fff}
+.al-spend .upload-file-name{margin-top:10px;color:#337ab7}
+.al-spend .upload-help{margin-top:10px;color:#778899}
+.al-spend .account-status-modal .modal-dialog{width:900px;max-width:94vw}
+.al-spend .account-status-modal .modal-body{padding:24px 28px}
+.al-spend .account-status-modal textarea{resize:vertical;min-height:280px;font-size:14px;line-height:1.6}
