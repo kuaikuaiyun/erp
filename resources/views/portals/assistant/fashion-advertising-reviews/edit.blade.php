@@ -40,5 +40,9 @@
 </section>
 @endsection
 @push('scripts')
+<script src="{{ asset('assets/erp/advertising-account-lock.js') }}?v=20261214-2"></script>
 <script>(function(){var body=document.querySelector('.fashion-ad-edit tbody'),deleted=document.getElementById('fashion-deleted-entry-inputs'),message=document.querySelector('.fashion-ad-edit .js-delete-message');if(!body||!deleted)return;body.querySelectorAll('tr').forEach(function(row){function calc(){var book=parseFloat(row.querySelector('.js-book').value)||0,rate=parseFloat(row.querySelector('.js-rate').value)||0;row.querySelector('.js-actual').textContent='$'+(book*(1+rate)).toFixed(2);}row.querySelectorAll('.js-book,.js-rate').forEach(function(input){input.addEventListener('input',calc);});row.querySelector('.js-delete-entry').addEventListener('click',function(){if(body.querySelectorAll('tr').length<=1){if(message)message.textContent='至少需要保留一条广告记录。';return;}var input=document.createElement('input');input.type='hidden';input.name='deleted_entry_ids[]';input.value=this.getAttribute('data-entry-id');deleted.appendChild(input);row.remove();if(message)message.textContent='已标记删除，点击“保存修改”后生效。';});calc();});})();</script>
+<script>
+bindAdvertisingAccounts(document.querySelector('.fashion-ad-edit tbody'), @json($advertisingAccountDefaults), @json(__('advertising')));
+</script>
 @endpush

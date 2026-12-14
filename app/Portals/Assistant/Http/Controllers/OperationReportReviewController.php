@@ -6,9 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\OperationReport;
 use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
-use App\Models\AssistantAdvertisingAccount;
-use App\Models\AssistantAdvertisingAgency;
 use App\Portal\Http\Controllers\PortalEntryController;
+use App\Portals\Assistant\AdvertisingAccountDefaultsService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Operation\OperationReportMetricsService;
@@ -227,6 +226,13 @@ class OperationReportReviewController extends Controller
         ]);
     }
 
+    private function accountDefaults(OperationReport $report): array
+    {
+        $ids = $this->assistantStoreOwners->assistantDepartmentIdsForOperationDepartment((int) $report->operation_department_id);
+
+        return app(AdvertisingAccountDefaultsService::class)->forDepartments($ids);
+    }
+
     public function edit(Request $request, OperationReport $report): Response|View
     {
         $context = $this->context($request);
@@ -239,6 +245,7 @@ class OperationReportReviewController extends Controller
             'user' => $context['user'],
             'report' => $report,
             'advertisingRows' => $report->advertising_rows ?: [],
+            'advertisingAccountDefaults' => $this->accountDefaults($report),
             'timezoneOptions' => $this->timezoneOptions(),
         ]);
     }
@@ -252,12 +259,14 @@ class OperationReportReviewController extends Controller
 
         $oldRows = collect($report->advertising_rows ?: []);
         $rowIndexes = $oldRows->keys()->map(static fn ($index): int => (int) $index)->all();
+        $accounts = $this->accountDefaults($report);
+        app(AdvertisingAccountDefaultsService::class)->applyToRequest($request, 'ads', $accounts);
         $validated = $request->validate([
             'ads' => ['required', 'array', 'min:1', 'max:50'],
             'ads.*.agency' => ['required', 'string', 'max:100'],
             'ads.*.media_source' => ['required', 'string', 'max:100'],
             'ads.*.account_name' => ['required', 'string', 'max:191'],
-            'ads.*.account_number' => ['required', 'string', 'max:191', 'regex:/^\d+(?:-\d+)*$/'],
+            'ads.*.account_number' => ['required', 'string', 'max:191', app(AdvertisingAccountDefaultsService::class)->numberRule($accounts)],
             'ads.*.timezone' => ['required', Rule::in(array_keys($this->timezoneOptions()))],
             'ads.*.book_spend' => ['required', 'numeric', 'min:0'],
             'ads.*.settlement_coefficient' => ['required', 'numeric', 'min:0'],
@@ -279,7 +288,7 @@ class OperationReportReviewController extends Controller
 
         $removedScreenshotPaths = $oldRows->only($deletedIndexes->all())->pluck('screenshot')->filter()->values();
         $replacedScreenshotPaths = collect();
-        $rows = collect($validated['ads'])->map(function (array $row, int $index) use ($request, $oldRows, $replacedScreenshotPaths): array {
+        $rows = collect($validated['ads'])->map(function (array $row, int $index) use ($request, $oldRows, $replacedScreenshotPaths, $accounts): array {
             $bookSpend = round((float) $row['book_spend'], 4);
             $coefficient = round((float) $row['settlement_coefficient'], 4);
             $old = (array) ($oldRows->get($index) ?? []);
@@ -293,6 +302,8 @@ class OperationReportReviewController extends Controller
 
             return [
                 ...$old,
+                'agency_id' => $accounts[$row['account_number']]['agency_id'] ?? ($old['agency_id'] ?? null),
+                'media_id' => $accounts[$row['account_number']]['media_id'] ?? ($old['media_id'] ?? null),
                 'agency' => trim((string) $row['agency']),
                 'media_source' => trim((string) $row['media_source']),
                 'account_name' => trim((string) $row['account_name']),
@@ -321,12 +332,7 @@ class OperationReportReviewController extends Controller
             'review_reason' => null,
         ]);
         foreach ($rows as $row) {
-            $agency = AssistantAdvertisingAgency::query()->find($row['agency_id'] ?? null);
-            if (! $agency) continue;
-            AssistantAdvertisingAccount::query()
-                ->where('assistant_department_id', $agency->assistant_department_id)
-                ->where('account_number', $row['account_number'])
-                ->update(['timezone' => $row['timezone']]);
+            app(AdvertisingAccountDefaultsService::class)->fillMissingTimezone($accounts[$row['account_number']] ?? null, $row['timezone']);
         }
         $removedScreenshotPaths->merge($replacedScreenshotPaths)->unique()->each(
             static fn (string $path) => Storage::disk('public')->delete($path),
@@ -346,6 +352,7 @@ class OperationReportReviewController extends Controller
             if ($value === '+08:00') $label .= '（北京时间）';
             if ($value === OperationReportMetricsService::REPORT_TIMEZONE) $label .= '（默认）';
             $options[$value] = $label;
+            if ($offset === 5) $options['+05:30'] = 'UTC+5:30';
         }
 
         return $options;

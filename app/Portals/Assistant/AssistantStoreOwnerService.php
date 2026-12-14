@@ -129,6 +129,12 @@ class AssistantStoreOwnerService
         return $this->departmentForUserFrom($user, $this->operationDepartments());
     }
 
+    /** Bosses can select store owners outside the subscription operations tree. */
+    public function advertisingDepartmentForUser(AdminUser $user): ?Department
+    {
+        return $this->operationDepartmentForUser($user) ?? $this->boundBusinessDepartmentForUser($user);
+    }
+
     public function storeOwnershipOperationDepartmentForUser(AdminUser $user): ?Department
     {
         return $this->departmentForUserFrom($user, $this->storeOwnershipOperationDepartments());

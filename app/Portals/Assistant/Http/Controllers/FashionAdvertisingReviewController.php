@@ -4,12 +4,12 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
-use App\Models\AssistantAdvertisingAccount;
 use App\Models\AssistantDomainStore;
 use App\Models\Department;
 use App\Models\FashionAdvertisingReport;
 use App\Models\FashionLogisticsOrder;
 use App\Portal\Http\Controllers\PortalEntryController;
+use App\Portals\Assistant\AdvertisingAccountDefaultsService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Fashion\FashionAdvertisingReportBulkImportService;
@@ -243,6 +243,14 @@ class FashionAdvertisingReviewController extends Controller
         return view('portals.assistant.fashion-advertising-reviews.show', [...$context, 'report' => $report]);
     }
 
+    private function accountDefaults(FashionAdvertisingReport $report): array
+    {
+        $department = $report->submitter ? $this->storeOwners->boundBusinessDepartmentForUser($report->submitter) : null;
+        $ids = $department ? $this->storeOwners->assistantDepartmentIdsForOperationDepartment((int) $department->id) : [];
+
+        return app(AdvertisingAccountDefaultsService::class)->forDepartments($ids);
+    }
+
     public function edit(Request $request, FashionAdvertisingReport $report): Response|View
     {
         $context = $this->context($request);
@@ -254,6 +262,7 @@ class FashionAdvertisingReviewController extends Controller
         return view('portals.assistant.fashion-advertising-reviews.edit', [
             ...$context,
             'report' => $report,
+            'advertisingAccountDefaults' => $this->accountDefaults($report),
             'timezoneOptions' => $this->advertisingTimezoneOptions(),
         ]);
     }
@@ -266,13 +275,15 @@ class FashionAdvertisingReviewController extends Controller
         abort_unless($report->status === FashionAdvertisingReport::STATUS_APPROVED, 422, '只有审核通过的报表可以重新编辑广告信息。');
         $report->load('adSpendEntries');
         $entryIds = $report->adSpendEntries->modelKeys();
+        $accounts = $this->accountDefaults($report);
+        app(AdvertisingAccountDefaultsService::class)->applyToRequest($request, 'entries', $accounts);
         $data = $request->validate([
             'entries' => ['required', 'array', 'min:1', 'max:50'],
             'entries.*.id' => ['required', 'integer', Rule::in($entryIds)],
             'entries.*.agency' => ['required', 'string', 'max:100'],
             'entries.*.media' => ['required', 'string', 'max:100'],
             'entries.*.account_name' => ['required', 'string', 'max:191'],
-            'entries.*.account_number' => ['required', 'string', 'max:191', 'regex:/^\d+(?:-\d+)*$/'],
+            'entries.*.account_number' => ['required', 'string', 'max:191', app(AdvertisingAccountDefaultsService::class)->numberRule($accounts)],
             'entries.*.store_domain' => ['nullable', 'string', 'max:191'],
             'entries.*.timezone' => ['required', Rule::in(array_keys($this->advertisingTimezoneOptions()))],
             'entries.*.book_spend_usd' => ['required', 'numeric', 'min:0'],
@@ -293,7 +304,7 @@ class FashionAdvertisingReviewController extends Controller
         }
 
         $deletedScreenshotPaths = [];
-        DB::connection($report->getConnectionName())->transaction(function () use ($request, $report, $data, $context, $deletedEntryIds, &$deletedScreenshotPaths): void {
+        DB::connection($report->getConnectionName())->transaction(function () use ($request, $report, $data, $context, $deletedEntryIds, &$deletedScreenshotPaths, $accounts): void {
             foreach ($data['entries'] as $index => $row) {
                 $entry = $report->adSpendEntries->firstWhere('id', (int) $row['id']);
                 abort_unless($entry, 422);
@@ -314,10 +325,7 @@ class FashionAdvertisingReviewController extends Controller
                     $values['screenshot_path'] = $file->storeAs('fashion-advertising/'.now()->format('Ym'), Str::uuid().'.'.$file->extension(), 'local');
                 }
                 $entry->update($values);
-                AssistantAdvertisingAccount::query()
-                    ->where('account_number', $values['account_number'])
-                    ->when($entry->assistant_domain_store_id, fn ($query, $storeId) => $query->where('assistant_domain_store_id', $storeId))
-                    ->update(['timezone' => $values['timezone']]);
+                app(AdvertisingAccountDefaultsService::class)->fillMissingTimezone($accounts[$values['account_number']] ?? null, $values['timezone']);
             }
             foreach ($report->adSpendEntries->whereIn('id', $deletedEntryIds) as $entry) {
                 if ($entry->screenshot_path) {
@@ -437,6 +445,7 @@ class FashionAdvertisingReviewController extends Controller
         for ($offset = -12; $offset <= 14; $offset++) {
             $value = sprintf('%s%02d:00', $offset < 0 ? '-' : '+', abs($offset));
             $options[$value] = 'UTC'.($offset >= 0 ? '+' : '').$offset;
+            if ($offset === 5) $options['+05:30'] = 'UTC+5:30';
         }
 
         return $options;

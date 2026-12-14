@@ -9,6 +9,7 @@ use App\Models\AssistantAdvertisingAgency;
 use App\Models\AssistantDomainStore;
 use App\Models\FashionAdvertisingReport;
 use App\Models\FashionLogisticsOrder;
+use App\Portals\Assistant\AdvertisingAccountDefaultsService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Operation\AdvertisingReportSpreadsheetService;
 use Carbon\CarbonImmutable;
@@ -72,9 +73,14 @@ class FashionAdvertisingReportBulkImportService
                     $department = $this->storeOwners->storeOwnershipOperationDepartmentForUser($operator);
                     if (! $department) throw new \InvalidArgumentException("运营人员「{$row['operator_name']}」尚未归属运营部门。");
                     $assistantIds = $this->storeOwners->assistantDepartmentIdsForOperationDepartment((int) $department->getKey());
-                    $configurations[$operatorId] = ['operator' => $operator, 'agency_groups' => $this->agencyGroups($assistantIds)];
+                    $configurations[$operatorId] = [
+                        'operator' => $operator,
+                        'accounts' => app(AdvertisingAccountDefaultsService::class)->forDepartments($assistantIds),
+                        'agency_groups' => $this->agencyGroups($assistantIds),
+                    ];
                 }
 
+                $row = app(AdvertisingAccountDefaultsService::class)->applyToImport($row, $configurations[$operatorId]['accounts']);
                 $matchedAgency = collect($configurations[$operatorId]['agency_groups'])
                     ->flatMap(fn (array $items, string $agencyName): array => $this->normalize($agencyName) === $this->normalize($row['agency_name']) ? $items : [])
                     ->first(fn (array $item): bool => $this->normalize($item['media']) === $this->normalize($row['media_source']));
@@ -101,6 +107,7 @@ class FashionAdvertisingReportBulkImportService
                 $groups[$key]['ads'][] = [
                     'agency' => $row['agency_name'], 'media' => (string) $matchedAgency['media'],
                     'account_name' => $row['account_name'], 'account_number' => $row['account_number'],
+                    'timezone' => $row['timezone'] ?? null,
                     'assistant_domain_store_id' => $storeId ?: null, 'store_domain' => $storeDomain,
                     'book_spend_usd' => $bookSpend, 'settlement_coefficient' => $coefficient,
                     'actual_spend_usd' => round($bookSpend * (1 + $coefficient), 2),

@@ -37,7 +37,11 @@
 </section>
 @endsection
 @push('scripts')
+<script src="{{ asset('assets/erp/advertising-account-lock.js') }}?v=20261214-2"></script>
 <script>
 (function(){var body=document.querySelector('.assistant-ad-edit tbody'),deleted=document.getElementById('assistant-deleted-ad-inputs'),message=document.querySelector('.assistant-ad-edit .js-delete-message');if(!body||!deleted)return;function calculate(row){var spend=parseFloat(row.querySelector('.js-book-spend').value)||0,rate=parseFloat(row.querySelector('.js-coefficient').value)||0;row.querySelector('.js-actual-spend').textContent='$'+(spend*(1+rate)).toFixed(2);}body.querySelectorAll('tr').forEach(function(row){row.querySelectorAll('.js-book-spend,.js-coefficient').forEach(function(input){input.addEventListener('input',function(){calculate(row);});});row.querySelector('.js-delete-ad').addEventListener('click',function(){if(body.querySelectorAll('tr').length<=1){if(message)message.textContent='至少需要保留一条广告记录。';return;}var input=document.createElement('input');input.type='hidden';input.name='deleted_indexes[]';input.value=this.getAttribute('data-index');deleted.appendChild(input);row.remove();if(message)message.textContent='已标记删除，点击“保存修改”后生效。';});calculate(row);});})();
+</script>
+<script>
+bindAdvertisingAccounts(document.querySelector('.assistant-ad-edit tbody'), @json($advertisingAccountDefaults), @json(__('advertising')));
 </script>
 @endpush
