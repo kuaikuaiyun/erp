@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>鹈鹕骑自行车</title>
+  <style>
+    :root{--sky:#bfe9ff;--sea:#3db4d8;--sand:#f5d58b;--ink:#17324d;--bike:#ef5b4c;--wheel:#183247;--pelican:#f8f5e8;--beak:#f3a33b;--speed:1;--wheel:1.05s;--travel:8s}
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0}
+    body{overflow:hidden;background:var(--sky);color:var(--ink);font-family:ui-rounded,"PingFang SC","Microsoft YaHei",sans-serif}
+    button{font:inherit}
+    .scene{position:relative;isolation:isolate;width:100%;height:100%;min-height:560px;overflow:hidden;background:linear-gradient(#8ed8fb 0 54%,#dff7ff 54% 58%,#45bad8 58% 72%,#f5d58b 72% 100%)}
+    .sun{position:absolute;top:8%;right:9%;width:clamp(80px,9vw,140px);aspect-ratio:1;border-radius:50%;background:#fff1a6;box-shadow:0 0 0 18px #fff4b844,0 0 70px #fff4b8}
+    .cloud{position:absolute;width:170px;height:42px;border-radius:40px;background:#fff;filter:drop-shadow(0 8px 10px #5aa9c72b);animation:cloud calc(var(--travel)*2.3/var(--speed)) linear infinite}
+    .cloud:before,.cloud:after{content:"";position:absolute;bottom:0;border-radius:50%;background:#fff}
+    .cloud:before{left:24px;width:72px;height:72px}.cloud:after{right:24px;width:96px;height:88px}
+    .cloud.c1{top:15%;left:-190px}.cloud.c2{top:31%;left:-280px;scale:.68;animation-delay:-8s;opacity:.82}
+    .wave{position:absolute;left:-5%;top:64%;width:110%;height:20px;background:radial-gradient(30px 12px at 50% 0,transparent 48%,#e9fbff 52% 60%,transparent 64%) 0 0/60px 20px;animation:wave calc(1.7s/var(--speed)) linear infinite}
+    .road{position:absolute;left:0;right:0;bottom:0;height:25%;background:linear-gradient(#dbc18a 0 13%,#425461 13% 100%);border-top:5px solid #fff1c9}
+    .road:after{content:"";position:absolute;left:-120px;right:-120px;top:55%;height:8px;background:repeating-linear-gradient(90deg,#f8eec9 0 90px,transparent 90px 160px);animation:road calc(.85s/var(--speed)) linear infinite}
+    .title{position:absolute;z-index:10;top:clamp(20px,5vh,54px);left:clamp(22px,6vw,86px);margin:0;font-size:clamp(28px,5vw,72px);line-height:.95;letter-spacing:-.06em;text-shadow:0 4px 0 #fff7;color:#17324d}
+    .title small{display:block;margin-top:14px;font-size:clamp(12px,1.25vw,18px);font-weight:650;letter-spacing:.12em;color:#275b74}
+    .controls{position:absolute;z-index:20;right:24px;bottom:24px;display:flex;gap:10px}
+    .control{border:1px solid #fff8;border-radius:999px;padding:10px 16px;background:#102f45d9;color:#fff;box-shadow:0 8px 25px #102f4533;cursor:pointer;backdrop-filter:blur(8px)}
+    .control:hover{background:#194b68}.control:focus-visible{outline:3px solid #fff;outline-offset:3px}
+    .rider{position:absolute;z-index:5;left:50%;bottom:16%;width:520px;height:430px;transform:translateX(-50%);animation:bob calc(.55s/var(--speed)) ease-in-out infinite alternate;transform-origin:50% 85%}
+    .bike{position:absolute;left:20px;bottom:0;width:480px;height:260px}
+    .wheel{position:absolute;bottom:0;width:180px;aspect-ratio:1;border:12px solid var(--wheel);border-radius:50%;background:repeating-conic-gradient(from 0deg,transparent 0 14deg,#9ab1bd 15deg 16deg,transparent 17deg 29deg);box-shadow:inset 0 0 0 3px #e7f3f7;animation:spin calc(var(--wheel)/var(--speed)) linear infinite}
+    .wheel:after{content:"";position:absolute;inset:calc(50% - 8px);border-radius:50%;background:#f7c84e;box-shadow:0 0 0 4px var(--wheel)}
+    .wheel.back{left:8px}.wheel.front{right:8px}
+    .frame{position:absolute;left:93px;bottom:77px;width:285px;height:135px}
+    .bar{position:absolute;height:12px;border-radius:9px;background:var(--bike);transform-origin:left center;box-shadow:inset 0 -3px #a92d29}
+    .bar.a{left:9px;top:54px;width:153px;rotate:58deg}.bar.b{left:91px;top:128px;width:142px;rotate:-61deg}.bar.c{left:17px;top:55px;width:188px;rotate:18deg}.bar.d{left:188px;top:1px;width:130px;rotate:72deg}.bar.e{left:105px;top:126px;width:140px;rotate:-4deg}
+    .seat{position:absolute;left:78px;top:44px;width:66px;height:17px;border-radius:14px 14px 8px 8px;background:#263b4a;rotate:-4deg}
+    .handle{position:absolute;right:-11px;top:-18px;width:64px;height:12px;border-radius:10px;background:#263b4a;rotate:-8deg}
+    .crank{position:absolute;left:202px;top:184px;width:56px;aspect-ratio:1;border:8px solid #f3c443;border-radius:50%;animation:spin calc(var(--wheel)/var(--speed)) linear infinite}
+    .pedal{position:absolute;left:22px;top:20px;width:72px;height:7px;border-radius:5px;background:#263b4a}
+    .pelican{position:absolute;left:94px;top:4px;width:275px;height:285px}
+    .body{position:absolute;left:31px;top:83px;width:183px;height:172px;border-radius:54% 48% 51% 46%;background:var(--pelican);rotate:10deg;box-shadow:inset -18px -15px #dbe2df}
+    .neck{position:absolute;right:35px;top:35px;width:75px;height:154px;border-radius:45px;background:var(--pelican);rotate:-15deg;box-shadow:inset -13px 0 #dbe2df}
+    .head{position:absolute;right:10px;top:3px;width:105px;height:94px;border-radius:55% 48% 46% 52%;background:var(--pelican);box-shadow:inset -12px -8px #dbe2df}
+    .eye{position:absolute;right:35px;top:31px;width:13px;aspect-ratio:1;border:4px solid #fff;border-radius:50%;background:#17324d;box-shadow:0 0 0 2px #17324d}
+    .beak{position:absolute;right:-88px;top:51px;width:155px;height:42px;border-radius:7px 55px 44px 18px;background:var(--beak);rotate:4deg;box-shadow:inset 0 -10px #dc7c29}
+    .beak:after{content:"";position:absolute;left:2px;top:35px;width:98px;height:53px;border-radius:0 0 65px 33px;background:#f4b354;transform:skewX(-12deg)}
+    .wing{position:absolute;left:25px;top:113px;width:142px;height:78px;border-radius:70% 18% 70% 28%;background:#dbe3e2;rotate:-23deg;box-shadow:inset -12px -7px #c2cece;transform-origin:90% 35%;animation:wing calc(.55s/var(--speed)) ease-in-out infinite alternate}
+    .wing:after{content:"";position:absolute;right:-88px;top:17px;width:105px;height:22px;border-radius:20px;background:#dbe3e2;rotate:19deg}
+    .tail{position:absolute;left:5px;top:184px;width:100px;height:56px;border-radius:60px 8px;background:#e9eeea;rotate:27deg}
+    .leg{position:absolute;left:129px;top:217px;width:15px;height:88px;border-radius:10px;background:#eda33a;transform-origin:50% 5%;animation:leg calc(var(--wheel)/var(--speed)) linear infinite}
+    .leg:after{content:"";position:absolute;left:-3px;bottom:-4px;width:50px;height:12px;border-radius:12px;background:#eda33a;rotate:8deg}
+    .leg.other{left:168px;animation-delay:calc(var(--wheel)/var(--speed)/-2)}
+    .scarf{position:absolute;right:50px;top:80px;width:65px;height:18px;border-radius:10px;background:#ed5b4d;rotate:7deg}
+    .scarf:after{content:"";position:absolute;right:52px;top:4px;width:85px;height:18px;border-radius:12px 2px 12px 12px;background:#ed5b4d;transform-origin:right;animation:scarf calc(.35s/var(--speed)) ease-in-out infinite alternate}
+    .paused *{animation-play-state:paused!important}
+    @keyframes spin{to{rotate:360deg}}
+    @keyframes bob{to{transform:translateX(-50%) translateY(-8px) rotate(-.8deg)}}
+    @keyframes wing{to{rotate:-17deg}}
+    @keyframes scarf{to{transform:rotate(7deg) scaleX(.92)}}
+    @keyframes cloud{to{transform:translateX(calc(100vw + 520px))}}
+    @keyframes wave{to{background-position:60px 0}}
+    @keyframes road{to{transform:translateX(-160px)}}
+    @media(max-width:700px){.scene{min-height:500px}.rider{left:50%;bottom:13%;scale:.68;transform:translateX(-73%)}.title{max-width:72%;font-size:38px}.controls{right:14px;bottom:14px}.control{padding:9px 13px}}
+    @media(prefers-reduced-motion:reduce){*{animation-duration:1ms!important;animation-iteration-count:1!important}.controls{display:none}}
+  </style>
+</head>
+<body>
+  <main class="scene" id="scene" aria-label="一只鹈鹕在海边骑自行车的动画">
+    <h1 class="title">风从海上来<small>PELICAN ON WHEELS</small></h1>
+    <div class="sun" aria-hidden="true"></div><div class="cloud c1" aria-hidden="true"></div><div class="cloud c2" aria-hidden="true"></div><div class="wave" aria-hidden="true"></div><div class="road" aria-hidden="true"></div>
+    <div class="rider" aria-hidden="true">
+      <div class="bike"><div class="wheel back"></div><div class="wheel front"></div><div class="frame"><i class="bar a"></i><i class="bar b"></i><i class="bar c"></i><i class="bar d"></i><i class="bar e"></i><i class="seat"></i><i class="handle"></i></div><div class="crank"><i class="pedal"></i></div></div>
+      <div class="pelican"><i class="tail"></i><i class="body"></i><i class="neck"></i><i class="head"><b class="eye"></b><b class="beak"></b></i><i class="wing"></i><i class="scarf"></i><i class="leg"></i><i class="leg other"></i></div>
+    </div>
+    <div class="controls"><button class="control" id="toggle" type="button" aria-pressed="false">暂停动画</button><button class="control" id="speed" type="button">速度：正常</button></div>
+  </main>
+  <script>
+    const scene=document.querySelector('#scene'),toggle=document.querySelector('#toggle'),speed=document.querySelector('#speed');
+    const speeds=[1,1.55,.68],labels=['正常','快速','悠闲'];let speedIndex=0;
+    toggle.addEventListener('click',()=>{const paused=scene.classList.toggle('paused');toggle.textContent=paused?'继续动画':'暂停动画';toggle.setAttribute('aria-pressed',String(paused));});
+    speed.addEventListener('click',()=>{speedIndex=(speedIndex+1)%speeds.length;document.documentElement.style.setProperty('--speed',speeds[speedIndex]);speed.textContent='速度：'+labels[speedIndex];});
+  </script>
+</body>
+</html>
