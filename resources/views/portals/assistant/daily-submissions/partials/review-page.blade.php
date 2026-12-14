@@ -43,7 +43,13 @@
             })
             <article class="dr-entry">
                 <div class="dr-meta">
-                    <span class="dr-state {{ $item->status }}">{{ $item->statusLabel() }}</span>
+                    @php($showHandler = $kind !== 'purchase' && $item->status === 'processing')
+                    <span class="dr-state {{ $item->status }}">
+                        {{ $item->statusLabel() }}
+                        @if($showHandler)
+                            · 处理人：{{ $item->processed_by_name ?: '未记录' }}
+                        @endif
+                    </span>
                     <strong>{{ $item->operator_name }}</strong>
                     <span class="dr-team">{{ $item->operation_department_name ?: '—' }}</span>
                     <time><i class="fa fa-clock-o"></i> {{ $submitted }}</time>
@@ -75,7 +81,7 @@
                         </div>
                     @endif
                 </div>
-                @if($item->response_text || $item->processed_at || $item->processed_by_name)
+                @if($item->response_text || $item->processed_at || (!$showHandler && $item->processed_by_name))
                     <div class="dr-feedback {{ $item->status }}">
                         <div class="dr-text"><b>{{ $item->status === 'rejected' ? '驳回原因' : '回复内容' }}</b>　{{ $item->response_text ?: '—' }}</div>
                         <small>{{ $item->processed_by_name }} {{ $item->processed_at?->copy()->timezone('Asia/Shanghai')->format('Y-m-d H:i') }}</small>

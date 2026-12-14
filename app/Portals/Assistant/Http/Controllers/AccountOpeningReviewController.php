@@ -73,9 +73,16 @@ class AccountOpeningReviewController extends Controller
         if ($context instanceof Response) abort($context->getStatusCode());
         $visibleIds = $this->departmentScopes->visibleIdsForReview($context['user']);
         if ($visibleIds !== null) abort_unless(in_array((int) $submission->operation_department_id, $visibleIds, true), 403);
-        abort_unless($submission->status === DailyAccountOpening::STATUS_PENDING, 422, '该开户需求已开始处理或已完成，请刷新页面查看最新状态。');
-
-        $submission->update(['status' => DailyAccountOpening::STATUS_PROCESSING]);
+        $user = $context['user'];
+        $updated = $submission->newQuery()
+            ->whereKey($submission->getKey())
+            ->where('status', DailyAccountOpening::STATUS_PENDING)
+            ->update([
+                'status' => DailyAccountOpening::STATUS_PROCESSING,
+                'processed_by' => (int) $user->getKey(),
+                'processed_by_name' => (string) ($user->name ?: $user->username),
+            ]);
+        abort_unless($updated === 1, 422, '该开户需求已开始处理或已完成，请刷新页面查看最新状态。');
 
         return back()->with('success', '开户需求已标记为处理中。');
     }
