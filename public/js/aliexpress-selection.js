@@ -41,13 +41,15 @@
     let opener;
     let pendingForm;
     let saving = false;
+    let previousDetails;
 
-    function showStatus(text = '', loading = false, retryUrl = '') {
+    function showStatus(text = '', loading = false, retryUrl = '', panelType = 'editor') {
         message.textContent = text;
         spinner.hidden = !loading;
         if (retry) {
             retry.hidden = !retryUrl;
             retry.dataset.aeFormUrl = retryUrl;
+            retry.dataset.aePanelType = panelType;
         }
         status.hidden = !text;
         content.setAttribute('aria-busy', String(loading));
@@ -68,18 +70,19 @@
         showStatus();
         dialog.close();
         content.replaceChildren();
+        previousDetails = null;
         if (opener?.isConnected) opener.focus();
         opener = null;
     }
 
-    async function loadForm(url, label, trigger) {
+    async function loadPanel(url, label, trigger, panelType = 'editor') {
         if (saving) return;
         pendingForm?.abort();
         const controller = new AbortController();
-        const previousForm = content.querySelector('[data-ae-editor]');
+        const previousPanel = content.firstElementChild;
         pendingForm = controller;
         openDialog(label, trigger);
-        if (previousForm) previousForm.inert = true;
+        if (previousPanel) previousPanel.inert = true;
         showStatus(dialog.dataset.loadingText, true);
         dialog.scrollTop = 0;
 
@@ -89,24 +92,29 @@
             const response = await fetch(endpoint, { headers: ajaxHeader, signal: controller.signal });
             if (!response.ok) throw new Error();
             const html = new DOMParser().parseFromString(await response.text(), 'text/html');
-            const form = html.querySelector('form[data-ae-editor]');
+            const panel = html.querySelector(panelType === 'orders' ? '[data-ae-related-orders]' : 'form[data-ae-editor]');
             if (controller.signal.aborted) return;
-            if (!form) throw new Error();
+            if (!panel) throw new Error();
 
-            title.textContent = form.dataset.aeTitle;
-            content.replaceChildren(form);
+            title.textContent = panel.dataset.aeTitle;
+            content.replaceChildren(panel);
             showStatus();
-            initializeEditor(form);
-            form.elements.name.focus();
+            if (panelType === 'orders') {
+                panel.querySelector('[data-ae-orders-back]').hidden = !previousDetails;
+                closeButton.focus({ preventScroll: true });
+            } else {
+                if (panel.querySelector('[data-ae-rows]')) initializeEditor(panel);
+                (panel.elements.name || panel.querySelector('[autofocus]'))?.focus();
+            }
         } catch (_) {
             if (!controller.signal.aborted) {
-                showStatus(dialog.dataset.loadFailed, false, url);
+                showStatus(dialog.dataset.loadFailed, false, url, panelType);
                 retry?.focus();
             }
         } finally {
             if (pendingForm === controller) {
                 pendingForm = null;
-                if (previousForm?.isConnected) previousForm.inert = false;
+                if (previousPanel) previousPanel.inert = false;
             }
         }
     }
@@ -139,16 +147,39 @@
 
         const details = event.target.closest('[data-ae-details]');
         if (details) {
-            openDialog(details.dataset.aeTitle, details);
-            content.replaceChildren(details.nextElementSibling.content.cloneNode(true));
+            const cell = details.closest('[data-ae-sku-cell]');
+            const template = cell.querySelector('template[data-ae-details-template]');
+            openDialog(cell.dataset.aeTitle, details);
+            content.replaceChildren(template.content.cloneNode(true));
             showStatus();
             dialog.scrollTop = 0;
             return;
         }
 
+        if (event.target.closest('[data-ae-orders-back]') && previousDetails) {
+            const { panel, label, trigger, scrollTop } = previousDetails;
+            previousDetails = null;
+            content.replaceChildren(panel);
+            title.textContent = label;
+            dialog.scrollTop = scrollTop;
+            trigger.focus({ preventScroll: true });
+            return;
+        }
+
+        const orders = event.target.closest('[data-ae-orders-url]');
+        if (orders) {
+            event.preventDefault();
+            const panel = content.querySelector('[data-ae-sku-details]');
+            if (panel) {
+                previousDetails = { panel, label: title.textContent, trigger: orders, scrollTop: dialog.scrollTop };
+            }
+            await loadPanel(orders.dataset.aeOrdersUrl, orders.dataset.aeTitle || title.textContent, orders, 'orders');
+            return;
+        }
+
         const formLink = event.target.closest('[data-ae-form-url]');
         if (formLink?.dataset.aeFormUrl) {
-            await loadForm(formLink.dataset.aeFormUrl, formLink.dataset.aeTitle, formLink);
+            await loadPanel(formLink.dataset.aeFormUrl, formLink.dataset.aeTitle, formLink, formLink.dataset.aePanelType);
             return;
         }
 
@@ -170,6 +201,7 @@
         if (!form.matches('[data-ae-editor]')) return;
         event.preventDefault();
         if (saving || pendingForm) return;
+        if (form.elements.supplier_url && !validateSupplierLink(form)) return;
 
         const data = new FormData(form);
         const submit = form.querySelector('[type=submit]');
@@ -210,6 +242,48 @@
         }
     });
 
+    function validateSupplierLink(form) {
+        const supplier = form.elements.supplier_url;
+        const match = supplier.value.trim().match(/^https?:\/\/([^/?#]+)([^?#]*)/i);
+        let error = '';
+        if (!match || !/^(?:[a-z0-9-]+\.)*aliexpress\.(?:com|us|ru)$/i.test(match[1])) {
+            error = form.dataset.linkDomainInvalid;
+        } else if (!/^\/item\/[0-9]{1,32}\.html\/?$/.test(match[2])) {
+            error = form.dataset.linkInvalid;
+        }
+        form.querySelector('[data-ae-link-error]').textContent = error;
+        if (error) {
+            supplier.setAttribute('aria-invalid', 'true');
+            supplier.focus();
+            return false;
+        }
+        supplier.removeAttribute('aria-invalid');
+        return true;
+    }
+
+    function renderVariantImage(cell, imageUrl, fallbackUrl, texts) {
+        cell.classList.add('ae-variant-image');
+        if (!imageUrl && !fallbackUrl) {
+            cell.textContent = texts.no_image;
+            return;
+        }
+
+        const image = document.createElement('img');
+        image.loading = 'lazy';
+        image.referrerPolicy = 'no-referrer';
+        image.alt = imageUrl ? texts.variant_image : texts.product_image;
+        image.addEventListener('error', function () {
+            renderVariantImage(cell, null, imageUrl && imageUrl !== fallbackUrl ? fallbackUrl : null, texts);
+        }, { once: true });
+        cell.replaceChildren(image);
+        if (!imageUrl) {
+            const caption = document.createElement('small');
+            caption.textContent = texts.product_image;
+            cell.append(caption);
+        }
+        image.src = imageUrl || fallbackUrl;
+    }
+
     function initializeEditor(form) {
         const rows = form.querySelector('[data-ae-rows]');
         const template = form.querySelector('[data-ae-template]');
@@ -231,9 +305,28 @@
             rowMessage.textContent = add.disabled ? form.dataset.maxRows : '';
         }
 
+        function createRow() {
+            const fragment = template.content.cloneNode(true);
+            const row = fragment.querySelector('[data-ae-row]');
+            const previousPinyin = Array.from(rows.querySelectorAll('[data-ae-part="pinyin"]')).find(input => input.value.trim());
+            row.querySelectorAll('[name]').forEach(input => { input.name = input.name.replace('__index__', nextIndex); });
+            if (previousPinyin) row.querySelector('[data-ae-part="pinyin"]').value = previousPinyin.value;
+            nextIndex++;
+            rows.insertBefore(fragment, template);
+            return row;
+        }
+
+        initializeVariantPicker(form, createRow, updateRows, renderPreview);
+
         rows.addEventListener('input', function (event) {
             const row = event.target.closest('[data-ae-row]');
-            if (row) renderPreview(row);
+            if (!row) return;
+            if (event.target.matches('[data-ae-supplier-sku]')) {
+                row.querySelector('[data-ae-supplier-attr]').value = '';
+                row.querySelector('[data-ae-variant-product]').value = '';
+                row.querySelectorAll('[data-ae-sku-detail]').forEach(input => { input.value = ''; });
+            }
+            renderPreview(row);
         });
         rows.addEventListener('click', function (event) {
             const button = event.target.closest('[data-ae-remove]');
@@ -243,16 +336,11 @@
             add.focus();
         });
         add.addEventListener('click', function () {
-            const fragment = template.content.cloneNode(true);
-            const row = fragment.querySelector('[data-ae-row]');
-            const previousPinyin = Array.from(rows.querySelectorAll('[data-ae-part="pinyin"]')).find(input => input.value.trim());
-            row.querySelectorAll('[name]').forEach(input => { input.name = input.name.replace('__index__', nextIndex); });
-            if (previousPinyin) row.querySelector('[data-ae-part="pinyin"]').value = previousPinyin.value;
-            nextIndex++;
-            rows.insertBefore(fragment, template);
+            const row = createRow();
+            const pinyin = row.querySelector('[data-ae-part="pinyin"]');
             renderPreview(row);
             updateRows();
-            row.querySelector(previousPinyin ? '[data-ae-part="attribute"]' : '[data-ae-part="pinyin"]').focus();
+            (pinyin.value ? row.querySelector('[data-ae-part="attribute"]') : pinyin).focus();
         });
         rows.querySelectorAll('[data-ae-row]').forEach(renderPreview);
         updateRows();
@@ -265,13 +353,15 @@
 
         supplier.addEventListener('input', function () {
             activeLookup?.abort();
+            supplier.removeAttribute('aria-invalid');
+            form.querySelector('[data-ae-link-error]').textContent = '';
             delete existing.dataset.aeFormUrl;
             existing.hidden = true;
             lookupStatus.textContent = '';
             lookup.disabled = false;
         });
         lookup.addEventListener('click', async function () {
-            if (!supplier.reportValidity()) return;
+            if (!validateSupplierLink(form)) return;
             activeLookup?.abort();
             const controller = new AbortController();
             activeLookup = controller;
@@ -304,4 +394,174 @@
             }
         });
     }
+
+    function initializeVariantPicker(form, createRow, updateRows, renderPreview) {
+        const picker = form.querySelector('[data-ae-variant-picker]');
+        if (!picker) return;
+
+        const texts = JSON.parse(form.dataset.variantTexts);
+        const supplier = form.elements.supplier_url;
+        const fetchButton = form.querySelector('[data-ae-fetch-variants]');
+        const status = form.querySelector('[data-ae-variant-status]');
+        const options = picker.querySelector('[data-ae-variant-options]');
+        const selectAll = picker.querySelector('[data-ae-select-all-variants]');
+        const add = picker.querySelector('[data-ae-add-variants]');
+        const selectionCount = picker.querySelector('[data-ae-variant-count]');
+        const actionStatus = picker.querySelector('[data-ae-variant-action-status]');
+        let variants = [];
+        let productId = '';
+        let productImage = null;
+        let activeRequest;
+
+        function selected() {
+            return Array.from(options.querySelectorAll('input:checked:not(:disabled)'), input => variants[Number(input.value)]);
+        }
+
+        function updateButtons() {
+            const count = selected().length;
+            const selectableCount = options.querySelectorAll('input:not(:disabled)').length;
+            selectAll.disabled = selectableCount === 0;
+            selectAll.checked = selectableCount > 0 && count === selectableCount;
+            selectAll.indeterminate = count > 0 && count < selectableCount;
+            add.disabled = !count;
+            selectionCount.textContent = texts.selected_count.replace(':count', count);
+        }
+
+        function showActionStatus(message = '', warning = false) {
+            actionStatus.textContent = message;
+            actionStatus.classList.toggle('is-warning', warning);
+        }
+
+        function renderVariants(items) {
+            options.replaceChildren(...items.map((variant, index) => {
+                const row = document.createElement('tr');
+                const checkbox = document.createElement('input');
+                const label = variant.label || variant.sku_id || texts.missing_id;
+                checkbox.type = 'checkbox';
+                checkbox.value = String(index);
+                checkbox.disabled = !variant.sku_id;
+                checkbox.setAttribute('aria-label', texts.select.replace(':name', () => label));
+                row.insertCell().append(checkbox);
+                renderVariantImage(row.insertCell(), variant.image_url, productImage, texts);
+                row.insertCell().textContent = variant.label;
+                row.insertCell().textContent = variant.sku_id || texts.missing_id;
+                row.insertCell().textContent = variant.price ?? texts.blank;
+                row.insertCell().textContent = variant.currency || texts.blank;
+                return row;
+            }));
+            picker.hidden = items.length === 0;
+            updateButtons();
+        }
+
+        function reset() {
+            variants = [];
+            productId = '';
+            productImage = null;
+            renderVariants([]);
+            showActionStatus();
+        }
+
+        function fillVariant(row, variant) {
+            row.querySelector('[data-ae-supplier-sku]').value = variant.sku_id;
+            const attribute = row.querySelector('[data-ae-supplier-attr]');
+            if (!attribute.value) attribute.value = variant.sku_attr;
+            row.querySelector('[data-ae-variant-product]').value = productId;
+            const details = {
+                supplier_price: variant.price,
+                supplier_currency: variant.currency,
+                supplier_image_url: variant.image_url,
+                supplier_product_image_url: productImage,
+            };
+            row.querySelectorAll('[data-ae-sku-detail]').forEach(input => {
+                input.value = details[input.dataset.aeSkuDetail] ?? '';
+            });
+        }
+
+        supplier.addEventListener('input', function () {
+            activeRequest?.abort();
+            reset();
+            status.textContent = '';
+            fetchButton.disabled = false;
+        });
+
+        fetchButton.addEventListener('click', async function () {
+            if (!validateSupplierLink(form)) return;
+            activeRequest?.abort();
+            const request = new AbortController();
+            activeRequest = request;
+            reset();
+            fetchButton.disabled = true;
+            status.textContent = texts.loading;
+            const url = new URL(form.dataset.variantsUrl, location.href);
+            url.searchParams.set('supplier_url', supplier.value.trim());
+
+            try {
+                const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: request.signal });
+                const data = await response.json();
+                if (request.signal.aborted) return;
+                if (!response.ok) {
+                    status.textContent = data.errors?.supplier_url?.[0] || texts.unavailable;
+                    return;
+                }
+                productId = data.product_id;
+                productImage = data.product_image_url;
+                variants = data.variants;
+                renderVariants(variants);
+                status.textContent = variants.length ? texts.loaded.replace(':count', variants.length) : texts.empty;
+            } catch (_) {
+                if (!request.signal.aborted) status.textContent = texts.unavailable;
+            } finally {
+                if (activeRequest === request) {
+                    activeRequest = null;
+                    fetchButton.disabled = false;
+                }
+            }
+        });
+
+        options.addEventListener('change', function () {
+            showActionStatus();
+            updateButtons();
+        });
+        selectAll.addEventListener('change', function () {
+            options.querySelectorAll('input:not(:disabled)').forEach(input => { input.checked = selectAll.checked; });
+            showActionStatus();
+            updateButtons();
+        });
+        add.addEventListener('click', function () {
+            const wanted = new Map(selected().map(variant => [variant.sku_id, variant]));
+            const targetRows = Array.from(form.querySelectorAll('[data-ae-row]'));
+            const skuOf = row => row.querySelector('[data-ae-supplier-sku]').value.trim();
+            const refresh = targetRows.filter(row => wanted.has(skuOf(row)));
+            const entered = new Set(refresh.map(skuOf));
+            const pending = Array.from(wanted.values()).filter(variant => !entered.has(variant.sku_id));
+            const blankRows = targetRows.filter(row => !row.querySelector('[data-ae-supplier-sku]').value.trim()
+                && !row.querySelector('[data-ae-supplier-attr]').value.trim()
+                && row.querySelector('[data-ae-part="pinyin"]')?.value === ''
+                && row.querySelector('[data-ae-part="attribute"]')?.value === ''
+                && row.querySelector('select').value === '1');
+            const available = Math.max(0, 50 - targetRows.length + blankRows.length);
+            if (pending.length > available) {
+                showActionStatus(texts.batch_limit.replace(':count', pending.length).replace(':available', available), true);
+                return;
+            }
+            refresh.forEach(row => fillVariant(row, wanted.get(skuOf(row))));
+            for (const variant of pending) {
+                const row = blankRows.shift() || createRow();
+                const attribute = row.querySelector('[data-ae-part="attribute"]');
+                const description = variant.label.replace(/[^\p{L}\p{N}._*\-]+/gu, '-').replace(/^[^\p{L}\p{N}]+/u, '');
+                attribute.value = Array.from(description).slice(0, attribute.maxLength).join('').replace(/-+$/, '');
+                fillVariant(row, variant);
+                renderPreview(row);
+            }
+            if (refresh.length && pending.length) {
+                showActionStatus(texts.added_and_refreshed.replace(':added', pending.length).replace(':refreshed', refresh.length));
+            } else {
+                showActionStatus(pending.length ? texts.added.replace(':count', pending.length) : texts.refreshed.replace(':count', refresh.length));
+            }
+            options.querySelectorAll('input:checked').forEach(input => { input.checked = false; });
+            updateRows();
+            updateButtons();
+        });
+    }
+
 })();

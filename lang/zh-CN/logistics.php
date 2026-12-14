@@ -1,6 +1,17 @@
 <?php
 
 return [
+    'address_sync' => [
+        'description' => '按 ERP 订单 ID 同步一笔 Shopify 订单的收货地址',
+        'order_missing' => '未找到 ERP 订单，请填写 logistics_orders.id。',
+        'source_invalid' => '本地订单快照、来源店铺或 Shopify 订单 ID 无法核对。',
+        'fetch_failed' => 'Shopify 地址查询失败，请核对来源店铺授权和收货地址访问权限。',
+        'address_unavailable' => 'Shopify 未返回对应订单的街道门牌，本地地址未写入。',
+        'concurrent_change' => '查询期间本地来源订单或地址已更新，请重新执行。',
+        'saved' => 'ERP 订单 :id 的收货地址已保存。',
+        'present' => '已取得',
+        'empty' => '为空',
+    ],
     'shopify_store_alerts' => [
         'not_registered' => '未登记 :count',
         'abnormal' => '异常 :count',
@@ -55,6 +66,7 @@ return [
         'no_data' => '暂无数据',
         'not_available' => '—',
         'copy_customer_email' => '复制客户邮箱',
+        'handling_progress' => '处理进度',
         'copied' => '已复制',
         'copy_failed' => '复制失败，请手动复制',
     ],
@@ -201,6 +213,13 @@ return [
         'menu' => 'Shopify 店铺列表',
     ],
     'orders' => [
+        'order_lines_incomplete' => 'Shopify 订单商品行未读取完整，请重试同步。',
+        'procurement_channels' => [
+            'label' => '采购渠道：',
+            'aliexpress' => '速卖通',
+            'tongtu' => '通途',
+            'not_applicable' => '不适用',
+        ],
         'manual' => [
             'title' => '新增订单', 'save' => '保存订单', 'cancel' => '取消',
             'intro' => '补录 Shopify 已存在的真实已付款订单，无需安装应用或配置 Token。保存后按现有规则参与统计、商品匹配、支付关联和物流查询。',
@@ -391,6 +410,8 @@ return [
         ],
         'sale_product_detail_labels' => [
             'product_code' => 'PCL：',
+            'aliexpress_product_id' => '速卖通商品 ID：',
+            'aliexpress_unmatched' => '未匹配速卖通商品',
             'shopify_sku' => '原始 SKU：',
             'tongtu_sku' => '通途 SKU：',
             'unmatched' => '未匹配',
@@ -532,6 +553,7 @@ return [
             'product' => '产品信息',
             'sku' => 'SKU',
             'product_code' => '产品编号（PCL）',
+            'product_identifier' => '产品编号',
             'variant_count' => '规格数',
             'tongtu_sku' => '通途规格 SKU',
             'shopify_sku' => 'Shopify SKU',
@@ -614,6 +636,10 @@ return [
             'variant_details_placeholder' => '规格 SKU、Shopify SKU、配货名称或店铺',
             'pending_tongtu_match' => '待匹配通途',
             'shopify_sku_prefix' => 'Shopify SKU：',
+            'aliexpress_product_prefix' => '速卖通商品 ID：',
+            'aliexpress_matched' => '已匹配速卖通商品',
+            'aliexpress_variants' => 'SKU 销量',
+            'aliexpress_variant_search' => 'Shopify SKU、商品名称或店铺',
             'variant_count_pending' => '完成通途匹配后显示',
             'store_performance' => '店铺表现',
             'sales_trend' => '销售趋势',

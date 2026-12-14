@@ -38,7 +38,7 @@
 @endphp
 
 @push('styles')
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics.css?v=20261104-1">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics.css?v=20261214-2">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics-order-detail.css?v=20261018-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261123-19">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/shopify-orders-list.css?v=8">
@@ -240,13 +240,19 @@
                             $collectionAccountEmail = $collectionAccountEmailMatched
                                 ? $order->collection_account_email
                                 : __('logistics.orders.payment_identifiers.unmatched');
-                            $saleProductDetails = $order->items->map(function ($item) use ($display, $weight, $isNonRunnableProduct): array {
-                                $hasTongtuName = filled($item->tongtu_product_name);
+                            $usesAliExpress = $order->usesAliExpressProcurement();
+                            $tongtuNotApplicable = __('logistics.orders.procurement_channels.not_applicable');
+                            $saleProductDetails = $order->items->map(function ($item) use ($display, $weight, $isNonRunnableProduct, $usesAliExpress, $tongtuNotApplicable): array {
+                                $sourceSku = $item->shopify_source_sku ?? $item->shopify_sku;
+                                $isAliExpressItem = $usesAliExpress && (filled($item->aliexpress_product_id)
+                                    || \App\Models\AliExpressSelectionSku::hasPrefix((string) $sourceSku));
+                                $hasTongtuName = !$isAliExpressItem && filled($item->tongtu_product_name);
 
                                 return [
-                                    'product_code' => $display($item->tongtu_product_code),
-                                    'shopify_sku' => $display($item->shopify_sku),
-                                    'tongtu_sku' => $display($item->tongtu_sku),
+                                    'is_aliexpress' => $isAliExpressItem,
+                                    'product_code' => $isAliExpressItem ? $display($item->aliexpress_product_id) : ($usesAliExpress ? $tongtuNotApplicable : $display($item->tongtu_product_code)),
+                                    'shopify_sku' => $display($isAliExpressItem ? $sourceSku : $item->shopify_sku),
+                                    'tongtu_sku' => $usesAliExpress ? $tongtuNotApplicable : $display($item->tongtu_sku),
                                     'name' => $display($hasTongtuName ? $item->tongtu_product_name : $item->product_title),
                                     'name_label' => $hasTongtuName ? 'name' : 'shopify_product',
                                     'quantity' => $display($item->quantity),
@@ -264,6 +270,7 @@
                                 $saleProductDetailCount = max(count($productCodeLines), count($skuLines), count($productNameLines), count($quantityLines), count($weightLines));
                                 for ($detailIndex = 0; $detailIndex < $saleProductDetailCount; $detailIndex++) {
                                     $saleProductDetails[] = [
+                                        'is_aliexpress' => false,
                                         'product_code' => $productCodeLines[$detailIndex] ?? '—',
                                         'shopify_sku' => '—',
                                         'tongtu_sku' => $skuLines[$detailIndex] ?? '—',
@@ -282,10 +289,64 @@
                             data-logistics-status="{{ trim((string) $order->logistics_status) }}"
                             data-tracking-status="{{ trim((string) $order->tracking_sync_status) }}">
                             <td class="logistics-sticky-left"><input class="logistics-order-check" type="checkbox" value="{{ $order->id }}" aria-label="{{ __('logistics.orders.list.check_order', ['id' => $order->id]) }}"></td>
-                            <td>{{ $order->id }}</td><td class="logistics-order-identifiers"><div class="logistics-order-identifier-line"><span class="logistics-order-identifier-label">{{ __('logistics.orders.identifiers.shopify_order_number') }}</span><span class="logistics-order-identifier-value">#{{ $display($order->shopify_order_number) }}</span></div><div class="logistics-order-identifier-line"><span class="logistics-order-identifier-label">{{ __('logistics.orders.identifiers.shopify_order_id') }}</span><span class="logistics-order-identifier-value">{{ $display($order->shopify_order_id) }}</span></div><div class="logistics-order-identifier-line"><span class="logistics-order-identifier-label">{{ __('logistics.orders.identifiers.tongtu_order_number') }}</span><span class="logistics-order-identifier-value">{{ $display($order->tongtu_order_number) }}</span></div></td>
+                            <td>{{ $order->id }}</td>
+                            <td class="logistics-order-identifiers">
+                                <dl class="logistics-shopify-order-identifiers">
+                                    <dt class="logistics-order-identifier-label">{{ __('logistics.orders.identifiers.shopify_order_number') }}</dt>
+                                    <dd class="logistics-order-identifier-value">#{{ $display($order->shopify_order_number) }}</dd>
+                                    <dt class="logistics-order-identifier-label">{{ __('logistics.orders.identifiers.shopify_order_id') }}</dt>
+                                    <dd class="logistics-order-identifier-value" title="{{ $display($order->shopify_order_id) }}">{{ $display($order->shopify_order_id) }}</dd>
+                                    <dt class="logistics-order-identifier-label">{{ __('logistics.orders.procurement_channels.label') }}</dt>
+                                    <dd class="logistics-order-identifier-value logistics-order-procurement-channel">{{ __('logistics.orders.procurement_channels.'.($usesAliExpress ? 'aliexpress' : 'tongtu')) }}</dd>
+                                    <dt class="logistics-order-identifier-label">{{ __('logistics.orders.identifiers.tongtu_order_number') }}</dt>
+                                    <dd class="logistics-order-identifier-value">{{ $usesAliExpress ? $tongtuNotApplicable : $display($order->tongtu_order_number) }}</dd>
+                                </dl>
+                            </td>
                             <td class="logistics-store-information"><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.orders.store_identifiers.store_name') }}</span><span class="logistics-store-information-value">{{ $display($order->store_name) }}</span></div><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.common.store_domain') }}</span><span class="logistics-store-information-value">{{ $historicalDomains[$order->getKey()] ?? __('logistics.common.historical_domain_unknown') }}</span></div><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.orders.store_identifiers.login_address') }}</span><span class="logistics-store-information-value">{{ $display($order->source_shop_domain) }}</span></div><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.orders.list.owner') }}</span><span class="logistics-store-information-value">{{ $display($order->assigned_owner_name ?: __('logistics.orders.list.owner_unassigned')) }}</span></div><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.orders.list.operator') }}</span><span class="logistics-store-information-value">{{ $display($order->operator_name) }}</span></div><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.orders.store_identifiers.group_names') }}</span><span class="logistics-store-information-value">{{ $display($order->group_names) }}</span></div></td>
                             <td class="logistics-subscription-information"><div class="logistics-subscription-information-line"><span class="logistics-subscription-information-label">{{ __('logistics.orders.subscription_identifiers.add_on') }}</span><span class="logistics-subscription-information-value {{ $hasAddOn ? 'is-positive' : 'is-negative' }}">{{ $hasAddOn ? __('logistics.orders.subscription_identifiers.added') : __('logistics.orders.subscription_identifiers.not_added') }}</span></div><div class="logistics-subscription-information-line"><span class="logistics-subscription-information-label">{{ __('logistics.orders.subscription_identifiers.subscription_type') }}</span><span class="logistics-subscription-information-value {{ $hasSubscription ? 'is-subscription' : 'is-negative' }}">{{ $display($order->subscription_type) }}</span></div><div class="logistics-subscription-information-line"><span class="logistics-subscription-information-label">{{ __('logistics.orders.subscription_identifiers.subscription_status') }}</span><span class="logistics-subscription-information-value {{ $subscriptionStatusTone }}">{{ $display($order->subscription_status) }}</span></div></td><td>{{ $display($order->subscription_origin_order_id) }}</td>
-                            <td class="logistics-sale-product-details">@foreach($saleProductDetails as $saleProductDetail)<div class="logistics-sale-product-detail-item"><div class="logistics-sale-product-detail-code {{ $saleProductDetail['product_code'] === '—' ? 'is-empty' : '' }}"><b>{{ __('logistics.orders.sale_product_detail_labels.product_code') }}</b><span title="{{ $saleProductDetail['product_code'] === '—' ? __('logistics.orders.sale_product_detail_labels.unmatched') : $saleProductDetail['product_code'] }}">{{ $saleProductDetail['product_code'] === '—' ? __('logistics.orders.sale_product_detail_labels.unmatched') : $saleProductDetail['product_code'] }}</span></div><div class="logistics-sale-product-detail-skus"><span class="logistics-sale-product-detail-sku is-original"><b>{{ __('logistics.orders.sale_product_detail_labels.shopify_sku') }}</b><span title="{{ $saleProductDetail['shopify_sku'] }}">{{ $saleProductDetail['shopify_sku'] }}</span></span><span class="logistics-sale-product-detail-sku {{ $saleProductDetail['tongtu_sku'] === '—' ? 'is-empty' : 'is-matched' }}"><b>{{ __('logistics.orders.sale_product_detail_labels.tongtu_sku') }}</b><span title="{{ $saleProductDetail['tongtu_sku'] === '—' ? __('logistics.orders.sale_product_detail_labels.unmatched') : $saleProductDetail['tongtu_sku'] }}">{{ $saleProductDetail['tongtu_sku'] === '—' ? __('logistics.orders.sale_product_detail_labels.unmatched') : $saleProductDetail['tongtu_sku'] }}</span></span></div><div class="logistics-sale-product-detail-metrics"><span><b>{{ __('logistics.orders.sale_product_detail_labels.quantity') }}</b>{{ $saleProductDetail['quantity'] }}</span><span><b>{{ __('logistics.orders.sale_product_detail_labels.goods_weight') }}</b>{{ $saleProductDetail['goods_weight'] }}</span><span><b>{{ __('logistics.orders.sale_product_detail_labels.package_weight') }}</b>{{ $saleProductDetail['package_weight'] }}</span></div><div class="logistics-sale-product-detail-name"><b>{{ __('logistics.orders.sale_product_detail_labels.'.$saleProductDetail['name_label']) }}</b><span title="{{ $saleProductDetail['name'] }}">{{ $saleProductDetail['name'] }}</span></div></div>@endforeach</td>
+                            <td class="logistics-sale-product-details">
+                                @foreach ($saleProductDetails as $saleProductDetail)
+                                    @php
+                                        $isAliExpressItem = $saleProductDetail['is_aliexpress'];
+                                        $codeMissing = $saleProductDetail['product_code'] === '—';
+                                        $codeLabel = $isAliExpressItem ? 'aliexpress_product_id' : 'product_code';
+                                        $productCode = $codeMissing
+                                            ? __('logistics.orders.sale_product_detail_labels.'.($isAliExpressItem ? 'aliexpress_unmatched' : 'unmatched'))
+                                            : $saleProductDetail['product_code'];
+                                        $tongtuSkuMissing = $saleProductDetail['tongtu_sku'] === '—';
+                                        $tongtuSku = $tongtuSkuMissing ? __('logistics.orders.sale_product_detail_labels.unmatched') : $saleProductDetail['tongtu_sku'];
+                                    @endphp
+                                    <div class="logistics-sale-product-detail-item {{ $isAliExpressItem ? 'is-aliexpress' : '' }}">
+                                        <div class="logistics-sale-product-detail-code {{ $codeMissing ? 'is-empty' : '' }}">
+                                            <b>{{ __('logistics.orders.sale_product_detail_labels.'.$codeLabel) }}</b>
+                                            <span title="{{ $productCode }}">{{ $productCode }}</span>
+                                        </div>
+                                        <div class="logistics-sale-product-detail-skus">
+                                            <span class="logistics-sale-product-detail-sku is-original">
+                                                <b>{{ __('logistics.orders.sale_product_detail_labels.shopify_sku') }}</b>
+                                                <span title="{{ $saleProductDetail['shopify_sku'] }}">{{ $saleProductDetail['shopify_sku'] }}</span>
+                                            </span>
+                                            @unless ($isAliExpressItem)
+                                                <span class="logistics-sale-product-detail-sku {{ $tongtuSkuMissing ? 'is-empty' : 'is-matched' }}">
+                                                    <b>{{ __('logistics.orders.sale_product_detail_labels.tongtu_sku') }}</b>
+                                                    <span title="{{ $tongtuSku }}">{{ $tongtuSku }}</span>
+                                                </span>
+                                            @endunless
+                                        </div>
+                                        <div class="logistics-sale-product-detail-metrics">
+                                            <span><b>{{ __('logistics.orders.sale_product_detail_labels.quantity') }}</b>{{ $saleProductDetail['quantity'] }}</span>
+                                            @unless ($isAliExpressItem)
+                                                <span><b>{{ __('logistics.orders.sale_product_detail_labels.goods_weight') }}</b>{{ $saleProductDetail['goods_weight'] }}</span>
+                                                <span><b>{{ __('logistics.orders.sale_product_detail_labels.package_weight') }}</b>{{ $saleProductDetail['package_weight'] }}</span>
+                                            @endunless
+                                        </div>
+                                        <div class="logistics-sale-product-detail-name">
+                                            <b>{{ __('logistics.orders.sale_product_detail_labels.'.$saleProductDetail['name_label']) }}</b>
+                                            <span title="{{ $saleProductDetail['name'] }}">{{ $saleProductDetail['name'] }}</span>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </td>
                             <td class="logistics-payment-information">
                                 <div class="logistics-payment-information-line"><span class="logistics-payment-information-label">{{ __('logistics.orders.payment_identifiers.status') }}</span><span class="logistics-payment-information-value {{ $order->payment_status === '已付款' ? 'is-paid' : 'is-pending' }}">{{ $display($order->payment_status) }}</span></div>
                                 <div class="logistics-payment-information-line"><span class="logistics-payment-information-label">{{ __('logistics.orders.payment_identifiers.method') }}</span><span class="logistics-payment-information-value">{{ $display($order->payment_method) }}@if (isset($paymentTypeLabels[$order->payment_type])) ({{ $paymentTypeLabels[$order->payment_type] }})@endif</span></div>

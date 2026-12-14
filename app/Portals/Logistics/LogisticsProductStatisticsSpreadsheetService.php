@@ -19,7 +19,7 @@ class LogisticsProductStatisticsSpreadsheetService
     {
         return [
             [__('logistics.product_statistics.headers.product'), 'name', self::TYPE_TEXT, 30],
-            [__('logistics.product_statistics.headers.product_code'), 'product_code', self::TYPE_TEXT, 28],
+            [__('logistics.product_statistics.headers.product_identifier'), 'product_code', self::TYPE_TEXT, 28],
             [__('logistics.product_statistics.headers.stores'), 'stores', self::TYPE_TEXT, 24],
             [__('logistics.product_statistics.headers.sales'), 'sales', self::TYPE_TEXT, 15],
             [__('logistics.product_statistics.headers.revenue'), 'revenue', self::TYPE_MONEY, 18],

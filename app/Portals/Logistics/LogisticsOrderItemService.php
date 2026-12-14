@@ -2,6 +2,7 @@
 
 namespace App\Portals\Logistics;
 
+use App\Models\AliExpressSelectionSku;
 use App\Models\LogisticsOrder;
 use App\Models\LogisticsOrderItem;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,7 @@ class LogisticsOrderItemService
      *
      * @param array<string, mixed> $payload
      */
-    public function syncFromShopifyPayload(LogisticsOrder $order, array $payload): void
+    public function syncFromShopifyPayload(LogisticsOrder $order, array $payload, bool $snapshotAliExpressProducts = false): void
     {
         $nodes = $payload['lineItems']['nodes'] ?? [];
         if (!is_array($nodes) || $nodes === []) {
@@ -45,6 +46,7 @@ class LogisticsOrderItemService
                 'variant_title' => $this->variantTitle($node),
                 'product_image_url' => $this->imageUrl($node),
                 'shopify_sku' => trim((string) ($node['sku'] ?? '')) ?: null,
+                'shopify_current_quantity' => max(0, (int) ($node['currentQuantity'] ?? $node['quantity'] ?? 0)),
                 'quantity' => $quantity,
                 'unit_price_usd' => $unitPrice,
                 'line_amount' => $lineAmount,
@@ -60,8 +62,10 @@ class LogisticsOrderItemService
 
         $revenues = $this->allocate($this->number($order->paid_amount_usd), $weights);
         $keys = array_column($rows, 'source_key');
+        $aliExpressProducts = $snapshotAliExpressProducts && $order->usesAliExpressProcurement()
+            ? $this->aliExpressProducts($rows) : [];
 
-        DB::connection($order->getConnectionName())->transaction(function () use ($order, $rows, $keys, $revenues): void {
+        DB::connection($order->getConnectionName())->transaction(function () use ($order, $rows, $keys, $revenues, $aliExpressProducts): void {
             foreach ($rows as $index => $row) {
                 $item = LogisticsOrderItem::query()->firstOrNew([
                     'logistics_order_id' => $order->getKey(),
@@ -83,6 +87,13 @@ class LogisticsOrderItemService
                 // value on every re-sync; Shopify is only the SKU source for new lines.
                 if (! $item->exists) {
                     $changes['shopify_sku'] = $row['shopify_sku'];
+                    if ($row['shopify_current_quantity'] > 0 && isset($aliExpressProducts[$row['shopify_sku']])) {
+                        $changes['aliexpress_product_id'] = $aliExpressProducts[$row['shopify_sku']];
+                    }
+                }
+                if ($order->usesAliExpressProcurement()) {
+                    $changes['shopify_source_sku'] = mb_strlen((string) $row['shopify_sku']) <= 255 ? $row['shopify_sku'] : null;
+                    $changes['shopify_current_quantity'] = $row['shopify_current_quantity'];
                 }
 
                 $item->fill($changes);
@@ -94,6 +105,25 @@ class LogisticsOrderItemService
                 ->whereNotIn('source_key', $keys)
                 ->delete();
         });
+    }
+
+    /** @return array<string, string> */
+    private function aliExpressProducts(array $lines): array
+    {
+        $keys = collect($lines)
+            ->filter(fn (array $line): bool => $line['shopify_current_quantity'] > 0 && AliExpressSelectionSku::hasPrefix((string) $line['shopify_sku']))
+            ->pluck('shopify_sku')->unique()
+            ->map(fn (string $sku): string => AliExpressSelectionSku::keyFor($sku));
+        if ($keys->isEmpty()) {
+            return [];
+        }
+
+        return AliExpressSelectionSku::query()
+            ->join('aliexpress_selection_products as products', 'products.id', '=', 'aliexpress_selection_skus.product_id')
+            ->whereIn('aliexpress_selection_skus.sku_key', $keys)
+            ->where('aliexpress_selection_skus.is_enabled', true)
+            ->pluck('products.supplier_product_id', 'aliexpress_selection_skus.sku')
+            ->all();
     }
 
     /** Build item rows from already persisted Shopify payloads, without calling external APIs. */

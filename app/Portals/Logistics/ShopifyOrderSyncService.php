@@ -3,6 +3,7 @@
 namespace App\Portals\Logistics;
 
 use App\Models\AdminUser;
+use App\Models\AliExpressSelectionSku;
 use App\Models\AssistantDomainStore;
 use App\Models\LogisticsOrder;
 use App\Models\LogisticsShopifyConnection;
@@ -19,6 +20,19 @@ use RuntimeException;
 
 class ShopifyOrderSyncService
 {
+    private const ORDER_LINE_FRAGMENT = <<<'GRAPHQL'
+fragment OrderSyncLine on LineItem {
+  id sku quantity currentQuantity title
+  discountedUnitPriceSet { shopMoney { amount currencyCode } }
+  originalUnitPriceSet { shopMoney { amount currencyCode } }
+  variant {
+    id title image { url }
+    product { id title featuredImage { url } }
+  }
+  sellingPlan { name }
+}
+GRAPHQL;
+
     public function __construct(
         private readonly LogisticsOrderItemService $items,
         private readonly TongtuSkuMappingService $skuMappings,
@@ -88,6 +102,53 @@ class ShopifyOrderSyncService
         $connection = $this->ensureAccessToken($connection, $store, $actor, $forceTokenRefresh);
 
         return $this->graphql($connection, $query, $variables);
+    }
+
+    /** @return array<string, mixed> */
+    public function refreshShippingAddress(LogisticsOrder $order): array
+    {
+        $store = $order->store;
+        $orderId = preg_replace('#^gid://shopify/Order/#', '', (string) $order->shopify_order_id);
+        $domain = $this->normaliseDomain((string) $order->source_shop_domain);
+        $payload = json_decode((string) $order->shopify_payload, true, flags: JSON_BIGINT_AS_STRING);
+        if (!$store || !ctype_digit($orderId) || !$domain || $this->shopDomain($store) !== $domain || !is_array($payload)) {
+            throw new RuntimeException(__('logistics.address_sync.source_invalid'));
+        }
+        $previousAddress = $payload['shippingAddress'] ?? null;
+        $gid = 'gid://shopify/Order/'.$orderId;
+
+        try {
+            $response = $this->graphqlForStore($store, null, <<<'GRAPHQL'
+                query ShippingAddress($id: ID!) {
+                  order(id: $id) {
+                    id
+                    shippingAddress { name phone country countryCodeV2 province city address1 address2 zip }
+                  }
+                }
+                GRAPHQL, ['id' => $gid]);
+        } catch (RuntimeException $exception) {
+            throw new RuntimeException(__('logistics.address_sync.fetch_failed'), previous: $exception);
+        }
+        $address = data_get($response, 'data.order.shippingAddress');
+        if (data_get($response, 'data.order.id') !== $gid || !is_array($address) || blank($address['address1'] ?? null)) {
+            throw new RuntimeException(__('logistics.address_sync.address_unavailable'));
+        }
+
+        $order->getConnection()->transaction(function () use ($order, $previousAddress, $address): void {
+            $current = $order->newQuery()->whereKey($order->getKey())->lockForUpdate()->first();
+            $payload = json_decode((string) $current?->shopify_payload, true, flags: JSON_BIGINT_AS_STRING);
+            if (!$current || $current->shopify_order_id !== $order->shopify_order_id || $current->source_shop_domain !== $order->source_shop_domain
+                || $current->assistant_domain_store_id !== $order->assistant_domain_store_id || !is_array($payload)
+                || ($payload['shippingAddress'] ?? null) !== $previousAddress) {
+                throw new RuntimeException(__('logistics.address_sync.concurrent_change'));
+            }
+            $payload['shippingAddress'] = $address;
+            $current->newQuery()->whereKey($current->getKey())->toBase()->update([
+                'shopify_payload' => json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+        });
+
+        return $address;
     }
 
     public function syncWebhookOrder(LogisticsShopifyConnection $connection, array $webhookPayload, ?string $topic): ?LogisticsOrder
@@ -419,7 +480,14 @@ GRAPHQL);
         $isNew = !$current;
         $current ??= new LogisticsOrder();
 
+        $payload = $this->withCompleteOrderLines($payload, $shopifyOrderId, $connection);
         $lineItems = is_array($payload['lineItems']['nodes'] ?? null) ? $payload['lineItems']['nodes'] : [];
+        if ($isNew) {
+            $hasAliExpressProduct = collect($lineItems)->contains(fn (array $item): bool =>
+                (int) ($item['currentQuantity'] ?? $item['quantity'] ?? 0) > 0
+                && AliExpressSelectionSku::hasPrefix((string) ($item['sku'] ?? '')));
+            $current->procurement_channel = $hasAliExpressProduct ? LogisticsOrder::PROCUREMENT_ALIEXPRESS : LogisticsOrder::PROCUREMENT_TONGTU;
+        }
         $shopifyTags = $this->normalisedTags($payload['tags'] ?? []);
         $skuRows = array_map(static fn (array $item): string => trim((string) ($item['sku'] ?? '')), $lineItems);
         $itemCount = count($lineItems);
@@ -434,7 +502,7 @@ GRAPHQL);
         $isAssigned = $store instanceof AssistantDomainStore;
         $tongtuOrderNumber = filled($current->tongtu_order_number)
             ? $current->tongtu_order_number
-            : ($isAssigned ? $store->makeTongtuOrderNumber($orderNumber) : null);
+            : ($isAssigned && !$current->usesAliExpressProcurement() ? $store->makeTongtuOrderNumber($orderNumber) : null);
 
         // Existing Shopify lines retain ERP-corrected SKUs. Therefore an incoming
         // blank SKU must not turn a manually repaired order back into an exception.
@@ -513,10 +581,17 @@ GRAPHQL);
         ]);
         $this->ownerTimeline->applySnapshotIfMissing($current, $store);
         $trackingNumberChanged = $current->isDirty('tracking_number');
-        $current->save();
-        $this->paymentReferences->syncFromAttributes($current, $attributes);
-        $this->paypalAssociations->reconcileOrder($current);
-        $this->items->syncFromShopifyPayload($current, $payload);
+        $persist = function () use ($current, $attributes, $payload, $isNew): void {
+            $current->save();
+            $this->paymentReferences->syncFromAttributes($current, $attributes);
+            $this->paypalAssociations->reconcileOrder($current);
+            $this->items->syncFromShopifyPayload($current, $payload, snapshotAliExpressProducts: $isNew);
+        };
+        if ($isNew && $current->usesAliExpressProcurement()) {
+            $current->getConnection()->transaction($persist);
+        } else {
+            $persist();
+        }
         $this->skuMappings->scheduleForOrder($current);
         if ($isNew || $trackingNumberChanged) {
             $this->tracking->scheduleForOrder($current);
@@ -549,6 +624,38 @@ GRAPHQL);
                 ->where('shopify_order_id', $shopifyOrderId)
                 ->first()
             : null;
+    }
+
+    private function withCompleteOrderLines(array $payload, string $orderId, ?LogisticsShopifyConnection $connection): array
+    {
+        $query = <<<'GRAPHQL'
+query OrderLineItems($id: ID!, $after: String!) {
+  order(id: $id) {
+    lineItems(first: 250, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes { ...OrderSyncLine }
+    }
+  }
+}
+GRAPHQL;
+        $gid = Str::startsWith($orderId, 'gid://') ? $orderId : 'gid://shopify/Order/'.$orderId;
+        $seenCursors = [];
+        while (($payload['lineItems']['pageInfo']['hasNextPage'] ?? false) === true) {
+            $cursor = $payload['lineItems']['pageInfo']['endCursor'] ?? null;
+            if (!$connection || !is_string($cursor) || $cursor === '' || isset($seenCursors[$cursor])) {
+                throw new RuntimeException(__('logistics.orders.order_lines_incomplete'));
+            }
+            $seenCursors[$cursor] = true;
+            $body = $this->graphql($connection, $query."\n".self::ORDER_LINE_FRAGMENT, ['id' => $gid, 'after' => $cursor]);
+            $page = Arr::get($body, 'data.order.lineItems');
+            if (!is_array($page['nodes'] ?? null) || !is_bool($page['pageInfo']['hasNextPage'] ?? null)) {
+                throw new RuntimeException(__('logistics.orders.order_lines_incomplete'));
+            }
+            $payload['lineItems']['nodes'] = array_merge($payload['lineItems']['nodes'], $page['nodes']);
+            $payload['lineItems']['pageInfo'] = $page['pageInfo'];
+        }
+
+        return $payload;
     }
 
     private function dataStatus(bool $isAssigned, bool $missingSku): string
@@ -1103,6 +1210,7 @@ GRAPHQL);
             'name' => $payload['name'] ?? null,
             'createdAt' => $payload['created_at'] ?? null,
             'processedAt' => $payload['processed_at'] ?? null,
+            'cancelledAt' => $payload['cancelled_at'] ?? null,
             'displayFinancialStatus' => $payload['financial_status'] ?? null,
             'displayFulfillmentStatus' => $payload['fulfillment_status'] ?? null,
             'tags' => is_array($payload['tags'] ?? null)
@@ -1124,8 +1232,12 @@ GRAPHQL);
                 'name' => Arr::get($payload, 'shipping_address.name'),
                 'phone' => Arr::get($payload, 'shipping_address.phone'),
                 'country' => Arr::get($payload, 'shipping_address.country'),
+                'countryCodeV2' => Arr::get($payload, 'shipping_address.country_code'),
                 'province' => Arr::get($payload, 'shipping_address.province'),
                 'city' => Arr::get($payload, 'shipping_address.city'),
+                'address1' => Arr::get($payload, 'shipping_address.address1'),
+                'address2' => Arr::get($payload, 'shipping_address.address2'),
+                'zip' => Arr::get($payload, 'shipping_address.zip'),
             ],
             'customAttributes' => $attributes,
             'lineItems' => ['nodes' => array_map(static function (array $item, int $position) use ($money, $orderId): array {
@@ -1138,6 +1250,7 @@ GRAPHQL);
                     'id' => $lineItemId ? 'gid://shopify/LineItem/'.$lineItemId : 'webhook-'.$orderId.'-'.$position,
                     'sku' => $item['sku'] ?? null,
                     'quantity' => $item['quantity'] ?? null,
+                    'currentQuantity' => $item['current_quantity'] ?? $item['quantity'] ?? null,
                     'title' => $item['title'] ?? null,
                     'variantTitle' => $item['variant_title'] ?? null,
                     'discountedUnitPriceSet' => $money($item['price'] ?? null),
@@ -1240,28 +1353,20 @@ GRAPHQL);
 
     private function ordersQuery(): string
     {
-        return <<<'GRAPHQL'
+        $query = <<<'GRAPHQL'
 query Orders($after: String, $query: String!) {
   orders(first: 50, after: $after, query: $query, sortKey: UPDATED_AT) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id legacyResourceId name createdAt processedAt displayFinancialStatus displayFulfillmentStatus tags email phone
+      id legacyResourceId name createdAt processedAt cancelledAt displayFinancialStatus displayFulfillmentStatus tags email phone
       currentTotalPriceSet { shopMoney { amount currencyCode } }
       currentShippingPriceSet { shopMoney { amount currencyCode } }
       customer { id numberOfOrders firstName lastName email phone }
-      shippingAddress { name phone country province city }
+      shippingAddress { name phone country countryCodeV2 province city address1 address2 zip }
       customAttributes { key value }
       lineItems(first: 250) {
-        nodes {
-          id sku quantity title
-          discountedUnitPriceSet { shopMoney { amount currencyCode } }
-          originalUnitPriceSet { shopMoney { amount currencyCode } }
-          variant {
-            id title image { url }
-            product { id title featuredImage { url } }
-          }
-          sellingPlan { name }
-        }
+        pageInfo { hasNextPage endCursor }
+        nodes { ...OrderSyncLine }
       }
       transactions { id kind status gateway processedAt amountSet { shopMoney { amount currencyCode } } }
       refunds {
@@ -1276,30 +1381,24 @@ query Orders($after: String, $query: String!) {
   }
 }
 GRAPHQL;
+
+        return $query."\n".self::ORDER_LINE_FRAGMENT;
     }
 
     private function singleOrderQuery(): string
     {
-        return <<<'GRAPHQL'
+        $query = <<<'GRAPHQL'
 query Order($id: ID!) {
   order(id: $id) {
-    id legacyResourceId name createdAt processedAt displayFinancialStatus displayFulfillmentStatus tags email phone
+    id legacyResourceId name createdAt processedAt cancelledAt displayFinancialStatus displayFulfillmentStatus tags email phone
     currentTotalPriceSet { shopMoney { amount currencyCode } }
     currentShippingPriceSet { shopMoney { amount currencyCode } }
     customer { id numberOfOrders firstName lastName email phone }
-    shippingAddress { name phone country province city }
+    shippingAddress { name phone country countryCodeV2 province city address1 address2 zip }
     customAttributes { key value }
     lineItems(first: 250) {
-      nodes {
-        id sku quantity title
-        discountedUnitPriceSet { shopMoney { amount currencyCode } }
-        originalUnitPriceSet { shopMoney { amount currencyCode } }
-        variant {
-          id title image { url }
-          product { id title featuredImage { url } }
-        }
-        sellingPlan { name }
-      }
+      pageInfo { hasNextPage endCursor }
+      nodes { ...OrderSyncLine }
     }
     transactions { id kind status gateway processedAt amountSet { shopMoney { amount currencyCode } } }
     refunds {
@@ -1313,6 +1412,8 @@ query Order($id: ID!) {
   }
 }
 GRAPHQL;
+
+        return $query."\n".self::ORDER_LINE_FRAGMENT;
     }
 
     private function subscriptionHistoryQuery(): string

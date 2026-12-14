@@ -222,7 +222,7 @@ class ProductStatisticsController extends Controller
     {
         return [
             'detail_tab' => ['nullable', Rule::in([
-                'overview', 'paypal_orders', 'credit_card_orders', 'refunds', 'disputes', 'orders',
+                'overview', 'variants', 'paypal_orders', 'credit_card_orders', 'refunds', 'disputes', 'orders',
             ])],
             'detail_page' => ['nullable', 'integer', 'min:1'],
             'detail_per_page' => ['nullable', 'integer', Rule::in([5, 10, 20])],
@@ -245,6 +245,7 @@ class ProductStatisticsController extends Controller
     private function normaliseFilters(array $input): array
     {
         return [
+            'include_aliexpress_products' => true,
             'date_from' => trim((string) ($input['date_from'] ?? '')),
             'date_to' => trim((string) ($input['date_to'] ?? '')),
             'name' => trim((string) ($input['name'] ?? '')),
@@ -367,6 +368,7 @@ class ProductStatisticsController extends Controller
             'variantCount' => __('logistics.product_statistics.headers.variant_count'),
             'pendingTongtuMatch' => __('logistics.product_statistics.ui.pending_tongtu_match'),
             'shopifySkuPrefix' => __('logistics.product_statistics.ui.shopify_sku_prefix'),
+            'aliExpressProductPrefix' => __('logistics.product_statistics.ui.aliexpress_product_prefix'),
             'variantCountPending' => __('logistics.product_statistics.ui.variant_count_pending'),
             'tongtuSku' => __('logistics.product_statistics.headers.tongtu_sku'),
             'shopifySku' => __('logistics.product_statistics.headers.shopify_sku'),
@@ -404,7 +406,7 @@ class ProductStatisticsController extends Controller
             'detailFilterOutcome' => __('logistics.product_statistics.ui.detail_filter_outcome'),
             'detailFilterLogisticsStatus' => __('logistics.product_statistics.ui.detail_filter_logistics_status'),
             'detailFilterOrdersPlaceholder' => __('logistics.product_statistics.ui.detail_filter_orders_placeholder'),
-            'detailFilterVariantsPlaceholder' => __('logistics.product_statistics.ui.variant_details_placeholder'),
+            'detailFilterVariantsPlaceholder' => __('logistics.product_statistics.ui.aliexpress_variant_search'),
             'detailFilterRefundsPlaceholder' => __('logistics.product_statistics.ui.detail_filter_refunds_placeholder'),
             'detailFilterDisputesPlaceholder' => __('logistics.product_statistics.ui.detail_filter_disputes_placeholder'),
             'detailPageSummary' => __('logistics.product_statistics.ui.detail_page_summary'),

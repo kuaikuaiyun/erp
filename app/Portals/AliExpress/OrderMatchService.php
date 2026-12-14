@@ -36,9 +36,10 @@ class OrderMatchService
             $from = $previous->subMinutes(2)->max($enabledAt);
             $count = 0;
             LogisticsOrder::query()
-                ->select(['id', 'source_shop_domain', 'store_name', 'shopify_order_id', 'shopify_order_number', 'shopify_payload'])
+                ->select(['id', 'source_shop_domain', 'store_name', 'shopify_order_id', 'shopify_order_number', 'shopify_payload', 'procurement_channel'])
                 ->with('items:id,logistics_order_id,shopify_line_item_id,shopify_variant_id')
                 ->whereNotNull('shopify_payload')
+                ->whereNull('procurement_channel')
                 ->whereBetween('updated_at', [$from, $through])
                 ->chunkById(150, function (Collection $orders) use ($enabledAt, $through, &$count): void {
                     foreach ($orders as $order) {
@@ -55,22 +56,69 @@ class OrderMatchService
     private function matchOrder(LogisticsOrder $order, CarbonImmutable $enabledAt, CarbonImmutable $now): int
     {
         $payload = json_decode((string) $order->shopify_payload, true, flags: JSON_BIGINT_AS_STRING);
-        $lines = $payload['lineItems']['nodes'] ?? null;
         $createdAt = $this->sourceCreatedAt($payload['createdAt'] ?? null);
-        $domain = strtolower(trim((string) $order->source_shop_domain));
-        $orderId = $this->shopifyId($order->shopify_order_id, 'Order');
-        if (!is_array($lines) || !$createdAt || $createdAt->lt($enabledAt) || $domain === '' || !$orderId) {
+        if (!is_array($payload['lineItems']['nodes'] ?? null) || !$createdAt
+            || (!$order->usesAliExpressProcurement() && $createdAt->lt($enabledAt))) {
             return 0;
         }
 
+        $rows = $this->sourceRows($order, $payload, $createdAt, $now);
+        if ($rows === null) {
+            return 0;
+        }
+        if ($rows !== []) {
+            AliExpressProcurementItem::query()->upsert(array_values($rows), ['source_key'], [
+                'logistics_order_id', 'logistics_order_item_id', 'store_name', 'shopify_order_number', 'shopify_variant_id',
+                'sku', 'sku_key', 'product_title', 'quantity', 'source_issue', 'order_created_at', 'updated_at',
+            ]);
+        }
+
+        // Older snapshots lack pagination metadata and may only contain the first 250 lines.
+        if (($payload['lineItems']['pageInfo']['hasNextPage'] ?? count($payload['lineItems']['nodes']) >= 250) === false) {
+            AliExpressProcurementItem::query()
+                ->where('logistics_order_id', $order->id)
+                ->whereNotIn('source_key', array_keys($rows))
+                ->update(['source_issue' => 'line_changed']);
+        }
+
+        return count($rows);
+    }
+
+    public function sourceItem(LogisticsOrder $order, int $line): ?AliExpressProcurementItem
+    {
+        if (!$order->usesAliExpressProcurement()) {
+            return null;
+        }
+        $payload = json_decode((string) $order->shopify_payload, true, flags: JSON_BIGINT_AS_STRING);
+        $createdAt = $this->sourceCreatedAt($payload['createdAt'] ?? null);
+        if (!$createdAt || !is_array($payload['lineItems']['nodes'] ?? null)) {
+            return null;
+        }
+
+        foreach ($this->sourceRows($order, $payload, $createdAt, CarbonImmutable::now('UTC')) ?? [] as $row) {
+            if ((int) $row['logistics_order_item_id'] === $line) {
+                return (new AliExpressProcurementItem())->forceFill($row);
+            }
+        }
+
+        return null;
+    }
+
+    private function sourceRows(LogisticsOrder $order, array $payload, CarbonImmutable $createdAt, CarbonImmutable $now): ?array
+    {
+        $domain = strtolower(trim((string) $order->source_shop_domain));
+        $orderId = $this->shopifyId($order->shopify_order_id, 'Order');
+        if ($domain === '' || !$orderId) {
+            return null;
+        }
         $items = $order->items->keyBy(fn ($item) => $this->shopifyId($item->shopify_line_item_id, 'LineItem'));
         $rows = [];
         $issue = $this->sourceIssue($payload);
 
-        foreach ($lines as $line) {
+        foreach ($payload['lineItems']['nodes'] as $line) {
             $sku = trim((string) ($line['sku'] ?? ''));
             $lineId = $this->shopifyId($line['id'] ?? null, 'LineItem');
-            if (!str_starts_with($sku, AliExpressSelectionSku::PREFIX) || !$lineId || mb_strlen($sku) > 255) {
+            if (!AliExpressSelectionSku::hasPrefix($sku) || !$lineId || mb_strlen($sku) > 255) {
                 continue;
             }
 
@@ -98,22 +146,7 @@ class OrderMatchService
             ];
         }
 
-        if ($rows !== []) {
-            AliExpressProcurementItem::query()->upsert(array_values($rows), ['source_key'], [
-                'logistics_order_id', 'logistics_order_item_id', 'store_name', 'shopify_order_number', 'shopify_variant_id',
-                'sku', 'sku_key', 'product_title', 'quantity', 'source_issue', 'order_created_at', 'updated_at',
-            ]);
-        }
-
-        // The existing Shopify query caps line items at 250. An incomplete snapshot cannot establish removal.
-        if (count($lines) < 250) {
-            AliExpressProcurementItem::query()
-                ->where('logistics_order_id', $order->id)
-                ->whereNotIn('source_key', array_keys($rows))
-                ->update(['source_issue' => 'line_changed']);
-        }
-
-        return count($rows);
+        return $rows;
     }
 
     private function sourceCreatedAt(mixed $value): ?CarbonImmutable

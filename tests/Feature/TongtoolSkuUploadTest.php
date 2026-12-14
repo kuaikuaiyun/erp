@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\LogisticsOrder;
 use App\Portals\Logistics\SkuDatabaseLookupService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\TestCase;
@@ -30,6 +31,7 @@ final class TongtoolSkuUploadTest extends TestCase
         Http::preventStrayRequests();
         Schema::connection('tongtool_test')->create('logistics_order_items', function (Blueprint $table): void {
             $table->id();
+            $table->unsignedBigInteger('logistics_order_id');
             foreach (['shopify_sku', 'tongtu_sku', 'tongtu_product_code', 'tongtu_product_name',
                 'tongtu_product_type', 'product_image_url'] as $column) {
                 $table->string($column)->nullable();
@@ -37,9 +39,18 @@ final class TongtoolSkuUploadTest extends TestCase
             $table->decimal('sale_weight_gram', 18, 4)->nullable();
             $table->timestamps();
         });
+        Schema::connection('tongtool_test')->create('logistics_orders', fn (Blueprint $table) => $table->id());
+        (require database_path('migrations/2026_12_11_000107_add_procurement_channel_to_logistics_orders.php'))->up();
         (require database_path('migrations/2026_10_24_000001_create_logistics_tongtu_sku_mappings.php'))->up();
         $db = DB::connection('tongtool_test');
-        $db->table('logistics_order_items')->insert(['shopify_sku' => 'ALIAS-1']);
+        $db->table('logistics_orders')->insert([
+            ['id' => 1, 'procurement_channel' => null],
+            ['id' => 2, 'procurement_channel' => LogisticsOrder::PROCUREMENT_ALIEXPRESS],
+        ]);
+        $db->table('logistics_order_items')->insert([
+            ['logistics_order_id' => 1, 'shopify_sku' => 'ALIAS-1'],
+            ['logistics_order_id' => 2, 'shopify_sku' => 'ALIAS-1'],
+        ]);
 
         $row = [
             'sku' => 'SKU-1',
@@ -81,6 +92,9 @@ final class TongtoolSkuUploadTest extends TestCase
             ->assertOk()->assertJsonPath('rejected', 1);
         $this->assertDatabaseHas('logistics_order_items', [
             'shopify_sku' => 'ALIAS-1', 'sale_weight_gram' => 150,
+        ], 'tongtool_test');
+        $this->assertDatabaseHas('logistics_order_items', [
+            'logistics_order_id' => 2, 'shopify_sku' => 'ALIAS-1', 'tongtu_product_code' => null, 'tongtu_sku' => null, 'sale_weight_gram' => null,
         ], 'tongtool_test');
         $skuLookup = app(SkuDatabaseLookupService::class);
         $result = $skuLookup->lookup(['ALIAS-1']);

@@ -74,7 +74,7 @@ class SkuDatabaseLookupService
             $keys = array_map(LogisticsTongtuSkuMapping::normalizedSku(...), $batch);
             $column = DB::raw('LOWER(TRIM(shopify_sku))');
             $requested = LogisticsTongtuSkuMapping::query()->whereIn($column, $keys)->pluck('shopify_sku')
-                ->merge(LogisticsOrderItem::query()->whereIn($column, $keys)->distinct()->pluck('shopify_sku'))
+                ->merge(LogisticsOrderItem::query()->eligibleForTongtuMapping()->whereIn($column, $keys)->distinct()->pluck('shopify_sku'))
                 ->map(LogisticsTongtuSkuMapping::normalizedSku(...))->flip();
             $batch = array_values(array_filter($batch, fn (string $sku): bool => $requested->has(LogisticsTongtuSkuMapping::normalizedSku($sku))));
             if ($batch !== []) {
@@ -213,16 +213,16 @@ class SkuDatabaseLookupService
                     if (isset($row['package_weight_gram'])) {
                         $itemValues['tongtu_package_weight_gram'] = $row['package_weight_gram'];
                     }
-                    $items = LogisticsOrderItem::query()->whereRaw('LOWER(TRIM(shopify_sku)) = ?', [$normalizedSku]);
+                    $items = LogisticsOrderItem::query()->eligibleForTongtuMapping()->whereRaw('LOWER(TRIM(shopify_sku)) = ?', [$normalizedSku]);
                     $items->select(['id', 'shopify_sku'])->chunkById(500, function ($items) use ($normalizedSku, $itemValues): void {
                         $ids = $items->filter(fn (LogisticsOrderItem $item): bool =>
                             LogisticsTongtuSkuMapping::normalizedSku((string) $item->shopify_sku) === $normalizedSku)->modelKeys();
                         if ($ids !== []) {
-                            LogisticsOrderItem::query()->whereKey($ids)->update($itemValues);
+                            LogisticsOrderItem::query()->eligibleForTongtuMapping()->whereKey($ids)->update($itemValues);
                         }
                     });
                 } else {
-                    LogisticsOrderItem::query()
+                    LogisticsOrderItem::query()->eligibleForTongtuMapping()
                         ->where(function ($query) use ($normalizedSku): void {
                             $query->whereRaw('LOWER(TRIM(shopify_sku)) = ?', [$normalizedSku])
                                 ->orWhereRaw('LOWER(TRIM(tongtu_sku)) = ?', [$normalizedSku]);

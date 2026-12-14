@@ -148,7 +148,7 @@
                     <thead><tr>
                         <th class="product-statistics-check-column"><input id="product-statistics-check-all" type="checkbox" aria-label="{{ __('logistics.product_statistics.ui.select_current_page') }}"></th>
                         @foreach([
-                            'name' => 'product', 'product_code' => 'product_code', 'match_status' => 'match_status', 'shop_count' => 'stores', 'sales' => 'sales', 'revenue' => 'revenue',
+                            'name' => 'product', 'product_code' => 'product_identifier', 'match_status' => 'match_status', 'shop_count' => 'stores', 'sales' => 'sales', 'revenue' => 'revenue',
                             'paypal_refund_amount' => 'paypal_refund_amount', 'paypal_refund_rate' => 'paypal_refund_rate', 'paypal_dispute_count' => 'paypal_dispute_count', 'paypal_dispute_rate' => 'paypal_dispute_rate',
                             'credit_card_refund_amount' => 'credit_card_refund_amount', 'credit_card_refund_rate' => 'credit_card_refund_rate', 'combined_refund_rate' => 'combined_refund_rate',
                         ] as $sort => $label)
@@ -237,6 +237,7 @@
                 <div id="product-statistics-detail-identity" class="product-statistics-detail-identity"></div>
                 <ul class="nav nav-tabs product-statistics-tabs" role="tablist">
                     <li class="active"><a href="#product-statistics-overview" role="tab" data-toggle="tab" data-product-detail-tab="overview">{{ __('logistics.product_statistics.ui.overview') }}</a></li>
+                    <li id="product-statistics-variant-tab" hidden><a href="#product-statistics-variants" role="tab" data-toggle="tab" data-product-detail-tab="variants">{{ __('logistics.product_statistics.ui.aliexpress_variants') }}</a></li>
                     <li><a href="#product-statistics-paypal-orders" role="tab" data-toggle="tab" data-product-detail-tab="paypal_orders">{{ __('logistics.product_statistics.ui.paypal_orders') }}</a></li>
                     <li><a href="#product-statistics-credit-card-orders" role="tab" data-toggle="tab" data-product-detail-tab="credit_card_orders">{{ __('logistics.product_statistics.ui.credit_card_orders') }}</a></li>
                     <li><a href="#product-statistics-refunds" role="tab" data-toggle="tab" data-product-detail-tab="refunds">{{ __('logistics.product_statistics.ui.refund_records') }}</a></li>
@@ -247,6 +248,7 @@
                     <div id="product-statistics-detail-filters" class="product-statistics-detail-filters" hidden></div>
                     <div class="tab-content product-statistics-tab-content">
                         <div role="tabpanel" class="tab-pane active" id="product-statistics-overview"></div>
+                        <div role="tabpanel" class="tab-pane" id="product-statistics-variants"></div>
                         <div role="tabpanel" class="tab-pane" id="product-statistics-paypal-orders"></div>
                         <div role="tabpanel" class="tab-pane" id="product-statistics-credit-card-orders"></div>
                         <div role="tabpanel" class="tab-pane" id="product-statistics-refunds"></div>
@@ -274,6 +276,6 @@
         window.ErpLogisticsProductStatistics = @json($productStatisticsClientConfig);
     </script>
     <script src="{{ $portalOrigin }}/assets/erp/shopify-orders-filters.js?v=5" defer></script>
-    <script src="{{ $portalOrigin }}/assets/erp/product-statistics.js?v=20261027-10"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/product-statistics.js?v=20261214-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/logistics-order-detail.js?v=20261014-2"></script>
 @endpush

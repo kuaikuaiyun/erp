@@ -33,6 +33,10 @@ class TongtuSkuMappingService
      */
     public function scheduleForOrder(LogisticsOrder $order): void
     {
+        if ($order->usesAliExpressProcurement()) {
+            return;
+        }
+
         $skus = $order->items()
             ->pluck('shopify_sku')
             ->map(static fn ($sku): string => LogisticsTongtuSkuMapping::normalizedSku((string) $sku))
@@ -225,19 +229,17 @@ class TongtuSkuMappingService
 
     public function queueHistoricalMappings(int $limit = 100): int
     {
-        $table = 'logistics_order_items';
         $mappingTable = 'logistics_tongtu_sku_mappings';
-        $skus = DB::connection(config('admin.database.connection') ?: config('database.default'))
-            ->table($table.' as items')
-            ->selectRaw("LOWER(TRIM(items.shopify_sku)) as shopify_sku")
-            ->whereNotNull('items.shopify_sku')
-            ->whereRaw("TRIM(items.shopify_sku) <> ''")
+        $skus = LogisticsOrderItem::query()->eligibleForTongtuMapping()
+            ->selectRaw("LOWER(TRIM(logistics_order_items.shopify_sku)) as shopify_sku")
+            ->whereNotNull('logistics_order_items.shopify_sku')
+            ->whereRaw("TRIM(logistics_order_items.shopify_sku) <> ''")
             ->whereNotExists(function ($query) use ($mappingTable): void {
                 $query->selectRaw('1')
                     ->from($mappingTable.' as mappings')
-                    ->whereRaw("mappings.shopify_sku = LOWER(TRIM(items.shopify_sku))");
+                    ->whereRaw("mappings.shopify_sku = LOWER(TRIM(logistics_order_items.shopify_sku))");
             })
-            ->groupByRaw("LOWER(TRIM(items.shopify_sku))")
+            ->groupByRaw("LOWER(TRIM(logistics_order_items.shopify_sku))")
             ->orderBy('shopify_sku')
             ->limit(max(1, min(1000, $limit)))
             ->pluck('shopify_sku')
@@ -270,7 +272,7 @@ class TongtuSkuMappingService
             }
 
             $now = now();
-            $rows = $connection->table('logistics_order_items')
+            $rows = LogisticsOrderItem::query()->eligibleForTongtuMapping()
                 ->selectRaw('LOWER(TRIM(shopify_sku)) as shopify_sku')
                 ->whereNotNull('shopify_sku')
                 ->whereRaw("TRIM(shopify_sku) <> ''")
@@ -404,7 +406,7 @@ class TongtuSkuMappingService
                     $failed++;
                     continue;
                 }
-                LogisticsOrderItem::query()
+                LogisticsOrderItem::query()->eligibleForTongtuMapping()
                     ->where(function ($query) use ($mapping): void {
                         $query->whereRaw('LOWER(TRIM(shopify_sku)) = ?', [LogisticsTongtuSkuMapping::normalizedSku((string) $mapping->shopify_sku)]);
                         if (filled($mapping->tongtu_sku)) {
@@ -633,7 +635,7 @@ class TongtuSkuMappingService
 
     private function applyMappingToOrderItems(LogisticsTongtuSkuMapping $mapping, ?LogisticsOrder $onlyOrder = null): void
     {
-        $query = LogisticsOrderItem::query()
+        $query = LogisticsOrderItem::query()->eligibleForTongtuMapping()
             ->when($onlyOrder, fn ($items) => $items->where('logistics_order_id', $onlyOrder->getKey()))
             ->whereRaw("LOWER(TRIM(shopify_sku)) = ?", [$mapping->shopify_sku])
             ;

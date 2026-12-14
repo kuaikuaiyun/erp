@@ -7,6 +7,7 @@ use App\Models\AdminUser;
 use App\Models\AliExpressSelectionProduct;
 use App\Models\AliExpressSelectionSku;
 use App\Portal\Http\Controllers\PortalEntryController;
+use App\Portals\AliExpress\ProductVariantLookup;
 use App\Portals\ProductRequests\ProductRequestAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -53,6 +54,19 @@ class SelectionPoolController extends Controller
                 'edit_url' => route('aliexpress.selection.edit', $product),
             ] : null,
         ]);
+    }
+
+    public function variants(Request $request, ProductVariantLookup $lookup): Response
+    {
+        $context = $this->context($request, true);
+        if ($context instanceof Response) {
+            return $context;
+        }
+
+        $data = $request->validate(['supplier_url' => ['required', 'string', 'max:2048']]);
+        $productId = $this->supplier($data['supplier_url'])['supplier_product_id'];
+
+        return response()->json(['product_id' => $productId] + $lookup->fetch($productId));
     }
 
     public function create(Request $request): Response|View
@@ -153,28 +167,42 @@ class SelectionPoolController extends Controller
 
         $segment = 'regex:/\A[\pL\pN][\pL\pN._*\-]*\z/u';
         $labels = __('aliexpress.fields');
+        $imageRule = fn ($attribute, $value, $fail) => AliExpressSelectionSku::supplierImageUrl($value) === null
+            ? $fail(__('aliexpress.messages.supplier_image_invalid')) : null;
         $data = $request->validate([
             'supplier_url' => ['required', 'string', 'max:2048'],
             'name' => ['required', 'string', 'max:191'],
             'remark' => ['nullable', 'string', 'max:2000'],
             'rows' => ['required', 'array', 'min:1', 'max:50'],
-            'rows.*' => ['required', 'array:id,pinyin,attribute,package_label,supplier_sku,is_enabled'],
+            'rows.*' => ['required', 'array:'.implode(',', [
+                'id', 'pinyin', 'attribute', 'package_label', 'supplier_sku', 'supplier_sku_attr', 'supplier_variant_product_id', 'is_enabled',
+                ...AliExpressSelectionSku::DETAIL_FIELDS,
+            ])],
             'rows.*.id' => ['nullable', 'integer', 'min:1', 'distinct'],
             'rows.*.pinyin' => ['nullable', 'string', 'max:48', 'regex:/\A[a-zA-Z0-9][a-zA-Z0-9_\-]*\z/'],
             'rows.*.attribute' => ['nullable', 'string', 'max:48', $segment],
-            'rows.*.package_label' => ['nullable', 'string', 'max:32', $segment],
             'rows.*.supplier_sku' => ['required', 'string', 'max:191'],
+            'rows.*.supplier_sku_attr' => ['nullable', 'string', 'max:2000'],
+            'rows.*.supplier_variant_product_id' => ['nullable', 'string', 'max:32'],
+            'rows.*.supplier_price' => ['nullable', 'string', 'max:32', 'numeric', 'min:0'],
+            'rows.*.supplier_currency' => ['nullable', 'string', 'regex:/\A[A-Z]{3}\z/'],
+            'rows.*.supplier_image_url' => ['nullable', 'string', 'max:2048', $imageRule],
+            'rows.*.supplier_product_image_url' => ['nullable', 'string', 'max:2048', $imageRule],
             'rows.*.is_enabled' => ['required', 'boolean'],
         ], [
             'rows.required' => __('aliexpress.messages.sku_required'),
             'rows.max' => __('aliexpress.messages.max_rows'),
             'rows.*.pinyin.regex' => __('aliexpress.messages.pinyin_invalid'),
             'rows.*.attribute.regex' => __('aliexpress.messages.segment_invalid'),
-            'rows.*.package_label.regex' => __('aliexpress.messages.segment_invalid'),
         ], [
             'supplier_url' => $labels['supplier_url'], 'name' => $labels['name'], 'remark' => $labels['remark'],
             'rows' => $labels['sku'], 'rows.*.pinyin' => $labels['pinyin'], 'rows.*.attribute' => $labels['attribute'],
-            'rows.*.package_label' => $labels['package_label'], 'rows.*.supplier_sku' => $labels['supplier_sku'],
+            'rows.*.supplier_sku' => $labels['supplier_sku'],
+            'rows.*.supplier_sku_attr' => __('aliexpress.variant_import.sku_attr'),
+            'rows.*.supplier_price' => __('aliexpress.variant_import.price'),
+            'rows.*.supplier_currency' => __('aliexpress.variant_import.currency'),
+            'rows.*.supplier_image_url' => __('aliexpress.variant_import.variant_image'),
+            'rows.*.supplier_product_image_url' => __('aliexpress.variant_import.product_image'),
             'rows.*.is_enabled' => $labels['status'],
         ]);
 
@@ -186,6 +214,7 @@ class SelectionPoolController extends Controller
                 $record = $product->exists
                     ? AliExpressSelectionProduct::query()->lockForUpdate()->findOrFail($product->id)
                     : $product;
+                $sourceChanged = $record->exists && $record->supplier_product_id !== $supplier['supplier_product_id'];
                 $existing = $record->exists ? $record->skus()->lockForUpdate()->get()->keyBy('id') : collect();
                 $prefix = $record->sku_prefix ?? $this->prefix($user);
                 $newCount = collect($data['rows'])->filter(fn (array $row) => empty($row['id']))->count();
@@ -198,7 +227,7 @@ class SelectionPoolController extends Controller
                     throw ValidationException::withMessages(['supplier_url' => __('aliexpress.messages.product_exists')]);
                 }
 
-                if ($record->exists && $record->supplier_product_id !== $supplier['supplier_product_id']
+                if ($sourceChanged
                     && $existing->keys()->diff(collect($data['rows'])->pluck('id')->filter())->isNotEmpty()) {
                     throw ValidationException::withMessages(['rows' => __('aliexpress.messages.refresh_before_rebind')]);
                 }
@@ -213,18 +242,43 @@ class SelectionPoolController extends Controller
 
                 $keys = [];
                 foreach ($data['rows'] as $index => $row) {
-                    $values = ['supplier_sku' => $row['supplier_sku'], 'is_enabled' => (bool) $row['is_enabled']];
+                    $variantProductId = $row['supplier_variant_product_id'] ?? null;
+                    if ($variantProductId !== null && $variantProductId !== $supplier['supplier_product_id']) {
+                        throw ValidationException::withMessages(["rows.$index.supplier_sku" => __('aliexpress.variant_import.product_changed')]);
+                    }
+
+                    $values = [
+                        'supplier_sku' => $row['supplier_sku'],
+                        'supplier_sku_attr' => $row['supplier_sku_attr'] ?? null,
+                        'is_enabled' => (bool) $row['is_enabled'],
+                    ];
+                    if ($variantProductId !== null) {
+                        $values += [
+                            'supplier_price' => $row['supplier_price'] ?? null,
+                            'supplier_currency' => $row['supplier_currency'] ?? null,
+                            'supplier_image_url' => AliExpressSelectionSku::supplierImageUrl($row['supplier_image_url'] ?? null),
+                            'supplier_product_image_url' => AliExpressSelectionSku::supplierImageUrl($row['supplier_product_image_url'] ?? null),
+                        ];
+                    }
                     if (!empty($row['id'])) {
                         $sku = $existing->get((int) $row['id']);
                         if (!$sku) {
                             throw ValidationException::withMessages(["rows.$index.id" => __('aliexpress.messages.invalid_row')]);
+                        }
+                        if ($sourceChanged || $sku->supplier_sku !== $row['supplier_sku']) {
+                            $values += array_fill_keys(AliExpressSelectionSku::DETAIL_FIELDS, null);
+                        }
+                        if (!$sourceChanged && $sku->supplier_sku === $row['supplier_sku'] && !array_key_exists('supplier_sku_attr', $row)) {
+                            unset($values['supplier_sku_attr']);
+                        } elseif ($sourceChanged && $variantProductId === null && $sku->supplier_sku_attr === $values['supplier_sku_attr']) {
+                            $values['supplier_sku_attr'] = null;
                         }
                         $sku->update($values);
                         continue;
                     }
 
                     $segments = [];
-                    foreach (['pinyin', 'attribute', 'package_label'] as $field) {
+                    foreach (['pinyin', 'attribute'] as $field) {
                         if (empty($row[$field]) && ($row[$field] ?? null) !== '0') {
                             throw ValidationException::withMessages(["rows.$index.$field" => __('aliexpress.messages.segment_required')]);
                         }
@@ -241,7 +295,7 @@ class SelectionPoolController extends Controller
                     }
 
                     $keys[$key] = true;
-                    $record->skus()->create($values + $segments + ['sku' => $sku, 'sku_key' => $key]);
+                    $record->skus()->create($values + $segments + ['sku' => $sku, 'sku_key' => $key, 'package_label' => '']);
                 }
             });
         } catch (UniqueConstraintViolationException) {

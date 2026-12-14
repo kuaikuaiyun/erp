@@ -10,6 +10,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class LogisticsOrder extends Model
 {
+    public const PROCUREMENT_ALIEXPRESS = 'aliexpress';
+    public const PROCUREMENT_TONGTU = 'tongtu';
+
     public const MANUAL_DELIVERY_FILTERS = [
         'yes' => 'marked',
         'no' => 'unmarked',
@@ -62,7 +65,7 @@ class LogisticsOrder extends Model
     public const LOGISTICS_EXPIRED = '查询过期';
 
     protected $fillable = [
-        'assistant_domain_store_id', 'source_shop_domain', 'shopify_order_id', 'shopify_order_number', 'tongtu_order_number',
+        'assistant_domain_store_id', 'source_shop_domain', 'shopify_order_id', 'shopify_order_number', 'tongtu_order_number', 'procurement_channel',
         'store_name', 'department_name', 'operator_name', 'assigned_owner_user_id', 'assigned_owner_name',
         'owner_assignment_effective_from', 'owner_assignment_resolved_at', 'group_names', 'staff_status', 'media_source',
         'buyer_name', 'buyer_email', 'buyer_phone', 'is_add_on', 'subscription_type',
@@ -90,6 +93,11 @@ class LogisticsOrder extends Model
         $this->setConnection(config('admin.database.connection') ?: config('database.default'));
 
         parent::__construct($attributes);
+    }
+
+    public function usesAliExpressProcurement(): bool
+    {
+        return $this->procurement_channel === self::PROCUREMENT_ALIEXPRESS;
     }
 
     public static function paymentTypeFromTags(mixed $tags): ?string

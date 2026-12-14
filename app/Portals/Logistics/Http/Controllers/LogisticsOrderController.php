@@ -939,7 +939,7 @@ class LogisticsOrderController extends Controller
             $missingSku = $this->hasMissingShopifySku($order);
             $tongtuOrderNumber = filled($order->tongtu_order_number)
                 ? $order->tongtu_order_number
-                : $store->makeTongtuOrderNumber($orderNumber);
+                : ($order->usesAliExpressProcurement() ? null : $store->makeTongtuOrderNumber($orderNumber));
             $order->fill([
                 'assistant_domain_store_id' => $store->getKey(),
                 'store_name' => $store->shop_name,

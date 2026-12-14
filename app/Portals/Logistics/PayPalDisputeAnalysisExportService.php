@@ -26,8 +26,8 @@ class PayPalDisputeAnalysisExportService
                 '订阅/定期', 'PostUpsell', '是否复购单', '是否取消订阅', '是否取消加购',
                 '类型', '纠纷理由', '事件时物流状态', '事件时是否发货', '事件时物流单号', '当前物流状态',
                 __('logistics.manual_delivery.export_status'), '当前是否发货', '当前物流单号', '通途订单号', '通途SKU', '中文品名',
-                '解决方案', '状态', '首次操作人',
-            ]);
+                '解决方案', '状态', '首次操作人', __('logistics.common.handling_progress'),
+            ], escape: '');
 
             $disputes->with([
                 'account:id,account_name',
@@ -38,6 +38,7 @@ class PayPalDisputeAnalysisExportService
                 ])->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled'),
                 'order.items:id,logistics_order_id,tongtu_sku,tongtu_product_name,product_title',
                 'refundLinks.refund:id,refund_amount_usd,original_amount,currency_code',
+                'operations' => fn ($operations) => $operations->select('id', 'logistics_paypal_dispute_id', 'payload')->latest('id'),
             ])->orderBy('id')->chunkById(300, function ($rows) use ($output): void {
                 $transactions = LogisticsPayPalTransaction::query()
                     ->whereIn('payment_transaction_id', $rows->pluck('disputed_transaction_id')->filter()->unique())
@@ -66,7 +67,8 @@ class PayPalDisputeAnalysisExportService
                         $order ? ($shipped ? '是' : '否') : '', $this->text($order?->tracking_number), $this->text($order?->tongtu_order_number),
                         $this->text($items->pluck('tongtu_sku')->filter()->unique()->implode(' | ')), $this->text($items->map(fn ($item) => $item->tongtu_product_name ?: $item->product_title)->filter()->unique()->implode(' | ')),
                         $this->text($dispute->outcomeLabel()), $this->text($dispute->statusLabel()), $this->text($dispute->first_handled_by_name),
-                    ]);
+                        $this->text($dispute->operations->pluck('payload.note')->filter(fn ($note) => filled($note))->implode("\n")),
+                    ], escape: '');
                 }
             });
             fclose($output);

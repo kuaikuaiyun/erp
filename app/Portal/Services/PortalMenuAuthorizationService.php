@@ -19,7 +19,7 @@ class PortalMenuAuthorizationService
 
     public function canAccess(AdminUser $user, PortalMenu $menu, ?Portal $portal = null): bool
     {
-        if ($this->isRiskPermissionsMenu($menu)) return $user->isAdministrator();
+        if ($this->isAdministratorOnlyMenu($menu)) return $user->isAdministrator();
         if ($this->isBossOnlyMenu($menu)) {
             return $this->isBoss($user);
         }
@@ -50,7 +50,7 @@ class PortalMenuAuthorizationService
         $visibleIds = collect();
         $permissionSlugs = null;
         $walk = function (PortalMenu $menu) use (&$walk, $byParent, $portal, $user, $visibleIds, &$permissionSlugs): bool {
-            if ($this->isBossOnlyMenu($menu) || $this->isRiskPermissionsMenu($menu)) {
+            if ($this->isBossOnlyMenu($menu) || $this->isAdministratorOnlyMenu($menu)) {
                 return false;
             }
 
@@ -79,9 +79,10 @@ class PortalMenuAuthorizationService
         return $menus->whereIn('id', $visibleIds->unique()->all())->values();
     }
 
-    private function isRiskPermissionsMenu(PortalMenu $menu): bool
+    private function isAdministratorOnlyMenu(PortalMenu $menu): bool
     {
-        return $menu->code === 'uppay_risk_permissions' || $menu->path === '/uppay/risk-permissions';
+        return in_array($menu->code, ['uppay_risk_permissions', 'aliexpress_procurement_configuration'], true)
+            || in_array($menu->path, ['/uppay/risk-permissions', '/aliexpress/configuration'], true);
     }
 
     private function isBossOnlyMenu(PortalMenu $menu): bool

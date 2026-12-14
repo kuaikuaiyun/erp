@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\LogisticsPayPalDispute;
 use App\Models\LogisticsPayPalDisputeOperation;
 use App\Portals\Logistics\Http\Controllers\PayPalDisputeAnalysisController;
+use App\Portals\Logistics\PayPalDisputeAnalysisExportService;
 use Illuminate\Http\Request;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Schema\Blueprint;
@@ -103,6 +104,54 @@ class LogisticsPayPalDisputeAnalysisTest extends TestCase
         self::assertSame([], $this->filteredDisputeIds(['manual_delivery' => 'cancelled', 'logistics_status' => '待发货']));
         self::assertSame([$unmarked->id], $this->filteredDisputeIds(['manual_delivery' => 'no']));
         self::assertSame([$remarked->id], $this->filteredDisputeIds(['manual_delivery' => 'yes']));
+    }
+
+    public function test_export_includes_all_non_empty_processing_notes_in_one_cell(): void
+    {
+        app()->setLocale('zh-CN');
+        Schema::create('logistics_paypal_accounts', function (Blueprint $table): void {
+            $table->id();
+            $table->string('account_name');
+        });
+        Schema::create('logistics_paypal_dispute_refunds', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('logistics_paypal_dispute_id');
+        });
+        Schema::create('logistics_paypal_transactions', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('logistics_paypal_account_id');
+            $table->string('payment_transaction_id');
+            $table->decimal('original_amount')->nullable();
+            $table->string('currency_code')->nullable();
+        });
+        $older = "旧备注，保留原有换行\n第二行";
+        $latest = '=最新备注，包含"引号"';
+        $this->disputeWithNotes([$older, '  ', $latest]);
+        $this->disputeWithNotes([null]);
+
+        $response = app(PayPalDisputeAnalysisExportService::class)->download(LogisticsPayPalDispute::query());
+        ob_start();
+        try {
+            $response->sendContent();
+            $csv = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        $stream = fopen('php://temp', 'r+');
+        try {
+            fwrite($stream, substr($csv, 3));
+            rewind($stream);
+            $headers = fgetcsv($stream, escape: '');
+            $progress = array_search('处理进度', $headers, true);
+            self::assertNotFalse($progress);
+            $row = fgetcsv($stream, escape: '');
+            self::assertCount(count($headers), $row);
+            self::assertSame("'".$latest."\n".$older, $row[$progress]);
+            self::assertSame('', fgetcsv($stream, escape: '')[$progress]);
+            self::assertFalse(fgetcsv($stream, escape: ''));
+        } finally {
+            fclose($stream);
+        }
     }
 
     private function disputeWithNotes(array $notes, int $accountId = 1): LogisticsPayPalDispute

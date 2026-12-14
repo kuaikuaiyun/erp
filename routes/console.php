@@ -28,6 +28,8 @@ Schedule::command('work-orders:deliver')
     ->everyMinute()->when(fn () => config('work_orders.enabled'))->withoutOverlapping(10)->runInBackground();
 
 Schedule::command('aliexpress:match-orders')->everyMinute()->withoutOverlapping(10)->runInBackground();
+Schedule::command('aliexpress:sync-procurement-orders')->everyMinute()->runInBackground();
+Schedule::command('aliexpress:push-queued-shopify-tracking')->everyMinute()->withoutOverlapping(40)->runInBackground();
 
 Schedule::command('finance-sync:publish')
     ->everyMinute()
@@ -221,7 +223,7 @@ Artisan::command('logistics:tongtu-skus:backfill {--limit=100 : '.__('logistics.
 
 Artisan::command('logistics:sku-database:backfill-guide-costs {--all : Resync every SKU found in order items} {--limit=0} {--batch=100}', function (OperationReportMetricsService $metrics, SkuDatabaseLookupService $database): int {
     $skus = $this->option('all')
-        ? LogisticsOrderItem::query()
+        ? LogisticsOrderItem::query()->eligibleForTongtuMapping()
             ->selectRaw("DISTINCT COALESCE(NULLIF(TRIM(shopify_sku), ''), NULLIF(TRIM(tongtu_sku), ''), NULLIF(TRIM(tongtu_product_code), '')) as sync_sku")
             ->pluck('sync_sku')
         : collect($metrics->missingGuideSkuSummary())->pluck('sku');

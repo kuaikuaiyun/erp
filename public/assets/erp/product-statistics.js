@@ -96,14 +96,18 @@
         return '<span class="product-statistics-thumb ' + (image ? 'has-image is-previewable' : '') + '"' + attributes + '>' + image + '<i class="fa fa-cube" aria-hidden="true"></i></span>';
     }
     function hasTongtuMatch(product) {
-        return Boolean(product && product.match_status === 'matched' && product.product_code);
+        return Boolean(product && product.has_tongtu_match);
     }
     function productIdentity(product) {
+        if (product.aliexpress_product_id) return t('aliExpressProductPrefix') + product.aliexpress_product_id;
         if (hasTongtuMatch(product)) return product.product_code;
         var fallbackSku = product && (product.fallback_shopify_sku || product.shopify_sku || product.sku);
         return fallbackSku ? t('shopifySkuPrefix') + fallbackSku : (product && product.match_status_label ? product.match_status_label : t('pendingTongtuMatch'));
     }
     function productCodeCell(product) {
+        if (product.aliexpress_product_id) {
+            return '<code title="' + escapeHtml(productIdentity(product)) + '">' + escapeHtml(product.aliexpress_product_id) + '</code>';
+        }
         if (hasTongtuMatch(product)) {
             return '<code title="' + escapeHtml(product.product_code) + '">' + escapeHtml(product.product_code) + '</code>';
         }
@@ -117,7 +121,7 @@
         return '<div class="product-statistics-pcl-pending"><span class="is-' + escapeHtml((product && product.match_status) || 'unmatched') + '">' + escapeHtml(status) + '</span>' + fallback + '</div>';
     }
     function variantCountCell(product) {
-        if (hasTongtuMatch(product)) return formatNumber(product.variant_count);
+        if (product.aliexpress_product_id || hasTongtuMatch(product)) return formatNumber(product.variant_count);
         return '<span class="product-statistics-pending-dash" title="' + escapeHtml(t('variantCountPending')) + '">—</span>';
     }
     function matchStatusCell(product) {
@@ -285,7 +289,7 @@
         container.innerHTML = '<div class="product-statistics-loading" role="status"><i class="fa fa-circle-o-notch fa-spin" aria-hidden="true"></i><span>' + escapeHtml(t('detailLoading')) + '</span></div>';
     }
     function clearDeferredDetailTabs() {
-        ['paypal_orders', 'credit_card_orders', 'refunds', 'disputes', 'orders'].forEach(function (tab) {
+        ['variants', 'paypal_orders', 'credit_card_orders', 'refunds', 'disputes', 'orders'].forEach(function (tab) {
             var container = detailTabElement(tab);
             if (container) container.innerHTML = '';
         });
@@ -294,6 +298,7 @@
         detailState = { product: product, overviewLoaded: false, loadingTabs: {}, tabData: {}, sorts: {}, filters: {}, pages: {}, perPages: {}, activeTab: 'overview' };
         document.getElementById('product-statistics-detail-title').textContent = t('detailTitle');
         document.getElementById('product-statistics-detail-identity').innerHTML = productThumb(product) + '<div><strong>' + escapeHtml(product.name) + '</strong><span>' + escapeHtml(productIdentity(product)) + '</span></div>';
+        document.getElementById('product-statistics-variant-tab').hidden = !product.aliexpress_product_id;
         showDetailTabLoading('overview');
         clearDeferredDetailTabs();
         document.getElementById('product-statistics-detail-filters').hidden = true;
@@ -530,7 +535,8 @@
         if (!container || !product || !payload || table === 'overview') { if (container) container.hidden = true; return; }
         var filters = detailFilter(table);
         var options = payload.options || {};
-        var placeholder = table === 'refunds' ? t('detailFilterRefundsPlaceholder') : (table === 'disputes' ? t('detailFilterDisputesPlaceholder') : t('detailFilterOrdersPlaceholder'));
+        var placeholders = {refunds: 'detailFilterRefundsPlaceholder', disputes: 'detailFilterDisputesPlaceholder', variants: 'detailFilterVariantsPlaceholder'};
+        var placeholder = t(placeholders[table] || 'detailFilterOrdersPlaceholder');
         var selects = '';
         if (table === 'refunds') {
             selects += detailSelect('payment_method', t('paymentMethod'), options.payment_method || [], filters.payment_method);
@@ -646,13 +652,15 @@
     }
     function renderVariants(payload) {
         var variants = payload.rows || [];
-        var headings = [
-            ['tongtu_sku', t('tongtuSku')], ['tongtu_product_name', t('tongtuProductName')], ['shopify_skus', t('shopifySku')], ['stores', t('storeName')], ['order_count', t('orderCount')], ['sales', t('sales')], ['revenue', t('revenue')], ['paypal_refund_amount', t('paypalRefundAmount')], ['paypal_dispute_count', t('paypalDisputeCount')], ['credit_card_refund_amount', t('creditCardRefundAmount')], ['shipping_rate', t('shippingRate')], ['delivery_rate', t('deliveryRate')]
-        ];
+        var headings = [['variant_key', t('shopifySku')], ['stores', t('storeName')], ['order_count', t('orderCount')], ['sales', t('sales')], ['revenue', t('revenue')]];
         var rows = variants.length ? variants.map(function (variant) {
-            return '<tr><td><code>' + escapeHtml(variant.tongtu_sku || blank()) + '</code></td><td>' + escapeHtml(variant.tongtu_product_name || blank()) + '</td><td>' + escapeHtml((variant.shopify_skus || []).join(' / ') || blank()) + '</td><td>' + escapeHtml((variant.stores || []).join(' / ') || blank()) + '</td><td>' + formatNumber(variant.order_count) + '</td><td>' + formatNumber(variant.sales) + '</td><td>' + formatMoney(variant.revenue) + '</td><td>' + formatMoney(variant.paypal_refund_amount) + '</td><td>' + formatNumber(variant.paypal_dispute_count) + '</td><td>' + formatMoney(variant.credit_card_refund_amount) + '</td><td>' + formatRate(variant.shipping_rate) + '</td><td>' + formatRate(variant.delivery_rate) + '</td></tr>';
+            return '<tr><td><code>' + escapeHtml((variant.shopify_skus || []).join(' / ') || blank()) + '</code></td><td>'
+                + escapeHtml((variant.stores || []).join(' / ') || blank()) + '</td><td>' + formatNumber(variant.order_count)
+                + '</td><td>' + formatNumber(variant.sales) + '</td><td>' + formatMoney(variant.revenue) + '</td></tr>';
         }).join('') : detailEmptyRow(headings.length);
-        document.getElementById('product-statistics-variants').innerHTML = '<div class="table-responsive product-statistics-detail-table-wrap"><table class="table product-statistics-detail-table"><thead><tr>' + headings.map(function (heading) { return '<th>' + detailSortButton('variants', heading[0], heading[1]) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' + detailPagination('variants', payload.pagination);
+        document.getElementById('product-statistics-variants').innerHTML = '<div class="table-responsive product-statistics-detail-table-wrap"><table class="table product-statistics-detail-table"><thead><tr>'
+            + headings.map(function (heading) { return '<th scope="col">' + escapeHtml(heading[1]) + '</th>'; }).join('')
+            + '</tr></thead><tbody>' + rows + '</tbody></table></div>' + detailPagination('variants', payload.pagination);
     }
     function renderDetailTables() {
         var tab = detailState.activeTab;
@@ -663,6 +671,7 @@
         if (tab === 'refunds') renderRefunds(detail);
         if (tab === 'disputes') renderDisputes(detail);
         if (tab === 'orders') renderOrdersTable('product-statistics-orders', 'orders', detail);
+        if (tab === 'variants') renderVariants(detail);
     }
     function formatMappingWeight(value) {
         return isNumeric(value) ? formatNumber(value) + ' g' : blank();
@@ -711,7 +720,8 @@
             + overviewModule(t('overviewOverall'), overviewModules.overall, 'is-overall')
             + overviewModule(t('overviewPayPal'), overviewModules.paypal, 'is-paypal')
             + overviewModule(t('overviewCreditCard'), overviewModules.credit_card, 'is-credit-card')
-            + '</div>' + currentPclProductData(product) + (detailState.overviewLoaded ? detailStoreOrderDistribution(product) : '');
+            + '</div>' + (product.aliexpress_product_id ? '' : currentPclProductData(product))
+            + (detailState.overviewLoaded ? detailStoreOrderDistribution(product) : '');
     }
     function appendHiddenInput(container, name, value) { var input = document.createElement('input'); input.type = 'hidden'; input.name = name; input.value = value; container.appendChild(input); }
     var filterFields = Array.from(filterForm.elements).filter(function (field) { return Boolean(field.name); });

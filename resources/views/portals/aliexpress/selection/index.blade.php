@@ -5,6 +5,8 @@
     $title = __('aliexpress.menus.'.$page);
     $action = route($manage ? 'aliexpress.selection.index' : 'aliexpress.selection.browse');
     $lastPage = max(1, $products->lastPage());
+    $canViewOrders = $portal->menus->contains(fn ($menu) => $menu->code === 'aliexpress_procurement' && $menu->is_enabled);
+    $blank = __('aliexpress.hints.blank');
 @endphp
 @section('page_title', $title)
 
@@ -14,27 +16,109 @@
         .ae-selection .flt-filters .flt-field-label { margin-bottom: 8px; }
         .ae-selection .flt-table-scroll table { min-width: 900px; table-layout: auto; }
         .ae-selection .flt-table-scroll th { width: auto; }
-        .ae-selection .ae-product { min-width: 190px; }
-        .ae-selection .ae-specifications { min-width: 140px; }
-        .ae-selection .ae-dialog { width: min(960px, 94vw); max-height: 88dvh; }
+        .ae-selection .ae-selection-table table { min-width: 1060px; table-layout: fixed; }
+        .ae-selection .ae-selection-product-column { width: 25%; }
+        .ae-selection .ae-selection-id-column { width: 11%; }
+        .ae-selection .ae-selection-skus-column { width: 26%; }
+        .ae-selection .ae-selection-link-column { width: 10%; }
+        .ae-selection .ae-selection-status-column { width: 7%; }
+        .ae-selection .ae-selection-time-column { width: 10%; }
+        .ae-selection .ae-selection-actions-column { width: 11%; }
+        .ae-selection .ae-selection-table :is(th, td):is(:first-child, :nth-child(3)) { text-align: left; }
+        .ae-selection .ae-product-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+        .ae-selection .ae-product-id { white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .ae-selection .ae-sku-preview-list { display: grid; gap: 4px; min-width: 0; padding: 0; margin: 0; list-style: none; }
+        .ae-selection .ae-sku-preview-list li { min-width: 0; }
+        .ae-selection .ae-sku-chip {
+            display: block;
+            box-sizing: border-box;
+            max-width: 100%;
+            padding: 3px 8px;
+            border: 1px solid #d9e8f3;
+            border-radius: 5px;
+            background: #f0f7fc;
+            color: #365c75;
+            cursor: pointer;
+            font: 12px/18px ui-monospace, Consolas, monospace;
+            text-align: left;
+            white-space: nowrap;
+        }
+        .ae-selection .ae-sku-chip-label { display: block; overflow: hidden; text-overflow: ellipsis; }
+        .ae-selection .ae-sku-chip:hover { border-color: #a9c9df; background: #e1eff9; }
+        .ae-selection .ae-sku-chip:focus-visible { outline: 2px solid #2188be; outline-offset: 1px; }
+        .ae-selection .ae-sku-chip-more { margin-top: 4px; font-weight: 600; }
+        .ae-selection .ae-sku-details-table table { min-width: 560px; table-layout: fixed; }
+        .ae-selection .ae-sku-details-table.is-manage table { min-width: 780px; }
+        .ae-selection .ae-details-code-column { width: 42%; }
+        .ae-selection .ae-sku-details-table.is-manage .ae-details-code-column { width: 36%; }
+        .ae-selection .ae-details-supplier-column { width: 150px; }
+        .ae-selection .ae-details-status-column { width: 90px; }
+        .ae-selection .ae-details-actions-column { width: 145px; }
+        .ae-selection .ae-sku-details-table :is(th, td) { padding: 7px 9px; }
+        .ae-selection .ae-sku-details-table :is(th, td):nth-child(-n+2) { text-align: left; }
+        .ae-selection .ae-sku-detail-code code { padding: 0; background: transparent; color: #46647a; overflow-wrap: anywhere; white-space: normal; }
+        .ae-selection .ae-related-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .ae-selection .ae-related-table table { min-width: 880px; }
+        .ae-selection .ae-related-table td { padding: 8px 10px; }
+        .ae-selection .ae-order-hint { margin: 10px 0; color: #71899d; }
+        .ae-selection .ae-dialog { width: min(1180px, 94vw); max-height: 88dvh; }
         .ae-selection .ae-dialog > header { position: sticky; top: 0; z-index: 2; padding-block: 12px; }
         .ae-selection .ae-dialog > header h3 { margin: 0; overflow-wrap: anywhere; }
         .ae-selection .ae-dialog .ae-dialog-status { text-align: center; }
         .ae-selection .ae-dialog-status .flt-spinner { vertical-align: middle; margin-right: 7px; }
         .ae-selection .ae-dialog-status .flt-btn { margin-left: 8px; }
         .ae-selection .ae-editor .ae-link-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
-        .ae-selection .ae-editor .ae-row-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
         .ae-selection .ae-editor .ae-preview { overflow-wrap: anywhere; color: #2188be; font-weight: 600; }
         .ae-selection .ae-editor .ae-field-error { display: block; margin-top: 6px; color: #b84137; }
         .ae-selection .ae-editor .ae-field-note { display: block; color: #71899d; margin: 8px 0; }
         .ae-selection .ae-editor .flt-filter-grid label { min-width: 0; margin-bottom: 0; }
+        .ae-selection .ae-editor .ae-product-fields { grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr); }
+        .ae-selection .ae-editor .ae-product-fields > label > input,
+        .ae-selection .ae-product-link-controls :is(input, .flt-btn) { box-sizing: border-box; height: 36px; }
+        .ae-selection .ae-product-link-controls input { flex: 1 1 240px; width: auto; min-width: 0; margin-top: 0; }
+        .ae-selection .ae-product-link-controls .flt-btn { flex: 0 0 auto; white-space: nowrap; }
+        .ae-selection .ae-editor .ae-link-error:empty, .ae-selection .ae-link-feedback:not(:has(button:not([hidden]))):not(:has(span:not(:empty))) { display: none; }
+        .ae-selection .ae-product-remark { grid-column: 1 / -1; }
+        .ae-selection .ae-product-remark textarea { width: 100%; }
+        .ae-selection .ae-remark { white-space: pre-wrap; overflow-wrap: anywhere; }
         .ae-selection .ae-specification { margin: 12px 0; padding: 14px; min-width: 0; border: 1px solid #e1eaf1; border-radius: 8px; }
         .ae-selection .ae-specification small { display: block; margin: 5px 0; color: #71899d; }
         .ae-selection .ae-specification code { overflow-wrap: anywhere; white-space: normal; }
+        .ae-selection .ae-sku-editor-table { max-height: 300px; margin-bottom: 12px; border: 1px solid #e1eaf1; border-radius: 8px; }
+        .ae-selection .ae-sku-editor-table table { min-width: 1020px; table-layout: fixed; }
+        .ae-selection .ae-sku-editor-table .ae-sku-preview-column { width: 24%; }
+        .ae-selection .ae-sku-editor-table .ae-sku-pinyin-column { width: 10%; }
+        .ae-selection .ae-sku-editor-table .ae-sku-attribute-column { width: 13%; }
+        .ae-selection .ae-sku-editor-table .ae-sku-supplier-column { width: 16%; }
+        .ae-selection .ae-sku-editor-table .ae-sku-order-column { width: 18%; }
+        .ae-selection .ae-sku-editor-table .ae-sku-status-column { width: 10%; }
+        .ae-selection .ae-sku-editor-table .ae-sku-action-column { width: 9%; }
+        .ae-selection .ae-sku-editor-table td { padding: 6px 8px; text-align: left; vertical-align: middle; }
+        .ae-selection .ae-sku-editor-table td:is(:first-child, :last-child) { position: static; }
+        .ae-selection .ae-sku-editor-table :is(th, td):is(:first-child, :last-child) { left: auto; right: auto; box-shadow: none; }
+        .ae-selection .ae-sku-editor-table td:last-child { text-align: center; }
+        .ae-selection .ae-variant-options-scroll { max-height: 260px; overflow: auto; }
+        .ae-selection .ae-variant-options-scroll table { min-width: 650px; table-layout: fixed; }
+        .ae-selection .ae-variant-check-column { width: 56px; }
+        .ae-selection .ae-variant-image-column { width: 84px; }
+        .ae-selection .ae-variant-id-column { width: 180px; }
+        .ae-selection .ae-variant-price-column { width: 92px; }
+        .ae-selection .ae-variant-currency-column { width: 64px; }
+        .ae-selection .ae-variant-options-scroll :is(th, td) { padding: 7px 10px; text-align: center; vertical-align: middle; }
+        .ae-selection .ae-variant-options-scroll :is(th, td):nth-child(3) { text-align: left; }
+        .ae-selection .ae-variant-options-scroll td:is(:first-child, :last-child) { position: static; }
+        .ae-selection .ae-variant-options-scroll :is(th, td):is(:first-child, :last-child) { left: auto; right: auto; box-shadow: none; }
+        .ae-selection .ae-variant-options-scroll input[type=checkbox] { display: block; margin: 0 auto; }
+        .ae-selection .ae-variant-picker .ae-variant-action-status { margin-bottom: 0; }
+        .ae-selection .ae-variant-picker .ae-variant-action-status:empty { display: none; }
+        .ae-selection .ae-variant-picker .ae-variant-action-status.is-warning { color: #b84137; }
+        .ae-selection .ae-variant-image img { display: block; width: 54px; height: 54px; object-fit: contain; margin: auto; border-radius: 4px; }
+        .ae-selection .ae-variant-image small { display: block; margin-top: 4px; color: #71899d; }
         .ae-selection .flt-empty-host, .ae-selection .flt-empty { min-height: 220px; }
         @media (max-width: 760px) {
             .ae-selection .ae-editor .flt-filter-grid { grid-template-columns: 1fr; gap: 14px; }
             .ae-selection .ae-dialog > header { padding-inline: 16px; }
+            .ae-selection .ae-related-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
     </style>
 @endpush
@@ -80,9 +164,13 @@
             @endif
         </div>
         <div class="flt-table-region">
-            <div class="flt-table-scroll {{ $products->isEmpty() ? 'is-empty' : '' }}" tabindex="0" aria-label="{{ $title }}">
+            <div class="flt-table-scroll ae-selection-table {{ $products->isEmpty() ? 'is-empty' : '' }}" tabindex="0" aria-label="{{ $title }}">
                 <table>
                     <caption class="flt-sr-only">{{ $title }}</caption>
+                    <colgroup>
+                        <col class="ae-selection-product-column"><col class="ae-selection-id-column"><col class="ae-selection-skus-column">
+                        <col class="ae-selection-link-column"><col class="ae-selection-status-column"><col class="ae-selection-time-column"><col class="ae-selection-actions-column">
+                    </colgroup>
                     <thead><tr>
                         @foreach (['name', 'supplier_product_id', 'sku', 'supplier_url', 'status', 'updated_at', 'actions'] as $column)
                             <th scope="col">{{ __('aliexpress.fields.'.$column) }}</th>
@@ -92,34 +180,31 @@
                     @foreach ($products as $product)
                         @php
                             $active = $product->skus->where('is_enabled', true);
+                            $remaining = max(0, $product->skus->count() - 5);
                             $copy = implode("\n", array_filter([
                                 $product->name, $product->supplier_url, $product->remark,
-                                ...$active->map(fn ($sku) => $sku->sku.' · '.$sku->attribute.' · '.$sku->package_label)->all(),
+                                ...$active->map(fn ($sku) => $sku->sku.' · '.$sku->attribute.(filled($sku->package_label) ? ' · '.$sku->package_label : ''))->all(),
                             ], fn ($value) => $value !== '' && $value !== null));
                         @endphp
                         <tr>
-                            <td class="flt-name ae-product"><strong>{{ $product->name }}</strong>@if ($product->remark)<small>{{ $product->remark }}</small>@endif</td>
-                            <td>{{ $product->supplier_product_id }}</td>
-                            <td class="ae-specifications">
-                                <button type="button" class="flt-row-action" data-ae-details data-ae-title="{{ __('aliexpress.actions.sku_details', ['name' => $product->name]) }}">{{ __('aliexpress.actions.view_skus', ['count' => $product->skus->count()]) }}</button>
-                                <template data-ae-details-template>
-                                    <div class="flt-dialog-content">
-                                        @foreach ($product->skus as $sku)
-                                            <div class="ae-specification">
-                                                <code>{{ $sku->sku }}</code>
-                                                <small>{{ $sku->attribute }} · {{ $sku->package_label }}</small>
-                                                @if ($manage)
-                                                    <small>{{ __('aliexpress.fields.supplier_sku') }} {{ $sku->supplier_sku }} · {{ __('aliexpress.status.'.($sku->is_enabled ? 'enabled' : 'disabled')) }}</small>
-                                                @endif
-                                                @if ($sku->is_enabled)
-                                                    <button type="button" class="flt-row-action" data-ae-copy="{{ $sku->sku }}">{{ __('aliexpress.actions.copy_sku') }}</button>
-                                                @endif
-                                            </div>
+                            <td class="flt-name"><strong class="ae-product-name" title="{{ $product->name }}">{{ $product->name }}</strong>@if ($product->remark)<small class="ae-remark">{{ $product->remark }}</small>@endif</td>
+                            <td class="ae-product-id">{{ $product->supplier_product_id }}</td>
+                            <td data-ae-sku-cell data-ae-title="{{ __('aliexpress.actions.sku_details') }}">
+                                @if ($product->skus->isEmpty())
+                                    {{ $blank }}
+                                @else
+                                    <ul class="ae-sku-preview-list" data-ae-sku-preview-list>
+                                        @foreach ($product->skus->take(5) as $sku)
+                                            <li><button type="button" class="ae-sku-chip" data-ae-details aria-haspopup="dialog" title="{{ $sku->sku }}"
+                                                aria-label="{{ __('aliexpress.actions.open_sku_details', ['sku' => $sku->sku]) }}"><span class="ae-sku-chip-label">{{ $sku->sku }}</span></button></li>
                                         @endforeach
-                                        <span role="status" data-ae-feedback></span>
-                                    </div>
-                                    <footer><button type="button" class="flt-btn" data-ae-close>{{ __('frontend_list_template.close') }}</button></footer>
-                                </template>
+                                    </ul>
+                                    @if ($remaining)
+                                        <button type="button" class="ae-sku-chip ae-sku-chip-more" data-ae-details aria-haspopup="dialog"
+                                            aria-label="{{ __('aliexpress.actions.more_skus_label', ['count' => $remaining]) }}">{{ __('aliexpress.actions.more_skus', ['count' => $remaining]) }}</button>
+                                    @endif
+                                    <template data-ae-details-template>@include('portals.aliexpress.selection.sku-details')</template>
+                                @endif
                             </td>
                             <td><a href="{{ $product->supplier_url }}" target="_blank" rel="noopener noreferrer">{{ __('aliexpress.actions.open_link') }} <i class="fa fa-external-link" aria-hidden="true"></i></a></td>
                             <td><span class="flt-status" data-status="{{ $active->isNotEmpty() ? 'active' : 'disabled' }}">{{ __('aliexpress.status.'.($active->isNotEmpty() ? 'enabled' : 'disabled')) }}</span></td>
@@ -168,7 +253,7 @@
         <div class="flt-dialog-content ae-dialog-status" data-ae-dialog-status aria-live="polite" hidden>
             <span class="flt-spinner" data-ae-dialog-spinner aria-hidden="true" hidden></span>
             <span data-ae-dialog-message></span>
-            @if ($manage)<button type="button" class="flt-btn" data-ae-retry hidden>{{ __('aliexpress.messages.form_retry') }}</button>@endif
+            @if ($manage || $canViewOrders)<button type="button" class="flt-btn" data-ae-retry hidden>{{ __('aliexpress.messages.form_retry') }}</button>@endif
         </div>
         <div data-ae-dialog-content></div>
     </dialog>
@@ -177,5 +262,5 @@
 
 @push('scripts')
     <script src="{{ request()->getSchemeAndHttpHost() }}/assets/erp/shopify-orders-filters.js?v=20261123-19"></script>
-    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=2"></script>
+    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=12"></script>
 @endpush

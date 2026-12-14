@@ -2,7 +2,7 @@
     $title = $product->exists ? __('aliexpress.actions.edit') : __('aliexpress.actions.create');
     $action = $product->exists ? route('aliexpress.selection.update', $product) : route('aliexpress.selection.store');
     $existing = $product->skus->keyBy('id');
-    $rows = $product->skus->map(fn ($sku) => $sku->only(['id', 'supplier_sku', 'is_enabled']))->all() ?: [['is_enabled' => '1']];
+    $rows = $product->skus->map(fn ($sku) => $sku->only(['id', 'supplier_sku', 'supplier_sku_attr', 'is_enabled']))->all() ?: [['is_enabled' => '1']];
 @endphp
 
 <form class="ae-editor" method="post" action="{{ $action }}" data-loading="off"
@@ -10,27 +10,80 @@
     data-lookup-url="{{ route('aliexpress.selection.lookup') }}" data-product-id="{{ $product->id }}"
     data-lookup-checking="{{ __('aliexpress.messages.checking') }}" data-lookup-found="{{ __('aliexpress.messages.lookup_found') }}"
     data-lookup-clear="{{ __('aliexpress.messages.lookup_clear') }}" data-lookup-current="{{ __('aliexpress.messages.lookup_current') }}"
-    data-lookup-failed="{{ __('aliexpress.messages.lookup_failed') }}" data-max-rows="{{ __('aliexpress.messages.max_rows') }}">
+    data-lookup-failed="{{ __('aliexpress.messages.lookup_failed') }}" data-max-rows="{{ __('aliexpress.messages.max_rows') }}"
+    data-link-domain-invalid="{{ __('aliexpress.messages.link_domain_invalid') }}" data-link-invalid="{{ __('aliexpress.messages.link_invalid') }}"
+    data-variants-url="{{ route('aliexpress.selection.variants') }}" data-variant-texts="{{ json_encode(__('aliexpress.variant_import'), JSON_UNESCAPED_UNICODE) }}">
     @csrf
     @if ($product->exists) @method('PUT') @endif
     <div class="flt-dialog-content">
         <div class="alert alert-danger" role="alert" tabindex="-1" data-ae-form-errors hidden></div>
-        <div class="flt-filter-grid">
+        <div class="flt-filter-grid ae-product-fields">
             <label>{{ __('aliexpress.fields.name') }}<input type="text" name="name" value="{{ $product->name }}" required maxlength="191"></label>
-            <div>
-                <label>{{ __('aliexpress.fields.supplier_url') }}<input type="url" name="supplier_url" value="{{ $product->supplier_url }}" required maxlength="2048" placeholder="{{ __('aliexpress.hints.link') }}"></label>
-                <div class="ae-link-actions">
+            <div class="ae-product-link">
+                <label for="ae-supplier-url">{{ __('aliexpress.fields.supplier_url') }}</label>
+                <div class="ae-link-actions ae-product-link-controls">
+                    <input type="url" id="ae-supplier-url" name="supplier_url" value="{{ $product->supplier_url }}" required maxlength="2048"
+                        aria-describedby="ae-supplier-link-error" placeholder="{{ __('aliexpress.hints.link') }}">
                     <button type="button" class="flt-btn" data-ae-lookup><i class="fa fa-search" aria-hidden="true"></i> {{ __('aliexpress.actions.lookup') }}</button>
+                    <button type="button" class="flt-btn" data-ae-fetch-variants><i class="fa fa-download" aria-hidden="true"></i> {{ __('aliexpress.variant_import.fetch') }}</button>
+                </div>
+                <small id="ae-supplier-link-error" class="ae-field-error ae-link-error" role="status" data-ae-link-error></small>
+                <div class="ae-link-actions ae-link-feedback">
                     <span role="status" aria-live="polite" data-ae-lookup-status></span>
                     <button type="button" class="flt-btn" data-ae-existing data-ae-title="{{ __('aliexpress.actions.edit') }}" hidden>{{ __('aliexpress.actions.open_existing') }}</button>
                 </div>
                 @if ($product->exists)<small class="ae-field-note">{{ __('aliexpress.hints.change_source') }}</small>@endif
             </div>
-            <label>{{ __('aliexpress.fields.remark') }}<textarea name="remark" maxlength="2000">{{ $product->remark }}</textarea></label>
+            <label class="ae-product-remark">{{ __('aliexpress.fields.remark') }}<textarea name="remark" rows="3" maxlength="2000">{{ $product->remark }}</textarea></label>
         </div>
+        <p class="ae-field-note" role="status" data-ae-variant-status></p>
+        <section class="ae-specification ae-variant-picker" data-ae-variant-picker hidden aria-label="{{ __('aliexpress.variant_import.title') }}">
+            <p>{{ __('aliexpress.variant_import.hint') }}</p>
+            <div class="flt-table-scroll ae-variant-options-scroll" tabindex="0" aria-label="{{ __('aliexpress.variant_import.title') }}">
+                <table>
+                    <caption class="flt-sr-only">{{ __('aliexpress.variant_import.title') }}</caption>
+                    <colgroup>
+                        <col class="ae-variant-check-column"><col class="ae-variant-image-column"><col>
+                        <col class="ae-variant-id-column"><col class="ae-variant-price-column"><col class="ae-variant-currency-column">
+                    </colgroup>
+                    <thead><tr>
+                        <th scope="col">
+                            <input type="checkbox" data-ae-select-all-variants disabled
+                                aria-label="{{ __('aliexpress.variant_import.select_all') }}" title="{{ __('aliexpress.variant_import.select_all') }}">
+                        </th>
+                        <th scope="col">{{ __('aliexpress.variant_import.image') }}</th>
+                        <th scope="col">{{ __('aliexpress.fields.attribute') }}</th>
+                        <th scope="col">{{ __('aliexpress.variant_import.sku_id') }}</th>
+                        <th scope="col">{{ __('aliexpress.variant_import.price') }}</th>
+                        <th scope="col">{{ __('aliexpress.variant_import.currency') }}</th>
+                    </tr></thead>
+                    <tbody data-ae-variant-options></tbody>
+                </table>
+            </div>
+            <div class="ae-link-actions">
+                <button type="button" class="flt-btn flt-primary" data-ae-add-variants disabled>{{ __('aliexpress.variant_import.add') }}</button>
+                <span data-ae-variant-count>{{ __('aliexpress.variant_import.selected_count', ['count' => 0]) }}</span>
+            </div>
+            <p class="ae-field-note ae-variant-action-status" role="status" data-ae-variant-action-status></p>
+        </section>
         <p class="ae-field-note">{{ __('aliexpress.hints.specification') }}</p>
 
-        <div data-ae-rows>
+        <div class="flt-table-scroll ae-sku-editor-table" tabindex="0" aria-label="{{ __('aliexpress.hints.sku_editor') }}">
+            <table>
+                <caption class="flt-sr-only">{{ __('aliexpress.hints.sku_editor') }}</caption>
+                <colgroup>
+                    <col class="ae-sku-preview-column"><col class="ae-sku-pinyin-column"><col class="ae-sku-attribute-column">
+                    <col class="ae-sku-supplier-column"><col class="ae-sku-order-column"><col class="ae-sku-status-column"><col class="ae-sku-action-column">
+                </colgroup>
+                <thead><tr>
+                    @foreach (['sku', 'pinyin', 'attribute', 'supplier_sku'] as $column)
+                        <th scope="col">{{ __('aliexpress.fields.'.$column) }}</th>
+                    @endforeach
+                    <th scope="col">{{ __('aliexpress.variant_import.sku_attr') }}</th>
+                    <th scope="col">{{ __('aliexpress.fields.status') }}</th>
+                    <th scope="col">{{ __('aliexpress.fields.actions') }}</th>
+                </tr></thead>
+                <tbody data-ae-rows>
             @foreach (array_values($rows) + ['__index__' => []] as $index => $row)
                 @php
                     $prototype = $index === '__index__';
@@ -39,37 +92,49 @@
                     $field = 'rows['.$index.']';
                 @endphp
                 @if ($prototype)<template data-ae-template>@endif
-                <fieldset class="ae-specification" data-ae-row>
-                    <div class="ae-row-heading">
+                <tr data-ae-row>
+                    <td>
                         <span class="ae-preview" @unless($stored) data-ae-preview @endunless>{{ $stored?->sku ?? __('aliexpress.hints.preview') }}</span>
                         @if ($stored)
                             <input type="hidden" name="{{ $field }}[id]" value="{{ $stored->id }}">
-                        @else
-                            <button type="button" class="flt-btn flt-danger-outline" data-ae-remove>{{ __('aliexpress.actions.remove_row') }}</button>
                         @endif
-                    </div>
-                    <div class="flt-filter-grid">
-                        @unless ($stored)
-                            @foreach (['pinyin' => 48, 'attribute' => 48, 'package_label' => 32] as $segment => $length)
-                                <label>{{ __('aliexpress.fields.'.$segment) }}
-                                    <input type="text" data-ae-part="{{ $segment }}" name="{{ $field }}[{{ $segment }}]" maxlength="{{ $length }}" required
-                                        value="{{ $row[$segment] ?? ($segment === 'package_label' ? __('aliexpress.hints.default_package') : '') }}">
-                                </label>
-                            @endforeach
-                        @endunless
-                        <label>{{ __('aliexpress.fields.supplier_sku') }}
-                            <input type="text" name="{{ $field }}[supplier_sku]" maxlength="191" value="{{ $row['supplier_sku'] ?? '' }}" required>
-                        </label>
-                        <label>{{ __('aliexpress.fields.status') }}
-                            <select name="{{ $field }}[is_enabled]">
-                                <option value="1" @selected((bool) ($row['is_enabled'] ?? true))>{{ __('aliexpress.status.enabled') }}</option>
-                                <option value="0" @selected(!(bool) ($row['is_enabled'] ?? true))>{{ __('aliexpress.status.disabled') }}</option>
-                            </select>
-                        </label>
-                    </div>
-                </fieldset>
+                        <input type="hidden" name="{{ $field }}[supplier_variant_product_id]" data-ae-variant-product>
+                        @foreach (\App\Models\AliExpressSelectionSku::DETAIL_FIELDS as $detailField)
+                            <input type="hidden" name="{{ $field }}[{{ $detailField }}]" data-ae-sku-detail="{{ $detailField }}">
+                        @endforeach
+                    </td>
+                    @foreach (['pinyin', 'attribute'] as $segment)
+                        <td>
+                            @if ($stored)
+                                {{ $stored->{$segment} }}
+                            @else
+                                <input type="text" data-ae-part="{{ $segment }}" name="{{ $field }}[{{ $segment }}]" maxlength="48" required
+                                    aria-label="{{ __('aliexpress.fields.'.$segment) }}" value="{{ $row[$segment] ?? '' }}">
+                            @endif
+                        </td>
+                    @endforeach
+                    <td><input type="text" name="{{ $field }}[supplier_sku]" data-ae-supplier-sku maxlength="191" required
+                        aria-label="{{ __('aliexpress.fields.supplier_sku') }}" value="{{ $row['supplier_sku'] ?? '' }}"></td>
+                    <td><input type="text" name="{{ $field }}[supplier_sku_attr]" data-ae-supplier-attr maxlength="2000"
+                        aria-label="{{ __('aliexpress.variant_import.sku_attr') }}" value="{{ $row['supplier_sku_attr'] ?? '' }}"></td>
+                    <td>
+                        <select name="{{ $field }}[is_enabled]" aria-label="{{ __('aliexpress.fields.status') }}">
+                            <option value="1" @selected((bool) ($row['is_enabled'] ?? true))>{{ __('aliexpress.status.enabled') }}</option>
+                            <option value="0" @selected(!(bool) ($row['is_enabled'] ?? true))>{{ __('aliexpress.status.disabled') }}</option>
+                        </select>
+                    </td>
+                    <td>
+                        @if ($stored)
+                            {{ __('aliexpress.hints.blank') }}
+                        @else
+                            <button type="button" class="flt-row-action" data-ae-remove>{{ __('aliexpress.actions.remove_row') }}</button>
+                        @endif
+                    </td>
+                </tr>
                 @if ($prototype)</template>@endif
             @endforeach
+                </tbody>
+            </table>
         </div>
         <button type="button" class="flt-btn" data-ae-add><i class="fa fa-plus" aria-hidden="true"></i> {{ __('aliexpress.actions.add_row') }}</button>
         <span class="ae-field-error" role="status" data-ae-row-status></span>

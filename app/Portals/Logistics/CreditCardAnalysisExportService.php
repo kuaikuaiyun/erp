@@ -15,15 +15,17 @@ class CreditCardAnalysisExportService
         $fields = ['store_id','collection_account','refund_reference','bill_number','customer_email','shopify_order_number',
             'date','order_date','refund_amount','order_amount','category','reason','subscription_type','post_upsell','repurchase',
             'subscription_cancelled','add_on_cancelled','logistics_status','manual_delivery','shipped','tracking_number','tongtu_order_number',
-            'sku','product_name','handled','first_handled_at','first_handled_by','latest_note','imported_at','imported_by'];
+            'sku','product_name','handled','first_handled_at','first_handled_by','latest_note','imported_at','imported_by','handling_progress'];
         return response()->streamDownload(function () use ($query,$fields): void {
             set_time_limit(0);
             $output = fopen('php://output','wb');
             try {
                 fwrite($output,"\xEF\xBB\xBF");
-                fputcsv($output, array_map(fn ($key) => __($key === 'manual_delivery'
-                    ? 'logistics.manual_delivery.export_status'
-                    : 'credit_card_analysis.fields.'.$key), $fields));
+                fputcsv($output, array_map(fn ($key) => __(match ($key) {
+                    'manual_delivery' => 'logistics.manual_delivery.export_status',
+                    'handling_progress' => 'logistics.common.handling_progress',
+                    default => 'credit_card_analysis.fields.'.$key,
+                }), $fields), escape: '');
                 $query->with(CreditCardAnalysisService::RELATIONS)
                     ->with('order', fn ($order) => $order->select(explode(',', CreditCardAnalysisService::ORDER_COLUMNS))
                         ->addSelect('manual_delivery_marked_at')->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled'))
@@ -44,8 +46,9 @@ class CreditCardAnalysisExportService
                             __($record->first_handled_at ? 'credit_card_analysis.handled' : 'credit_card_analysis.unhandled'),
                             $this->date($record->first_handled_at),$record->first_handled_by_name,$this->analysis->latestNote($record),
                             $this->date($record->last_imported_at),$record->imported_by_name,
+                            $record->operations->pluck('payload.note')->filter(fn ($note) => filled($note))->implode("\n"),
                         ];
-                        fputcsv($output,array_map([$this,'safeText'],$row));
+                        fputcsv($output, array_map([$this,'safeText'],$row), escape: '');
                     }
                 });
             } finally { fclose($output); }

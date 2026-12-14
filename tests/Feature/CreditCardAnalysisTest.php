@@ -281,6 +281,8 @@ class CreditCardAnalysisTest extends TestCase
     {
         $a=$this->record('部分补偿',['refund_reference'=>'=HYPERLINK(1)']);
         $b=$this->record('Ethoca');
+        $this->handle($a,['note'=>"第一条，原有换行\n第二行"]);
+        $this->handle($a);
         $this->handle($a,['note'=>'+危险公式']);
         $controller=app(CreditCardAnalysisController::class);
         $response=$controller->export(Request::create('/credit-card-analysis/export','POST',['scope'=>'selected','selected_ids'=>[$a->id,$b->id],'category'=>'customer_service']));
@@ -291,6 +293,7 @@ class CreditCardAnalysisTest extends TestCase
         self::assertCount(count($headers),$row);
         self::assertSame("'=HYPERLINK(1)",$row[array_search('退款流水号',$headers,true)]);
         self::assertSame("'+危险公式",$row[array_search('最新处理备注',$headers,true)]);
+        self::assertSame("'+危险公式\n第一条，原有换行\n第二行",$row[array_search('处理进度',$headers,true)]);
         self::assertSame('客服退款',$row[array_search('分类',$headers,true)]);
         self::assertSame('5.25 USD',$row[array_search('退款金额（单笔）',$headers,true)]);
         self::assertSame('2026-11-12 08:00:00',$row[array_search('退款发生日期',$headers,true)]);

@@ -70,8 +70,11 @@
 .logistics-orders-table th.logistics-order-identifiers-heading { min-width: 175px; width: 190px; padding: 7px 8px !important; text-align: left; font-weight: 800 !important; }
 .logistics-orders-table td.logistics-order-identifiers { min-width: 175px; width: 190px; max-width: 205px; padding: 7px 8px !important; text-align: left; white-space: normal; }
 .logistics-order-identifier-line { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: baseline; min-width: 0; line-height: 18px; }
+.logistics-shopify-order-identifiers { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; align-items: baseline; margin: 0; line-height: 18px; }
+.logistics-shopify-order-identifiers > dd { margin: 0; }
 .logistics-order-identifier-label { color: #45617c; font-size: 11px; font-weight: 800; padding-right: 3px; text-align: left; white-space: nowrap; }
 .logistics-order-identifier-value { min-width: 0; overflow: hidden; color: #58738d; font-family: SFMono-Regular, Consolas, 'Liberation Mono', monospace; font-size: 11px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.logistics-order-identifier-value.logistics-order-procurement-channel { font-family: inherit; }
 .logistics-orders-table th.logistics-store-information-heading { min-width: 235px; width: 260px; padding: 7px 8px !important; text-align: left; font-weight: 800 !important; }
 .logistics-orders-table td.logistics-store-information { min-width: 235px; width: 260px; max-width: 290px; padding: 7px 8px !important; text-align: left; white-space: normal; }
 .logistics-store-information-line { display: grid; grid-template-columns: 68px minmax(0, 1fr); align-items: baseline; min-width: 0; line-height: 18px; }
@@ -100,6 +103,8 @@
 .logistics-sale-product-detail-sku.is-original { color: #2e75b6; }
 .logistics-sale-product-detail-sku.is-matched { color: #168553; }
 .logistics-sale-product-detail-sku.is-empty { color: #7a8997; }
+.logistics-sale-product-detail-item.is-aliexpress .logistics-sale-product-detail-skus { grid-template-columns: minmax(0, 1fr); }
+.logistics-sale-product-detail-item.is-aliexpress .logistics-sale-product-detail-sku > span { white-space: normal; overflow-wrap: anywhere; }
 .logistics-sale-product-detail-metrics { display: flex; align-items: baseline; gap: 12px; color: #58738d; font-size: 11px; line-height: 18px; white-space: nowrap; }
 .logistics-sale-product-detail-metrics b, .logistics-sale-product-detail-name b { margin-right: 2px; color: #45617c; font-weight: 800; }
 .logistics-sale-product-detail-name { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: baseline; min-width: 0; color: #58738d; font-size: 11px; line-height: 18px; }

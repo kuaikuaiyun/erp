@@ -1,10 +1,14 @@
 <?php
 
 use App\Portals\Logistics\Http\Controllers\TongtoolSkuReceiverController;
+use App\Portals\AliExpress\Http\Controllers\ProcurementWebhookController;
 use App\Portals\Assistant\Http\Controllers\ReceiveStoreOrderAlertController;
 use App\PaymentCollection\ReceiveSnapshotController;
 use App\WorkOrders\WorkOrderCallbackController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/aliexpress/webhooks/procurement', ProcurementWebhookController::class)
+    ->name('aliexpress.procurement.webhook');
 
 Route::match(['get', 'post'], '/logistics/tongtool-sku', TongtoolSkuReceiverController::class)
     ->name('logistics.tongtool-sku');
