@@ -229,6 +229,26 @@ class AssistantStoreOwnerService
     }
 
     /** @return list<int> */
+    public function visibleAdvertisingDepartmentIds(AdminUser $user): array
+    {
+        $ids = $this->visibleOperationDepartmentIds($user);
+        if (! $user->isAdministrator()) return $ids;
+
+        // Administrators also review spend from bound project teams outside the Shopify tree.
+        return collect($ids)->merge($this->boundBusinessDepartments()->pluck('id'))
+            ->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    /** @return list<int> */
+    public function operationIdsForAssistantDepartment(int $id): array
+    {
+        $ids = AssistantDepartmentOperationScope::query()->where('assistant_department_id', $id)
+            ->pluck('operation_department_id')->all();
+
+        return $ids ? $this->departmentIdsIncludingDescendants($ids) : [];
+    }
+
+    /** @return list<int> */
     public function assistantDepartmentIdsForOperationDepartment(int $operationDepartmentId): array
     {
         $department = Department::business()->find($operationDepartmentId);

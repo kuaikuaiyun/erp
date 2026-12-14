@@ -8,6 +8,8 @@ use App\Models\AssistantAdvertisingAgency;
 use App\Models\AssistantAdvertisingMedia;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AdvertisingAccountSpreadsheetService;
+use App\Portals\Assistant\AdvertisingAccountHistory;
+use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\AssistantAdvertisingScopeService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use Illuminate\Http\RedirectResponse;
@@ -29,7 +31,7 @@ class AdvertisingAccountController extends Controller
         private readonly AdvertisingAccountSpreadsheetService $spreadsheets,
     ) {}
 
-    public function index(Request $request): Response|View
+    public function index(Request $request, AdvertisingAccountHistory $history, AssistantStoreOwnerService $owners): Response|View
     {
         $context = $this->context($request); if ($context instanceof Response) return $context;
         $department = $this->scope->selectedDepartment($context['user'], $request->input('assistant_department_id'));
@@ -53,7 +55,13 @@ class AdvertisingAccountController extends Controller
         $editMediaOptions = AssistantAdvertisingMedia::query()->whereIn('assistant_department_id', $editAssistantDepartmentIds)->where('is_enabled', true)->orderBy('sort')->orderBy('name')->get();
         $agencyMediaMap = $agencies->groupBy('name')->map(fn ($items) => $items
             ->pluck('advertisingMedia.name')->filter()->unique()->values()->all());
+        $checkHistory = $request->filled('keyword') || $request->boolean('check_history');
+        $spendHistory = $checkHistory
+            ? $history->lookup($accounts->getCollection(), $owners->visibleAdvertisingDepartmentIds($context['user']))
+            : [];
+
         return view('portals.assistant.advertising-accounts.index', [
+            'checkHistory' => $checkHistory, 'spendHistory' => $spendHistory,
             'portal'=>$context['portal']->loadMissing('menus'),'user'=>$context['user'],'accounts'=>$accounts,
             'assistantDepartments'=>$this->scope->departmentsFor($context['user']),'selectedAssistantDepartment'=>$department,
             'agencies'=>$agencies,'mediaOptions'=>$mediaOptions,'agencyMediaMap'=>$agencyMediaMap,

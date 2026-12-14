@@ -41,11 +41,33 @@
     </form>
 
     <div class="account-card">
-        <div class="account-toolbar"><div><strong>广告账号列表</strong><span class="text-muted">　共 {{ $accounts->total() }} 条记录</span></div><div class="account-toolbar-actions"><a class="btn btn-default" href="{{ route('assistant.advertising-accounts.export', ['assistant_department_id'=>$selectedAssistantDepartment->id,'agency'=>$agencyFilter,'media'=>$mediaFilter,'keyword'=>$keyword]) }}"><i class="fa fa-download"></i> 导出账号</a><button class="btn btn-primary" data-toggle="modal" data-target="#addAccountModal"><i class="fa fa-plus"></i> 添加账号</button><button class="btn btn-success" data-toggle="modal" data-target="#importAccountModal"><i class="fa fa-upload"></i> 导入账号</button></div></div>
-        <div class="account-scroll"><table class="account-table"><thead><tr><th>代理</th><th>社媒</th><th>账号名称</th><th>账号编号</th><th>时区</th><th>操作</th></tr></thead><tbody>
+        <div class="account-toolbar"><div><strong>广告账号列表</strong><span class="text-muted">　共 {{ $accounts->total() }} 条记录</span></div><div class="account-toolbar-actions">
+            @unless($checkHistory)
+                <a class="btn btn-default" href="{{ request()->fullUrlWithQuery(['check_history' => 1]) }}"><i class="fa fa-search"></i> {{ __('advertising.check_history') }}</a>
+            @endunless
+            <a class="btn btn-default" href="{{ route('assistant.advertising-accounts.export', ['assistant_department_id'=>$selectedAssistantDepartment->id,'agency'=>$agencyFilter,'media'=>$mediaFilter,'keyword'=>$keyword]) }}"><i class="fa fa-download"></i> 导出账号</a><button class="btn btn-primary" data-toggle="modal" data-target="#addAccountModal"><i class="fa fa-plus"></i> 添加账号</button><button class="btn btn-success" data-toggle="modal" data-target="#importAccountModal"><i class="fa fa-upload"></i> 导入账号</button></div></div>
+        <div class="account-scroll"><table class="account-table"><thead><tr><th>代理</th><th>社媒</th><th>账号名称</th><th>账号编号</th><th>时区</th>
+            @if($checkHistory)<th>{{ __('advertising.approved_history') }}</th>@endif
+            <th>操作</th></tr></thead><tbody>
         @forelse($accounts as $account)
-            <tr><td>{{ $account->agency }}</td><td>{{ $account->media }}</td><td class="wide">{{ $account->account_name }}</td><td class="wide">{{ $account->account_number }}</td><td class="timezone">{{ $account->timezone ? 'UTC'.$account->timezone : '—' }}</td><td><button type="button" class="btn btn-xs btn-primary account-edit" data-toggle="modal" data-target="#editAccountModal" data-action="{{ route('assistant.advertising-accounts.update',$account) }}" data-assistant-department-id="{{ $account->assistant_department_id }}" data-agency-id="{{ $account->advertising_agency_id }}" data-media-id="{{ $account->advertising_media_id }}" data-name="{{ $account->account_name }}" data-number="{{ $account->account_number }}" data-timezone="{{ $account->timezone }}"><i class="fa fa-pencil"></i> 编辑</button></td></tr>
-        @empty<tr><td colspan="6" class="muted" style="padding:45px">没有符合筛选条件的广告账号</td></tr>@endforelse
+            <tr><td>{{ $account->agency }}</td><td>{{ $account->media }}</td><td class="wide">{{ $account->account_name }}</td><td class="wide">{{ $account->account_number }}</td><td class="timezone">{{ $account->timezone ? 'UTC'.$account->timezone : '—' }}</td>
+            @if($checkHistory)
+                @php($history = $spendHistory[trim($account->account_number)] ?? null)
+                <td>
+                    @if($history)
+                        <a href="{{ route('assistant.advertising-spend-summary.index', ['date_from' => $history['latest'], 'date_to' => $history['latest'], 'account_number' => trim($account->account_number), 'exact_account' => 1]) }}">
+                            {{ $history['latest'] }} <i class="fa fa-angle-right"></i>
+                        </a>
+                        @if(array_keys($history['media']) !== [mb_strtolower(trim($account->media))])
+                            <div class="text-danger">{{ __('advertising.media_check', ['media' => implode(' / ', $history['media'])]) }}</div>
+                        @endif
+                    @else
+                        <span class="muted">{{ __('advertising.no_approved_history') }}</span>
+                    @endif
+                </td>
+            @endif
+            <td><button type="button" class="btn btn-xs btn-primary account-edit" data-toggle="modal" data-target="#editAccountModal" data-action="{{ route('assistant.advertising-accounts.update',$account) }}" data-assistant-department-id="{{ $account->assistant_department_id }}" data-agency-id="{{ $account->advertising_agency_id }}" data-media-id="{{ $account->advertising_media_id }}" data-name="{{ $account->account_name }}" data-number="{{ $account->account_number }}" data-timezone="{{ $account->timezone }}"><i class="fa fa-pencil"></i> 编辑</button></td></tr>
+        @empty<tr><td colspan="{{ $checkHistory ? 7 : 6 }}" class="muted" style="padding:45px">没有符合筛选条件的广告账号</td></tr>@endforelse
         </tbody></table></div>
         <div class="account-pagination">@include('portals.assistant.partials.advertising-template-pagination', ['paginator'=>$accounts,'unit'=>'条账号','perPageOptions'=>[20,50,100]])</div>
     </div>

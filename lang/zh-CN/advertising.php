@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'check_history' => '核对本页汇总',
+    'approved_history' => '最近已审核明细',
+    'media_check' => '汇总社媒待核对：:media',
+    'no_approved_history' => '可见范围内无已审核明细',
     'selected_reports' => '已选 :count 份',
     'confirm_approve' => '确认通过选中的 :count 份报表？',
     'confirm_reject' => '确认将选中的 :count 份报表标记为审核不通过？',

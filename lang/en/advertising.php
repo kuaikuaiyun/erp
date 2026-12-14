@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'check_history' => 'Check page against spend',
+    'approved_history' => 'Latest approved spend',
+    'media_check' => 'Review reported media · :media',
+    'no_approved_history' => 'No visible approved entries',
     'selected_reports' => ':count selected',
     'confirm_approve' => 'Approve :count selected reports?',
     'confirm_reject' => 'Reject :count selected reports?',

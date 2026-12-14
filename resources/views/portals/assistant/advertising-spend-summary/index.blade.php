@@ -29,7 +29,7 @@
             <div class="form-group"><label>广告媒体</label><select class="form-control" name="media"><option value="">全部媒体</option>@foreach($mediaOptions as $media)<option value="{{ $media }}" @selected($filters['media'] === $media)>{{ $media }}</option>@endforeach</select></div>
             <div class="form-group"><label>运营</label><input class="form-control" type="text" name="operator" value="{{ $filters['operator'] }}" placeholder="输入运营姓名"></div>
             <div class="form-group"><label>账户名称</label><input class="form-control" type="text" name="account_name" value="{{ $filters['account_name'] }}" placeholder="输入账户名称"></div>
-            <div class="form-group"><label>账户 ID</label><input class="form-control" type="text" name="account_number" value="{{ $filters['account_number'] }}" placeholder="输入账户ID"></div>
+            <div class="form-group"><label>账号编号</label><input class="form-control" type="text" name="account_number" value="{{ $filters['account_number'] }}" placeholder="输入账号编号"></div>
             <div class="assistant-review-filter-actions"><div class="ad-range">{{ $dateFrom }} 至 {{ $dateTo }}</div><button class="btn btn-primary" type="submit"><i class="fa fa-search"></i> 查询汇总</button><a class="btn btn-success" href="{{ route('assistant.advertising-spend-summary.index', array_merge(request()->except(['page', 'export']), ['export' => 1])) }}"><i class="fa fa-file-excel-o"></i> 导出 Excel</a><a class="btn btn-default" href="{{ route('assistant.advertising-spend-summary.index') }}"><i class="fa fa-refresh"></i> 重置</a></div>
         </form>
     </div></div>
