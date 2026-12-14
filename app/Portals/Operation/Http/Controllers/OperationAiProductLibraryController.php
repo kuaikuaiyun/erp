@@ -14,6 +14,8 @@ use App\Models\OperationAiProductReferenceVideo;
 use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Aikaipin\AikaipinProductLibraryStorageService;
+use App\Portals\Fashion\OperationProjectCatalog;
+use App\Portals\Operation\AiProductXShoppyPublisher;
 use App\Portals\Operation\AiProductShoplinePublisher;
 use App\Portals\Operation\AiProductShopifyPublisher;
 use App\Portals\ProductRequests\ProductRequestAccessService;
@@ -45,6 +47,7 @@ class OperationAiProductLibraryController extends Controller
         private readonly PortalEntryController $portalEntries,
         private readonly ProductRequestAccessService $access,
         private readonly AiProductShopifyPublisher $shopifyPublisher,
+        private readonly AiProductXShoppyPublisher $xshoppyPublisher,
         private readonly AiProductShoplinePublisher $shoplinePublisher,
         private readonly AiProductListingPushService $listingPush,
         private readonly AiProductPlacementTrackingService $placementTracking,
@@ -67,11 +70,11 @@ class OperationAiProductLibraryController extends Controller
             'user' => $context['user'],
             'products' => $this->productQuery($filters)->paginate($filters['per_page'])->withQueryString(),
             'filters' => $filters,
-            'categories' => $this->categoryOptions($filters['source']),
+            'categories' => $this->categoryOptions($filters['sources']),
             'canPushProducts' => $this->listingPush->canPushFromLibrary($context['user']),
             'libraryRoutePrefix' => $this->libraryRoutePrefix($request),
-            'fixedSource' => $filters['source'],
-            'libraryPageTitle' => $filters['source'] === 'shopline' ? 'AI开品' : __('aikaipin.operation_library.title'),
+            'librarySources' => $filters['sources'],
+            'libraryPageTitle' => count($filters['sources']) > 1 ? 'AI开品' : __('aikaipin.operation_library.title'),
         ]);
     }
 
@@ -111,7 +114,7 @@ class OperationAiProductLibraryController extends Controller
         $filters = [
             'keyword' => trim((string) $request->query('keyword', '')),
             'category' => trim((string) $request->query('category', '')),
-            'source' => in_array($request->query('source'), ['shopify', 'shopline'], true) ? (string) $request->query('source') : '',
+            'source' => in_array($request->query('source'), ['shopify', 'shopline', 'xshoppy'], true) ? (string) $request->query('source') : '',
             'type' => in_array($request->query('type'), ['general', 'xiaohei'], true) ? (string) $request->query('type') : '',
             'evaluation_status' => in_array($request->query('evaluation_status'), ['evaluated', 'unevaluated'], true) ? (string) $request->query('evaluation_status') : '',
             'per_page' => $perPage,
@@ -519,7 +522,7 @@ class OperationAiProductLibraryController extends Controller
         abort_unless(AikaipinProduct::query()
             ->whereKey($evaluation->product_id)
             ->where('is_published', true)
-            ->where('source_platform', $this->fixedSource($request))
+            ->whereIn('source_platform', $this->librarySources($request))
             ->exists(), 404);
         abort_unless((int) $record->evaluation_id === (int) $evaluation->getKey(), 404);
         abort_if(
@@ -572,7 +575,7 @@ class OperationAiProductLibraryController extends Controller
         if (! $product) {
             throw ValidationException::withMessages(['product_id' => '产品不存在或已被删除，请刷新页面后重试。']);
         }
-        if ($product->source_platform !== $this->fixedSource($request)) {
+        if (! in_array($product->source_platform, $this->librarySources($request), true)) {
             throw ValidationException::withMessages(['product_id' => '该产品不属于当前产品库。']);
         }
 
@@ -790,7 +793,7 @@ class OperationAiProductLibraryController extends Controller
         return view('portals.operation.ai-product-library.publish-form', [
             'product' => $product,
             'platform' => $platform,
-            'platformLabel' => $platform === 'shopline' ? 'Shopline' : 'Shopify',
+            'platformLabel' => __('aikaipin.upload.source_options.'.$platform),
             'stores' => $this->publishableStores($context['user'], $platform),
             'skus' => $product->skuValues(),
             'productPages' => $product->productPages,
@@ -852,7 +855,11 @@ class OperationAiProductLibraryController extends Controller
             ]);
 
             try {
-                $publisher = $platform === 'shopline' ? $this->shoplinePublisher : $this->shopifyPublisher;
+                $publisher = match ($platform) {
+                    'xshoppy' => $this->xshoppyPublisher,
+                    'shopline' => $this->shoplinePublisher,
+                    'shopify' => $this->shopifyPublisher,
+                };
                 $result = $publisher->publish(
                     $product,
                     $store,
@@ -866,8 +873,8 @@ class OperationAiProductLibraryController extends Controller
                 $productGid = (string) data_get($result, 'product.id');
                 $variantGid = (string) data_get($result, 'variant.id');
                 $numericProductId = Str::afterLast($productGid, '/');
-                $shopDomain = (string) ($store->shopifyConnection()->value('shop_domain') ?: $store->domain);
-                $adminUrl = $platform === 'shopline'
+                $shopDomain = $platform === 'shopify' ? (string) ($store->shopifyConnection?->shop_domain ?: $store->domain) : '';
+                $adminUrl = $platform !== 'shopify'
                     ? (string) ($result['admin_url'] ?? '')
                     : ($shopDomain !== '' && $numericProductId !== '' ? 'https://'.$shopDomain.'/admin/products/'.$numericProductId : null);
                 $publication->update([
@@ -1302,24 +1309,29 @@ class OperationAiProductLibraryController extends Controller
 
         $product = $request->route('product');
         if ($product instanceof AikaipinProduct) {
-            abort_unless($product->source_platform === $this->fixedSource($request), 404);
+            abort_unless($product->is_published && in_array($product->source_platform, $this->librarySources($request), true), 404);
         }
 
         return $context;
     }
 
-    /** @return array{keyword:string,category:string,source:string,type:string,per_page:int} */
+    /** @return array{keyword:string,category:string,source:string,sources:list<string>,type:string,per_page:int} */
     private function filters(Request $request): array
     {
         $perPage = (int) $request->query('per_page', 15);
         if (! in_array($perPage, [15, 30, 50, 100], true)) $perPage = 15;
 
-        $source = $this->fixedSource($request);
+        $sources = $this->librarySources($request);
+        $source = $request->query('source');
+        if (! in_array($source, $sources, true)) {
+            $source = count($sources) === 1 ? $sources[0] : '';
+        }
 
         return [
             'keyword' => trim((string) $request->query('keyword', '')),
             'category' => trim((string) $request->query('category', '')),
             'source' => $source,
+            'sources' => $sources,
             'type' => in_array($request->query('type'), ['general', 'xiaohei'], true) ? (string) $request->query('type') : '',
             'per_page' => $perPage,
         ];
@@ -1346,6 +1358,9 @@ class OperationAiProductLibraryController extends Controller
         if ($filters['category'] !== '') {
             $query->whereJsonContains('categories', $filters['category']);
         }
+        if (isset($filters['sources'])) {
+            $query->whereIn('source_platform', $filters['sources']);
+        }
         if ($filters['source'] !== '') {
             $query->where('source_platform', $filters['source']);
         }
@@ -1357,11 +1372,11 @@ class OperationAiProductLibraryController extends Controller
     }
 
     /** @return list<string> */
-    private function categoryOptions(string $source): array
+    private function categoryOptions(array $sources = []): array
     {
         return AikaipinProduct::query()
             ->where('is_published', true)
-            ->where('source_platform', $source)
+            ->when($sources, fn (Builder $query) => $query->whereIn('source_platform', $sources))
             ->whereNotNull('categories')
             ->get(['categories'])
             ->flatMap(static fn (AikaipinProduct $product): array => $product->categoryValues())
@@ -1373,11 +1388,12 @@ class OperationAiProductLibraryController extends Controller
             ->all();
     }
 
-    private function fixedSource(Request $request): string
+    /** @return list<string> */
+    private function librarySources(Request $request): array
     {
-        $source = strtolower(trim((string) $request->route('library_source', 'shopify')));
-
-        return in_array($source, ['shopify', 'shopline'], true) ? $source : 'shopify';
+        return $request->route('library_portal') === 'danbao-general'
+            ? ['shopline', 'xshoppy']
+            : ['shopify'];
     }
 
     private function libraryRoutePrefix(Request $request): string
@@ -1388,7 +1404,7 @@ class OperationAiProductLibraryController extends Controller
     private function productPlatform(AikaipinProduct $product): string
     {
         $platform = strtolower(trim((string) $product->source_platform));
-        abort_unless(in_array($platform, ['shopify', 'shopline'], true), 422, '当前产品未设置有效的建站系统类型。');
+        abort_unless(in_array($platform, ['shopify', 'shopline', 'xshoppy'], true), 422, '当前产品未设置有效的建站系统类型。');
 
         return $platform;
     }
@@ -1396,8 +1412,12 @@ class OperationAiProductLibraryController extends Controller
     private function publishableStores(AdminUser $user, string $platform): Collection
     {
         $query = AssistantDomainStore::query()
-            ->with(['ownerUser:id,name,username', 'shopifyConnection'])
-            ->whereRaw('LOWER(TRIM(site_builder)) = ?', [$platform])
+            ->with('ownerUser:id,name,username')
+            ->when($platform === 'shopify', fn (Builder $query) => $query->with('shopifyConnection'))
+            ->whereIn(DB::raw('LOWER(TRIM(site_builder))'), $platform === 'xshoppy' ? ['xshoppy', 'xshopy'] : [$platform])
+            ->when($platform !== 'shopify', fn (Builder $query) => $query->whereIn(
+                DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames(OperationProjectCatalog::get('danbao-general')),
+            ))
             ->where('shop_status', AssistantDomainStore::SHOP_STATUS_IN_USE);
 
         if ($user->isAdministrator()) {

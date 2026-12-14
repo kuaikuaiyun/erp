@@ -139,7 +139,6 @@ Route::prefix('danbao-general/ai-product-reference')
     ->name('danbao-general.ai-product-reference.')
     ->group(function (): void {
         $defaults = static fn ($route) => $route->defaults('library_portal', 'danbao-general')
-            ->defaults('library_source', 'shopline')
             ->defaults('library_route_prefix', 'danbao-general.ai-product-reference');
 
         $defaults(Route::get('/', [OperationAiProductLibraryController::class, 'index']))->name('index');

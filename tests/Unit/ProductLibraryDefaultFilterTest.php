@@ -17,6 +17,7 @@ class ProductLibraryDefaultFilterTest extends TestCase
     public function test_explicit_platform_filters_are_preserved(): void
     {
         $this->assertSame('', $this->filters(['source' => ''])['source']);
+        $this->assertSame('xshoppy', $this->filters(['source' => 'xshoppy'])['source']);
         $this->assertSame('shopline', $this->filters(['source' => 'shopline'])['source']);
     }
 

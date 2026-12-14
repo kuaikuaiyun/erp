@@ -122,6 +122,7 @@ class ProductOrderStatisticsController extends Controller
             $productRow->setAttribute('platform_publication_counts', [
                 'shopify' => $periodRows->where('platform', 'shopify')->unique('assistant_domain_store_id')->count(),
                 'shopline' => $periodRows->where('platform', 'shopline')->unique('assistant_domain_store_id')->count(),
+                'xshoppy' => $periodRows->where('platform', 'xshoppy')->unique('assistant_domain_store_id')->count(),
             ]);
             $productRow->setAttribute('first_published_at', $firstPublishedAt->get($productId));
             $productRow->setAttribute('is_new_product', $newProductIds->contains($productId));
@@ -192,8 +193,8 @@ class ProductOrderStatisticsController extends Controller
 
                 return [
                     'id' => $publicationId,
-                    'platform' => in_array($publication->platform, ['shopify', 'shopline'], true) ? $publication->platform : 'shopify',
-                    'platform_label' => strtolower((string) $publication->platform) === 'shopline' ? 'Shopline' : 'Shopify',
+                    'platform' => in_array($publication->platform, ['shopify', 'shopline', 'xshoppy'], true) ? $publication->platform : 'shopify',
+                    'platform_label' => __('aikaipin.upload.source_options.'.$publication->platform),
                     'publisher' => (string) ($publication->published_by_name ?: '未知用户'),
                     'store_id' => (int) $publication->assistant_domain_store_id,
                     'store' => $this->storeLabel($publication->store?->shop_name, $publication->store?->domain),
@@ -266,7 +267,7 @@ class ProductOrderStatisticsController extends Controller
 
         return [
             'keyword' => trim((string) $request->query('keyword', '')),
-            'platform' => in_array($request->query('platform'), ['shopify', 'shopline'], true) ? (string) $request->query('platform') : '',
+            'platform' => in_array($request->query('platform'), ['shopify', 'shopline', 'xshoppy'], true) ? (string) $request->query('platform') : '',
             'created_by' => trim((string) $request->query('created_by', '')),
             'published_by' => trim((string) $request->query('published_by', '')),
             'store_id' => max(0, (int) $request->query('store_id', 0)),
@@ -409,7 +410,7 @@ class ProductOrderStatisticsController extends Controller
             'converted_new_product_count' => $convertedProducts,
             'conversion_rate' => $newProductCount > 0 ? $convertedProducts / $newProductCount * 100 : null,
             'new_publication_count' => $newRows->count(),
-            'average_publications' => $newProductCount > 0 ? $newRows->count() / $newProductCount : null,
+            'average_publications' => $newProductCount > 0 ? (float) $newRows->count() / $newProductCount : null,
             'new_order_count' => $newOrders->count(),
             'new_revenue' => (float) $newOrders->sum('revenue'),
             'all_order_count' => $allOrders->count(),

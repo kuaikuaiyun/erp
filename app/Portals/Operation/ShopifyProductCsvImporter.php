@@ -13,7 +13,7 @@ class ShopifyProductCsvImporter
     /** @return array<string, mixed> */
     public function parse(string $path, string $platform = 'shopify'): array
     {
-        $platform = strtolower(trim($platform)) === 'shopline' ? 'shopline' : 'shopify';
+        $platform = strtolower(trim($platform));
         if ($platform === 'shopline') {
             return $this->parseShopline($path);
         }
@@ -27,7 +27,8 @@ class ShopifyProductCsvImporter
             if ($bom !== "\xEF\xBB\xBF") {
                 rewind($handle);
             }
-            $headers = fgetcsv($handle);
+            $escape = $platform === 'xshoppy' ? '' : '\\';
+            $headers = fgetcsv($handle, escape: $escape);
             if (! is_array($headers)) {
                 throw new RuntimeException('CSV 文件没有表头。');
             }
@@ -35,6 +36,14 @@ class ShopifyProductCsvImporter
             $headers = array_map(static function (mixed $header): string {
                 return trim(preg_replace('/^\x{FEFF}/u', '', (string) $header) ?? '');
             }, $headers);
+            $nativeXShoppy = $platform === 'xshoppy' && in_array('sku_code', $headers, true);
+            if ($nativeXShoppy) {
+                $headers = array_map(static fn ($key) => match ($key) {
+                    'sku_code' => 'Variant SKU',
+                    'price' => 'Variant Price',
+                    default => $key,
+                }, $headers);
+            }
             foreach (['Handle', 'Title', 'Variant SKU', 'Variant Price', 'Image Src'] as $required) {
                 if (! in_array($required, $headers, true)) {
                     throw new RuntimeException('CSV 缺少必要字段：'.$required.'。');
@@ -42,7 +51,7 @@ class ShopifyProductCsvImporter
             }
 
             $rows = [];
-            while (($values = fgetcsv($handle)) !== false) {
+            while (($values = fgetcsv($handle, escape: $escape)) !== false) {
                 if ($values === [null] || $values === []) {
                     continue;
                 }
@@ -57,9 +66,12 @@ class ShopifyProductCsvImporter
             throw new RuntimeException('CSV 文件没有商品数据。');
         }
 
+        if ($nativeXShoppy) {
+            $rows = $this->normalizeXShoppyRows($rows);
+        }
         $handles = collect($rows)->pluck('Handle')->map(fn ($value) => trim((string) $value))->filter()->unique()->values();
         if ($handles->count() !== 1) {
-            throw new RuntimeException('一次只能导入一个 Shopify 商品，当前文件包含 '.$handles->count().' 个 Handle。');
+            throw new RuntimeException('一次只能导入一个商品，当前文件包含 '.$handles->count().' 个 Handle。');
         }
 
         $primary = collect($rows)->first(fn (array $row): bool => trim((string) ($row['Title'] ?? '')) !== '') ?? $rows[0];
@@ -84,6 +96,7 @@ class ShopifyProductCsvImporter
 
                 return [
                     'sku' => trim((string) $row['Variant SKU']),
+                    ...array_intersect_key($row, array_flip(['compare_at_price', 'weight', 'weight_unit', 'barcode'])),
                     'price' => round((float) ($row['Variant Price'] ?? 0), 2),
                     'inventory_quantity' => (int) ($row['Variant Inventory Qty'] ?? 0),
                     'inventory_tracker' => trim((string) ($row['Variant Inventory Tracker'] ?? '')),
@@ -116,7 +129,7 @@ class ShopifyProductCsvImporter
 
         return [
             'schema_version' => 1,
-            'source' => 'shopify_csv',
+            'source' => $platform === 'xshoppy' ? 'xshoppy_csv' : 'shopify_csv',
             'handle' => $handles->first(),
             'title' => trim((string) ($primary['Title'] ?? '')),
             'description_html' => (string) ($primary['Body (HTML)'] ?? ''),
@@ -128,6 +141,39 @@ class ShopifyProductCsvImporter
             'variants' => $variants,
             'images' => $images,
         ];
+    }
+
+    /** @param list<array<string,string>> $rows */
+    private function normalizeXShoppyRows(array $rows): array
+    {
+        $primary = collect($rows)->first(fn ($row) => filled($row['Title'])) ?? [];
+        $seen = [];
+        foreach ($rows as &$row) {
+            $row['Body (HTML)'] = $row['body_html'] ?? '';
+            $row['Image Position'] = $row['product_image_sorted'] ?? '';
+            $row['Type'] = $row['category'] ?? '';
+            $row['Status'] = strtoupper(trim($row['status'] ?? '')) === 'Y' ? 'ACTIVE' : 'DRAFT';
+            $row['Published'] = $row['Status'] === 'ACTIVE';
+            // Additional gallery rows share the handle but carry no SKU or price.
+            $code = mb_strtolower(trim($row['Variant SKU']));
+            if ($code === '' && blank($row['Variant Price'])) continue;
+            if ($code === '' || isset($seen[$code]) || ! is_numeric($row['Variant Price']) || $row['Variant Price'] < 0) {
+                throw new RuntimeException(__('aikaipin.xshoppy.invalid'));
+            }
+            $seen[$code] = true;
+            $row['Variant Inventory Qty'] = $row['inventory_quantity'] ?? 0;
+            $flags = [];
+            foreach (['is_use_stock', 'soldout_policy', 'requires_shipping'] as $key) {
+                $flag = filled($row[$key] ?? null) ? $row[$key] : ($primary[$key] ?? '');
+                $flags[$key] = in_array(strtoupper(trim($flag)), ['1', 'Y', 'TRUE', 'YES'], true);
+            }
+            $row['Variant Inventory Tracker'] = $flags['is_use_stock'] ? 'xshoppy' : '';
+            $row['Variant Inventory Policy'] = $flags['soldout_policy'] ? 'continue' : 'deny';
+            $row['Variant Requires Shipping'] = $flags['requires_shipping'];
+        }
+        unset($row);
+
+        return $rows;
     }
 
     /** @return array<string, mixed> */
@@ -162,7 +208,15 @@ class ShopifyProductCsvImporter
                 }
                 $headers = $secondHeaders;
             } else {
-                $firstValues = null;
+                $secondRow = fgetcsv($input, escape: '');
+                if (is_array($secondRow)) {
+                    $secondHeaders = $this->shoplineHeaders($secondRow);
+                    if ($this->hasShoplineRequiredHeaders($secondHeaders)) {
+                        $headers = $secondHeaders;
+                    } else {
+                        $firstValues = $secondRow;
+                    }
+                }
             }
 
             $canonicalHeaders = [

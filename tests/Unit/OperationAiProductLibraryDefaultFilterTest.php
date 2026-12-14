@@ -20,20 +20,24 @@ class OperationAiProductLibraryDefaultFilterTest extends TestCase
         $this->assertSame('shopify', $this->filters(['source' => 'shopline'])['source']);
     }
 
-    public function test_danbao_general_library_is_fixed_to_shopline(): void
+    public function test_danbao_general_library_only_allows_shopline_and_xshoppy(): void
     {
-        $this->assertSame('shopline', $this->filters(['source' => 'shopify'], 'shopline')['source']);
+        $this->assertSame(['shopline', 'xshoppy'], $this->filters([], 'danbao-general')['sources']);
+        $this->assertSame('', $this->filters(['source' => 'shopify'], 'danbao-general')['source']);
+        $this->assertSame('xshoppy', $this->filters(['source' => 'xshoppy'], 'danbao-general')['source']);
+        $this->assertSame('shopline', $this->filters(['source' => 'shopline'], 'danbao-general')['source']);
+        $this->assertSame('shopify', $this->filters(['source' => 'xshoppy'])['source']);
     }
 
     /** @param array<string, string> $query */
-    private function filters(array $query, ?string $fixedSource = null): array
+    private function filters(array $query, ?string $portal = null): array
     {
         $controller = (new ReflectionClass(OperationAiProductLibraryController::class))
             ->newInstanceWithoutConstructor();
         $request = Request::create('/operation/ai-product-library', 'GET', $query);
-        if ($fixedSource !== null) {
+        if ($portal !== null) {
             $route = new \Illuminate\Routing\Route('GET', '/', static fn () => null);
-            $route->defaults('library_source', $fixedSource);
+            $route->defaults('library_portal', $portal);
             $route->bind($request);
             $request->setRouteResolver(static fn () => $route);
         }

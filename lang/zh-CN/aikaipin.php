@@ -1,6 +1,16 @@
 <?php
 
 return [
+    'xshoppy' => [
+        'publish' => '上架商品',
+        'ready' => '已配置',
+        'missing' => '请检查 XShoppy 店铺登录网址、API 密钥和密码。',
+        'fields' => '图文详情、售价和库存',
+        'invalid' => '请检查 SKU、售价及规格组合是否完整且无重复。',
+        'failed' => 'XShoppy 未确认写入成功，请检查店铺商品和接口写入权限。',
+        'partial' => '已创建商品 #:id，请先在店铺核对商品和规格，再决定是否重试。',
+        'csv' => '请使用 XShoppy 后台导出的商品 CSV，每个文件仅含一个商品，可包含多个规格和多张图片。',
+    ],
     'menus' => [
         'product_library' => '产品资料库',
         'existing_product_library' => '已有产品库',
@@ -412,6 +422,7 @@ return [
         'source_options' => [
             'shopify' => 'Shopify',
             'shopline' => 'Shopline',
+            'xshoppy' => 'XShoppy',
         ],
         'product_type' => '类型',
         'type_options' => [

@@ -108,7 +108,7 @@ class ProductLibraryController extends Controller
             'type' => ['required', Rule::in(['total_products', 'day_listings', 'day_products', 'month_listings', 'month_products'])],
             'period' => ['required', 'string', 'max:10'],
             'creator_id' => ['nullable', 'integer', 'min:1'],
-            'platform' => ['nullable', Rule::in(['shopify', 'shopline'])],
+            'platform' => ['nullable', Rule::in(['shopify', 'shopline', 'xshoppy'])],
         ]);
         $type = (string) $validated['type'];
         $creatorId = isset($validated['creator_id']) ? (int) $validated['creator_id'] : null;
@@ -158,7 +158,7 @@ class ProductLibraryController extends Controller
                 $product = $publication->product;
 
                 return [
-                    'platform' => strtolower((string) $publication->platform) === 'shopline' ? 'Shopline' : 'Shopify',
+                    'platform' => __('aikaipin.upload.source_options.'.$publication->platform),
                     'product_code' => (string) ($product?->product_code ?: '—'),
                     'product_name' => (string) ($product?->name ?: '—'),
                     'sku' => (string) ($publication->sku ?: (($product && $product->skuValues() !== []) ? implode('、', $product->skuValues()) : '—')),
@@ -186,7 +186,7 @@ class ProductLibraryController extends Controller
             $paginator = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->withQueryString();
             $items = collect($paginator->items())->map(function (AikaipinProduct $product): array {
                 return [
-                    'platform' => strtolower((string) $product->source_platform) === 'shopline' ? 'Shopline' : 'Shopify',
+                    'platform' => __('aikaipin.upload.source_options.'.$product->source_platform),
                     'product_code' => (string) ($product->product_code ?: '—'),
                     'product_name' => (string) ($product->name ?: '—'),
                     'sku' => $product->skuValues() !== [] ? implode('、', $product->skuValues()) : '—',
@@ -206,7 +206,7 @@ class ProductLibraryController extends Controller
         ];
 
         return new JsonResponse([
-            'title' => ($platform === null ? '' : ucfirst($platform).' · ').$titles[$type],
+            'title' => ($platform === null ? '' : __('aikaipin.upload.source_options.'.$platform).' · ').$titles[$type],
             'period' => $isTotal ? '全部历史数据' : (string) $validated['period'],
             'platform' => $platform,
             'kind' => $kind,
@@ -399,7 +399,7 @@ class ProductLibraryController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'source_platform' => ['required', 'in:shopify,shopline'],
+            'source_platform' => ['required', 'in:shopify,shopline,xshoppy'],
             'product_type' => ['required', 'in:general,xiaohei'],
             'is_published' => ['required', 'boolean'],
             'landing_page_url' => ['nullable', 'url', 'max:2048'],
@@ -425,9 +425,9 @@ class ProductLibraryController extends Controller
             'authorized_department_ids' => ['nullable', 'array'],
             'authorized_department_ids.*' => ['integer', 'distinct'],
         ], [
-            'shopify_csvs.required' => '请选择至少一个 Shopify 商品 CSV 文件。',
-            'shopify_csvs.*.mimes' => 'Shopify 商品文件只支持 CSV 格式。',
-            'shopify_csvs.*.max' => '单个 Shopify 商品 CSV 文件不能超过 20 MB。',
+            'shopify_csvs.required' => '请选择至少一个商品 CSV 文件。',
+            'shopify_csvs.*.mimes' => '商品文件只支持 CSV 格式。',
+            'shopify_csvs.*.max' => '单个商品 CSV 文件不能超过 20 MB。',
             'shopify_landing_page_urls.*.required' => '每个 CSV 文件都必须填写对应的落地页链接。',
             'reference_file.max' => '参考页面文件不能超过 256 MB。',
         ]);
@@ -683,7 +683,7 @@ class ProductLibraryController extends Controller
             'page_name' => ['nullable', 'string', 'max:255'],
             'landing_page_url' => ['required', 'url', 'max:2048'],
         ], [
-            'shopify_csv.required' => '请选择 Shopify 导出的 CSV 商品文件。',
+            'shopify_csv.required' => '请选择 CSV 商品文件。',
             'shopify_csv.mimes' => '只支持 CSV 文件。',
             'shopify_csv.max' => 'CSV 文件不能超过 20 MB。',
         ]);
@@ -835,7 +835,7 @@ class ProductLibraryController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'source_platform' => ['required', 'in:shopify,shopline'],
+            'source_platform' => ['required', 'in:shopify,shopline,xshoppy'],
             'product_type' => ['required', 'in:general,xiaohei'],
             'is_published' => ['required', 'boolean'],
             'landing_page_url' => ['nullable', 'url', 'max:2048'],
@@ -2961,7 +2961,7 @@ HTML;
         $source = $request->has('source')
             ? trim((string) $request->query('source', ''))
             : 'shopify';
-        if (! in_array($source, ['', 'shopify', 'shopline'], true)) {
+        if (! in_array($source, ['', 'shopify', 'shopline', 'xshoppy'], true)) {
             $source = 'shopify';
         }
 
@@ -3147,23 +3147,28 @@ HTML;
                 'platforms' => [
                     'shopify' => ['value' => $productPlatformTotal('shopify')],
                     'shopline' => ['value' => $productPlatformTotal('shopline')],
+                    'xshoppy' => ['value' => $productPlatformTotal('xshoppy')],
                 ],
             ],
             'day_listings' => $this->comparisonMetric($dayListings, $previousDayListings) + ['platforms' => [
                 'shopify' => $listingPlatformMetric('shopify', $dayStart, $dayStart->addDay(), $dayStart->subDay(), $dayStart),
                 'shopline' => $listingPlatformMetric('shopline', $dayStart, $dayStart->addDay(), $dayStart->subDay(), $dayStart),
+                'xshoppy' => $listingPlatformMetric('xshoppy', $dayStart, $dayStart->addDay(), $dayStart->subDay(), $dayStart),
             ]],
             'day_products' => $this->comparisonMetric($dayProducts, $previousDayProducts) + ['platforms' => [
                 'shopify' => $productPlatformMetric('shopify', $dayStart, $dayStart->addDay(), $dayStart->subDay(), $dayStart),
                 'shopline' => $productPlatformMetric('shopline', $dayStart, $dayStart->addDay(), $dayStart->subDay(), $dayStart),
+                'xshoppy' => $productPlatformMetric('xshoppy', $dayStart, $dayStart->addDay(), $dayStart->subDay(), $dayStart),
             ]],
             'month_listings' => $this->comparisonMetric($monthListings, $previousMonthListings) + ['platforms' => [
                 'shopify' => $listingPlatformMetric('shopify', $monthStart, $monthStart->addMonth(), $previousMonthStart, $monthStart),
                 'shopline' => $listingPlatformMetric('shopline', $monthStart, $monthStart->addMonth(), $previousMonthStart, $monthStart),
+                'xshoppy' => $listingPlatformMetric('xshoppy', $monthStart, $monthStart->addMonth(), $previousMonthStart, $monthStart),
             ]],
             'month_products' => $this->comparisonMetric($monthProducts, $previousMonthProducts) + ['platforms' => [
                 'shopify' => $productPlatformMetric('shopify', $monthStart, $monthStart->addMonth(), $previousMonthStart, $monthStart),
                 'shopline' => $productPlatformMetric('shopline', $monthStart, $monthStart->addMonth(), $previousMonthStart, $monthStart),
+                'xshoppy' => $productPlatformMetric('xshoppy', $monthStart, $monthStart->addMonth(), $previousMonthStart, $monthStart),
             ]],
         ];
     }
