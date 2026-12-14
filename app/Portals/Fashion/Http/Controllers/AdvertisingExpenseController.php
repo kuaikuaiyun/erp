@@ -2,11 +2,11 @@
 
 namespace App\Portals\Fashion\Http\Controllers;
 
+use App\Services\AdvertisingStoreProject;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantAdvertisingAgency;
 use App\Models\AssistantAdvertisingMedia;
-use App\Models\AssistantDomainStore;
 use App\Models\FashionAdvertisingReport;
 use App\Models\FashionLogisticsOrder;
 use App\Portal\Http\Controllers\PortalEntryController;
@@ -132,8 +132,7 @@ class AdvertisingExpenseController extends Controller
             ?: ($reuseReport?->submitter_id ?: ($isBoss ? (int) ($request->integer('operator_user_id') ?: $operatorOptions->first()?->id) : (int) $user->id));
         $selectedOperator = $operatorOptions->firstWhere('id', $selectedOperatorId) ?: $user;
         abort_unless(! $reuseReport || (int) $reuseReport->submitter_id === (int) $selectedOperator->getKey(), 422, '只能复用当前运营人员的广告费记录。');
-        $operatorStores = AssistantDomainStore::query()->where('owner_user_id', $selectedOperator->getKey())
-            ->whereNotNull('domain')->where('domain', '!=', '')->orderBy('domain')->get(['id', 'domain', 'shop_name']);
+        $operatorStores = AdvertisingStoreProject::options((int) $selectedOperator->getKey(), $this->project['code']);
 
         $context['portal']->loadMissing('menus');
         $advertisingOptions = $this->advertisingOptions($this->assistantDepartmentIdsForUser($selectedOperator));
@@ -326,14 +325,9 @@ class AdvertisingExpenseController extends Controller
             '*.screenshot.max' => '截图不能超过 5MB。',
             'advertising.*.timezone.required' => '请选择广告账号时区。',
         ]);
-        foreach ($data['advertising'] as $index => &$row) {
-            $store = AssistantDomainStore::query()->whereKey((int) ($row['assistant_domain_store_id'] ?? 0))->where('owner_user_id', $operatorId)->first();
-            if (! $store) {
-                throw ValidationException::withMessages(["advertising.{$index}.assistant_domain_store_id" => '每个广告账号都必须选择该运营已绑定的店铺。']);
-            }
-            $row['store_domain'] = (string) $store->domain;
-        }
-        unset($row);
+        $data['advertising'] = AdvertisingStoreProject::validateRows(
+            $data['advertising'], $operatorId, $this->project['code'], 'advertising'
+        );
         $data['matched_accounts'] = array_intersect_key($accounts, array_flip(array_column($data['advertising'], 'account_number')));
 
         return $data;

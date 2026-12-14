@@ -2,6 +2,7 @@
 
 namespace App\Portals\Fashion;
 
+use App\Services\AdvertisingStoreProject;
 use App\Models\AdminUser;
 use App\Models\AppLovinAccountStoreBinding;
 use App\Models\AppLovinSpendScreenshot;
@@ -94,9 +95,12 @@ class FashionAdvertisingReportBulkImportService
                     $store = AssistantDomainStore::query()
                         ->whereKey($storeId)
                         ->where('owner_user_id', $operatorId)
-                        ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($project))
+                        ->whereRaw("TRIM(domain) <> ''")
                         ->first();
                     if (! $store) throw new \InvalidArgumentException("第 {$row['row']} 行的 AppLovin 账号尚未绑定该运营在当前项目下的店铺域名，请先完成绑定后再导入。");
+                    if ($error = AdvertisingStoreProject::mismatch($store, $project['code'])) {
+                        throw new \InvalidArgumentException("第 {$row['row']} 行：".$error);
+                    }
                     $storeDomain = (string) $store->domain;
                 }
 
