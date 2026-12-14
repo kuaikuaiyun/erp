@@ -202,7 +202,7 @@
 @endsection
 
 @push('scripts')
-<script src="{{ asset('assets/erp/advertising-account-lock.js') }}?v=20261214-3"></script>
+<script src="{{ asset('assets/erp/advertising-account-lock.js') }}?v=20261214-4"></script>
 <script src="{{ asset('vendor/laravel-admin/AdminLTE/plugins/select2/select2.full.min.js') }}"></script>
 @if($usesBaokuanTemplate)
     <script src="{{ asset('js/baokuan-general-advertising-expenses.js') }}?v=20261204-3" defer></script>
@@ -227,7 +227,7 @@ function esc(v){var d=document.createElement('div');d.textContent=v==null?'':v;r
 function agencyOptions(){return '<option value="">请选择代理</option>'+agencies.map(function(a){return '<option value="'+esc(a)+'">'+esc(a)+'</option>'}).join('')}
 function mediaOptions(agency){return '<option value="">'+(agency?'请选择媒体':'请先选择代理')+'</option>'+((agencyMedia[agency]||[]).map(function(m){return '<option value="'+esc(m)+'">'+esc(m)+'</option>'}).join(''))}
 function storeOptions(selected){return '<option value="">请选择绑定店铺域名</option>'+operatorStores.map(function(s){return '<option value="'+s.id+'"'+(String(s.id)===String(selected||'')?' selected':'')+'>'+esc(s.domain)+(s.shop_name?'（'+esc(s.shop_name)+'）':'')+'</option>'}).join('')}
-function boundStore(row){var number=(row.querySelector('.field-number')||{}).value||'';return accountBindings[String(number).trim().toLowerCase()]||''}
+function boundStore(row){var number=row.dataset.matchedAdvertisingAccount||(row.querySelector('.field-number')||{}).value||'';return accountBindings[String(number).trim().toLowerCase()]||''}
 function timezoneChoices(selected){return '<option value="">请选择时区</option>'+Object.keys(timezoneOptions).map(function(value){return '<option value="'+value+'"'+(value===selected?' selected':'')+'>'+esc(timezoneOptions[value])+'</option>'}).join('')}
 function syncStore(row,selected,timezone){var cell=row.querySelector('.js-applovin-store');if(!cell){cell=document.createElement('td');cell.className='js-applovin-store';row.children[4].before(cell)}var input=row.querySelector('[name*="[account_name]"]'),match=input&&input.name.match(/^advertising\[([^\]]+)\]/),index=match?match[1]:Date.now(),media=((row.querySelector('.js-media')||{}).value||'').toLowerCase(),binding=media==='applovin'?boundStore(row):'';selected=binding||selected;cell.innerHTML='<select class="form-control" required name="advertising['+index+'][assistant_domain_store_id]">'+storeOptions(selected)+'</select>';var timezoneControl=row.querySelector('[name*="[timezone]"]'),timezoneCell=timezoneControl&&timezoneControl.parentElement;if(!timezoneCell){timezoneCell=document.createElement('td');cell.after(timezoneCell)}timezoneCell.classList.add('js-ad-timezone');timezoneCell.innerHTML='<select class="form-control" required name="advertising['+index+'][timezone]">'+timezoneChoices(timezone||'')+'</select>';var select=cell.querySelector('select');if(!row.closest('.baokuan-ad-editor')&&window.jQuery&&jQuery.fn.select2)jQuery(select).select2({width:'100%',placeholder:'搜索店铺域名',allowClear:false})}
 var fashionHead=document.querySelector('.fashion-table thead tr');if(fashionHead){var storeTh=document.createElement('th');storeTh.textContent='绑定店铺';fashionHead.children[4].before(storeTh);var timezoneTh=document.createElement('th');timezoneTh.textContent='时区';storeTh.after(timezoneTh)}document.querySelectorAll('#advertising-rows>tr').forEach(function(row,i){row.setAttribute('data-store-ready','1');syncStore(row,savedAds[i]&&savedAds[i].assistant_domain_store_id,savedAds[i]&&savedAds[i].timezone);recalculate(row)});

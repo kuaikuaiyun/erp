@@ -73,7 +73,7 @@ class AdvertisingReportBulkImportService
                     $configurations[$operatorId] = [
                         'operator' => $operator,
                         'department' => $department,
-                        'accounts' => app(AdvertisingAccountDefaultsService::class)->forDepartments($assistantIds),
+                        'accounts' => app(AdvertisingAccountDefaultsService::class)->importLookup($assistantIds),
                         'agency_groups' => $this->agencyGroups($assistantIds),
                     ];
                 }

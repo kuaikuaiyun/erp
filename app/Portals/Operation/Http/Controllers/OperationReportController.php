@@ -630,7 +630,7 @@ class OperationReportController extends Controller
                     $operatorConfigurations[$operatorId] = [
                         'operator' => $operator,
                         'department' => $operationDepartment,
-                        'accounts' => app(AdvertisingAccountDefaultsService::class)->forDepartments($assistantDepartmentIds),
+                        'accounts' => app(AdvertisingAccountDefaultsService::class)->importLookup($assistantDepartmentIds),
                         'agency_groups' => $this->advertisingAgencyGroups($assistantDepartmentIds),
                     ];
                 }

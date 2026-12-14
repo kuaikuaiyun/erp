@@ -75,7 +75,7 @@ class FashionAdvertisingReportBulkImportService
                     $assistantIds = $this->storeOwners->assistantDepartmentIdsForOperationDepartment((int) $department->getKey());
                     $configurations[$operatorId] = [
                         'operator' => $operator,
-                        'accounts' => app(AdvertisingAccountDefaultsService::class)->forDepartments($assistantIds),
+                        'accounts' => app(AdvertisingAccountDefaultsService::class)->importLookup($assistantIds),
                         'agency_groups' => $this->agencyGroups($assistantIds),
                     ];
                 }

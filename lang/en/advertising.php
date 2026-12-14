@@ -45,6 +45,8 @@ return [
     'entry_count' => 'Details · :count',
     'number_hint' => 'Enter account number',
     'name_hint' => 'Filled automatically',
+    'ambiguous' => 'Multiple accounts match. Enter the exact number from the assistant system.',
+    'ambiguous_import' => 'Row :row matches multiple accounts. Enter the exact number from the assistant system.',
     'unknown' => 'No available account matches. Check the number or contact your assistant.',
     'unknown_import' => 'Row :row has no matching account. Check the number or contact your assistant.',
     'import_hint' => 'Enter a registered account number. Agency, media and account name are matched automatically. Paste screenshots in the last column.',

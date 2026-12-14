@@ -80,6 +80,54 @@ class AdvertisingAccountDefaultsTest extends TestCase
         }
     }
 
+    public function test_numeric_formats_resolve_to_the_stored_number_for_all_forms_and_imports(): void
+    {
+        foreach (['481-448-9847', '4814489847'] as $stored) {
+            $accounts = [$stored => $this->accounts['001']];
+            foreach (['481-448-9847', '4814489847', '481 448 9847', '481－448　9847'] as $input) {
+                foreach ([['ads', true], ['advertising', false], ['ads', false], ['entries', false]] as [$group, $asId]) {
+                    $request = Request::create('/', 'POST', [$group => [['account_number' => $input]]]);
+                    $this->defaults->applyToRequest($request, $group, $accounts, $asId);
+                    $row = $request->input($group.'.0');
+                    $this->assertSame($stored, $row['account_number']);
+                    $this->assertSame($asId ? '9' : 'Agency', $row['agency']);
+                    $this->assertSame('Facebook', $row[$group === 'ads' ? 'media_source' : 'media']);
+                    $this->assertSame('Target', $row['account_name']);
+                    $this->assertSame('+05:30', $row['timezone']);
+                }
+                $this->assertTrue(Validator::make(['number' => $input], [
+                    'number' => [$this->defaults->numberRule($accounts)],
+                ])->passes());
+                $row = $this->defaults->applyToImport(['row' => 2, 'account_number' => $input], $accounts);
+                $this->assertSame($stored, $row['account_number']);
+            }
+        }
+    }
+
+    public function test_ambiguous_variants_require_an_exact_match_and_keep_leading_zeros(): void
+    {
+        $accounts = $this->accounts + ['1234' => $this->accounts['1']];
+        $rule = $this->defaults->numberRule($accounts);
+        foreach (['12 34', 'A2', '2-2', '01-234'] as $number) {
+            $this->assertFalse(Validator::make(compact('number'), ['number' => [$rule]])->passes());
+        }
+        $request = Request::create('/', 'POST', ['ads' => [
+            ['account_number' => '12-34'], ['account_number' => '1234', 'timezone' => '-08:00'],
+            ['account_number' => '12 34'], ['account_number' => '0-01'],
+        ]]);
+        $this->defaults->applyToRequest($request, 'ads', $accounts);
+        $this->assertSame('+05:30', $request->input('ads.0.timezone'));
+        $this->assertSame('-08:00', $request->input('ads.1.timezone'));
+        $this->assertFalse($request->has('ads.2.agency'));
+        $this->assertSame('001', $request->input('ads.3.account_number'));
+
+        $lookup = $this->defaults->importLookup([1]);
+        $this->assertSame('12-34', $this->defaults->applyToImport(['row' => 5, 'account_number' => '12 34'], $lookup)['account_number']);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(__('advertising.ambiguous_import', ['row' => 7]));
+        $this->defaults->applyToImport(['row' => 7, 'account_number' => '12 34'], $accounts);
+    }
+
     public function test_first_timezone_is_kept_including_when_a_second_form_is_stale(): void
     {
         $this->defaults->syncMatchedStore($this->accounts['1'], [

@@ -153,7 +153,7 @@
 @endsection
 
 @push('scripts')
-<script src="{{ asset('assets/erp/advertising-account-lock.js') }}?v=20261214-3"></script>
+<script src="{{ asset('assets/erp/advertising-account-lock.js') }}?v=20261214-4"></script>
 <script src="{{ asset('vendor/laravel-admin/AdminLTE/plugins/select2/select2.full.min.js') }}"></script>
 <script>
 (function(){
@@ -170,7 +170,7 @@ function esc(v){return String(v).replace(/[&<>"']/g,function(c){return{'&':'&amp
 function agencySelect(){return '<select class="form-control input-sm ad-agency-name" disabled required><option value="">请选择代理</option>'+Object.keys(agencyGroups).map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>'}).join('')+'</select>'}
 function mediaSelect(name,key){return '<select class="form-control input-sm ad-media" disabled required name="'+name+'"><option value="">请选择广告社媒</option></select><input class="ad-media-value" type="hidden" name="'+key+'" value="">'}
 function storeOptions(selected){return '<option value="">请选择绑定店铺域名</option>'+operatorStores.map(function(s){return '<option value="'+s.id+'"'+(String(s.id)===String(selected||'')?' selected':'')+'>'+esc(s.domain)+(s.shop_name?'（'+esc(s.shop_name)+'）':'')+'</option>'}).join('')}
-function boundStore(row){var number=(row.querySelector('.ad-account-number')||{}).value||'';return accountBindings[String(number).trim().toLowerCase()]||''}
+function boundStore(row){var number=row.dataset.matchedAdvertisingAccount||(row.querySelector('.ad-account-number')||{}).value||'';return accountBindings[String(number).trim().toLowerCase()]||''}
 function timezoneChoices(selected){return '<option value="">请选择时区</option>'+Object.keys(timezoneOptions).map(function(value){return '<option value="'+value+'"'+(value===selected?' selected':'')+'>'+esc(timezoneOptions[value])+'</option>'}).join('')}
 function syncStore(row,selected,timezone){var hidden=row.querySelector('.ad-media-value'),media=(hidden?hidden.value:'').toLowerCase(),cell=row.querySelector('.ad-store-binding');if(!cell){cell=document.createElement('td');cell.className='ad-store-binding';row.children[4].before(cell)}var agency=row.querySelector('.ad-media'),match=agency&&agency.name.match(/^ads\[([^\]]+)\]/),index=match?match[1]:Date.now(),binding=media==='applovin'?boundStore(row):'';selected=binding||selected;cell.innerHTML='<select class="form-control input-sm" required name="ads['+index+'][assistant_domain_store_id]">'+storeOptions(selected)+'</select>';var timezoneCell=row.querySelector('.ad-timezone');if(!timezoneCell){timezoneCell=document.createElement('td');timezoneCell.className='ad-timezone';cell.after(timezoneCell)}timezoneCell.innerHTML='<select class="form-control input-sm" required name="ads['+index+'][timezone]">'+timezoneChoices(timezone||'')+'</select>';
     // The store and timezone columns are inserted dynamically, including on newly added rows.

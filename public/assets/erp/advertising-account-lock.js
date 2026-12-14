@@ -31,22 +31,38 @@
         return Boolean(option && option.value);
     }
 
+    // Keep the numeric separators in sync with AdvertisingAccountDirectory::key.
+    function numberKey(number) {
+        const digits = number.replace(/[\s\-‐‑–—−－]+/gu, '');
+        return /^[0-9]+$/.test(digits) ? digits : '';
+    }
+
     window.bindAdvertisingAccounts = function (body, accounts, messages, hooks) {
         if (!body) return;
         const selector = 'input[name$="[account_number]"]';
+        const variants = new Map();
+        Object.keys(accounts).forEach(number => {
+            const digits = numberKey(number);
+            if (digits) variants.set(digits, variants.has(digits) ? false : number);
+        });
+
         function sync(input) {
             const row = input.closest('tr');
             if (!row || row.closest('fieldset[disabled]')) return;
             input.placeholder = messages.number_hint;
             const name = row.querySelector('[name$="[account_name]"]');
-            const number = input.value.trim();
-            const saved = number && Object.prototype.hasOwnProperty.call(accounts, number) ? accounts[number] : null;
+            const entered = input.value.trim();
+            const number = Object.prototype.hasOwnProperty.call(accounts, entered)
+                ? entered : variants.get(numberKey(entered));
+            const saved = number ? accounts[number] : null;
             const previous = row.dataset.matchedAdvertisingAccount;
             const agency = row.querySelector('.ad-agency-name, [name$="[agency]"]');
             const media = row.querySelector('.ad-media, [name$="[media]"], [name$="[media_source]"]');
             const timezone = row.querySelector('select[name$="[timezone]"]');
             if (!agency || !media || !name || !timezone) return;
 
+            if (saved) row.dataset.matchedAdvertisingAccount = number;
+            else delete row.dataset.matchedAdvertisingAccount;
             const changed = previous && previous !== number;
             const store = row.querySelector('select[name$="[assistant_domain_store_id]"]');
             if (changed && store && row.dataset.autoBoundStore === store.value) {
@@ -81,11 +97,12 @@
             lock(timezone, !saved || Boolean(saved.timezone), hint);
             if (saved && !saved.timezone) timezone.title = messages.missing_timezone;
             input.removeAttribute('pattern');
-            const error = saved && (!validAgency || !validMedia) ? messages.invalid : (number && !saved ? messages.unknown : '');
+            let error = '';
+            if (number === false) error = messages.ambiguous;
+            else if (entered && !saved) error = messages.unknown;
+            else if (saved && (!validAgency || !validMedia)) error = messages.invalid;
             input.setCustomValidity(error);
             input.title = error || messages.number_hint;
-            if (saved) row.dataset.matchedAdvertisingAccount = number;
-            else delete row.dataset.matchedAdvertisingAccount;
         }
 
         function handle(event) {
