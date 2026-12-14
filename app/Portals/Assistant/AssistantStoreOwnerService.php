@@ -62,7 +62,7 @@ class AssistantStoreOwnerService
 
     /**
      * Configuration candidates are all business roots and their direct children.
-     * Keep the legacy Operations trees above for finance and reporting consumers.
+     * Reporting continues to use the legacy Operations trees above.
      *
      * @return Collection<int, Department>
      */

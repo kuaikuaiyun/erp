@@ -3,7 +3,7 @@
 门户开始开发具体业务时，应按门户编码在语言目录下创建独立翻译文件，例如：
 
 ~~~
-lang/zh-CN/finance.php
+lang/zh-CN/assistant.php
 lang/zh-CN/purchase.php
 ~~~
 

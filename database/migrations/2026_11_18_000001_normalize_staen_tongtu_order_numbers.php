@@ -30,14 +30,6 @@ return new class extends Migration
                         (clone $orders)->where('id', $order->id)->update(['tongtu_order_number' => $new]);
                     }
                 });
-
-            foreach (['finance_records' => '通途订单', 'finance_settlement_supplements' => 'erp_order'] as $table => $key) {
-                $column = "payload->{$key}";
-                $value = $db->getQueryGrammar()->wrap($column);
-                $db->table($table)
-                    ->whereRaw("LOWER({$value}) REGEXP ?", ['^staen-(js)?918[0-9]{4}$'])
-                    ->update([$column => $db->raw("CONCAT('staen-', RIGHT({$value}, 4))")]);
-            }
         });
     }
 

@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Middleware\MonitorPaymentPerformance;
-use App\Http\Middleware\RedirectFinanceDomain;
 use App\Http\Controllers\AiProductPlacementTrackingController;
 use App\PaymentCollection\PortalDashboardController;
 use App\Portal\Http\Controllers\AbnormalOrderController;
@@ -51,7 +50,6 @@ use App\Portals\Fashion\OperationProjectCatalog;
 use App\Portals\FashionLogistics\Http\Controllers\FashionOrderController;
 use App\Portals\FashionLogistics\Http\Controllers\ShoplineOrderController;
 use App\Portals\FashionLogistics\Http\Controllers\NbcOrderController;
-use App\Portals\Finance\Http\Controllers\FinanceController;
 use App\Portals\Logistics\Http\Controllers\AbnormalSkuController;
 use App\Portals\Logistics\Http\Controllers\LogisticsOrderController;
 use App\Portals\Logistics\Http\Controllers\PayPalDisputeAnalysisController;
@@ -161,52 +159,7 @@ Route::prefix('danbao-general/ai-product-reference')
         $defaults(Route::get('/placement-evaluations/{evaluation}/records/{record}/video', [OperationAiProductLibraryController::class, 'placementEvaluationVideo'])->whereNumber('evaluation')->whereNumber('record'))->name('placement-evaluations.video');
     });
 
-Route::prefix('finance')->name('finance.')->middleware([RedirectFinanceDomain::class, \App\Http\Middleware\MonitorFinancePerformance::class])->controller(FinanceController::class)->group(function (): void {
-    Route::get('/management/menus', [PortalMenuConfigurationController::class, 'index'])->name('menus.index');
-    Route::post('/management/menus/order', [PortalMenuConfigurationController::class, 'saveOrder'])->name('menus.order');
-    Route::get('/', 'index')->name('home');
-    Route::get('/balances', 'balances')->name('balances');
-    Route::get('/sync-logs', 'syncLogs')->name('sync-logs');
-    Route::get('/orders/paypal/refresh', 'latestPayPalOrderRefresh')->name('orders.paypal.latest');
-    Route::post('/orders/paypal/refresh', 'queuePayPalOrderRefresh')->name('orders.paypal.refresh');
-    Route::get('/orders/paypal/refresh/{batch}', 'payPalOrderRefreshStatus')->whereUuid('batch')->name('orders.paypal.status');
-    Route::post('/balances/xuzong2', 'savePaymentBalance')->name('balances.xuzong2.save');
-    Route::post('/exchange-rates', 'saveExchangeRates')->name('exchange-rates.save');
-    Route::post('/paypal-accounts/{accountKey}', 'savePayPalAccount')->where('accountKey', '[a-z0-9-]+')->name('paypal-accounts.update');
-    Route::post('/payment-accounts', 'storePaymentAccount')->name('payment-accounts.store');
-    Route::post('/payment-accounts/{accountKey}/refresh', 'refreshPayPalBalance')->where('accountKey', 'finance-[1-9][0-9]*')->name('payment-accounts.refresh');
-    Route::post('/payment-accounts/{accountKey}/transactions', 'syncPayPalTransactions')->where('accountKey', 'finance-[1-9][0-9]*')->name('payment-accounts.sync');
-    Route::delete('/payment-accounts/{accountKey}', 'deletePaymentAccount')->where('accountKey', 'finance-[1-9][0-9]*')->name('payment-accounts.delete');
-    Route::post('/payment-accounts/{accountKey}/disable', 'disablePaymentAccount')->where('accountKey', 'finance-[1-9][0-9]*')->name('payment-accounts.disable');
-    Route::post('/payment-accounts/{accountKey}', 'updatePaymentAccount')->where('accountKey', '[a-z0-9-]+')->name('payment-accounts.update');
-    Route::get('/records/{dataset}', 'records')->name('records');
-    Route::get('/transactions/{transaction}/raw', 'rawPayPalTransaction')->whereNumber('transaction')->name('transactions.raw');
-    Route::post('/records/{dataset}/import', 'importRecords')->name('records.import');
-    Route::get('/records/{dataset}/export', 'exportRecords')->name('records.export');
-    Route::post('/records/{report}/export-template/preview', 'previewExportTemplate')
-        ->where('report', 'paypal-orders')->name('records.export-template.preview');
-    Route::get('/settings/accounting', 'accounting')->name('accounting');
-    Route::post('/settings/accounting/{action}', 'saveAccounting')->whereIn('action', ['rate', 'credit-usd-rate', 'rule', 'reapply', 'lock'])->name('accounting.save');
-    Route::get('/settings/{kind}', 'settings')->name('settings');
-    Route::post('/settings/{kind}', 'saveSetting')->name('settings.save');
-    Route::delete('/settings/types/{type}', 'deleteTypeSetting')->whereNumber('type')->name('settings.types.delete');
-    Route::post('/settings/{kind}/import', 'importSettings')->name('settings.import');
-    Route::get('/settings/{kind}/export', 'exportSettings')->name('settings.export');
-    Route::get('/reports/xuzong-credit', 'records')->defaults('dataset', 'xuzong2-orders')->name('reports.xuzong-credit');
-    Route::get('/reports/xuzong-credit/export', 'exportRecords')->defaults('dataset', 'xuzong2-orders')->name('reports.xuzong-credit.export');
-    Route::post('/reports/xuzong-credit/import', 'importXuzongCreditDetails')->name('reports.xuzong-credit.import');
-    Route::get('/reports/xuzong-credit/statement/{record}', 'xuzongStatement')->whereNumber('record')->name('reports.xuzong-credit.statement');
-    Route::post('/reports/xuzong-credit/statement/{record}', 'updateXuzongStatement')->whereNumber('record')->name('reports.xuzong-credit.statement.update');
-    Route::get('/reports/{report}', 'report')->name('report');
-    Route::get('/reports/paypal-settlement/records/{record}', 'paypalSettlementDetail')->whereNumber('record')->name('settlement.paypal.detail');
-    Route::post('/reports/{report}/export-template/preview', 'previewExportTemplate')
-        ->whereIn('report', ['paypal-settlement', 'credit-settlement', 'ye-settlement', 'worldpay-settlement', 'xuzong-credit'])->name('settlement.export-template.preview');
-    Route::post('/reports/{report}/save', 'saveSettlement')->whereIn('report', ['paypal-settlement', 'credit-settlement', 'ye-settlement', 'worldpay-settlement'])->name('settlement.save');
-    Route::delete('/reports/{report}/records', 'deleteSettlement')->whereIn('report', ['paypal-settlement', 'credit-settlement', 'ye-settlement', 'worldpay-settlement'])->name('settlement.delete');
-    Route::post('/reports/{report}/import', 'importSettlement')->whereIn('report', ['paypal-settlement', 'credit-settlement', 'ye-settlement', 'worldpay-settlement'])->name('settlement.import');
-});
-
-Route::get('/', [PortalEntryController::class, 'root'])->middleware([MonitorPaymentPerformance::class, \App\Http\Middleware\MonitorFinancePerformance::class])->name('portal.root');
+Route::get('/', [PortalEntryController::class, 'root'])->middleware([MonitorPaymentPerformance::class])->name('portal.root');
 Route::get('/management/menus', [PortalMenuConfigurationController::class, 'index'])->name('portal.menus.index');
 Route::post('/management/menus/order', [PortalMenuConfigurationController::class, 'saveOrder'])->name('portal.menus.order');
 Route::get('/internal-messages', [InternalMessageController::class, 'index'])->name('internal-messages.index');

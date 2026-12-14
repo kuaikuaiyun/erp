@@ -12,7 +12,7 @@ return new class extends Migration
         $db->transaction(function () use ($db): void {
             $orders = $db->table('logistics_orders');
             (clone $orders)->where('tongtu_order_number', 'like', 'aeriojkea-AER%')
-                ->lockForUpdate()->chunkById(500, function ($batch) use ($db, $orders): void {
+                ->lockForUpdate()->chunkById(500, function ($batch) use ($orders): void {
                     foreach ($batch as $order) {
                         if (! preg_match('/^(aeriojkea-)AER([0-9]+)$/iD', $order->tongtu_order_number, $matches)) {
                             continue;
@@ -25,9 +25,6 @@ return new class extends Migration
                         }
 
                         (clone $orders)->where('id', $order->id)->update(['tongtu_order_number' => $new]);
-                        foreach (['finance_records' => '通途订单', 'finance_settlement_supplements' => 'erp_order'] as $table => $key) {
-                            $db->table($table)->where("payload->{$key}", $old)->update(["payload->{$key}" => $new]);
-                        }
                     }
                 }, 'id');
         });

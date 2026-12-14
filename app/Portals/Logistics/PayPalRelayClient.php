@@ -9,9 +9,6 @@ use Illuminate\Support\Str;
 
 /**
  * Narrow read-only client for the logistics/payments PayPal VPS relay.
- *
- * This deliberately does not use the finance relay client or finance account
- * models. The two portals have separate data boundaries and credentials.
  */
 final class PayPalRelayClient
 {

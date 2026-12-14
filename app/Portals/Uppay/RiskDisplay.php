@@ -3,7 +3,7 @@
 namespace App\Portals\Uppay;
 
 use App\Models\AdminUser;
-use App\Portals\Finance\FinanceCatalog;
+use App\Support\SimplifiedChinese;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -159,7 +159,7 @@ final class RiskDisplay
         $rows = $rows->filter(static fn (array $row) => (! isset($filters['currency']) || $row['currency'] === $filters['currency'])
             && (! isset($selection['project']) || $row['project'] === $selection['project']));
         unset($selection['project']);
-        $term = mb_strtolower(FinanceCatalog::simplified(trim($filters['q'] ?? '')));
+        $term = mb_strtolower(SimplifiedChinese::convert(trim($filters['q'] ?? '')));
         $rows = $rows->map(function (array $row, int $id) use ($selection, $account): ?object {
             $links = array_filter($row['links'], static function (array $link) use ($selection): bool {
                 foreach ($selection as $field => $value) {
@@ -176,7 +176,7 @@ final class RiskDisplay
 
             return collect([$row->project, $row->owner, $row->domain, $row->team_name, $row->region_label, $row->domain_names,
                 $row->owner_names, ...array_column($row->visible_links, 'owner')])
-                ->contains(static fn ($field) => str_contains(mb_strtolower(FinanceCatalog::simplified((string) $field)), $term));
+                ->contains(static fn ($field) => str_contains(mb_strtolower(SimplifiedChinese::convert((string) $field)), $term));
         });
 
         $visibleGroups = $rows->groupBy(['project', 'currency']);
@@ -193,7 +193,7 @@ final class RiskDisplay
         $rows = $rows->flatMap(fn (object $row) => $this->ownerRows((array) $row, $row->visible_links, $account, $row->id))
             ->filter(static fn (object $row) => ! isset($row->owner_group) || $term === ''
                 || collect([$row->project, $row->domain, $row->domain_names, $row->team_name, $row->region_label])
-                    ->contains(static fn ($field) => str_contains(mb_strtolower(FinanceCatalog::simplified($field)), $term)));
+                    ->contains(static fn ($field) => str_contains(mb_strtolower(SimplifiedChinese::convert($field)), $term)));
         if ($dimension !== 'domain') $rows = $rows->sortBy('domain', SORT_NATURAL | SORT_FLAG_CASE);
         if (isset($filters['check_sort'])) {
             $field = $filters['check_sort'];

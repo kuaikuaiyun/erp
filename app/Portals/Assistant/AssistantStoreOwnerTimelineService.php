@@ -221,8 +221,7 @@ class AssistantStoreOwnerTimelineService
             ->when($from, static fn ($query) => $query->where('order_created_at', '>=', $from))
             ->when($until, static fn ($query) => $query->where('order_created_at', '<', $until))
             ->orderBy('id')
-            // 100 rows keep the parameter count below SQLite's legacy limit,
-            // and keep finance's existing per-statement capture below 500 rows.
+            // 100 rows keep the parameter count below SQLite's legacy limit.
             ->chunkById(100, function ($orders) use ($store, $histories, &$count): void {
                 $rows = [];
                 foreach ($orders as $order) {
@@ -277,8 +276,6 @@ class AssistantStoreOwnerTimelineService
             .' WHERE '.$grammar->wrap('assistant_domain_store_id').' = ?'
             .' AND '.$idColumn.' IN ('.implode(', ', array_fill(0, count($ids), '?')).')';
 
-        // Use the original connection update path: finance still observes the
-        // exact old/new source rows and receives normal commit/rollback callbacks.
         $connection->update($sql, $bindings);
     }
 

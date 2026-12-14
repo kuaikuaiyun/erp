@@ -3,7 +3,6 @@
 namespace App\Portals\Uppay;
 
 use App\Models\AdminUser;
-use App\Portals\Finance\FinanceYeDomains;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -44,7 +43,9 @@ final class RiskRemediation
         }
         ksort($links, SORT_STRING);
 
-        $domain = FinanceYeDomains::normalize($row['domain']);
+        $domain = strtolower(trim((string) $row['domain']));
+        $domain = preg_replace('/^www\./', '', $domain);
+        $domain = preg_replace('/\.myshoplaza(?=\.com$)/', '', $domain);
         $project = $row['project'];
         $links = array_values($links);
 

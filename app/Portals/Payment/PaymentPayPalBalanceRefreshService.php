@@ -17,6 +17,8 @@ class PaymentPayPalBalanceRefreshService
     public function refresh(LogisticsPayPalAccount $account): void
     {
         $this->assertAccountIsReady($account);
+        // Existing config caches may still contain the relay under its former key.
+        $relay = config('payment.paypal_relay') ?? config('finance.relay', []);
         $parts = parse_url((string) $account->relay_url);
         $secret = $this->decodeSecret($account);
         $timestamp = (string) now()->timestamp;
@@ -26,7 +28,7 @@ class PaymentPayPalBalanceRefreshService
 
         try {
             $response = Http::withOptions([
-                'verify' => config('finance.relay.ca_bundle') ?: true,
+                'verify' => ($relay['ca_bundle'] ?? null) ?: true,
                 'proxy' => '',
                 'allow_redirects' => false,
                 'stream' => true,
@@ -39,7 +41,7 @@ class PaymentPayPalBalanceRefreshService
                     'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT,
                     'SNI_enabled' => filter_var($parts['host'], FILTER_VALIDATE_IP) === false,
                 ]],
-            ])->setHandler(new StreamHandler())->timeout((int) config('finance.relay.timeout', 20))->withHeaders([
+            ])->setHandler(new StreamHandler())->timeout((int) ($relay['timeout'] ?? 20))->withHeaders([
                 'Accept' => 'application/json', 'Accept-Encoding' => 'identity',
                 'X-Relay-Key' => $account->relay_hmac_key_id,
                 'X-Relay-Timestamp' => $timestamp, 'X-Relay-Nonce' => $nonce, 'X-Relay-Signature' => $signature,
@@ -47,7 +49,7 @@ class PaymentPayPalBalanceRefreshService
 
             $stream = $response->toPsrResponse()->getBody();
             $raw = '';
-            $limit = (int) config('finance.relay.max_response_bytes', 20 * 1024 * 1024);
+            $limit = (int) ($relay['max_response_bytes'] ?? 20 * 1024 * 1024);
             while (! $stream->eof()) {
                 $chunk = $stream->read(65536);
                 if ($chunk === '' && ! $stream->eof()) {
@@ -73,6 +75,7 @@ class PaymentPayPalBalanceRefreshService
             $timestamp,
             $nonce,
             $secret,
+            (int) ($relay['clock_skew'] ?? 300),
         );
         if (! $response->successful()) {
             throw new PaymentPayPalBalanceRefreshException('PayPal 未成功返回余额，请稍后重试。');
@@ -142,7 +145,7 @@ class PaymentPayPalBalanceRefreshService
         return $secret;
     }
 
-    private function assertSignedResponse(int $status, string $responseTimestamp, string $responseSignature, string $raw, string $requestTimestamp, string $nonce, string $secret): void
+    private function assertSignedResponse(int $status, string $responseTimestamp, string $responseSignature, string $raw, string $requestTimestamp, string $nonce, string $secret, int $clockSkew): void
     {
         if ($responseTimestamp === '' || $responseSignature === '') {
             throw new PaymentPayPalBalanceRefreshException(match ($status) {
@@ -151,7 +154,7 @@ class PaymentPayPalBalanceRefreshService
                 default => 'VPS 中转服务响应缺少签名，已拒绝保存。',
             });
         }
-        if (! ctype_digit($responseTimestamp) || abs((int) $requestTimestamp - (int) $responseTimestamp) > (int) config('finance.relay.clock_skew', 86400)
+        if (! ctype_digit($responseTimestamp) || abs((int) $requestTimestamp - (int) $responseTimestamp) > $clockSkew
             || ! preg_match('/^[a-fA-F0-9]{64}$/', $responseSignature)) {
             throw new PaymentPayPalBalanceRefreshException('VPS 中转服务响应签名无效，已拒绝保存。');
         }

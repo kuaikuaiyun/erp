@@ -4,7 +4,6 @@ Create a directory for a portal only when its actual business interface is
 implemented. The directory name must match the portal module namespace.
 
 ~~~
-resources/views/portals/finance/
 resources/views/portals/purchase/
 resources/views/portals/assistant/
 ~~~

@@ -4,7 +4,7 @@ When a portal gains a business module, add a translation file named after its
 portal code, for example:
 
 ~~~
-lang/en/finance.php
+lang/en/assistant.php
 lang/en/purchase.php
 ~~~
 
