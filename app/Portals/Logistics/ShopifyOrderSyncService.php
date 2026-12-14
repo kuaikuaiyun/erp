@@ -187,11 +187,13 @@ GRAPHQL;
             throw new RuntimeException('无法读取 Webhook 对应的完整 Shopify 订单，请稍后重试。');
         }
 
-        $assignedStore = $this->isActiveShopifyStoreForDomain($sourceStore, (string) $connection->shop_domain)
-            ? $sourceStore
-            : null;
-
-        $result = $this->persistOrder($assignedStore, $payload, (string) $connection->shop_domain, $connection);
+        $result = $this->persistOrder(
+            $this->storeForWebhookConnection($connection),
+            $payload,
+            (string) $connection->shop_domain,
+            $connection,
+            fromWebhook: true,
+        );
 
         return $result['order'] ?? null;
     }
@@ -448,6 +450,7 @@ GRAPHQL);
         array $payload,
         ?string $sourceShopDomain,
         ?LogisticsShopifyConnection $connection = null,
+        bool $fromWebhook = false,
     ): ?array
     {
         $shopifyOrderId = (string) ($payload['legacyResourceId'] ?? $payload['id'] ?? '');
@@ -464,6 +467,16 @@ GRAPHQL);
         }
         $isNew = !$current;
         $current ??= new LogisticsOrder();
+        $preserveStoreAssignment = $fromWebhook && !$isNew
+            && $current->assistant_domain_store_id !== null
+            && (int) $current->assistant_domain_store_id !== (int) $store?->getKey();
+        if ($preserveStoreAssignment) {
+            $store = $current->store;
+        } elseif (!$isNew && $current->assistant_domain_store_id === null
+            && $store?->shop_status === AssistantDomainStore::SHOP_STATUS_STOPPED) {
+            // Existing unmatched orders require review before being assigned to a stopped store.
+            $store = null;
+        }
 
         $payload = $this->withCompleteOrderLines($payload, $shopifyOrderId, $connection);
         $lineItems = is_array($payload['lineItems']['nodes'] ?? null) ? $payload['lineItems']['nodes'] : [];
@@ -506,15 +519,15 @@ GRAPHQL);
         $fulfillment = $this->fulfillmentData($payload);
 
         $current->fill([
-            'assistant_domain_store_id' => $store?->getKey(),
+            'assistant_domain_store_id' => $preserveStoreAssignment ? $current->assistant_domain_store_id : $store?->getKey(),
             'source_shop_domain' => $sourceShopDomain,
             'shopify_order_id' => $shopifyOrderId,
             'shopify_order_number' => $orderNumber,
             'tongtu_order_number' => $tongtuOrderNumber,
-            'store_name' => $isAssigned ? $store->shop_name : '未匹配店铺',
+            'store_name' => $preserveStoreAssignment ? $current->store_name : ($isAssigned ? $store->shop_name : '未匹配店铺'),
             'operator_name' => $current->operator_name,
-            'group_names' => $isAssigned ? AssistantDomainStore::displayMultiValue($store->team) : null,
-            'staff_status' => $isAssigned ? '正常' : '—',
+            'group_names' => $preserveStoreAssignment ? $current->group_names : ($isAssigned ? AssistantDomainStore::displayMultiValue($store->team) : null),
+            'staff_status' => $preserveStoreAssignment ? $current->staff_status : ($isAssigned ? '正常' : '—'),
             'media_source' => LogisticsOrder::mediaSourceFromTags($payload['tags'] ?? []),
             'buyer_name' => $this->incoming($this->buyerName($payload), $current->buyer_name),
             'buyer_email' => $this->incoming($payload['email'] ?? Arr::get($payload, 'customer.email'), $current->buyer_email),
@@ -1095,18 +1108,19 @@ GRAPHQL;
         }
     }
 
-    private function isActiveShopifyStoreForDomain(?AssistantDomainStore $store, string $shopDomain): bool
+    public function storeForWebhookConnection(LogisticsShopifyConnection $connection): ?AssistantDomainStore
     {
+        $store = $connection->store;
         if (!$store instanceof AssistantDomainStore
             || $store->site_builder !== 'shopify'
-            || $store->shop_status !== AssistantDomainStore::SHOP_STATUS_IN_USE) {
-            return false;
+            || !in_array($store->shop_status, [AssistantDomainStore::SHOP_STATUS_IN_USE, AssistantDomainStore::SHOP_STATUS_STOPPED], true)) {
+            return null;
         }
 
         try {
-            return $this->shopDomain($store) === $this->normaliseDomain($shopDomain);
+            return $this->shopDomain($store) === $this->normaliseDomain($connection->shop_domain) ? $store : null;
         } catch (RuntimeException) {
-            return false;
+            return null;
         }
     }
 

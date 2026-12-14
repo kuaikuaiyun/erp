@@ -172,15 +172,22 @@ class AssistantStoreOwnerTimelineService
     }
 
     /** @return array{owner_user_id:?int,owner_name:?string,operation_department_id:?int,operation_department_name:?string,effective_from:?CarbonInterface} */
-    public function resolveAt(AssistantDomainStore $store, CarbonInterface|string|null $at): array
+    public function resolveAt(AssistantDomainStore $store, CarbonInterface|string|null $at, bool $useEndedAssignmentForStoppedStore = false): array
     {
+        $hasOrderTime = $at !== null && $at !== '';
         $at = $at ? Carbon::parse($at)->utc() : now()->utc();
-        $history = AssistantDomainStoreOwnerHistory::query()
+        $startedByOrderTime = AssistantDomainStoreOwnerHistory::query()
             ->where('assistant_domain_store_id', $store->getKey())
             ->where('effective_from', '<=', $at)
-            ->where(static fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>', $at))
             ->orderByDesc('effective_from')
+            ->orderByDesc('id');
+        $history = (clone $startedByOrderTime)
+            ->where(static fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>', $at))
             ->first();
+        if ($history === null && $hasOrderTime && $useEndedAssignmentForStoppedStore
+            && $store->shop_status === AssistantDomainStore::SHOP_STATUS_STOPPED) {
+            $history = $startedByOrderTime->first();
+        }
 
         return [
             'owner_user_id' => $history?->owner_user_id === null ? null : (int) $history->owner_user_id,
@@ -195,11 +202,14 @@ class AssistantStoreOwnerTimelineService
     {
         if ($order->owner_assignment_resolved_at !== null) return;
 
-        if ($store !== null) {
+        $isStopped = $store?->shop_status === AssistantDomainStore::SHOP_STATUS_STOPPED;
+        if ($store !== null && !$isStopped) {
             $this->ensureBaseline($store);
         }
 
-        $assignment = $store === null ? ['owner_user_id' => null, 'owner_name' => null, 'operation_department_id' => null, 'operation_department_name' => null, 'effective_from' => null] : $this->resolveAt($store, $order->order_created_at);
+        $assignment = $store === null || ($isStopped && $order->order_created_at === null)
+            ? ['owner_user_id' => null, 'owner_name' => null, 'effective_from' => null]
+            : $this->resolveAt($store, $order->order_created_at, useEndedAssignmentForStoppedStore: $isStopped);
         $order->assigned_owner_user_id = $assignment['owner_user_id'];
         $order->assigned_owner_name = $assignment['owner_name'];
         $order->owner_assignment_effective_from = $assignment['effective_from'];

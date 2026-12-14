@@ -49,9 +49,11 @@
     const frameHost = panel.querySelector('[data-scan-frame]');
     const official = panel.querySelector('[data-scan-official]');
     const retry = panel.querySelector('[data-retry-scan]');
+    const dingTalkOrigin = 'https://login.dingtalk.com';
 
     function stopScan() {
         cancelScan?.abort();
+        cancelScan = null;
         window.clearTimeout(scanTimer);
         flow = null;
         frame = null;
@@ -59,6 +61,19 @@
         official.removeAttribute('href');
         official.setAttribute('aria-disabled', 'true');
     }
+
+    function showFrameFailure() {
+        frame = null;
+        frameHost.replaceChildren();
+        status(scanStatus, options.scanFailed);
+    }
+
+    document.addEventListener('securitypolicyviolation', event => {
+        if (frame && event.disposition === 'enforce' && event.effectiveDirective === 'frame-src'
+            && (event.blockedURI === dingTalkOrigin || event.blockedURI.startsWith(dingTalkOrigin + '/'))) {
+            showFrameFailure();
+        }
+    });
 
     async function startScan() {
         stopScan();
@@ -79,19 +94,29 @@
                 },
             });
             const data = await response.json();
-            if (!response.ok) throw Error(data.message || options.scanFailed);
-            if (controller.signal.aborted || cancelScan !== controller) return;
+            if (cancelScan !== controller || (dialog && !dialog.open)) return;
+            if (controller.signal.aborted) {
+                status(scanStatus, options.scanStartFailed);
+                return;
+            }
+            if (!response.ok) {
+                status(scanStatus, data?.message || options.scanStartFailed);
+                return;
+            }
+            if (!data?.frame_url || !data.authorize_url || !Number.isFinite(Number(data.expires_at))) {
+                status(scanStatus, options.scanStartFailed);
+                return;
+            }
 
             flow = data;
-            frame = document.createElement('iframe');
-            frame.title = options.scanTitle;
-            frame.referrerPolicy = 'no-referrer';
-            frame.src = data.frame_url;
-            frame.addEventListener('error', () => {
-                frameHost.replaceChildren();
-                status(scanStatus, options.scanFailed);
+            const nextFrame = document.createElement('iframe');
+            nextFrame.title = options.scanTitle;
+            nextFrame.referrerPolicy = 'no-referrer';
+            nextFrame.src = data.frame_url;
+            nextFrame.addEventListener('error', () => {
+                if (frame === nextFrame) showFrameFailure();
             });
-            frameHost.replaceChildren(frame);
+            frame = nextFrame;
             official.href = data.authorize_url;
             official.removeAttribute('aria-disabled');
             status(scanStatus, '');
@@ -99,9 +124,10 @@
                 stopScan();
                 status(scanStatus, options.scanExpired);
             }, Math.max(0, Number(data.expires_at) * 1000 - Date.now()));
-        } catch (error) {
+            frameHost.replaceChildren(nextFrame);
+        } catch (_) {
             if (cancelScan === controller && (!dialog || dialog.open)) {
-                status(scanStatus, error.name === 'AbortError' ? options.scanFailed : error.message || options.scanFailed);
+                status(scanStatus, options.scanStartFailed);
             }
         } finally {
             window.clearTimeout(timeout);
@@ -110,27 +136,26 @@
     }
 
     window.addEventListener('message', event => {
-        if (!flow || event.origin !== 'https://login.dingtalk.com' || event.source !== frame?.contentWindow) return;
+        if (!flow || event.origin !== dingTalkOrigin || event.source !== frame?.contentWindow) return;
         const data = event.data;
-        if (!data || typeof data !== 'object') return;
-        if (data.success !== true || typeof data.redirectUrl !== 'string') {
-            status(scanStatus, options.scanFailed);
+        // DingTalk renders QR expiry and other scan statuses inside its own frame.
+        if (data?.success !== true || typeof data.redirectUrl !== 'string') return;
+        let returned;
+        let target;
+        try {
+            returned = new URL(data.redirectUrl);
+            target = new URL(flow.callback_url);
+        } catch (_) {
             return;
         }
-        try {
-            const returned = new URL(data.redirectUrl);
-            const target = new URL(flow.callback_url);
-            if (returned.origin !== target.origin || returned.pathname !== target.pathname
-                || returned.searchParams.get('state') !== flow.state || Date.now() >= Number(flow.expires_at) * 1000) return;
-            const code = returned.searchParams.get('authCode') || returned.searchParams.get('code');
-            if (!code || code.length > 1024) return;
-            target.searchParams.set('authCode', code);
-            target.searchParams.set('state', flow.state);
-            stopScan();
-            window.location.replace(target.toString());
-        } catch (_) {
-            status(scanStatus, options.scanFailed);
-        }
+        if (returned.origin !== target.origin || returned.pathname !== target.pathname
+            || returned.searchParams.get('state') !== flow.state || Date.now() >= Number(flow.expires_at) * 1000) return;
+        const code = returned.searchParams.get('authCode') || returned.searchParams.get('code');
+        if (!code || code.length > 1024) return;
+        target.searchParams.set('authCode', code);
+        target.searchParams.set('state', flow.state);
+        stopScan();
+        window.location.replace(target.toString());
     });
 
     document.querySelector('[data-open-scan]')?.addEventListener('click', () => {

@@ -77,13 +77,14 @@
         'scanLoading' => __('enterprise_login.scan_loading'),
         'scanTitle' => __('dingtalk.login.frame_title'),
         'scanFailed' => __('dingtalk.login.frame_failed'),
+        'scanStartFailed' => __('dingtalk.login.scan_start_failed'),
         'scanExpired' => __('dingtalk.login.expired'),
         'showPassword' => __('enterprise_login.show_password'),
         'hidePassword' => __('enterprise_login.hide_password'),
     ];
 @endphp
 <script type="application/json" id="enterprise-login-options">@json($loginOptions)</script>
-<script src="{{ asset('js/dingtalk-login.js') }}?v=20261126-2"></script>
+<script src="{{ asset('js/dingtalk-login.js') }}?v=20261214-1"></script>
 @if (!empty($captcha['enabled']) && $captcha['provider'] === 'turnstile')
     <script data-captcha-script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 @elseif (!empty($captcha['enabled']) && $captcha['provider'] === 'recaptcha_v2')

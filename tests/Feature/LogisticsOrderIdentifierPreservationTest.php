@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\AssistantDomainStore;
+use App\Models\AssistantDomainStoreOwnerHistory;
 use App\Models\LogisticsOrder;
 use App\Models\LogisticsShopifyConnection;
 use App\Models\AssistantAdvertisingMedia;
 use App\Portals\Assistant\AssistantStoreOwnerTimelineService;
+use App\Portals\Assistant\AssistantStoreOrderAlertService;
 use App\Portals\Logistics\{ShopifyOrderSyncService,LogisticsOrderItemService,TongtuSkuMappingService,LogisticsTrackingService,LogisticsOrderPaymentReferenceService,PayPalOrderAssociationService};
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +57,80 @@ class LogisticsOrderIdentifierPreservationTest extends TestCase
         self::assertSame(1,LogisticsOrder::query()->count());
         $updated->update(['tongtu_order_number'=>null]);
         self::assertSame('b-1001',$method->invoke($sync,$store,$payload,'test.myshopify.com')['order']->tongtu_order_number);
+        Http::assertNothingSent();
+    }
+
+    public function test_paid_webhook_orders_keep_their_stopped_store_and_use_ownership_history(): void
+    {
+        Schema::create('assistant_domain_stores', function (Blueprint $table): void {
+            $table->id();
+            foreach (['site_builder', 'shop_status', 'shop_name', 'shop_login_url', 'tongtu_prefix'] as $column) {
+                $table->string($column);
+            }
+        });
+        Schema::create((new AssistantDomainStoreOwnerHistory())->getTable(), function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('assistant_domain_store_id');
+            $table->unsignedBigInteger('owner_user_id')->nullable();
+            $table->string('owner_name_snapshot')->nullable();
+            $table->dateTime('effective_from');
+            $table->dateTime('effective_to')->nullable();
+            $table->timestamps();
+        });
+        $this->app->instance(AssistantStoreOwnerTimelineService::class, new AssistantStoreOwnerTimelineService(
+            app(AssistantStoreOrderAlertService::class),
+        ));
+        $store = (new AssistantDomainStore())->forceFill([
+            'id' => 1, 'site_builder' => 'shopify', 'shop_status' => AssistantDomainStore::SHOP_STATUS_STOPPED,
+            'shop_name' => 'Stopped store', 'shop_login_url' => 'https://stopped.myshopify.com', 'tongtu_prefix' => 'stopped',
+        ]);
+        DB::table('assistant_domain_stores')->insert($store->getAttributes());
+        $history = AssistantDomainStoreOwnerHistory::query()->create([
+            'assistant_domain_store_id' => 1, 'owner_user_id' => 7, 'owner_name_snapshot' => 'Historical owner',
+            'effective_from' => '2026-11-01 00:00:00', 'effective_to' => '2026-12-01 00:00:00',
+        ]);
+        $connection = new LogisticsShopifyConnection(['shop_domain' => 'stopped.myshopify.com']);
+        $connection->setRelation('store', $store);
+        $sync = app(ShopifyOrderSyncService::class);
+        $payload = [
+            'id' => 127, 'name' => '#1020', 'financial_status' => 'paid', 'created_at' => '2026-12-02T00:00:00Z',
+            'line_items' => [['id' => 777, 'sku' => 'STANDARD-1', 'quantity' => 1]],
+        ];
+
+        $order = $sync->syncWebhookOrder($connection, $payload, 'orders/paid');
+        self::assertSame(1, (int) $order->assistant_domain_store_id);
+        self::assertSame('Stopped store', $order->store_name);
+        self::assertSame('stopped-1020', $order->tongtu_order_number);
+        self::assertSame('Historical owner', $order->assigned_owner_name);
+        self::assertTrue($order->owner_assignment_effective_from->equalTo($history->effective_from));
+
+        $beforeHistory = $sync->syncWebhookOrder($connection, array_replace($payload, [
+            'id' => 131, 'created_at' => '2026-10-31T00:00:00Z',
+        ]), 'orders/paid');
+        self::assertSame(1, (int) $beforeHistory->assistant_domain_store_id);
+        self::assertNull($beforeHistory->assigned_owner_name);
+
+        $history->newQuery()->create([
+            'assistant_domain_store_id' => 1, 'owner_user_id' => null, 'effective_from' => '2026-12-03 00:00:00',
+        ]);
+        $cleared = $sync->syncWebhookOrder($connection, array_replace($payload, [
+            'id' => 128, 'created_at' => '2026-12-04T00:00:00Z',
+        ]), 'orders/paid');
+        self::assertSame(1, (int) $cleared->assistant_domain_store_id);
+        self::assertNull($cleared->assigned_owner_name);
+        self::assertSame('Historical owner', $sync->syncWebhookOrder($connection, $payload, 'orders/updated')->assigned_owner_name);
+
+        $oldOrder = LogisticsOrder::query()->create(['shopify_order_id' => '129', 'source_shop_domain' => $connection->shop_domain]);
+        $sync->syncWebhookOrder($connection, array_replace($payload, ['id' => 129]), 'orders/paid');
+        self::assertNull($oldOrder->fresh()->assistant_domain_store_id);
+
+        $store->shop_login_url = 'https://other.myshopify.com';
+        DB::table('assistant_domain_stores')->where('id', 1)->update(['shop_login_url' => $store->shop_login_url]);
+        $unmatched = $sync->syncWebhookOrder($connection, array_replace($payload, ['id' => 130]), 'orders/paid');
+        self::assertNull($unmatched->assistant_domain_store_id);
+        $existing = $sync->syncWebhookOrder($connection, $payload, 'orders/updated');
+        self::assertSame(1, (int) $existing->assistant_domain_store_id);
+        self::assertSame('Historical owner', $existing->assigned_owner_name);
         Http::assertNothingSent();
     }
 
