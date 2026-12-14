@@ -149,6 +149,28 @@ class AssistantStoreOwnershipDepartmentScopeTest extends TestCase
         );
     }
 
+    public function test_advertising_includes_bound_fashion_teams_for_administrator_boss(): void
+    {
+        Schema::create('assistant_dept_operation_scopes', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('assistant_department_id');
+            $table->unsignedBigInteger('operation_department_id');
+            $table->timestamps();
+        });
+        $this->department(22, 'Shopify', 'dept-000022');
+        $this->department(37, 'Fashion', 'dept-000037');
+        $this->department(42, 'Xiamen', 'dept-000042', 37);
+        $this->department(43, 'Unbound', 'dept-000043', 37);
+        \App\Models\AssistantDepartmentOperationScope::query()->create([
+            'assistant_department_id' => 13, 'operation_department_id' => 42,
+        ]);
+        $boss = $this->partialMock(\App\Models\AdminUser::class);
+        $boss->shouldReceive('isAdministrator')->andReturn(true);
+        $service = app(AssistantStoreOwnerService::class);
+        $this->assertSame([22], $service->visibleOperationDepartmentIds($boss));
+        $this->assertSame([22, 42], $service->visibleAdvertisingDepartmentIds($boss));
+    }
+
     private function department(int $id, string $name, string $slug, ?int $parentId = null): void
     {
         $department = new Department([

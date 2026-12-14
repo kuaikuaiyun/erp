@@ -5,7 +5,6 @@ namespace App\Portals\Fashion\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantAdvertisingAgency;
-use App\Models\AssistantAdvertisingAccount;
 use App\Models\AssistantAdvertisingMedia;
 use App\Models\AssistantDomainStore;
 use App\Models\FashionAdvertisingReport;
@@ -300,13 +299,17 @@ class AdvertisingExpenseController extends Controller
 
     private function validatePayload(Request $request, int $operatorId): array
     {
+        $defaults = app(AdvertisingAccountDefaultsService::class);
+        $departmentIds = $this->assistantDepartmentIdsForUser(AdminUser::query()->findOrFail($operatorId));
+        $accounts = $defaults->forDepartments($departmentIds);
+        $defaults->applyToRequest($request, 'advertising', $accounts);
         $data = $request->validate([
             'report_date' => ['required', 'date'],
             'advertising' => ['required', 'array', 'min:1', 'max:50'],
             'advertising.*.agency' => ['required', 'string', 'max:100'],
             'advertising.*.media' => ['required', 'string', 'max:100'],
             'advertising.*.account_name' => ['required', 'string', 'max:191'],
-            'advertising.*.account_number' => ['required', 'string', 'max:191', 'regex:/^\d+(?:-\d+)*$/'],
+            'advertising.*.account_number' => ['required', 'string', 'max:191', app(AdvertisingAccountDefaultsService::class)->numberRule($accounts)],
             'advertising.*.assistant_domain_store_id' => ['required', 'integer'],
             'advertising.*.timezone' => ['required', Rule::in(array_keys($this->advertisingTimezoneOptions()))],
             'advertising.*.book_spend_usd' => ['required', 'numeric', 'min:0'],
@@ -320,7 +323,6 @@ class AdvertisingExpenseController extends Controller
             'advertising.*.agency.required' => '请填写广告代理。',
             'advertising.*.account_name.required' => '请填写广告账户。',
             'advertising.*.account_number.required' => '请填写广告账户编号。',
-            'advertising.*.account_number.regex' => '广告账户编号只能填写数字和中横线，且中横线不能在开头、结尾或连续出现。',
             '*.screenshot.max' => '截图不能超过 5MB。',
             'advertising.*.timezone.required' => '请选择广告账号时区。',
         ]);
@@ -332,6 +334,7 @@ class AdvertisingExpenseController extends Controller
             $row['store_domain'] = (string) $store->domain;
         }
         unset($row);
+        $data['matched_accounts'] = array_intersect_key($accounts, array_flip(array_column($data['advertising'], 'account_number')));
 
         return $data;
     }
@@ -379,32 +382,8 @@ class AdvertisingExpenseController extends Controller
                 (string) $row['account_number'], (int) $row['assistant_domain_store_id'], (int) $user->getKey()
             );
         }
-        $accountOwner = AdminUser::query()->find($performanceOwnerId);
-        $assistantDepartmentIds = $accountOwner
-            ? $this->assistantDepartmentIdsForUser($accountOwner)
-            : [];
-        $accountOperationDepartment = $accountOwner ? $this->assistantStoreOwners->operationDepartmentForUser($accountOwner) : null;
         foreach ($advertising as $row) {
-            $agency = AssistantAdvertisingAgency::query()->whereIn('assistant_department_id', $assistantDepartmentIds)
-                ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $row['agency']))])
-                ->whereHas('advertisingMedia', fn ($query) => $query->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $row['media']))]))
-                ->with('advertisingMedia')->first();
-            if (!$agency) continue;
-            $projectName = match ($this->project['code']) {
-                'fuzhuang' => '单包服装项目', 'danbao-general' => '单包百货项目',
-                'baokuan-fashion' => '爆品服装', 'baokuan-general' => '爆品百货',
-                'kunpeng-shopify' => 'shopify订阅', default => null,
-            };
-            $assistantProjectId = $projectName ? \App\Models\AssistantProject::query()->where('assistant_department_id', $agency->assistant_department_id)->where('name', $projectName)->value('id') : null;
-            $existingAccount = AssistantAdvertisingAccount::query()->where('assistant_department_id', $agency->assistant_department_id)->where('account_number', trim((string) $row['account_number']))->first();
-            AssistantAdvertisingAccount::query()->updateOrCreate(
-                ['assistant_department_id' => $agency->assistant_department_id, 'account_number' => trim((string) $row['account_number'])],
-                ['project_id' => $assistantProjectId ?: $existingAccount?->project_id, 'advertising_agency_id' => $agency->id, 'advertising_media_id' => $agency->advertising_media_id, 'agency' => $agency->name,
-                    'media' => $agency->advertisingMedia?->name ?: $row['media'], 'account_name' => trim((string) $row['account_name']),
-                    'assistant_domain_store_id' => (int) $row['assistant_domain_store_id'], 'store_domain' => $row['store_domain'],
-                    'timezone' => ($row['timezone'] ?? null) ?: $existingAccount?->timezone,
-                    'operator_user_id' => null, 'operation_department_id' => null, 'is_enabled' => true]
-            );
+            app(AdvertisingAccountDefaultsService::class)->syncMatchedStore($data['matched_accounts'][$row['account_number']], $row);
         }
 
         $newPaths = collect($performance)->pluck('screenshot_path')->merge(collect($advertising)->pluck('screenshot_path'))->filter()->all();
@@ -635,6 +614,7 @@ class AdvertisingExpenseController extends Controller
         for ($offset = -12; $offset <= 14; $offset++) {
             $value = sprintf('%s%02d:00', $offset < 0 ? '-' : '+', abs($offset));
             $options[$value] = 'UTC'.($offset >= 0 ? '+' : '').$offset;
+            if ($offset === 5) $options['+05:30'] = 'UTC+5:30';
         }
         return $options;
     }

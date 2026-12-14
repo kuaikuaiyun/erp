@@ -39,7 +39,7 @@ class AdvertisingSpendSummaryController extends Controller
         $this->authorization->assertAssistantPortal($context['portal']);
         abort_unless($this->authorization->isAssistantDepartmentMember($context['user']), 403);
 
-        $visibleDepartmentIds = $this->assistantStoreOwners->visibleOperationDepartmentIds($context['user']);
+        $visibleDepartmentIds = $this->assistantStoreOwners->visibleAdvertisingDepartmentIds($context['user']);
         $validated = $request->validate([
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
@@ -49,7 +49,8 @@ class AdvertisingSpendSummaryController extends Controller
             'media' => ['nullable', 'string', 'max:100'],
             'operator' => ['nullable', 'string', 'max:100'],
             'account_name' => ['nullable', 'string', 'max:150'],
-            'account_number' => ['nullable', 'string', 'max:150'],
+            'account_number' => ['nullable', 'string', 'max:191'],
+            'exact_account' => ['nullable', 'boolean'],
             'project' => ['nullable', Rule::in(['shopify', ...array_keys(OperationProjectCatalog::all())])],
             'region' => ['nullable', Rule::in(AssistantDomainStore::REGION_CODES)],
             'per_page' => ['nullable', 'integer', 'in:20,50,100'],
@@ -179,15 +180,28 @@ class AdvertisingSpendSummaryController extends Controller
             'operator' => trim((string) ($validated['operator'] ?? '')),
             'account_name' => trim((string) ($validated['account_name'] ?? '')),
             'account_number' => trim((string) ($validated['account_number'] ?? '')),
+            'exact_account' => $request->boolean('exact_account'),
             'project' => $selectedProject,
             'region' => (string) ($validated['region'] ?? ''),
         ];
-        $filteredRows = $allRows->filter(function (array $row) use ($filters): bool {
+        $number = $filters['account_number'];
+        $googleId = preg_match('/^(?:[0-9]{10}|[0-9]{3}-[0-9]{3}-[0-9]{4})$/D', $number)
+            ? str_replace('-', '', $number) : null;
+        $filteredRows = $allRows->filter(function (array $row) use ($filters, $number, $googleId): bool {
             if ($filters['agency'] !== '' && mb_strtolower($row['agency']) !== mb_strtolower($filters['agency'])) return false;
             if ($filters['media'] !== '' && mb_strtolower($row['media']) !== mb_strtolower($filters['media'])) return false;
             if ($filters['operator'] !== '' && mb_stripos($row['operator_name'], $filters['operator']) === false) return false;
             if ($filters['account_name'] !== '' && mb_stripos($row['account_name'], $filters['account_name']) === false) return false;
-            if ($filters['account_number'] !== '' && mb_stripos($row['account_number'], $filters['account_number']) === false) return false;
+            if ($number !== '') {
+                $stored = $row['account_number'];
+                if ($filters['exact_account']) {
+                    if ($stored !== $number) return false;
+                } elseif (mb_stripos($stored, $number) === false) {
+                    // A Google customer ID can appear as either 1234567890 or 123-456-7890.
+                    if ($googleId === null || mb_stripos($row['media'], 'google') === false
+                        || str_replace('-', '', $stored) !== $googleId) return false;
+                }
+            }
             if ($filters['region'] !== '' && $row['region'] !== $filters['region']) return false;
 
             return true;

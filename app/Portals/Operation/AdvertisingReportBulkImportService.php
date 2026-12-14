@@ -5,6 +5,7 @@ namespace App\Portals\Operation;
 use App\Models\AdminUser;
 use App\Models\AssistantAdvertisingAgency;
 use App\Models\OperationReport;
+use App\Portals\Assistant\AdvertisingAccountDefaultsService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -26,7 +27,7 @@ class AdvertisingReportBulkImportService
     {
         $groups = [];
         foreach ($operators as $operator) {
-            $department = $this->assistantStoreOwners->operationDepartmentForUser($operator);
+            $department = $this->assistantStoreOwners->advertisingDepartmentForUser($operator);
             $assistantIds = $department
                 ? $this->assistantStoreOwners->assistantDepartmentIdsForOperationDepartment((int) $department->getKey())
                 : [];
@@ -66,16 +67,18 @@ class AdvertisingReportBulkImportService
                 $operator = $matches->first();
                 $operatorId = (int) $operator->getKey();
                 if (!isset($configurations[$operatorId])) {
-                    $department = $this->assistantStoreOwners->operationDepartmentForUser($operator);
+                    $department = $this->assistantStoreOwners->advertisingDepartmentForUser($operator);
                     if (!$department) throw new \InvalidArgumentException("运营人员「{$row['operator_name']}」尚未归属运营部门。");
                     $assistantIds = $this->assistantStoreOwners->assistantDepartmentIdsForOperationDepartment((int) $department->getKey());
                     $configurations[$operatorId] = [
                         'operator' => $operator,
                         'department' => $department,
+                        'accounts' => app(AdvertisingAccountDefaultsService::class)->importLookup($assistantIds),
                         'agency_groups' => $this->agencyGroups($assistantIds),
                     ];
                 }
 
+                $row = app(AdvertisingAccountDefaultsService::class)->applyToImport($row, $configurations[$operatorId]['accounts']);
                 $matchedAgency = collect($configurations[$operatorId]['agency_groups'])
                     ->flatMap(function (array $items, string $agencyName) use ($row): array {
                         return $this->normalize($agencyName) === $this->normalize($row['agency_name']) ? $items : [];
@@ -93,6 +96,7 @@ class AdvertisingReportBulkImportService
                     'media_id' => (int) $matchedAgency['media_id'],
                     'agency' => $row['agency_name'], 'media_source' => (string) $matchedAgency['media'],
                     'account_name' => $row['account_name'], 'account_number' => $row['account_number'],
+                    'timezone' => $row['timezone'] ?? null,
                     'book_spend' => $bookSpend, 'settlement_coefficient' => $coefficient,
                     'handling_fee' => round($bookSpend * $coefficient, 4),
                     'actual_spend' => round($bookSpend * (1 + $coefficient), 4),

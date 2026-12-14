@@ -129,6 +129,12 @@ class AssistantStoreOwnerService
         return $this->departmentForUserFrom($user, $this->operationDepartments());
     }
 
+    /** Bosses can select store owners outside the subscription operations tree. */
+    public function advertisingDepartmentForUser(AdminUser $user): ?Department
+    {
+        return $this->operationDepartmentForUser($user) ?? $this->boundBusinessDepartmentForUser($user);
+    }
+
     public function storeOwnershipOperationDepartmentForUser(AdminUser $user): ?Department
     {
         return $this->departmentForUserFrom($user, $this->storeOwnershipOperationDepartments());
@@ -220,6 +226,30 @@ class AssistantStoreOwnerService
         return $configuredOperationIds->isEmpty()
             ? []
             : $this->departmentIdsIncludingDescendants($configuredOperationIds->all());
+    }
+
+    /** @return list<int> */
+    public function visibleAdvertisingDepartmentIds(AdminUser $user): array
+    {
+        return $user->isAdministrator()
+            ? $this->allAdvertisingDepartmentIds()
+            : $this->visibleOperationDepartmentIds($user);
+    }
+
+    /** Full spend summary scope for administrators and background reconciliation. */
+    public function allAdvertisingDepartmentIds(): array
+    {
+        return $this->operationDepartments()->pluck('id')->merge($this->boundBusinessDepartments()->pluck('id'))
+            ->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    /** @return list<int> */
+    public function operationIdsForAssistantDepartment(int $id): array
+    {
+        $ids = AssistantDepartmentOperationScope::query()->where('assistant_department_id', $id)
+            ->pluck('operation_department_id')->all();
+
+        return $ids ? $this->departmentIdsIncludingDescendants($ids) : [];
     }
 
     /** @return list<int> */

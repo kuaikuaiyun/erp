@@ -1,0 +1,51 @@
+.content-header > :is(.detail-head,.fashion-detail-head,.edit-head,.fashion-ad-edit-head) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.content-header :is(.detail-head,.fashion-detail-head,.edit-head,.fashion-ad-edit-head) h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 650;
+    line-height: 1.5;
+    color: #18364e;
+}
+.content-header :is(.detail-head > div,.fashion-detail-actions) { display: flex; flex-wrap: wrap; gap: 8px }
+.content-header .btn, .content .btn { border-radius: 7px; padding: 7px 14px }
+.content:is(.report-detail,.fashion-detail-page,.assistant-ad-edit,.fashion-ad-edit) {
+    color: #203d54;
+    font-variant-numeric: tabular-nums;
+}
+.content .box, .content :is(.detail-kpi,.fashion-detail-card) {
+    border: 1px solid #e1e9f1;
+    border-radius: 12px;
+    box-shadow: 0 4px 14px #1d425709;
+}
+.content :is(.detail-meta,.fashion-detail-meta,.edit-meta,.fashion-ad-edit-meta) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    align-items: center;
+    justify-content: flex-start;
+    color: #60778c;
+    overflow-wrap: anywhere;
+}
+.content :is(.detail-kpi,.fashion-detail-card) { padding: 16px 18px; background: linear-gradient(120deg,#fff 60%,#f3f9ff) }
+.content :is(.detail-kpi,.fashion-detail-card) strong { display: block; margin-top: 6px; font-size: 21px; color: #125e94; overflow-wrap: anywhere }
+.content :is(.detail-kpi,.fashion-detail-card) span { color: #536c83; font-size: 13px }
+.content .table > thead > tr > th, .content .detail-ad th { padding: 12px; background: #f1f6fb; color: #47647d; border-color: #e1e9f1 }
+.content .table > tbody > tr:hover > td { background-color: #f6fbff }
+.content .table-responsive, .content .detail-table-wrap { border-radius: 8px; overflow-x: auto }
+.content .form-control { border-radius: 6px; border-color: #ccdbe7 }
+.content .form-control:focus { border-color: #339dd3; box-shadow: 0 0 0 3px #2499d11a }
+@media (max-width: 1250px) {
+    .content .detail-kpis { grid-template-columns: repeat(3,minmax(0,1fr)) }
+}
+@media (max-width: 960px) {
+    .content :is(.detail-kpis,.fashion-detail-cards) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+    .content :is(.detail-kpi,.fashion-detail-card) { padding: 12px }
+    .content :is(.detail-kpi,.fashion-detail-card) strong { font-size: 17px }
+    .content-header :is(.detail-head,.fashion-detail-head,.edit-head,.fashion-ad-edit-head) { align-items: flex-start; flex-direction: column }
+}

@@ -32,8 +32,16 @@ class AccountStoreTransferReviewController extends Controller
     {
         $context=$this->context($request);if($context instanceof Response)abort($context->getStatusCode());
         $visible=$this->departmentScopes->visibleIdsForReview($context['user']);if($visible!==null)abort_unless(in_array((int)$submission->operation_department_id,$visible,true),403);
-        abort_unless($submission->status === DailyAccountStoreTransfer::STATUS_PENDING, 422, '该弃用/转让需求已开始处理或已完成，请刷新页面查看最新状态。');
-        $submission->update(['status'=>DailyAccountStoreTransfer::STATUS_PROCESSING]);
+        $user = $context['user'];
+        $updated = $submission->newQuery()
+            ->whereKey($submission->getKey())
+            ->where('status', DailyAccountStoreTransfer::STATUS_PENDING)
+            ->update([
+                'status' => DailyAccountStoreTransfer::STATUS_PROCESSING,
+                'processed_by' => (int) $user->getKey(),
+                'processed_by_name' => (string) ($user->name ?: $user->username),
+            ]);
+        abort_unless($updated === 1, 422, '该弃用/转让需求已开始处理或已完成，请刷新页面查看最新状态。');
         return back()->with('success','弃用/转让需求已标记为处理中。');
     }
     public function process(Request $request,DailyAccountStoreTransfer $submission):RedirectResponse

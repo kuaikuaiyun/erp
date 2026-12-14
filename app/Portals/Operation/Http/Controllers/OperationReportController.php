@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantAdvertisingMedia;
 use App\Models\AssistantAdvertisingAgency;
-use App\Models\AssistantAdvertisingAccount;
 use App\Models\AssistantDomainStore;
 use App\Models\Department;
 use App\Models\OperationReport;
@@ -498,7 +497,7 @@ class OperationReportController extends Controller
             abort_unless($isBoss || (int) $reuseReport->operator_user_id === (int) $user->getKey(), 403);
             abort_unless((int) $reuseReport->operator_user_id === $operatorId, 422, '只能复用当前运营人员的广告提报。');
         }
-        $operationDepartment = $this->assistantStoreOwners->operationDepartmentForUser($operator);
+        $operationDepartment = $this->assistantStoreOwners->advertisingDepartmentForUser($operator);
         $advertisingAssistantDepartmentIds = $operationDepartment
             ? $this->assistantStoreOwners->assistantDepartmentIdsForOperationDepartment((int) $operationDepartment->getKey())
             : [];
@@ -578,7 +577,7 @@ class OperationReportController extends Controller
         abort_unless($this->isBoss($context['user']), 403);
         $operatorAgencyGroups = [];
         foreach ($this->operatorOptions() as $operator) {
-            $operationDepartment = $this->assistantStoreOwners->operationDepartmentForUser($operator);
+            $operationDepartment = $this->assistantStoreOwners->advertisingDepartmentForUser($operator);
             $assistantDepartmentIds = $operationDepartment
                 ? $this->assistantStoreOwners->assistantDepartmentIdsForOperationDepartment((int) $operationDepartment->getKey())
                 : [];
@@ -625,15 +624,17 @@ class OperationReportController extends Controller
                 $operator = $operatorMatches->first();
                 $operatorId = (int) $operator->getKey();
                 if (! isset($operatorConfigurations[$operatorId])) {
-                    $operationDepartment = $this->assistantStoreOwners->operationDepartmentForUser($operator);
+                    $operationDepartment = $this->assistantStoreOwners->advertisingDepartmentForUser($operator);
                     if (! $operationDepartment) throw new \InvalidArgumentException("运营人员「{$row['operator_name']}」尚未归属运营部门。");
                     $assistantDepartmentIds = $this->assistantStoreOwners->assistantDepartmentIdsForOperationDepartment((int) $operationDepartment->getKey());
                     $operatorConfigurations[$operatorId] = [
                         'operator' => $operator,
                         'department' => $operationDepartment,
+                        'accounts' => app(AdvertisingAccountDefaultsService::class)->importLookup($assistantDepartmentIds),
                         'agency_groups' => $this->advertisingAgencyGroups($assistantDepartmentIds),
                     ];
                 }
+                $row = app(AdvertisingAccountDefaultsService::class)->applyToImport($row, $operatorConfigurations[$operatorId]['accounts']);
                 $agencyGroups = $operatorConfigurations[$operatorId]['agency_groups'];
                 $matched = collect($agencyGroups)->flatMap(function (array $items, string $agencyName) use ($row): array {
                     if ($this->normalizeAdvertisingText($agencyName) !== $this->normalizeAdvertisingText($row['agency_name'])) return [];
@@ -654,6 +655,7 @@ class OperationReportController extends Controller
                     'media_source' => (string) $matched['media'],
                     'account_name' => $row['account_name'],
                     'account_number' => $row['account_number'],
+                    'timezone' => $row['timezone'] ?? null,
                     'book_spend' => $bookSpend,
                     'settlement_coefficient' => $coefficient,
                     'handling_fee' => round($bookSpend * $coefficient, 4),
@@ -784,7 +786,7 @@ class OperationReportController extends Controller
         $isBoss = $this->isBoss($user);
         $configOperatorId = $isBoss && $request->filled('operator_user_id') ? $request->integer('operator_user_id') : (int) $user->getKey();
         $configOperator = AdminUser::query()->find($configOperatorId);
-        $configOperationDepartment = $configOperator ? $this->assistantStoreOwners->operationDepartmentForUser($configOperator) : null;
+        $configOperationDepartment = $configOperator ? $this->assistantStoreOwners->advertisingDepartmentForUser($configOperator) : null;
         $advertisingAssistantDepartmentIds = $configOperationDepartment
             ? $this->assistantStoreOwners->assistantDepartmentIdsForOperationDepartment((int) $configOperationDepartment->getKey())
             : [];
@@ -796,6 +798,9 @@ class OperationReportController extends Controller
         $request->validate([
             'ads.*.screenshot' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
+        $defaults = app(AdvertisingAccountDefaultsService::class);
+        $accounts = $defaults->forDepartments($advertisingAssistantDepartmentIds);
+        $defaults->applyToRequest($request, 'ads', $accounts, agencyAsId: true);
         $inputAds = $request->input('ads', []);
         foreach ($inputAds as $index => &$ad) {
             if ($request->hasFile('ads.'.$index.'.screenshot')) {
@@ -814,7 +819,7 @@ class OperationReportController extends Controller
             'ads.*.media_source' => ['required', Rule::in($mediaSources)],
             'ads.*.agency' => ['required', 'string', Rule::in(array_keys($agencyOptions))],
             'ads.*.account_name' => ['required', 'string', 'max:191'],
-            'ads.*.account_number' => ['required', 'string', 'max:191', 'regex:/^\d+(?:-\d+)*$/'],
+            'ads.*.account_number' => ['required', 'string', 'max:191', app(AdvertisingAccountDefaultsService::class)->numberRule($accounts)],
             'ads.*.assistant_domain_store_id' => ['required', 'integer'],
             'ads.*.timezone' => ['required', Rule::in(array_keys($this->timezoneOptions()))],
             'ads.*.book_spend' => ['required', 'numeric', 'min:0'],
@@ -840,7 +845,7 @@ class OperationReportController extends Controller
         }
         if ($isBoss) $this->assertAssignableOperator($operatorId);
         $operator = AdminUser::query()->findOrFail($operatorId);
-        $operationDepartment = $this->assistantStoreOwners->operationDepartmentForUser($operator);
+        $operationDepartment = $this->assistantStoreOwners->advertisingDepartmentForUser($operator);
         if (! $operationDepartment) {
             throw ValidationException::withMessages([
                 'operator_user_id' => '该运营人员尚未归属运营部门，无法提交报表。',
@@ -916,19 +921,7 @@ class OperationReportController extends Controller
         if ($editingReport) $editingReport->update($values);
         else OperationReport::query()->create($values);
         foreach ($ads as $row) {
-            $agency = AssistantAdvertisingAgency::query()->with('advertisingMedia')->find($row['agency_id'] ?? null);
-            if (! $agency) continue;
-            $assistantProjectId = \App\Models\AssistantProject::query()->where('assistant_department_id', $agency->assistant_department_id)->whereRaw('LOWER(TRIM(name)) = ?', ['shopify订阅'])->value('id');
-            $existingAccount = AssistantAdvertisingAccount::query()->where('assistant_department_id', $agency->assistant_department_id)->where('account_number', trim((string) $row['account_number']))->first();
-            AssistantAdvertisingAccount::query()->updateOrCreate(
-                ['assistant_department_id' => $agency->assistant_department_id, 'account_number' => trim((string) $row['account_number'])],
-                ['project_id' => $assistantProjectId ?: $existingAccount?->project_id, 'advertising_agency_id' => $agency->id, 'advertising_media_id' => $agency->advertising_media_id,
-                    'agency' => $agency->name, 'media' => $agency->advertisingMedia?->name ?: $row['media_source'],
-                    'account_name' => trim((string) $row['account_name']),
-                    'assistant_domain_store_id' => (int) $row['assistant_domain_store_id'], 'store_domain' => $row['store_domain'],
-                    'timezone' => ($row['timezone'] ?? null) ?: $existingAccount?->timezone,
-                    'operator_user_id' => null, 'operation_department_id' => null, 'is_enabled' => true]
-            );
+            $defaults->syncMatchedStore($accounts[$row['account_number']], $row);
         }
         foreach (collect($ads)->where(fn ($row) => mb_strtolower(trim((string) ($row['media_source'] ?? ''))) === 'applovin') as $row) {
             app(AppLovinAccountStoreBindingService::class)->bind(
@@ -1371,6 +1364,7 @@ class OperationReportController extends Controller
             if ($value === '+08:00') $label .= '（北京时间）';
             if ($value === OperationReportMetricsService::REPORT_TIMEZONE) $label .= '（默认）';
             $options[$value] = $label;
+            if ($offset === 5) $options['+05:30'] = 'UTC+5:30';
         }
         return $options;
     }

@@ -40,7 +40,7 @@ class AdvertisingSpendAnalysisController extends Controller
         $this->authorization->assertAssistantPortal($context['portal']);
         abort_unless($this->authorization->isAssistantDepartmentMember($context['user']), 403);
 
-        $visibleDepartmentIds = $this->assistantStoreOwners->visibleOperationDepartmentIds($context['user']);
+        $visibleDepartmentIds = $this->assistantStoreOwners->visibleAdvertisingDepartmentIds($context['user']);
         $validated = $request->validate([
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],

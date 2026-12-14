@@ -1381,9 +1381,19 @@ class DepartmentOrganizationService
             }
 
             if (!$connection->table($permissionsTable)->where('slug', $slug)->exists()) {
-                $permissionName = '['.(string) $portal->name.'] '.(string) ($menu->title ?: $menu->title_key ?: $menu->code);
-                if ($connection->table($permissionsTable)->where('name', $permissionName)->exists()) {
-                    $permissionName .= ' ('.$menu->code.')';
+                // Persist a stable Chinese label regardless of the current admin's locale.
+                $title = trim((string) $menu->title);
+                if ($title === '' && $menu->title_key) {
+                    $translated = __($menu->title_key, [], 'zh-CN');
+                    if (is_string($translated) && $translated !== $menu->title_key) {
+                        $title = trim($translated);
+                    }
+                }
+                $permissionName = '['.$portal->name.'] '.($title !== '' ? $title : $menu->code);
+                // admin_permissions.name is unique and limited to 50 characters.
+                if (mb_strlen($permissionName) > 50 || $connection->table($permissionsTable)->where('name', $permissionName)->exists()) {
+                    $suffix = ' ('.substr(sha1($slug), 0, 12).')';
+                    $permissionName = rtrim(mb_substr($permissionName, 0, 50 - strlen($suffix))).$suffix;
                 }
 
                 $connection->table($permissionsTable)->insert([

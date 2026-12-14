@@ -156,7 +156,7 @@ class AdvertisingReportSpreadsheetService
         $sheet->mergeCells('A1:H1');
         $sheet->setCellValue('A1', '广告费批量导入模板');
         $sheet->mergeCells('A2:H2');
-        $sheet->setCellValue('A2', '每行填写提报日期和运营人员；按“人员可选代理社媒”填写，并将截图粘贴到同一行最后一列。');
+        $sheet->setCellValue('A2', __('advertising.import_hint'));
         $sheet->fromArray(self::HEADERS, null, 'A4');
         $sheet->freezePane('A5');
         $sheet->setAutoFilter('A4:H4');
@@ -279,7 +279,7 @@ class AdvertisingReportSpreadsheetService
                 $images[$excelRow] = $cellImages[$match[1]] ?? null;
                 if ($images[$excelRow] === null) unset($images[$excelRow]);
             }
-            foreach (array_slice(self::HEADERS, 0, 6) as $header) {
+            foreach (['提报日期', '运营人员', '广告账户编号'] as $header) {
                 if (trim((string) $values[$header]) === '') throw new InvalidArgumentException("第 {$excelRow} 行的「{$header}」不能为空。");
             }
             $reportDate = $this->parseDate($values['提报日期'], $excelRow);
