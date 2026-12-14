@@ -9,6 +9,7 @@ use App\Models\AssistantAdvertisingMedia;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AdvertisingAccountSpreadsheetService;
 use App\Portals\Assistant\AdvertisingAccountHistory;
+use App\Portals\Assistant\AdvertisingAccountDirectory;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\AssistantAdvertisingScopeService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
@@ -35,18 +36,22 @@ class AdvertisingAccountController extends Controller
     {
         $context = $this->context($request); if ($context instanceof Response) return $context;
         $department = $this->scope->selectedDepartment($context['user'], $request->input('assistant_department_id'));
-        $baseAccounts = AssistantAdvertisingAccount::query()->where('assistant_department_id', $department->id);
+        $directory = new AdvertisingAccountDirectory($department->id);
+        $similarOnly = $request->boolean('similar');
+        $keyword = trim((string) $request->input('keyword', ''));
         $agencyFilter = trim((string) $request->input('agency', ''));
         $mediaFilter = trim((string) $request->input('media', ''));
         $perPage = in_array((int) $request->input('per_page'), [20, 50, 100], true) ? (int) $request->input('per_page') : 20;
-        $accounts = $baseAccounts
-            ->when($agencyFilter !== '', fn ($query) => $query->where('agency', $agencyFilter))
-            ->when($mediaFilter !== '', fn ($query) => $query->where('media', $mediaFilter))
-            ->when($request->filled('keyword'), function ($query) use ($request): void {
-                $keyword = '%'.trim((string) $request->keyword).'%';
-                $query->where(fn ($scope) => $scope->where('account_name', 'like', $keyword)->orWhere('account_number', 'like', $keyword));
-            })
-            ->orderBy('agency')->orderBy('media')->orderBy('account_name')->paginate($perPage)->withQueryString();
+        $accounts = $directory->search($agencyFilter, $mediaFilter, $keyword, $similarOnly)
+            ->paginate($perPage)->withQueryString();
+        $similarGroups = $directory->similarGroups();
+        $similarNumbers = [];
+        foreach ($accounts as $account) {
+            $group = $similarGroups->get(AdvertisingAccountDirectory::key($account->account_number));
+            if ($group) {
+                $similarNumbers[$account->id] = $group->reject(fn ($number) => $number === $account->account_number)->implode('、');
+            }
+        }
 
         $agencies = AssistantAdvertisingAgency::query()->where('assistant_department_id', $department->id)->where('is_enabled', true)->with('advertisingMedia')->orderBy('sort')->orderBy('name')->get();
         $mediaOptions = AssistantAdvertisingMedia::query()->where('assistant_department_id', $department->id)->where('is_enabled', true)->orderBy('sort')->orderBy('name')->get();
@@ -67,7 +72,8 @@ class AdvertisingAccountController extends Controller
             'agencies'=>$agencies,'mediaOptions'=>$mediaOptions,'agencyMediaMap'=>$agencyMediaMap,
             'editAgencies'=>$editAgencies,'editMediaOptions'=>$editMediaOptions,'timezones'=>self::TIMEZONES,
             'agencyFilter'=>$agencyFilter,'mediaFilter'=>$mediaFilter,
-            'keyword'=>(string)$request->input('keyword',''),
+            'keyword' => $keyword, 'similarOnly' => $similarOnly, 'similarNumbers' => $similarNumbers,
+            'similarCount' => $similarGroups->count(), 'numberGroups' => $directory->groups,
         ]);
     }
 
@@ -99,6 +105,7 @@ class AdvertisingAccountController extends Controller
             'timezone'=>['nullable',Rule::in(self::TIMEZONES)],
         ], ['advertising_agency_id.required'=>'请选择代理。','advertising_media_id.required'=>'请选择社媒。','account_name.required'=>'请填写账号名称。','account_number.required'=>'请填写账号编号。']);
 
+        abort_unless($assistantAdvertisingAccount->is_enabled, 404);
         $duplicate = AssistantAdvertisingAccount::query()
             ->where('assistant_department_id', $assistantAdvertisingAccount->assistant_department_id)
             ->where('account_number', trim($data['account_number']))
@@ -119,6 +126,23 @@ class AdvertisingAccountController extends Controller
         return redirect()->route('assistant.advertising-accounts.index', ['assistant_department_id'=>$department->id])->with('success', '广告账号已更新。');
     }
 
+    public function destroy(Request $request, AssistantAdvertisingAccount $assistantAdvertisingAccount): RedirectResponse
+    {
+        $context = $this->context($request);
+        if ($context instanceof Response) return redirect()->back();
+        $department = $this->scope->selectedDepartment($context['user'], $request->input('assistant_department_id'));
+        abort_unless($assistantAdvertisingAccount->assistant_department_id === (int) $department->id, 403);
+        $data = $request->validate(['account_number' => ['required', 'string', 'max:191']]);
+
+        // Keep historical references intact. Adding this exact number again reactivates the row.
+        $deleted = AssistantAdvertisingAccount::query()->whereKey($assistantAdvertisingAccount->id)
+            ->where('assistant_department_id', $department->id)->where('is_enabled', true)
+            ->where('account_number', $data['account_number'])->update(['is_enabled' => false]);
+        if (! $deleted) return back()->withErrors(['account_number' => __('advertising.delete_stale')]);
+
+        return back()->with('success', __('advertising.deleted', ['number' => $data['account_number']]));
+    }
+
     public function importTemplate(Request $request): Response
     {
         $context = $this->context($request); if ($context instanceof Response) return $context;
@@ -133,15 +157,8 @@ class AdvertisingAccountController extends Controller
         $agency = trim((string) $request->input('agency', ''));
         $media = trim((string) $request->input('media', ''));
         $keyword = trim((string) $request->input('keyword', ''));
-        $accounts = AssistantAdvertisingAccount::query()
-            ->where('assistant_department_id', $department->id)
-            ->when($agency !== '', fn ($query) => $query->where('agency', $agency))
-            ->when($media !== '', fn ($query) => $query->where('media', $media))
-            ->when($keyword !== '', fn ($query) => $query->where(function ($scope) use ($keyword): void {
-                $scope->where('account_name', 'like', '%'.$keyword.'%')
-                    ->orWhere('account_number', 'like', '%'.$keyword.'%');
-            }))
-            ->orderBy('agency')->orderBy('media')->orderBy('account_name')->get();
+        $accounts = (new AdvertisingAccountDirectory($department->id))
+            ->search($agency, $media, $keyword, $request->boolean('similar'))->get();
 
         return $this->spreadsheets->export($accounts, (string) $department->name);
     }

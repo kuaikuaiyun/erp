@@ -6,6 +6,15 @@
 <link rel="stylesheet" href="{{ asset('vendor/laravel-admin/AdminLTE/plugins/select2/select2.min.css') }}">
 <style>
 .advertising-account-page{padding:15px}.account-card{border:1px solid #dce8f0;border-radius:9px;background:#fff;box-shadow:0 3px 12px rgba(41,86,116,.06)}.account-filter{padding:18px 20px;margin-bottom:15px}.account-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(190px,1fr));gap:14px 18px}.account-filter label,.account-form label{display:block;color:#35566d;font-size:13px;font-weight:600}.account-filter .form-control,.account-filter .select2-selection,.account-form .form-control,.account-form .select2-selection{height:38px!important;border-color:#c9dce8!important;border-radius:6px!important}.select2-selection__rendered{line-height:36px!important}.select2-selection__arrow{height:36px!important}.account-actions,.account-toolbar-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:14px}.account-toolbar{display:flex;justify-content:space-between;align-items:center;padding:13px 18px;border-bottom:1px solid #e2edf3}.account-toolbar-actions{margin:0}.account-scroll{overflow:auto}.account-table{width:100%;min-width:1280px;margin:0;border-collapse:separate;border-spacing:0}.account-table th{white-space:nowrap;background:#eaf4fa;color:#345c75;text-align:center;padding:11px 12px;border-right:1px solid #dce8ef}.account-table td{padding:12px;vertical-align:middle;border-right:1px solid #e7eef3;border-bottom:1px solid #e7eef3;text-align:center}.account-table tbody tr:nth-child(even) td{background:#f5faff}.account-table tbody tr:hover td{background:#eaf6fc}.account-table .operator{min-width:145px;font-weight:600;color:#275d80}.account-table .department{min-width:210px;white-space:normal;line-height:1.6}.account-table .wide{min-width:190px}.account-table .timezone{white-space:nowrap;color:#287da9;font-weight:600}.account-table .muted{color:#9aabb7}.account-pagination{padding:0 18px;border-top:1px solid #e5edf3}.modal-account .modal-content{border-radius:9px;overflow:hidden}.modal-account .modal-header{padding:16px 20px;border-bottom:1px solid #e5edf3}.modal-account .modal-body{padding:20px}.account-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px 18px}.account-form-grid .full{grid-column:1/-1}.field-help{display:block;margin-top:5px;color:#8a9ca9;font-size:12px}.account-import-dropzone{position:relative;display:flex;min-height:176px;align-items:center;justify-content:center;gap:7px;padding:22px;border:1px dashed #aebfcb;border-radius:5px;background:#fafcfd;color:#567188;cursor:pointer;flex-direction:column;text-align:center;transition:.15s ease}.account-import-dropzone:hover,.account-import-dropzone.is-dragover{border-color:#3992c7;background:#f2f9fd;color:#267aab}.account-import-dropzone.is-filled{border-style:solid;border-color:#7dbd9b;background:#f5fbf7}.account-import-dropzone input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}.account-import-dropzone>.fa{font-size:28px}.account-import-dropzone strong{color:#38556d}.account-import-dropzone span{font-size:12px}.account-import-dropzone em{min-height:18px;color:#23704b;font-style:normal;font-weight:600}.account-import-template{display:inline-block;margin-top:12px;color:#337ab7}.import-warnings{max-height:180px;overflow:auto;margin-top:10px}@media(max-width:1000px){.account-filter-grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:650px){.account-filter-grid,.account-form-grid{grid-template-columns:1fr}.account-form-grid .full{grid-column:auto}.account-toolbar{align-items:flex-start;gap:10px;flex-direction:column}.account-toolbar-actions{width:100%}}
+
+.account-similar {display:block;color:#975900;font-size:12px;line-height:1.6;overflow-wrap:anywhere;white-space:normal}
+.account-table .account-similar {margin-top:4px}
+.account-similar-bar {display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:#fff7e6;color:#875200}
+.account-similar-bar a {font-weight:600}
+.account-table .account-delete {background:#fff;color:#ba3434;border-color:#efcece;margin-left:5px}
+.account-table .account-delete:hover {background:#fff0f0}
+.account-table .account-controls {white-space:nowrap;min-width:130px}
+#deleteAccountModal strong {display:block;overflow-wrap:anywhere;margin-bottom:10px}
 </style>
 <style>@media(min-width:1200px){.account-filter-grid{grid-template-columns:repeat(5,minmax(165px,1fr))}}.account-table{min-width:1460px}</style>
 <style>
@@ -21,12 +30,27 @@
 
 @section('content')
 <section class="content-header"><h1>广告账号 <small>统一维护账号资料和时区，不关联运营人员</small></h1></section>
+<div class="modal fade" id="deleteAccountModal" tabindex="-1" role="dialog" aria-labelledby="deleteAccountTitle">
+    <div class="modal-dialog"><form class="modal-content" method="post">
+        @csrf
+        @method('DELETE')
+        <input type="hidden" name="assistant_department_id" value="{{ $selectedAssistantDepartment->id }}">
+        <input type="hidden" name="account_number">
+        <div class="modal-header"><h4 id="deleteAccountTitle" class="modal-title">{{ __('advertising.delete_confirm') }}</h4></div>
+        <div class="modal-body"><strong></strong>{{ __('advertising.delete_body') }}</div>
+        <div class="modal-footer">
+            <button class="btn btn-default" type="button" data-dismiss="modal">{{ __('advertising.cancel') }}</button>
+            <button class="btn btn-danger" type="submit">{{ __('advertising.delete') }}</button>
+        </div>
+    </form></div>
+</div>
 <section class="content advertising-account-page">
     @if(session('success'))<div class="alert alert-success"><i class="fa fa-check-circle"></i> {{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger"><i class="fa fa-exclamation-circle"></i> {{ $errors->first() }}</div>@endif
     @if(session('import_warnings'))<div class="alert alert-warning import-warnings"><strong>部分数据未导入：</strong><br>@foreach(session('import_warnings') as $warning){{ $warning }}<br>@endforeach</div>@endif
 
     <form method="get" action="{{ route('assistant.advertising-accounts.index') }}" class="account-card account-filter">
+        @if($similarOnly)<input type="hidden" name="similar" value="1">@endif
         <div class="account-filter-grid">
             @if($user->isAdministrator() || $assistantDepartments->count() > 1)
                 <label>助理部门<select class="form-control js-select" name="assistant_department_id">@foreach($assistantDepartments as $department)<option value="{{ $department->id }}" @selected($department->id===$selectedAssistantDepartment->id)>{{ $department->name }}</option>@endforeach</select></label>
@@ -45,12 +69,26 @@
             @unless($checkHistory)
                 <a class="btn btn-default" href="{{ request()->fullUrlWithQuery(['check_history' => 1]) }}"><i class="fa fa-search"></i> {{ __('advertising.check_history') }}</a>
             @endunless
-            <a class="btn btn-default" href="{{ route('assistant.advertising-accounts.export', ['assistant_department_id'=>$selectedAssistantDepartment->id,'agency'=>$agencyFilter,'media'=>$mediaFilter,'keyword'=>$keyword]) }}"><i class="fa fa-download"></i> 导出账号</a><button class="btn btn-primary" data-toggle="modal" data-target="#addAccountModal"><i class="fa fa-plus"></i> 添加账号</button><button class="btn btn-success" data-toggle="modal" data-target="#importAccountModal"><i class="fa fa-upload"></i> 导入账号</button></div></div>
+            <a class="btn btn-default" href="{{ route('assistant.advertising-accounts.export', ['assistant_department_id'=>$selectedAssistantDepartment->id,'agency'=>$agencyFilter,'media'=>$mediaFilter,'keyword'=>$keyword,'similar'=>(int)$similarOnly]) }}"><i class="fa fa-download"></i> 导出账号</a><button class="btn btn-primary" data-toggle="modal" data-target="#addAccountModal"><i class="fa fa-plus"></i> 添加账号</button><button class="btn btn-success" data-toggle="modal" data-target="#importAccountModal"><i class="fa fa-upload"></i> 导入账号</button></div></div>
+        @if($similarCount || $similarOnly)
+            <div class="account-similar-bar">
+                <span><i class="fa fa-clone"></i> {{ __('advertising.similar_count', ['count' => $similarCount]) }}</span>
+                <a href="{{ route('assistant.advertising-accounts.index', ['assistant_department_id' => $selectedAssistantDepartment->id, 'similar' => (int)!$similarOnly]) }}">
+                    {{ $similarOnly ? __('advertising.all_accounts') : __('advertising.similar_only') }}
+                </a>
+            </div>
+        @endif
         <div class="account-scroll"><table class="account-table"><thead><tr><th>代理</th><th>社媒</th><th>账号名称</th><th>账号编号</th><th>时区</th>
             @if($checkHistory)<th>{{ __('advertising.approved_history') }}</th>@endif
             <th>操作</th></tr></thead><tbody>
         @forelse($accounts as $account)
-            <tr><td>{{ $account->agency }}</td><td>{{ $account->media }}</td><td class="wide">{{ $account->account_name }}</td><td class="wide">{{ $account->account_number }}</td><td class="timezone">{{ $account->timezone ? 'UTC'.$account->timezone : '—' }}</td>
+            <tr><td>{{ $account->agency }}</td><td>{{ $account->media }}</td><td class="wide">{{ $account->account_name }}</td><td class="wide">{{ $account->account_number }}
+                @isset($similarNumbers[$account->id])
+                    <a class="account-similar" href="{{ route('assistant.advertising-accounts.index', ['assistant_department_id' => $selectedAssistantDepartment->id, 'keyword' => $account->account_number, 'similar' => 1]) }}">
+                        <i class="fa fa-exclamation-triangle"></i> {{ __('advertising.similar') }} · {{ $similarNumbers[$account->id] }}
+                    </a>
+                @endisset
+            </td><td class="timezone">{{ $account->timezone ? 'UTC'.$account->timezone : '—' }}</td>
             @if($checkHistory)
                 @php($history = $spendHistory[trim($account->account_number)] ?? null)
                 <td>
@@ -66,7 +104,13 @@
                     @endif
                 </td>
             @endif
-            <td><button type="button" class="btn btn-xs btn-primary account-edit" data-toggle="modal" data-target="#editAccountModal" data-action="{{ route('assistant.advertising-accounts.update',$account) }}" data-assistant-department-id="{{ $account->assistant_department_id }}" data-agency-id="{{ $account->advertising_agency_id }}" data-media-id="{{ $account->advertising_media_id }}" data-name="{{ $account->account_name }}" data-number="{{ $account->account_number }}" data-timezone="{{ $account->timezone }}"><i class="fa fa-pencil"></i> 编辑</button></td></tr>
+            <td class="account-controls"><button type="button" class="btn btn-xs btn-primary account-edit" data-toggle="modal" data-target="#editAccountModal" data-action="{{ route('assistant.advertising-accounts.update',$account) }}" data-assistant-department-id="{{ $account->assistant_department_id }}" data-agency-id="{{ $account->advertising_agency_id }}" data-media-id="{{ $account->advertising_media_id }}" data-name="{{ $account->account_name }}" data-number="{{ $account->account_number }}" data-timezone="{{ $account->timezone }}"><i class="fa fa-pencil"></i> 编辑</button>
+                <button type="button" class="btn btn-xs account-delete" data-toggle="modal" data-target="#deleteAccountModal"
+                    data-action="{{ route('assistant.advertising-accounts.destroy', $account) }}" data-number="{{ $account->account_number }}"
+                    data-name="{{ $account->account_name }}" data-media="{{ $account->media }}">
+                    <i class="fa fa-trash-o"></i> {{ __('advertising.delete') }}
+                </button>
+            </td></tr>
         @empty<tr><td colspan="{{ $checkHistory ? 7 : 6 }}" class="muted" style="padding:45px">没有符合筛选条件的广告账号</td></tr>@endforelse
         </tbody></table></div>
         <div class="account-pagination">@include('portals.assistant.partials.advertising-template-pagination', ['paginator'=>$accounts,'unit'=>'条账号','perPageOptions'=>[20,50,100]])</div>
@@ -95,6 +139,31 @@
 <script src="{{ asset('vendor/laravel-admin/AdminLTE/plugins/select2/select2.full.min.js') }}"></script>
 <script>
 $(function(){
+    $('#deleteAccountModal').on('show.bs.modal', function(event){
+        var data = event.relatedTarget.dataset;
+        $(this).find('form').attr('action', data.action);
+        $(this).find('[name="account_number"]').val(data.number);
+        $(this).find('strong').text([data.name, data.media, data.number].join(' · '));
+    });
+
+    var numberGroups = @json($numberGroups);
+    $('#addAccountModal, #editAccountModal').each(function(){
+        var input = $(this).find('[name="account_number"]');
+        var hint = $('<small class="account-similar" aria-live="polite"></small>').insertAfter(input);
+        function checkNumber(){
+            var value = input.val().trim();
+            var digits = value.replace(/[\s\-‐‑–—−－]+/g, '');
+            var group = numberGroups['n' + digits] || [];
+            var others = group.filter(function(number){ return number !== value && number !== input.attr('data-original'); });
+            if (!input.attr('data-original') && group.indexOf(value) !== -1) {
+                hint.text(@json(__('advertising.exists_update')));
+            } else {
+                hint.text(others.length ? @json(__('advertising.similar')) + ' · ' + others.join('、') : '');
+            }
+        }
+        input.on('input', checkNumber);
+        $(this).on('shown.bs.modal', checkNumber);
+    });
     var selectLanguage={noResults:function(){return '没有匹配选项';}};
     $('.js-select').select2({width:'100%',dropdownCssClass:'advertising-account-select-dropdown',language:selectLanguage});
     $('.js-modal-select').select2({width:'100%',dropdownParent:$('#addAccountModal'),dropdownCssClass:'advertising-account-select-dropdown',language:selectLanguage});
@@ -124,7 +193,7 @@ $(function(){
         $editAgency.val(String(button.data('agency-id')||'')).trigger('change.select2');
         $editMedia.val(String(button.data('media-id')||'')).trigger('change.select2');
         $('#editAccountName').val(button.data('name')||'');
-        $('#editAccountNumber').val(button.data('number')||'');
+        $('#editAccountNumber').attr('data-original',this.dataset.number).val(this.dataset.number).trigger('input');
         $('#editAccountTimezone').val(String(button.data('timezone')||'')).trigger('change.select2');
     });
 });

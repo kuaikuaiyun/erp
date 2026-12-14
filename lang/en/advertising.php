@@ -1,6 +1,17 @@
 <?php
 
 return [
+    'similar' => 'Similar ID',
+    'similar_count' => 'This department has :count groups of similar IDs',
+    'similar_only' => 'Show similar accounts',
+    'all_accounts' => 'All accounts',
+    'delete' => 'Delete',
+    'delete_confirm' => 'Delete this ad account?',
+    'delete_body' => 'This ID will no longer be available for new submissions. Existing reports and other similar accounts are unaffected.',
+    'cancel' => 'Cancel',
+    'deleted' => 'Ad account :number deleted.',
+    'delete_stale' => 'The account has changed or was deleted. Refresh and check again.',
+    'exists_update' => 'This ID exists. Saving will update that account.',
     'check_history' => 'Check page against spend',
     'approved_history' => 'Latest approved spend',
     'media_check' => 'Review reported media · :media',

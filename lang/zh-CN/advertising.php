@@ -1,6 +1,17 @@
 <?php
 
 return [
+    'similar' => '相似编号',
+    'similar_count' => '本部门有 :count 组相似编号',
+    'similar_only' => '仅看相似账号',
+    'all_accounts' => '查看全部账号',
+    'delete' => '删除',
+    'delete_confirm' => '确认删除广告账号？',
+    'delete_body' => '删除后该编号将不再用于新填报。历史报表和其他相似账号不受影响。',
+    'cancel' => '取消',
+    'deleted' => '已删除广告账号 :number。',
+    'delete_stale' => '该账号已变更或已删除，请刷新后核对。',
+    'exists_update' => '已存在相同编号，保存会更新该账号。',
     'check_history' => '核对本页汇总',
     'approved_history' => '最近已审核明细',
     'media_check' => '汇总社媒待核对：:media',
