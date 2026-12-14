@@ -231,11 +231,15 @@ class AssistantStoreOwnerService
     /** @return list<int> */
     public function visibleAdvertisingDepartmentIds(AdminUser $user): array
     {
-        $ids = $this->visibleOperationDepartmentIds($user);
-        if (! $user->isAdministrator()) return $ids;
+        return $user->isAdministrator()
+            ? $this->allAdvertisingDepartmentIds()
+            : $this->visibleOperationDepartmentIds($user);
+    }
 
-        // Administrators also review spend from bound project teams outside the Shopify tree.
-        return collect($ids)->merge($this->boundBusinessDepartments()->pluck('id'))
+    /** Full spend summary scope for administrators and background reconciliation. */
+    public function allAdvertisingDepartmentIds(): array
+    {
+        return $this->operationDepartments()->pluck('id')->merge($this->boundBusinessDepartments()->pluck('id'))
             ->map(fn ($id) => (int) $id)->unique()->values()->all();
     }
 

@@ -20,49 +20,24 @@ class RepairAdvertisingAccountMedia extends Command
         $db = (new AssistantAdvertisingAccount)->getConnection();
         $accounts = $db->table('assistant_advertising_accounts')
             ->where('is_enabled', true)
-            ->when($this->option('number'), fn ($q, $numbers) => $q->whereIn('account_number', $numbers))
             ->get(['id', 'assistant_department_id', 'operation_department_id', 'operator_user_id', 'account_number', 'account_name',
                 'agency', 'advertising_agency_id', 'advertising_media_id', 'media', 'updated_at']);
-        $evidence = [];
-        foreach ($accounts->groupBy('assistant_department_id') as $id => $group) {
-            $evidence[$id] = $history->lookup($group, $owners->operationIdsForAssistantDepartment($id));
-        }
-
-        $pairs = $db->table('assistant_advertising_agencies as a')
-            ->join('assistant_advertising_media as m', 'm.id', '=', 'a.advertising_media_id')
-            ->whereColumn('m.assistant_department_id', 'a.assistant_department_id')
-            ->where('a.is_enabled', true)->where('m.is_enabled', true)
-            ->get(['a.id', 'a.assistant_department_id', 'a.name', 'a.advertising_media_id', 'm.name as media'])
-            ->groupBy(fn ($a) => $this->key($a->assistant_department_id, mb_strtolower($a->media), $a->name));
-
+        $results = $history->assess($accounts, $owners->allAdvertisingDepartmentIds());
+        $numbers = $this->option('number');
         $changes = [];
         $skipped = 0;
         $missing = 0;
         foreach ($accounts as $account) {
-            $rows = $evidence[$account->assistant_department_id][trim($account->account_number)] ?? null;
-            if (! $rows) {
-                $missing++;
-                $this->verboseSkip($account, [], '绑定部门内无已审核汇总明细');
+            if ($numbers && ! in_array($account->account_number, $numbers, true)) continue;
+            $result = $results[$account->id];
+            $pair = $result['target'];
+            if (! $pair) {
+                if ($result['reason'] === null) continue;
+                if ($result['reason'] === 'missing') $missing++;
+                else $skipped++;
+                $this->verboseSkip($account, $result['history']['media'] ?? [], __('advertising.review_'.$result['reason'], [], 'zh-CN'));
                 continue;
             }
-            $media = array_keys($rows['media']);
-            $target = $pairs->get($this->key($account->assistant_department_id, $media[0], $account->agency));
-            if ($media === [mb_strtolower(trim($account->media))] && $target?->count() === 1
-                && (int) $target->first()->id === (int) $account->advertising_agency_id
-                && (int) $target->first()->advertising_media_id === (int) $account->advertising_media_id) continue;
-
-            $reason = match (true) {
-                count($media) !== 1 || $media[0] === '' => '已审核报表存在多个社媒或社媒为空',
-                empty($rows['matched']) => '缺少同名、同代理、同归属的历史回填依据',
-                ! $target || $target->count() !== 1 => '未找到唯一的启用代理与社媒组合',
-                default => null,
-            };
-            if ($reason !== null) {
-                $this->verboseSkip($account, $media, $reason);
-                $skipped++;
-                continue;
-            }
-            $pair = $target->first();
             $changes[] = ['before' => $account, 'after' => [
                 'advertising_agency_id' => $pair->id,
                 'advertising_media_id' => $pair->advertising_media_id,
@@ -102,10 +77,5 @@ class RepairAdvertisingAccountMedia extends Command
         if ($this->output->isVerbose()) {
             $this->line('待核对 #'.$account->id.' '.$account->account_number.' '.$account->media.' → '.implode('/', $media).'  '.$reason);
         }
-    }
-
-    private function key(int $department, string $number, string $agency): string
-    {
-        return $department.'|'.trim($number).'|'.mb_strtolower(trim($agency));
     }
 }

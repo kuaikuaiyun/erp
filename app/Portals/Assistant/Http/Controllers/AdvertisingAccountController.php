@@ -42,8 +42,14 @@ class AdvertisingAccountController extends Controller
         $agencyFilter = trim((string) $request->input('agency', ''));
         $mediaFilter = trim((string) $request->input('media', ''));
         $perPage = in_array((int) $request->input('per_page'), [20, 50, 100], true) ? (int) $request->input('per_page') : 20;
-        $accounts = $directory->search($agencyFilter, $mediaFilter, $keyword, $similarOnly)
-            ->paginate($perPage)->withQueryString();
+        $exceptionsOnly = $request->boolean('exceptions');
+        $checkHistory = $exceptionsOnly || $keyword !== '' || $request->boolean('check_history');
+        $reviews = $checkHistory
+            ? $history->assess($directory->search('', '', '', false)->get(), $owners->visibleAdvertisingDepartmentIds($context['user']))
+            : [];
+        $query = $directory->search($agencyFilter, $mediaFilter, $keyword, $similarOnly);
+        if ($exceptionsOnly) $query->whereIn('id', $this->exceptionIds($reviews));
+        $accounts = $query->paginate($perPage)->withQueryString();
         $similarGroups = $directory->similarGroups();
         $similarNumbers = [];
         foreach ($accounts as $account) {
@@ -60,13 +66,8 @@ class AdvertisingAccountController extends Controller
         $editMediaOptions = AssistantAdvertisingMedia::query()->whereIn('assistant_department_id', $editAssistantDepartmentIds)->where('is_enabled', true)->orderBy('sort')->orderBy('name')->get();
         $agencyMediaMap = $agencies->groupBy('name')->map(fn ($items) => $items
             ->pluck('advertisingMedia.name')->filter()->unique()->values()->all());
-        $checkHistory = $request->filled('keyword') || $request->boolean('check_history');
-        $spendHistory = $checkHistory
-            ? $history->lookup($accounts->getCollection(), $owners->visibleAdvertisingDepartmentIds($context['user']))
-            : [];
-
         return view('portals.assistant.advertising-accounts.index', [
-            'checkHistory' => $checkHistory, 'spendHistory' => $spendHistory,
+            'checkHistory' => $checkHistory, 'reviews' => $reviews, 'exceptionsOnly' => $exceptionsOnly,
             'portal'=>$context['portal']->loadMissing('menus'),'user'=>$context['user'],'accounts'=>$accounts,
             'assistantDepartments'=>$this->scope->departmentsFor($context['user']),'selectedAssistantDepartment'=>$department,
             'agencies'=>$agencies,'mediaOptions'=>$mediaOptions,'agencyMediaMap'=>$agencyMediaMap,
@@ -149,7 +150,12 @@ class AdvertisingAccountController extends Controller
         return $this->spreadsheets->template();
     }
 
-    public function export(Request $request): Response
+    private function exceptionIds(array $reviews): array
+    {
+        return array_keys(array_filter($reviews, fn ($review) => $review['reason'] !== null));
+    }
+
+    public function export(Request $request, AdvertisingAccountHistory $history, AssistantStoreOwnerService $owners): Response
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
@@ -157,8 +163,13 @@ class AdvertisingAccountController extends Controller
         $agency = trim((string) $request->input('agency', ''));
         $media = trim((string) $request->input('media', ''));
         $keyword = trim((string) $request->input('keyword', ''));
-        $accounts = (new AdvertisingAccountDirectory($department->id))
-            ->search($agency, $media, $keyword, $request->boolean('similar'))->get();
+        $directory = new AdvertisingAccountDirectory($department->id);
+        $query = $directory->search($agency, $media, $keyword, $request->boolean('similar'));
+        if ($request->boolean('exceptions')) {
+            $reviews = $history->assess($directory->search('', '', '', false)->get(), $owners->visibleAdvertisingDepartmentIds($context['user']));
+            $query->whereIn('id', $this->exceptionIds($reviews));
+        }
+        $accounts = $query->get();
 
         return $this->spreadsheets->export($accounts, (string) $department->name);
     }

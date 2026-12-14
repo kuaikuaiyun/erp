@@ -15,6 +15,15 @@
 .account-table .account-delete:hover {background:#fff0f0}
 .account-table .account-controls {white-space:nowrap;min-width:130px}
 #deleteAccountModal strong {display:block;overflow-wrap:anywhere;margin-bottom:10px}
+.account-review {width:min(880px,94vw);padding:20px;color:#25445a;border:0;border-radius:12px;max-height:85vh;overflow:auto}
+.account-review::backdrop {background:rgba(13,36,56,.48)}
+.account-review h4 {margin:0 0 12px;font-weight:600}
+.account-review p,.account-review td {overflow-wrap:anywhere}
+.account-review .review-summary-line {padding:12px;background:#eef6fc;border-radius:6px}
+.account-review .review-buttons {display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+.account-review table {min-width:640px}
+.account-review th {background:#eff5fa}
+.account-review td:nth-child(2) {max-width:240px}
 </style>
 <style>@media(min-width:1200px){.account-filter-grid{grid-template-columns:repeat(5,minmax(165px,1fr))}}.account-table{min-width:1460px}</style>
 <style>
@@ -50,6 +59,7 @@
     @if(session('import_warnings'))<div class="alert alert-warning import-warnings"><strong>部分数据未导入：</strong><br>@foreach(session('import_warnings') as $warning){{ $warning }}<br>@endforeach</div>@endif
 
     <form method="get" action="{{ route('assistant.advertising-accounts.index') }}" class="account-card account-filter">
+        @if($exceptionsOnly)<input type="hidden" name="exceptions" value="1">@endif
         @if($similarOnly)<input type="hidden" name="similar" value="1">@endif
         <div class="account-filter-grid">
             @if($user->isAdministrator() || $assistantDepartments->count() > 1)
@@ -66,10 +76,13 @@
 
     <div class="account-card">
         <div class="account-toolbar"><div><strong>广告账号列表</strong><span class="text-muted">　共 {{ $accounts->total() }} 条记录</span></div><div class="account-toolbar-actions">
+            <a class="btn btn-default" href="{{ route('assistant.advertising-accounts.index', ['assistant_department_id' => $selectedAssistantDepartment->id, 'exceptions' => (int)!$exceptionsOnly]) }}">
+                <i class="fa fa-exclamation-circle"></i> {{ __('advertising.review_'.($exceptionsOnly ? 'unfilter' : 'exceptions')) }}
+            </a>
             @unless($checkHistory)
                 <a class="btn btn-default" href="{{ request()->fullUrlWithQuery(['check_history' => 1]) }}"><i class="fa fa-search"></i> {{ __('advertising.check_history') }}</a>
             @endunless
-            <a class="btn btn-default" href="{{ route('assistant.advertising-accounts.export', ['assistant_department_id'=>$selectedAssistantDepartment->id,'agency'=>$agencyFilter,'media'=>$mediaFilter,'keyword'=>$keyword,'similar'=>(int)$similarOnly]) }}"><i class="fa fa-download"></i> 导出账号</a><button class="btn btn-primary" data-toggle="modal" data-target="#addAccountModal"><i class="fa fa-plus"></i> 添加账号</button><button class="btn btn-success" data-toggle="modal" data-target="#importAccountModal"><i class="fa fa-upload"></i> 导入账号</button></div></div>
+            <a class="btn btn-default" href="{{ route('assistant.advertising-accounts.export', ['assistant_department_id'=>$selectedAssistantDepartment->id,'agency'=>$agencyFilter,'media'=>$mediaFilter,'keyword'=>$keyword,'similar'=>(int)$similarOnly,'exceptions'=>(int)$exceptionsOnly]) }}"><i class="fa fa-download"></i> 导出账号</a><button class="btn btn-primary" data-toggle="modal" data-target="#addAccountModal"><i class="fa fa-plus"></i> 添加账号</button><button class="btn btn-success" data-toggle="modal" data-target="#importAccountModal"><i class="fa fa-upload"></i> 导入账号</button></div></div>
         @if($similarCount || $similarOnly)
             <div class="account-similar-bar">
                 <span><i class="fa fa-clone"></i> {{ __('advertising.similar_count', ['count' => $similarCount]) }}</span>
@@ -90,21 +103,23 @@
                 @endisset
             </td><td class="timezone">{{ $account->timezone ? 'UTC'.$account->timezone : '—' }}</td>
             @if($checkHistory)
-                @php($history = $spendHistory[trim($account->account_number)] ?? null)
+                @php($review = $reviews[$account->id] ?? null)
+                @php($history = $review['history'] ?? null)
                 <td>
                     @if($history)
                         <a href="{{ route('assistant.advertising-spend-summary.index', ['date_from' => $history['latest'], 'date_to' => $history['latest'], 'account_number' => trim($account->account_number), 'exact_account' => 1]) }}">
                             {{ $history['latest'] }} <i class="fa fa-angle-right"></i>
                         </a>
-                        @if(array_keys($history['media']) !== [mb_strtolower(trim($account->media))])
-                            <div class="text-danger">{{ __('advertising.media_check', ['media' => implode(' / ', $history['media'])]) }}</div>
-                        @endif
-                    @else
-                        <span class="muted">{{ __('advertising.no_approved_history') }}</span>
+                    @endif
+                    @if(!empty($review['reason']))
+                        <div class="account-similar">{{ __('advertising.review_'.$review['reason']) }}</div>
+                        <button type="button" class="btn btn-xs btn-warning" data-review-dialog="account-review-{{ $account->id }}">
+                            <i class="fa fa-search"></i> {{ __('advertising.review_open') }}
+                        </button>
                     @endif
                 </td>
             @endif
-            <td class="account-controls"><button type="button" class="btn btn-xs btn-primary account-edit" data-toggle="modal" data-target="#editAccountModal" data-action="{{ route('assistant.advertising-accounts.update',$account) }}" data-assistant-department-id="{{ $account->assistant_department_id }}" data-agency-id="{{ $account->advertising_agency_id }}" data-media-id="{{ $account->advertising_media_id }}" data-name="{{ $account->account_name }}" data-number="{{ $account->account_number }}" data-timezone="{{ $account->timezone }}"><i class="fa fa-pencil"></i> 编辑</button>
+            <td class="account-controls"><button id="account-edit-{{ $account->id }}" type="button" class="btn btn-xs btn-primary account-edit" data-toggle="modal" data-target="#editAccountModal" data-action="{{ route('assistant.advertising-accounts.update',$account) }}" data-assistant-department-id="{{ $account->assistant_department_id }}" data-agency-id="{{ $account->advertising_agency_id }}" data-media-id="{{ $account->advertising_media_id }}" data-name="{{ $account->account_name }}" data-number="{{ $account->account_number }}" data-timezone="{{ $account->timezone }}"><i class="fa fa-pencil"></i> 编辑</button>
                 <button type="button" class="btn btn-xs account-delete" data-toggle="modal" data-target="#deleteAccountModal"
                     data-action="{{ route('assistant.advertising-accounts.destroy', $account) }}" data-number="{{ $account->account_number }}"
                     data-name="{{ $account->account_name }}" data-media="{{ $account->media }}">
@@ -115,6 +130,13 @@
         </tbody></table></div>
         <div class="account-pagination">@include('portals.assistant.partials.advertising-template-pagination', ['paginator'=>$accounts,'unit'=>'条账号','perPageOptions'=>[20,50,100]])</div>
     </div>
+    @if($checkHistory)
+        @foreach($accounts as $account)
+            @if(!empty($reviews[$account->id]['reason']))
+                @include('portals.assistant.partials.advertising-account-review', ['review' => $reviews[$account->id]])
+            @endif
+        @endforeach
+    @endif
 </section>
 
 <div class="modal fade modal-account" id="addAccountModal" tabindex="-1"><div class="modal-dialog modal-lg"><form method="post" action="{{ route('assistant.advertising-accounts.store') }}" class="modal-content">@csrf<input type="hidden" name="assistant_department_id" value="{{ $selectedAssistantDepartment->id }}"><div class="modal-header"><button type="button" class="close" data-dismiss="modal">&times;</button><h4 class="modal-title"><i class="fa fa-plus-circle text-primary"></i> 添加广告账号</h4></div><div class="modal-body"><div class="account-form account-form-grid">
@@ -139,6 +161,13 @@
 <script src="{{ asset('vendor/laravel-admin/AdminLTE/plugins/select2/select2.full.min.js') }}"></script>
 <script>
 $(function(){
+    $('[data-review-dialog]').on('click', function(){
+        document.getElementById(this.dataset.reviewDialog).showModal();
+    });
+    $('.account-review [data-edit-id]').on('click', function(){
+        this.closest('dialog').close();
+        document.getElementById(this.dataset.editId).click();
+    });
     $('#deleteAccountModal').on('show.bs.modal', function(event){
         var data = event.relatedTarget.dataset;
         $(this).find('form').attr('action', data.action);

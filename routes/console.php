@@ -23,6 +23,9 @@ require __DIR__.'/assistant_shopify_analytics_schedule.php';
 require __DIR__.'/assistant_email_purchase_schedule.php';
 require __DIR__.'/asset_reminders_schedule.php';
 
+Schedule::command('advertising:repair-account-media --apply')
+    ->everyFifteenMinutes()->withoutOverlapping(60)->runInBackground();
+
 Schedule::command('work-orders:deliver')
     ->everyMinute()->when(fn () => config('work_orders.enabled'))->withoutOverlapping(10)->runInBackground();
 
