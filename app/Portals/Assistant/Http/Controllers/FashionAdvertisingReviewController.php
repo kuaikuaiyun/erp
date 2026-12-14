@@ -192,6 +192,7 @@ class FashionAdvertisingReviewController extends Controller
 
         return view('portals.assistant.fashion-advertising-reviews.index', [
             ...$context,
+            'reviewStores' => AdvertisingStoreProject::reviewDetails($reports),
             'reports' => $reports,
             'filters' => $filters,
             'departments' => $departments,
@@ -241,7 +242,11 @@ class FashionAdvertisingReviewController extends Controller
         $this->loadPerformanceMetrics($report, OperationProjectCatalog::get((string) $report->project_code));
         $context['portal']->loadMissing('menus');
 
-        return view('portals.assistant.fashion-advertising-reviews.show', [...$context, 'report' => $report]);
+        return view('portals.assistant.fashion-advertising-reviews.show', [
+            ...$context,
+            'report' => $report,
+            'reviewStores' => AdvertisingStoreProject::reviewDetails([$report]),
+        ]);
     }
 
     private function accountDefaults(FashionAdvertisingReport $report): array

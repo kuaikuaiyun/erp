@@ -174,6 +174,7 @@ class OperationReportReviewController extends Controller
         return view('portals.assistant.operation-report-reviews.index', [
             'portal' => $context['portal']->loadMissing('menus'),
             'user' => $context['user'],
+            'reviewStores' => AdvertisingStoreProject::reviewDetails($reports),
             'reports' => $reports,
             'teamOptions' => $teamOptions,
             'operatorOptions' => $operatorOptions,
@@ -214,6 +215,7 @@ class OperationReportReviewController extends Controller
             'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'], 'report' => $report,
             'metricRows' => $rows, 'metricTotals' => $detailMetrics['totals'],
             'metricRowspans' => $detailMetrics['rowspans'],
+            'reviewStores' => AdvertisingStoreProject::reviewDetails([$report]),
             'advertisingRows' => $advertisingRows,
             'mediaRoiRows' => $detailMetrics['media_roi'],
             'canReview' => ! $report->trashed(),

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\AssistantDomainStore;
+use App\Models\FashionAdvertisingReport;
+use Illuminate\Support\Facades\DB;
 use App\Portals\Fashion\OperationProjectCatalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -26,6 +28,66 @@ final class AdvertisingStoreProject
         }
 
         return "店铺「{$store->domain}」属于{$actual}，请改选{$projects[0]}的店铺。";
+    }
+
+    /** Resolve current store projects in one query for the visible reports only. */
+    public static function reviewDetails(iterable $reports): array
+    {
+        $ids = $domains = $owners = $rows = [];
+        foreach ($reports as $report) {
+            $fashion = $report instanceof FashionAdvertisingReport;
+            $code = $fashion ? $report->project_code : self::SHOPIFY;
+            $owner = (int) ($fashion ? $report->submitter_id : $report->operator_user_id);
+            $entries = $fashion ? $report->adSpendEntries : ($report->advertising_rows ?: []);
+            foreach ($entries as $entry) {
+                $id = (int) data_get($entry, 'assistant_domain_store_id');
+                $domain = trim((string) data_get($entry, 'store_domain'));
+                $rows[$report->getKey()][] = compact('id', 'domain', 'owner', 'code');
+                if ($id) {
+                    $ids[$id] = $id;
+                } elseif ($owner && $domain !== '') {
+                    $owners[$owner] = $owner;
+                    $domains[] = mb_strtolower($domain);
+                }
+            }
+        }
+
+        $byId = $byDomain = [];
+        if ($ids || $domains) {
+            $stores = AssistantDomainStore::query()->whereKey(array_values($ids))
+                ->when($domains, fn ($query) => $query->orWhere(fn ($legacy) => $legacy
+                    ->whereIn('owner_user_id', $owners)
+                    ->whereIn(DB::raw('LOWER(TRIM(domain))'), array_unique($domains))))
+                ->get(['id', 'owner_user_id', 'domain', 'project']);
+            foreach ($stores as $store) {
+                $byId[$store->getKey()] = $store;
+                $byDomain[$store->owner_user_id][mb_strtolower(trim((string) $store->domain))][] = $store;
+            }
+        }
+
+        $details = [];
+        foreach ($rows as $reportId => $entries) {
+            foreach ($entries as ['id' => $id, 'domain' => $domain, 'owner' => $owner, 'code' => $code]) {
+                $store = $byId[$id] ?? null;
+                if (!$id && $domain !== '') {
+                    $matches = $byDomain[$owner][mb_strtolower($domain)] ?? [];
+                    if (count($matches) === 1) $store = $matches[0];
+                }
+                $project = trim((string) $store?->project);
+                $details[$reportId][] = [
+                    'domain' => $domain !== '' ? $domain : $store?->domain,
+                    'project' => $project,
+                    'warning' => match (true) {
+                        !$id && $domain === '' => null,
+                        !$store => '店铺待核对',
+                        $project === '' => '未设置项目',
+                        self::mismatch($store, $code) !== null => '项目不一致',
+                        default => null,
+                    },
+                ];
+            }
+        }
+        return $details;
     }
 
     private static function owned(int $operatorId): Builder

@@ -2,7 +2,11 @@
 
 namespace Tests\Unit;
 
+use App\Models\FashionAdvertisingReport;
+use App\Models\FashionAdSpendEntry;
+use App\Models\OperationReport;
 use App\Services\AdvertisingStoreProject;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -93,5 +97,53 @@ class AdvertisingStoreProjectTest extends TestCase
         DB::connection('project_test')->table('assistant_domain_stores')->where('id', 2)->update(['project' => '单包百货项目']);
         $this->expectException(ValidationException::class);
         AdvertisingStoreProject::validateRows([['id' => 20]], 11, 'fuzhuang', 'entries', $old);
+    }
+
+    public function test_review_shows_actual_store_project_for_both_report_types_in_one_query(): void
+    {
+        $shopify = (new OperationReport)->forceFill(['id' => 21, 'operator_user_id' => 11, 'advertising_rows' => [
+            ['assistant_domain_store_id' => 1, 'store_domain' => 'shop1.example'],
+            ['assistant_domain_store_id' => 3, 'store_domain' => 'shop3.example'],
+            ['assistant_domain_store_id' => 6],
+            [],
+        ]]);
+        $fashion = (new FashionAdvertisingReport)->forceFill(['id' => 22, 'submitter_id' => 11, 'project_code' => 'fuzhuang']);
+        $fashion->setRelation('adSpendEntries', collect([
+            new FashionAdSpendEntry(['store_domain' => 'SHOP2.EXAMPLE']),
+            new FashionAdSpendEntry(['assistant_domain_store_id' => 3, 'store_domain' => 'shop3.example']),
+            new FashionAdSpendEntry(['store_domain' => 'shop7.example']),
+        ]));
+        $db = DB::connection('project_test');
+        $db->enableQueryLog();
+        $reviewStores = AdvertisingStoreProject::reviewDetails([$shopify, $fashion]);
+        $this->assertCount(1, $db->getQueryLog());
+        $this->assertSame('shopify订阅', $reviewStores[21][0]['project']);
+        $this->assertNull($reviewStores[21][0]['warning']);
+        $this->assertSame('项目不一致', $reviewStores[21][1]['warning']);
+        $this->assertSame('未设置项目', $reviewStores[21][2]['warning']);
+        $this->assertNull($reviewStores[21][3]['warning']);
+        $this->assertSame('单包服装项目', $reviewStores[22][0]['project']);
+        $this->assertSame('单包百货项目', $reviewStores[22][1]['project']);
+        $this->assertSame('店铺待核对', $reviewStores[22][2]['warning']);
+
+        $html = Blade::render(<<<'BLADE'
+            @foreach($report->adSpendEntries as $entry)
+                @include('portals.assistant.partials.advertising-review-store')
+            @endforeach
+            BLADE, ['report' => $fashion, 'reviewStores' => $reviewStores]);
+        $this->assertStringContainsString('店铺项目：单包百货项目', $html);
+        $this->assertStringContainsString('（项目不一致）', $html);
+    }
+
+    public function test_legacy_review_does_not_guess_when_an_owner_has_duplicate_domains(): void
+    {
+        DB::connection('project_test')->table('assistant_domain_stores')->insert([
+            'id' => 10, 'owner_user_id' => 11, 'domain' => 'shop1.example', 'project' => '单包服装项目',
+        ]);
+        $report = (new OperationReport)->forceFill(['id' => 23, 'operator_user_id' => 11,
+            'advertising_rows' => [['store_domain' => 'shop1.example']]]);
+        $row = AdvertisingStoreProject::reviewDetails([$report])[23][0];
+        $this->assertSame('店铺待核对', $row['warning']);
+        $this->assertSame('', $row['project']);
     }
 }
