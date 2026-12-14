@@ -4,6 +4,7 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Department;
+use App\Models\AssistantDomainStore;
 use App\Models\OperationReport;
 use App\Models\FashionAdvertisingReport;
 use App\Portal\Http\Controllers\PortalEntryController;
@@ -50,6 +51,7 @@ class AdvertisingSpendSummaryController extends Controller
             'account_name' => ['nullable', 'string', 'max:150'],
             'account_number' => ['nullable', 'string', 'max:150'],
             'project' => ['nullable', Rule::in(['shopify', ...array_keys(OperationProjectCatalog::all())])],
+            'region' => ['nullable', Rule::in(AssistantDomainStore::REGION_CODES)],
             'per_page' => ['nullable', 'integer', 'in:20,50,100'],
         ]);
         $now = Carbon::now(OperationReportMetricsService::REPORT_TIMEZONE);
@@ -102,6 +104,7 @@ class AdvertisingSpendSummaryController extends Controller
                     'operator_user_id' => (int) $report->operator_user_id,
                     'operator_name' => trim((string) $report->operator_name) ?: '未填写运营',
                     'entry_id' => null,
+                    'assistant_domain_store_id' => (int) ($advertising['assistant_domain_store_id'] ?? 0),
                 ];
             })->all();
         })->values();
@@ -134,6 +137,7 @@ class AdvertisingSpendSummaryController extends Controller
                     'operator_user_id' => (int) $report->submitter_id,
                     'operator_name' => trim((string) $report->submitter_name) ?: '未填写运营',
                     'entry_id' => (int) $entry->getKey(),
+                    'assistant_domain_store_id' => (int) ($entry->assistant_domain_store_id ?? 0),
                 ];
             })->all();
         })->values();
@@ -149,6 +153,13 @@ class AdvertisingSpendSummaryController extends Controller
             $projectOptions['danbao-general'] = OperationProjectCatalog::shortName('danbao-general').'项目';
         }
         $submittedRows = collect()->concat($shopifyRows)->concat($fashionRows)->concat($legacyRows)->values();
+        $storeRegions = AssistantDomainStore::query()
+            ->whereIn('id', $submittedRows->pluck('assistant_domain_store_id')->filter()->unique())
+            ->pluck('region', 'id');
+        $submittedRows = $submittedRows->map(static fn (array $row): array => [
+            ...$row,
+            'region' => (string) ($storeRegions->get((int) ($row['assistant_domain_store_id'] ?? 0)) ?? ''),
+        ]);
         $allRows = $submittedRows
             ->when($selectedProject !== '', fn ($rows) => $rows->where('project', $selectedProject))
             ->sortBy([
@@ -169,6 +180,7 @@ class AdvertisingSpendSummaryController extends Controller
             'account_name' => trim((string) ($validated['account_name'] ?? '')),
             'account_number' => trim((string) ($validated['account_number'] ?? '')),
             'project' => $selectedProject,
+            'region' => (string) ($validated['region'] ?? ''),
         ];
         $filteredRows = $allRows->filter(function (array $row) use ($filters): bool {
             if ($filters['agency'] !== '' && mb_strtolower($row['agency']) !== mb_strtolower($filters['agency'])) return false;
@@ -176,6 +188,7 @@ class AdvertisingSpendSummaryController extends Controller
             if ($filters['operator'] !== '' && mb_stripos($row['operator_name'], $filters['operator']) === false) return false;
             if ($filters['account_name'] !== '' && mb_stripos($row['account_name'], $filters['account_name']) === false) return false;
             if ($filters['account_number'] !== '' && mb_stripos($row['account_number'], $filters['account_number']) === false) return false;
+            if ($filters['region'] !== '' && $row['region'] !== $filters['region']) return false;
 
             return true;
         })->values();
@@ -201,6 +214,7 @@ class AdvertisingSpendSummaryController extends Controller
             'agencyOptions' => $agencyOptions,
             'mediaOptions' => $mediaOptions,
             'projectOptions' => $projectOptions,
+            'regionOptions' => AssistantDomainStore::regionLabels(),
             'departmentOptions' => $departmentOptions,
             'selectedDepartmentIds' => $selectedDepartmentIds->all(),
             'filters' => $filters,

@@ -55,4 +55,10 @@ return [
         'order_test_token' => env('XSHOPPY_ORDER_TEST_TOKEN', ''),
     ],
 
+    'forwarded_mailbox' => [
+        'address' => env('FORWARDED_MAILBOX_ADDRESS', 'kuaikyhxt@163.com'),
+        'password' => env('FORWARDED_MAILBOX_PASSWORD', ''),
+        'imap_host' => env('FORWARDED_MAILBOX_IMAP_HOST', 'imap.163.com'),
+    ],
+
 ];

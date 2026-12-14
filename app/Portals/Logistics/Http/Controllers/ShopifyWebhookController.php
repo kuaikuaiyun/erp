@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ProcessShopifyWebhookJob;
 use App\Models\LogisticsShopifyConnection;
 use App\Models\LogisticsWebhookDelivery;
+use App\Portals\Logistics\ShopifyOrderSyncService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
@@ -40,6 +41,11 @@ class ShopifyWebhookController extends Controller
         $payload = json_decode($rawBody, true);
         if (!is_array($payload)) {
             return response('Invalid Shopify webhook payload.', 400);
+        }
+
+        // Existing Shopify subscriptions may still deliver this retired event.
+        if ($topic === ShopifyOrderSyncService::RETIRED_ORDER_TRANSACTION_TOPIC) {
+            return response('', 200);
         }
 
         $delivery = LogisticsWebhookDelivery::query()->firstOrCreate(

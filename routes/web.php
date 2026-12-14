@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Middleware\MonitorPaymentPerformance;
-use App\Http\Middleware\RedirectFinanceDomain;
 use App\Http\Controllers\AiProductPlacementTrackingController;
 use App\PaymentCollection\PortalDashboardController;
 use App\Portal\Http\Controllers\AbnormalOrderController;
@@ -33,6 +32,8 @@ use App\Portals\Assistant\Http\Controllers\FashionAdvertisingReviewController;
 use App\Portals\Assistant\Http\Controllers\FashionAppLovinPerformanceReportController;
 use App\Portals\Assistant\Http\Controllers\FashionOperationReportController;
 use App\Portals\Assistant\Http\Controllers\FashionStoreAnalyticsController;
+use App\Portals\Assistant\Http\Controllers\MailboxVerificationCodeController;
+use App\Portals\Assistant\Http\Controllers\MailboxAccountController;
 use App\Portals\Assistant\Http\Controllers\OperationReportDashboardController;
 use App\Portals\Assistant\Http\Controllers\OperationDashboardDepartmentScopeController;
 use App\Portals\Assistant\Http\Controllers\OperationReportReviewController;
@@ -49,7 +50,6 @@ use App\Portals\Fashion\OperationProjectCatalog;
 use App\Portals\FashionLogistics\Http\Controllers\FashionOrderController;
 use App\Portals\FashionLogistics\Http\Controllers\ShoplineOrderController;
 use App\Portals\FashionLogistics\Http\Controllers\NbcOrderController;
-use App\Portals\Finance\Http\Controllers\FinanceController;
 use App\Portals\Logistics\Http\Controllers\AbnormalSkuController;
 use App\Portals\Logistics\Http\Controllers\LogisticsOrderController;
 use App\Portals\Logistics\Http\Controllers\PayPalDisputeAnalysisController;
@@ -87,7 +87,7 @@ Route::get('/fashion/applovin-spends/screenshots/{screenshot}', [FashionAppLovin
 Route::get('/fashion/applovin-account-statistics', [AppLovinAccountStatisticsController::class, 'index'])->name('fashion.applovin-account-statistics.index');
 Route::get('/fashion/applovin-account-statistics/accounts', [AppLovinAccountStatisticsController::class, 'spendBand'])->name('fashion.applovin-account-statistics.spend-band');
 Route::get('/fashion/applovin-account-statistics/{operator}', [AppLovinAccountStatisticsController::class, 'show'])->whereNumber('operator')->name('fashion.applovin-account-statistics.show');
-Route::get('/fashion/applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])->name('fashion.applovin-performance-reports.index');
+Route::get('/fashion/applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])->defaults('operation_project', 'fuzhuang')->name('fashion.applovin-performance-reports.index');
 Route::get('/fashion/performance-report', [PerformanceReportController::class, 'index'])->name('fashion.performance-report.index');
 Route::get('/fashion/performance-report/orders', [PerformanceReportController::class, 'orders'])->name('fashion.performance-report.orders');
 Route::get('/fashion/stores', [FashionStoreController::class, 'index'])->name('fashion.stores.index');
@@ -125,6 +125,7 @@ foreach (OperationProjectCatalog::all() as $operationPortalCode => $operationPro
         Route::get('/advertising-expenses/screenshots/{type}/{entry}', [AdvertisingExpenseController::class, 'screenshot'])->defaults('operation_project', $operationPortalCode)->whereIn('type', ['performance', 'advertising'])->whereNumber('entry')->name('advertising-expenses.screenshot');
         Route::get('/performance-report', [PerformanceReportController::class, 'index'])->defaults('operation_project', $operationPortalCode)->name('performance-report.index');
         Route::get('/performance-report/orders', [PerformanceReportController::class, 'orders'])->defaults('operation_project', $operationPortalCode)->name('performance-report.orders');
+        Route::get('/applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])->defaults('operation_project', $operationPortalCode)->name('applovin-performance-reports.index');
         Route::get('/stores', [FashionStoreController::class, 'index'])->defaults('operation_project', $operationPortalCode)->name('stores.index');
         Route::post('/stores/{store}/order-sync', [FashionStoreController::class, 'startOrderSync'])->defaults('operation_project', $operationPortalCode)->whereNumber('store')->name('stores.order-sync.start');
         Route::get('/stores/{store}/order-sync', [FashionStoreController::class, 'orderSyncStatus'])->defaults('operation_project', $operationPortalCode)->whereNumber('store')->name('stores.order-sync.status');
@@ -132,52 +133,33 @@ foreach (OperationProjectCatalog::all() as $operationPortalCode => $operationPro
     });
 }
 
-Route::prefix('finance')->name('finance.')->middleware([RedirectFinanceDomain::class, \App\Http\Middleware\MonitorFinancePerformance::class])->controller(FinanceController::class)->group(function (): void {
-    Route::get('/management/menus', [PortalMenuConfigurationController::class, 'index'])->name('menus.index');
-    Route::post('/management/menus/order', [PortalMenuConfigurationController::class, 'saveOrder'])->name('menus.order');
-    Route::get('/', 'index')->name('home');
-    Route::get('/balances', 'balances')->name('balances');
-    Route::get('/sync-logs', 'syncLogs')->name('sync-logs');
-    Route::get('/orders/paypal/refresh', 'latestPayPalOrderRefresh')->name('orders.paypal.latest');
-    Route::post('/orders/paypal/refresh', 'queuePayPalOrderRefresh')->name('orders.paypal.refresh');
-    Route::get('/orders/paypal/refresh/{batch}', 'payPalOrderRefreshStatus')->whereUuid('batch')->name('orders.paypal.status');
-    Route::post('/balances/xuzong2', 'savePaymentBalance')->name('balances.xuzong2.save');
-    Route::post('/exchange-rates', 'saveExchangeRates')->name('exchange-rates.save');
-    Route::post('/paypal-accounts/{accountKey}', 'savePayPalAccount')->where('accountKey', '[a-z0-9-]+')->name('paypal-accounts.update');
-    Route::post('/payment-accounts', 'storePaymentAccount')->name('payment-accounts.store');
-    Route::post('/payment-accounts/{accountKey}/refresh', 'refreshPayPalBalance')->where('accountKey', 'finance-[1-9][0-9]*')->name('payment-accounts.refresh');
-    Route::post('/payment-accounts/{accountKey}/transactions', 'syncPayPalTransactions')->where('accountKey', 'finance-[1-9][0-9]*')->name('payment-accounts.sync');
-    Route::delete('/payment-accounts/{accountKey}', 'deletePaymentAccount')->where('accountKey', 'finance-[1-9][0-9]*')->name('payment-accounts.delete');
-    Route::post('/payment-accounts/{accountKey}/disable', 'disablePaymentAccount')->where('accountKey', 'finance-[1-9][0-9]*')->name('payment-accounts.disable');
-    Route::post('/payment-accounts/{accountKey}', 'updatePaymentAccount')->where('accountKey', '[a-z0-9-]+')->name('payment-accounts.update');
-    Route::get('/records/{dataset}', 'records')->name('records');
-    Route::get('/transactions/{transaction}/raw', 'rawPayPalTransaction')->whereNumber('transaction')->name('transactions.raw');
-    Route::post('/records/{dataset}/import', 'importRecords')->name('records.import');
-    Route::get('/records/{dataset}/export', 'exportRecords')->name('records.export');
-    Route::post('/records/{report}/export-template/preview', 'previewExportTemplate')
-        ->where('report', 'paypal-orders')->name('records.export-template.preview');
-    Route::get('/settings/accounting', 'accounting')->name('accounting');
-    Route::post('/settings/accounting/{action}', 'saveAccounting')->whereIn('action', ['rate', 'credit-usd-rate', 'rule', 'reapply', 'lock'])->name('accounting.save');
-    Route::get('/settings/{kind}', 'settings')->name('settings');
-    Route::post('/settings/{kind}', 'saveSetting')->name('settings.save');
-    Route::delete('/settings/types/{type}', 'deleteTypeSetting')->whereNumber('type')->name('settings.types.delete');
-    Route::post('/settings/{kind}/import', 'importSettings')->name('settings.import');
-    Route::get('/settings/{kind}/export', 'exportSettings')->name('settings.export');
-    Route::get('/reports/xuzong-credit', 'records')->defaults('dataset', 'xuzong2-orders')->name('reports.xuzong-credit');
-    Route::get('/reports/xuzong-credit/export', 'exportRecords')->defaults('dataset', 'xuzong2-orders')->name('reports.xuzong-credit.export');
-    Route::post('/reports/xuzong-credit/import', 'importXuzongCreditDetails')->name('reports.xuzong-credit.import');
-    Route::get('/reports/xuzong-credit/statement/{record}', 'xuzongStatement')->whereNumber('record')->name('reports.xuzong-credit.statement');
-    Route::post('/reports/xuzong-credit/statement/{record}', 'updateXuzongStatement')->whereNumber('record')->name('reports.xuzong-credit.statement.update');
-    Route::get('/reports/{report}', 'report')->name('report');
-    Route::get('/reports/paypal-settlement/records/{record}', 'paypalSettlementDetail')->whereNumber('record')->name('settlement.paypal.detail');
-    Route::post('/reports/{report}/export-template/preview', 'previewExportTemplate')
-        ->whereIn('report', ['paypal-settlement', 'credit-settlement', 'ye-settlement', 'worldpay-settlement', 'xuzong-credit'])->name('settlement.export-template.preview');
-    Route::post('/reports/{report}/save', 'saveSettlement')->whereIn('report', ['paypal-settlement', 'credit-settlement', 'ye-settlement', 'worldpay-settlement'])->name('settlement.save');
-    Route::delete('/reports/{report}/records', 'deleteSettlement')->whereIn('report', ['paypal-settlement', 'credit-settlement', 'ye-settlement', 'worldpay-settlement'])->name('settlement.delete');
-    Route::post('/reports/{report}/import', 'importSettlement')->whereIn('report', ['paypal-settlement', 'credit-settlement', 'ye-settlement', 'worldpay-settlement'])->name('settlement.import');
-});
+Route::prefix('danbao-general/ai-product-reference')
+    ->name('danbao-general.ai-product-reference.')
+    ->group(function (): void {
+        $defaults = static fn ($route) => $route->defaults('library_portal', 'danbao-general')
+            ->defaults('library_route_prefix', 'danbao-general.ai-product-reference');
 
-Route::get('/', [PortalEntryController::class, 'root'])->middleware([MonitorPaymentPerformance::class, \App\Http\Middleware\MonitorFinancePerformance::class])->name('portal.root');
+        $defaults(Route::get('/', [OperationAiProductLibraryController::class, 'index']))->name('index');
+        $defaults(Route::get('/{product}/push-members', [OperationAiProductLibraryController::class, 'pushMembers'])->whereNumber('product'))->name('push-members');
+        $defaults(Route::post('/{product}/push-members', [OperationAiProductLibraryController::class, 'pushToMembers'])->whereNumber('product'))->name('push-members.store');
+        $defaults(Route::get('/{product}/publish', [OperationAiProductLibraryController::class, 'publishForm'])->whereNumber('product'))->name('publish.form');
+        $defaults(Route::post('/{product}/publish', [OperationAiProductLibraryController::class, 'publish'])->whereNumber('product'))->name('publish');
+        $defaults(Route::get('/{product}/detail', [OperationAiProductLibraryController::class, 'detail'])->whereNumber('product'))->name('detail');
+        $defaults(Route::get('/{product}/images/{imageIndex}', [OperationAiProductLibraryController::class, 'image'])->whereNumber('product')->whereNumber('imageIndex'))->name('images.show');
+        $defaults(Route::get('/{product}/package', [OperationAiProductLibraryController::class, 'downloadPackage'])->whereNumber('product'))->name('package.download');
+        $defaults(Route::get('/{product}/reference-preview', [OperationAiProductLibraryController::class, 'referencePreview'])->whereNumber('product'))->name('reference-preview');
+        $defaults(Route::get('/{product}/reference-preview/content', [OperationAiProductLibraryController::class, 'referencePreviewContent'])->whereNumber('product'))->name('reference-preview.content');
+        $defaults(Route::post('/reference-videos/upload', [OperationAiProductLibraryController::class, 'uploadReferenceVideoFromLibrary']))->name('reference-videos.upload');
+        $defaults(Route::post('/{product}/reference-videos', [OperationAiProductLibraryController::class, 'uploadReferenceVideo'])->whereNumber('product'))->name('reference-videos.upload.by-product');
+        $defaults(Route::get('/{product}/reference-videos/{video}/preview', [OperationAiProductLibraryController::class, 'previewReferenceVideo'])->whereNumber('product')->whereNumber('video'))->name('reference-videos.preview');
+        $defaults(Route::get('/{product}/reference-videos/{video}/download', [OperationAiProductLibraryController::class, 'downloadReferenceVideo'])->whereNumber('product')->whereNumber('video'))->name('reference-videos.download');
+        $defaults(Route::get('/{product}/placement-evaluations', [OperationAiProductLibraryController::class, 'placementEvaluationForm'])->whereNumber('product'))->name('placement-evaluations.form');
+        $defaults(Route::get('/{product}/placement-evaluations/material-videos', [OperationAiProductLibraryController::class, 'searchPlacementMaterialVideos'])->whereNumber('product'))->name('placement-evaluations.material-videos');
+        $defaults(Route::post('/{product}/placement-evaluations', [OperationAiProductLibraryController::class, 'storePlacementEvaluation'])->whereNumber('product'))->name('placement-evaluations.store');
+        $defaults(Route::get('/placement-evaluations/{evaluation}/records/{record}/video', [OperationAiProductLibraryController::class, 'placementEvaluationVideo'])->whereNumber('evaluation')->whereNumber('record'))->name('placement-evaluations.video');
+    });
+
+Route::get('/', [PortalEntryController::class, 'root'])->middleware([MonitorPaymentPerformance::class])->name('portal.root');
 Route::get('/management/menus', [PortalMenuConfigurationController::class, 'index'])->name('portal.menus.index');
 Route::post('/management/menus/order', [PortalMenuConfigurationController::class, 'saveOrder'])->name('portal.menus.order');
 Route::get('/internal-messages', [InternalMessageController::class, 'index'])->name('internal-messages.index');
@@ -212,6 +194,7 @@ Route::delete('/advertising-agencies/{advertisingAgency}', [AdvertisingAgencyCon
 Route::get('/advertising-accounts', [AdvertisingAccountController::class, 'index'])->name('assistant.advertising-accounts.index');
 Route::post('/advertising-accounts', [AdvertisingAccountController::class, 'store'])->name('assistant.advertising-accounts.store');
 Route::put('/advertising-accounts/{assistantAdvertisingAccount}', [AdvertisingAccountController::class, 'update'])->name('assistant.advertising-accounts.update');
+Route::get('/advertising-accounts/export', [AdvertisingAccountController::class, 'export'])->name('assistant.advertising-accounts.export');
 Route::get('/advertising-accounts/import-template', [AdvertisingAccountController::class, 'importTemplate'])->name('assistant.advertising-accounts.import-template');
 Route::post('/advertising-accounts/import', [AdvertisingAccountController::class, 'import'])->name('assistant.advertising-accounts.import');
 Route::get('/assistant-projects', [AssistantProjectController::class, 'index'])->name('assistant.projects.index');
@@ -398,6 +381,8 @@ Route::get('/assistant/applovin-performance-reports', [AppLovinPerformanceReport
     ->name('assistant.applovin-performance-reports.index');
 Route::get('/assistant/fashion-applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])
     ->name('assistant.fashion-applovin-performance-reports.index');
+Route::get('/assistant/danbao-general-applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])
+    ->defaults('operation_project', 'danbao-general')->name('assistant.danbao-general-applovin-performance-reports.index');
 Route::post('/assistant/daily-submissions/applovin-spends/store-binding', [AppLovinSpendReviewController::class, 'bindStore'])
     ->name('assistant.applovin-spends.store-binding');
 Route::post('/assistant/daily-submissions/applovin-spends/account-details', [AppLovinSpendReviewController::class, 'saveAccountDetails'])
@@ -419,6 +404,15 @@ Route::delete('/operation/advertising-reports/{report}', [OperationReportControl
 Route::get('/operation/reports/{report}', [OperationReportController::class, 'show'])->whereNumber('report')->name('operation.reports.show');
 Route::post('/operation/reports/{report}/approve', [OperationReportController::class, 'approve'])->name('operation.reports.approve');
 Route::get('/assistant/operation-reports', [OperationReportDashboardController::class, 'index'])->name('assistant.operation-reports.index');
+Route::get('/assistant/mailbox-verification-code', [MailboxVerificationCodeController::class, 'index'])->name('assistant.mailbox-verification-code.index');
+Route::post('/assistant/mailbox-verification-code', [MailboxVerificationCodeController::class, 'fetch'])->name('assistant.mailbox-verification-code.fetch');
+Route::get('/assistant/mailbox-accounts', [MailboxAccountController::class, 'index'])->name('assistant.mailbox-accounts.index');
+Route::get('/assistant/mailbox-accounts/export', [MailboxAccountController::class, 'export'])->name('assistant.mailbox-accounts.export');
+Route::get('/assistant/mailbox-accounts/import-template', [MailboxAccountController::class, 'importTemplate'])->name('assistant.mailbox-accounts.import-template');
+Route::post('/assistant/mailbox-accounts/import', [MailboxAccountController::class, 'import'])->name('assistant.mailbox-accounts.import');
+Route::post('/assistant/mailbox-accounts', [MailboxAccountController::class, 'store'])->name('assistant.mailbox-accounts.store');
+Route::put('/assistant/mailbox-accounts/{mailboxAccount}', [MailboxAccountController::class, 'update'])->name('assistant.mailbox-accounts.update');
+Route::patch('/assistant/mailbox-accounts/{mailboxAccount}/toggle', [MailboxAccountController::class, 'toggle'])->name('assistant.mailbox-accounts.toggle');
 Route::get('/assistant/operation-reports/export', [OperationReportDashboardController::class, 'index'])->name('assistant.operation-reports.export');
 Route::get('/assistant/operation-reports/export-progress', [OperationReportDashboardController::class, 'exportProgress'])->name('assistant.operation-reports.export-progress');
 Route::get('/assistant/operation-reports/order-details', [OperationReportDashboardController::class, 'orderDetails'])->name('assistant.operation-reports.order-details');
@@ -446,6 +440,8 @@ Route::get('/operation-dashboard/applovin-performance-reports', [AppLovinPerform
     ->name('operation-dashboard.applovin-performance-reports.index');
 Route::get('/operation-dashboard/fashion-applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])
     ->name('operation-dashboard.fashion-applovin-performance-reports.index');
+Route::get('/operation-dashboard/danbao-general-applovin-performance-reports', [FashionAppLovinPerformanceReportController::class, 'index'])
+    ->defaults('operation_project', 'danbao-general')->name('operation-dashboard.danbao-general-applovin-performance-reports.index');
 Route::get('/assistant/advertising-spend-summary', [AdvertisingSpendSummaryController::class, 'index'])->name('assistant.advertising-spend-summary.index');
 Route::get('/assistant/advertising-spend-analysis', [AdvertisingSpendAnalysisController::class, 'index'])->name('assistant.advertising-spend-analysis.index');
 Route::get('/assistant/fashion-advertising-reviews', [FashionAdvertisingReviewController::class, 'index'])->name('assistant.fashion-advertising-reviews.index');
@@ -699,6 +695,13 @@ Route::get('auth/session-status', \App\Http\Controllers\SessionStatusController:
     \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
     \App\Http\Middleware\EnforceDingTalkSession::class,
 ]);
+
+Route::prefix('uppay/risk/remediation')->name('uppay.risk.remediation.')->controller(\App\Portals\Uppay\RiskRemediationController::class)->group(function (): void {
+    Route::get('/', 'index')->name('index');
+    Route::get('/domain/{domain}', 'domain')->name('domain');
+    Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+    Route::post('/{id}', 'act')->whereNumber('id')->name('act');
+});
 
 Route::prefix('uppay')->name('uppay.risk.')->controller(\App\Portals\Uppay\RiskPortalController::class)->group(function (): void {
     Route::get('risk/{period}', 'index')->whereIn('period', ['10', '20', '30', '60', '90'])->name('index');

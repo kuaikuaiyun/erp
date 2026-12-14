@@ -98,12 +98,12 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261125-1">
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.css?v=20261208-2">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.css?v=20261214-1">
 @endpush
 
 @push('scripts')
     <script>window.ErpAikaipinProductLibraryConfig = @json($clientConfig);</script>
-    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261209-2"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261214-1"></script>
 @endpush
 
 @section('content')
@@ -195,18 +195,6 @@
                     'period' => $card['period'],
                     'creator_id' => $creatorFilter,
                 ], static fn ($value) => $value !== null && $value !== ''));
-                $shopifyDetailUrl = route('aikaipin.product-library.stat-details', array_filter([
-                    'type' => $card['type'],
-                    'period' => $card['period'],
-                    'creator_id' => $creatorFilter,
-                    'platform' => 'shopify',
-                ], static fn ($value) => $value !== null && $value !== ''));
-                $shoplineDetailUrl = route('aikaipin.product-library.stat-details', array_filter([
-                    'type' => $card['type'],
-                    'period' => $card['period'],
-                    'creator_id' => $creatorFilter,
-                    'platform' => 'shopline',
-                ], static fn ($value) => $value !== null && $value !== ''));
             @endphp
             <button class="aikaipin-stat-card is-{{ $metric['direction'] }}" type="button"
                 data-aikaipin-stat-detail data-stat-detail-url="{{ $detailUrl }}"
@@ -217,14 +205,12 @@
                 </div>
                 <strong class="aikaipin-stat-value">{{ number_format($metric['value']) }}</strong>
                 <div class="aikaipin-stat-platforms" aria-label="平台统计">
-                    <span class="is-shopify @if($filters['source'] === 'shopify') is-active @endif" role="button" tabindex="0"
-                        data-aikaipin-platform-filter="shopify" data-stat-detail-url="{{ $shopifyDetailUrl }}" title="点击查看 Shopify 明细">
-                        <i class="fa fa-shopping-bag" aria-hidden="true"></i> Shopify <b>{{ number_format($metric['platforms']['shopify']['value'] ?? 0) }}</b>
-                    </span>
-                    <span class="is-shopline @if($filters['source'] === 'shopline') is-active @endif" role="button" tabindex="0"
-                        data-aikaipin-platform-filter="shopline" data-stat-detail-url="{{ $shoplineDetailUrl }}" title="点击查看 Shopline 明细">
-                        <i class="fa fa-shopping-cart" aria-hidden="true"></i> Shopline <b>{{ number_format($metric['platforms']['shopline']['value'] ?? 0) }}</b>
-                    </span>
+                    @foreach(trans('aikaipin.upload.source_options') as $code => $label)
+                        <span class="is-{{ $code }} @if($filters['source'] === $code) is-active @endif" role="button" tabindex="0"
+                            data-aikaipin-platform-filter="{{ $code }}" data-stat-detail-url="{{ $detailUrl.'&platform='.$code }}" title="{{ $label }}">
+                            <i class="fa {{ $code === 'shopify' ? 'fa-shopping-bag' : 'fa-shopping-cart' }}" aria-hidden="true"></i> {{ $label }} <b>{{ number_format($metric['platforms'][$code]['value'] ?? 0) }}</b>
+                        </span>
+                    @endforeach
                 </div>
                 <div class="aikaipin-stat-comparison">
                     @if ($card['type'] === 'total_products')
@@ -844,6 +830,7 @@
                                     <div>
                                         <strong><i class="fa fa-file-excel-o"></i> 产品 CSV 与落地页</strong>
                                         <small>每行上传一个 CSV，并填写该文件对应的落地页链接。</small>
+                                        <small data-xshoppy-csv-hint hidden>{{ __('aikaipin.xshoppy.csv') }}</small>
                                     </div>
                                     <button class="btn btn-primary btn-sm" type="button" data-aikaipin-add-csv-pair><i class="fa fa-plus"></i> 新增产品页</button>
                                 </div>

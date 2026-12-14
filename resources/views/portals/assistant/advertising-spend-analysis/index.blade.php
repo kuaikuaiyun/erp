@@ -10,14 +10,14 @@
 @endpush
 
 @section('content')
-<section class="content-header"><h1>广告费分析 <small>分析 Shopify 订阅项目与服装项目的广告代理、媒体费用</small></h1></section>
+<section class="content-header"><h1>广告费分析 <small>广告费分析汇总</small></h1></section>
 <section class="content assistant-review-template">
-<div class="alert alert-info"><i class="fa fa-info-circle"></i> 单包百货历史导入广告费已纳入分析；同一运营同一天存在正式审核通过的广告费提报时，以正式提报为准。</div>
     <div class="box analysis-filter assistant-review-filter-card"><div class="box-body">
         <form method="get" action="{{ route('assistant.advertising-spend-analysis.index') }}" class="analysis-toolbar review-filter">
             <div class="form-group"><label>开始日期</label><input class="form-control" type="date" name="date_from" value="{{ $dateFrom }}" required></div>
             <div class="form-group"><label>结束日期</label><input class="form-control" type="date" name="date_to" value="{{ $dateTo }}" required></div>
             <div class="form-group"><label>项目类型</label><select class="form-control" name="project"><option value="">全部项目</option>@foreach($projectOptions as $projectCode => $projectLabel)<option value="{{ $projectCode }}" @selected($selectedProject === $projectCode)>{{ $projectLabel }}</option>@endforeach</select></div>
+            <div class="form-group"><label>地区</label><select class="form-control" name="region"><option value="">全部地区</option>@foreach($regionOptions as $regionCode => $regionLabel)<option value="{{ $regionCode }}" @selected($selectedRegion === $regionCode)>{{ $regionLabel }}</option>@endforeach</select></div>
             <div class="form-group"><label>运营部门</label><select class="form-control" name="department_ids[]" multiple data-filter-multiselect data-placeholder="全部授权部门" data-search-placeholder="搜索运营部门" data-no-results="没有找到运营部门" data-select-all-text="全选" data-clear-text="清空选择">@foreach($departmentOptions as $department)<option value="{{ $department->id }}" @selected(in_array((int) $department->id, $selectedDepartmentIds, true))>{{ $department->name }}</option>@endforeach</select></div>
             <div class="form-group"><label>广告代理</label><select class="form-control" name="agency"><option value="">全部代理</option>@foreach($agencyOptions as $agencyKey=>$agency)<option value="{{ $agencyKey }}" @selected($selectedAgency === (string)$agencyKey)>{{ $agency }}</option>@endforeach</select></div>
             <div class="form-group"><label>广告媒体</label><select class="form-control" name="media"><option value="">全部媒体</option>@foreach($mediaOptions as $mediaKey=>$media)<option value="{{ $mediaKey }}" @selected($selectedMedia === (string)$mediaKey)>{{ $media }}</option>@endforeach</select></div>

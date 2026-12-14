@@ -43,10 +43,11 @@ final class RiskStore
         $this->registerDisplayCatalogues($accounts);
         $json = json_encode($accounts, JSON_THROW_ON_ERROR);
 
-        return $this->database()->transaction(function () use ($query, $revision, $json, $checkId): string {
+        return $this->database()->transaction(function () use ($query, $period, $revision, $accounts, $json, $checkId): string {
             $current = (clone $query)->lockForUpdate()->first();
             if ($current->revision === $revision) return 'duplicate';
             if ($current->check_id > $checkId) return 'superseded';
+            if (! app(RiskRemediation::class)->recordPublication($period, $revision, $accounts, currentChannelOnly: true)) return 'duplicate';
 
             $query->update(['check_id' => $checkId, 'revision' => $revision, 'accounts' => $json]);
 

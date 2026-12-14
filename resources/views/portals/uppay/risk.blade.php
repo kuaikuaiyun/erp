@@ -7,6 +7,7 @@
 @endpush
 @push('scripts')
 <script defer src="{{ asset('assets/erp/uppay-domain-risk-filters.js') }}?v={{ substr(hash_file('sha256', public_path('assets/erp/uppay-domain-risk-filters.js')), 0, 12) }}"></script>
+<script defer src="{{ asset('assets/erp/risk-domain-detail-sort.js') }}?v={{ substr(hash_file('sha256', public_path('assets/erp/risk-domain-detail-sort.js')), 0, 12) }}"></script>
 @endpush
 
 @section('content')

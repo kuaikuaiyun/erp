@@ -1,4 +1,4 @@
-<form method="post" action="{{ route('operation.ai-product-library.publish', $product) }}" class="operation-ai-publish-form" data-publish-platform-label="{{ $platformLabel }}">
+<form method="post" action="{{ route($libraryRoutePrefix.'.publish', $product) }}" class="operation-ai-publish-form" data-publish-platform-label="{{ $platformLabel }}">
     @csrf
     <div class="operation-ai-publish-scroll">
     @if($platform === 'shopline')
@@ -33,12 +33,16 @@
             <label class="operation-ai-store-card" data-publish-store-card data-search-text="{{ mb_strtolower(implode(' ', array_filter([$store->shop_name, $store->domain, $store->site_builder, $store->ownerUser?->name, $store->ownerUser?->username, $store->user_name]))) }}">
                 <input type="checkbox" name="store_ids[]" value="{{ $store->id }}" @checked($loop->first) data-publish-store-checkbox>
                 <span>
-                    <strong>{{ $store->shop_name }} <em class="label label-{{ $platform === 'shopline' ? 'warning' : 'success' }}">{{ ucfirst(strtolower((string) $store->site_builder)) }}</em></strong>
+                    <strong>{{ $store->shop_name }} <em class="label label-{{ $platform === 'shopline' ? 'warning' : 'success' }}">{{ $platformLabel }}</em></strong>
                     <small>域名：{{ $store->domain ?: '未填写' }}</small>
                     <small>归属人：{{ $store->ownerUser?->name ?: $store->ownerUser?->username ?: '未设置' }}</small>
                     <small>使用人：{{ $store->user_name ?: '未设置' }}</small>
-                    <small>建站系统：{{ ucfirst(strtolower((string) $store->site_builder)) }}</small>
-                    <small>接口状态：{{ $platform === 'shopline' ? (filled($store->shopline_app_token) ? '已配置' : '未配置 Shopline Token') : (filled($store->shopify_client_id) && filled($store->shopify_client_secret) ? '已配置' : '未配置 Shopify 凭证') }}</small>
+                    <small>建站系统：{{ $platformLabel }}</small>
+                    <small>接口状态：@if($platform === 'xshoppy')
+                        {{ filled($store->xshoppy_api_key) && filled($store->xshoppy_password) && filled($store->shop_login_url) ? __('aikaipin.xshoppy.ready') : __('aikaipin.xshoppy.missing') }}
+                    @else
+                        {{ $platform === 'shopline' ? (filled($store->shopline_app_token) ? '已配置' : '未配置 Shopline Token') : (filled($store->shopify_client_id) && filled($store->shopify_client_secret) ? '已配置' : '未配置 Shopify 凭证') }}
+                    @endif</small>
                 </span>
             </label>
         @empty
@@ -94,7 +98,7 @@
                 <div class="alert alert-success operation-ai-product-page-summary">
                     <i class="fa fa-check-circle"></i>
                     将同步 <strong>{{ count($pageData['variants'] ?? []) }} 个规格</strong>、
-                    <strong>{{ count($pageData['images'] ?? []) }} 张商品图</strong>、英文图文详情、品牌、商品类型、售价和库存。
+                    <strong>{{ count($pageData['images'] ?? []) }} 张商品图</strong>、{{ $platform === 'xshoppy' ? __('aikaipin.xshoppy.fields') : '英文图文详情、品牌、商品类型、售价和库存' }}。
                 </div>
                 <div class="table-responsive operation-ai-variant-preview">
                     <table class="table table-bordered table-condensed">
@@ -117,7 +121,7 @@
         @php($firstVariant = $shopifyData['variants'][0])
         <input type="hidden" name="sku" value="{{ $firstVariant['sku'] }}">
         <input type="hidden" name="price" value="{{ $firstVariant['price'] }}">
-        <div class="alert alert-success"><i class="fa fa-check-circle"></i> 已补充完整商品数据：将同步 <strong>{{ count($shopifyData['variants']) }} 个规格</strong>、<strong>{{ count($shopifyData['images'] ?? []) }} 张商品图</strong>、英文图文详情、品牌、商品类型、售价和库存到 {{ $platformLabel }}。</div>
+        <div class="alert alert-success"><i class="fa fa-check-circle"></i> 已补充完整商品数据：将同步 <strong>{{ count($shopifyData['variants']) }} 个规格</strong>、<strong>{{ count($shopifyData['images'] ?? []) }} 张商品图</strong>、{{ $platform === 'xshoppy' ? __('aikaipin.xshoppy.fields') : '英文图文详情、品牌、商品类型、售价和库存' }}到 {{ $platformLabel }}。</div>
     @else
     <div class="row">
         <div class="col-sm-8 form-group">

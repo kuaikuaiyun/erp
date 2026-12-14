@@ -9,7 +9,6 @@ use App\Models\LogisticsOrder;
 use App\Models\LogisticsShopifyConnection;
 use App\Models\LogisticsSyncLog;
 use App\Portals\Assistant\AssistantStoreOwnerTimelineService;
-use App\Portals\Finance\FinanceLogisticsCreditOrders;
 use Carbon\Carbon;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Arr;
@@ -20,6 +19,8 @@ use RuntimeException;
 
 class ShopifyOrderSyncService
 {
+    public const RETIRED_ORDER_TRANSACTION_TOPIC = 'order_transactions/create';
+
     private const ORDER_LINE_FRAGMENT = <<<'GRAPHQL'
 fragment OrderSyncLine on LineItem {
   id sku quantity currentQuantity title
@@ -153,8 +154,8 @@ GRAPHQL;
 
     public function syncWebhookOrder(LogisticsShopifyConnection $connection, array $webhookPayload, ?string $topic): ?LogisticsOrder
     {
-        $transactionWebhook = $topic === 'order_transactions/create';
-        if ($transactionWebhook && !in_array(strtoupper($webhookPayload['status'] ?? ''), ['FAILURE', 'ERROR'], true)) {
+        // Ignore retired deliveries that were queued before the webhook was removed.
+        if ($topic === self::RETIRED_ORDER_TRANSACTION_TOPIC) {
             return null;
         }
         $orderId = $this->webhookOrderId($webhookPayload, $topic);
@@ -189,19 +190,6 @@ GRAPHQL;
         $assignedStore = $this->isActiveShopifyStoreForDomain($sourceStore, (string) $connection->shop_domain)
             ? $sourceStore
             : null;
-
-        if ($transactionWebhook) {
-            if (!$this->isPaidOrder($payload, null)) {
-                $transactions = is_array($payload['transactions'] ?? null) ? $payload['transactions'] : [];
-                $transactions[] = $webhookPayload;
-                app(FinanceLogisticsCreditOrders::class)->captureFailure(
-                    $payload, $this->attributes($payload['customAttributes'] ?? []), $transactions,
-                    $this->normaliseDomain($connection->shop_domain), $assignedStore,
-                );
-            }
-
-            return null;
-        }
 
         $result = $this->persistOrder($assignedStore, $payload, (string) $connection->shop_domain, $connection);
 
@@ -362,7 +350,6 @@ GRAPHQL;
             'ORDERS_CREATE',
             'ORDERS_PAID',
             'ORDERS_UPDATED',
-            'ORDER_TRANSACTIONS_CREATE',
             'ORDERS_FULFILLED',
             'ORDERS_PARTIALLY_FULFILLED',
             'REFUNDS_CREATE',
@@ -473,8 +460,6 @@ GRAPHQL);
         $attributes = $this->attributes($payload['customAttributes'] ?? []);
         $transactions = is_array($payload['transactions'] ?? null) ? $payload['transactions'] : [];
         if (!$this->isPaidOrder($payload, $current)) {
-            app(FinanceLogisticsCreditOrders::class)->captureFailure($payload, $attributes, $transactions, $sourceShopDomain, $store);
-
             return null;
         }
         $isNew = !$current;

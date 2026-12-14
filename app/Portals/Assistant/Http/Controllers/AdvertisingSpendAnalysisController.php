@@ -4,6 +4,7 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AssistantAdvertisingAgency;
+use App\Models\AssistantDomainStore;
 use App\Models\Department;
 use App\Models\OperationReport;
 use App\Models\FashionAdvertisingReport;
@@ -48,6 +49,7 @@ class AdvertisingSpendAnalysisController extends Controller
             'agency' => ['nullable', 'string', 'max:100'],
             'media' => ['nullable', 'string', 'max:100'],
             'project' => ['nullable', Rule::in(['shopify', ...array_keys(OperationProjectCatalog::all())])],
+            'region' => ['nullable', Rule::in(AssistantDomainStore::REGION_CODES)],
             'per_page' => ['nullable', 'integer', 'in:20,50,100'],
         ]);
         $now = Carbon::now(OperationReportMetricsService::REPORT_TIMEZONE);
@@ -105,6 +107,7 @@ class AdvertisingSpendAnalysisController extends Controller
                     'media' => $mediaName,
                     'book_spend' => $bookSpend,
                     'actual_spend' => (float) ($advertising['actual_spend'] ?? ($bookSpend + $handlingFee)),
+                    'assistant_domain_store_id' => (int) ($advertising['assistant_domain_store_id'] ?? 0),
                 ];
             })->all();
         })->values();
@@ -131,6 +134,7 @@ class AdvertisingSpendAnalysisController extends Controller
                     'media' => $mediaName,
                     'book_spend' => (float) $entry->book_spend_usd,
                     'actual_spend' => (float) $entry->actual_spend_usd,
+                    'assistant_domain_store_id' => (int) ($entry->assistant_domain_store_id ?? 0),
                 ];
             })->all();
         })->values();
@@ -146,13 +150,19 @@ class AdvertisingSpendAnalysisController extends Controller
             $projectOptions['danbao-general'] = OperationProjectCatalog::shortName('danbao-general').'项目';
         }
         $submittedRows = collect()->concat($shopifyRows)->concat($fashionRows)->concat($legacyRows)->values();
+        $storeRegions = AssistantDomainStore::query()
+            ->whereIn('id', $submittedRows->pluck('assistant_domain_store_id')->filter()->unique())
+            ->pluck('region', 'id');
+        $selectedRegion = (string) ($validated['region'] ?? '');
         $allRows = $submittedRows
             ->when($selectedProject !== '', fn ($rows) => $rows->where('project', $selectedProject))
             ->map(fn (array $row): array => [
                 ...$row,
+                'region' => (string) ($storeRegions->get((int) ($row['assistant_domain_store_id'] ?? 0)) ?? ''),
                 'agency_group_key' => $this->displayGroupKey((string) $row['agency']),
                 'media_group_key' => $this->displayGroupKey((string) $row['media']),
             ])
+            ->when($selectedRegion !== '', fn ($rows) => $rows->where('region', $selectedRegion))
             ->values();
 
         $agencyOptions = $allRows->sortBy('agency')->mapWithKeys(fn (array $row): array => [$row['agency_group_key'] => $row['agency']]);
@@ -216,6 +226,8 @@ class AdvertisingSpendAnalysisController extends Controller
             'selectedAgency' => $selectedAgency,
             'selectedMedia' => $selectedMedia,
             'selectedProject' => $selectedProject,
+            'selectedRegion' => $selectedRegion,
+            'regionOptions' => AssistantDomainStore::regionLabels(),
             'projectOptions' => $projectOptions,
             'departmentOptions' => $departmentOptions,
             'selectedDepartmentIds' => $selectedDepartmentIds->all(),

@@ -4,6 +4,7 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
+use App\Models\AssistantDomainStore;
 use App\Models\AssistantShopifyStoreOrder;
 use App\Models\Department;
 use App\Models\LogisticsOrder;
@@ -214,6 +215,27 @@ class OperationReportDashboardController extends Controller
             $operators = $operators->where('id', $selectedOperatorId)->values();
         }
         $operatorIds = $operators->pluck('id')->map(fn ($id) => (int) $id)->values();
+        // The report table is store-based, so the store list must not be
+        // inferred only from orders in the selected period. An owned Shopify
+        // store still needs a row when it has no orders (or only advertising
+        // spend) in the range.
+        $ownedShopifyDomainsByOperator = AssistantDomainStore::query()
+            ->whereIn('owner_user_id', $operatorIds->all())
+            ->whereNotNull('domain')
+            ->where('domain', '!=', '')
+            ->where(function ($stores): void {
+                $stores->whereRaw('LOWER(TRIM(site_builder)) = ?', ['shopify'])
+                    ->orWhereHas('shopifyConnection');
+            })
+            ->get(['id', 'owner_user_id', 'domain'])
+            ->groupBy(fn (AssistantDomainStore $store): int => (int) $store->owner_user_id)
+            ->map(fn (Collection $stores): Collection => $stores
+                ->pluck('domain')
+                ->map(fn ($domain): string => trim((string) $domain))
+                ->filter()
+                ->unique(fn (string $domain): string => mb_strtolower($domain))
+                ->sort()
+                ->values());
         // Departments were eager-loaded with the operators above. Resolving the
         // department through the service here used to execute the operation tree
         // query plus a pivot query once for every operator.
@@ -492,6 +514,33 @@ class OperationReportDashboardController extends Controller
                         )]));
                     }
                     $cursor->addDay();
+                }
+            }
+            $ownedShopifyDomains = collect($ownedShopifyDomainsByOperator->get((int) $operator->getKey(), collect()));
+            if ($ownedShopifyDomains->isNotEmpty()) {
+                // Assistant/dashboard range views only need one zero-valued
+                // seed row per store because they aggregate the whole range.
+                // The operation portal remains daily, so seed every date.
+                $storeSeedDates = $isOperationPortal
+                    ? collect(Carbon::parse($dateFrom)->daysUntil(Carbon::parse($dateTo)->addDay()))
+                        ->map(fn (Carbon $date): string => $date->format('Y-m-d'))
+                    : collect([$dateTo]);
+                foreach ($storeSeedDates as $storeSeedDate) {
+                    $dateRows = collect($calculatedRowsByDate->get($storeSeedDate, collect()));
+                    $existingDomains = $dateRows->pluck('shop_domain')
+                        ->map(fn ($domain): string => mb_strtolower(trim((string) $domain)))
+                        ->all();
+                    foreach ($ownedShopifyDomains as $domain) {
+                        if (! in_array(mb_strtolower($domain), $existingDomains, true)) {
+                            $dateRows->push($this->emptyMetricRow(
+                                $storeSeedDate,
+                                (string) ($operator->name ?: $operator->username),
+                                '—',
+                                $domain,
+                            ));
+                        }
+                    }
+                    $calculatedRowsByDate->put($storeSeedDate, $dateRows);
                 }
             }
             $calculatedRowsByDate = $calculatedRowsByDate->sortKeys();
@@ -1067,12 +1116,12 @@ class OperationReportDashboardController extends Controller
         return mb_strtolower((string) preg_replace('/[\s　]+/u', '', trim($value)));
     }
 
-    private function emptyMetricRow(string $date, string $operatorName, string $mediaSource = '—'): array
+    private function emptyMetricRow(string $date, string $operatorName, string $mediaSource = '—', string $shopDomain = '—'): array
     {
         return [
             'date' => $date,
             'operator_name' => $operatorName,
-            'shop_domain' => '—',
+            'shop_domain' => $shopDomain,
             'media_source' => $mediaSource,
             'first_subscription_orders' => 0,
             'first_subscription_revenue' => 0.0,

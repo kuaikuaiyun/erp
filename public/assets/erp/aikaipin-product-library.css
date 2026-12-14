@@ -1839,6 +1839,7 @@
 }
 
 .aikaipin-product-library-page .aikaipin-stat-platforms span.is-shopify { color: #326fae; background: #eaf4ff; }
+.aikaipin-product-library-page .aikaipin-stat-platforms span.is-xshoppy { color: #087561; background: #e1f7f1; grid-column: 1 / -1; }
 .aikaipin-product-library-page .aikaipin-stat-platforms span.is-shopline { color: #ad680b; background: #fff3df; }
 .aikaipin-product-library-page .aikaipin-stat-platforms span:hover,
 .aikaipin-product-library-page .aikaipin-stat-platforms span:focus {

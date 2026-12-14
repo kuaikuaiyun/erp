@@ -14,9 +14,8 @@ use App\Portals\Operation\OperationReportMetricsService;
 use App\Portals\Payment\PaymentAccountRiskSnapshotService;
 use App\Portals\Payment\PaymentPayPalLedgerBackfillService;
 
-$financeScheduleOnly = getenv('ERP_FINANCE_SCHEDULER_ONLY') === '1';
-require __DIR__.'/finance_schedule.php';
-if ($financeScheduleOnly) {
+// Existing dedicated scheduler processes must not start a second copy of the ERP jobs.
+if (getenv('ERP_FINANCE_SCHEDULER_ONLY') === '1') {
     return;
 }
 

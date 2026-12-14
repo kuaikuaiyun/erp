@@ -79,7 +79,7 @@ class AssistantStoreOwnershipDepartmentScopeTest extends TestCase
         $this->assertSame([51], $service->selectableScopeConfigurationDepartments()->pluck('id')->all());
     }
 
-    public function test_configuration_expansion_does_not_expand_legacy_reporting_and_finance_candidates(): void
+    public function test_configuration_expansion_does_not_expand_legacy_reporting_candidates(): void
     {
         $this->department(22, 'Operations', 'dept-000022');
         $this->department(23, 'Operations team', 'dept-000023', 22);

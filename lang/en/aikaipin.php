@@ -1,6 +1,16 @@
 <?php
 
 return [
+    'xshoppy' => [
+        'publish' => 'Publish product',
+        'ready' => 'Configured',
+        'missing' => 'Check the XShoppy login URL, API key and password.',
+        'fields' => 'description, prices and inventory',
+        'invalid' => 'Check SKUs, prices and unique option combinations.',
+        'failed' => 'XShoppy did not confirm the write. Check your store and API write permissions.',
+        'partial' => 'Product #:id was created. Check its status and variants before retrying.',
+        'csv' => 'Use one XShoppy product export per CSV. Multiple variants and images are supported.',
+    ],
     'menus' => [
         'product_library' => 'Product Library',
         'selection_proposals' => 'Product Selection Proposals',
@@ -387,6 +397,7 @@ return [
         'source_options' => [
             'shopify' => 'Shopify',
             'shopline' => 'Shopline',
+            'xshoppy' => 'XShoppy',
         ],
         'product_type' => 'Type',
         'type_options' => [

@@ -1,6 +1,6 @@
 @extends('portal.layout')
 
-@section('page_title', '服装 AppLovin 业绩报表')
+@section('page_title', $reportTitle)
 
 @push('styles')
 <style>
@@ -20,7 +20,7 @@
 
 @section('content')
 <section class="content-header">
-    <h1>服装 AppLovin 业绩报表 <small>正在准备报表数据</small></h1>
+    <h1>{{ $reportTitle }} <small>正在准备报表数据</small></h1>
 </section>
 <section class="content fashion-applovin-loading">
     <div class="fashion-applovin-loading-card">

@@ -1302,8 +1302,19 @@
         });
     }
 
+    var xshoppyHint = document.querySelector('[data-xshoppy-csv-hint]');
+    document.addEventListener('change', function (event) {
+        if (xshoppyHint && event.target.name === 'source_platform') {
+            xshoppyHint.hidden = event.target.value !== 'xshoppy';
+        }
+    });
+
+    function sourcePlatformLabel(platform) {
+        return ({shopline: 'Shopline', xshoppy: 'XShoppy'})[String(platform).toLowerCase()] || 'Shopify';
+    }
+
     function shopifySummaryGrid(data) {
-        var platformLabel = editingProductPayload && String(editingProductPayload.source_platform || '').toLowerCase() === 'shopline' ? 'Shopline' : 'Shopify';
+        var platformLabel = sourcePlatformLabel(editingProductPayload && editingProductPayload.source_platform);
         var items = [
             [platformLabel + ' 标题', data.title || '—'], ['Handle', data.handle || '—'],
             ['供应商', data.vendor || '—'], ['商品类型', data.product_type || '—'],
@@ -1401,7 +1412,7 @@
 
     function renderShopifyEditData(data, pages) {
         if (!shopifyEditSection || !shopifyEditContent) return;
-        var platformLabel = editingProductPayload && String(editingProductPayload.source_platform || '').toLowerCase() === 'shopline' ? 'Shopline' : 'Shopify';
+        var platformLabel = sourcePlatformLabel(editingProductPayload && editingProductPayload.source_platform);
         if (importedProductHeading) importedProductHeading.textContent = '已导入的 ' + platformLabel + ' 商品资料';
         var productPages = Array.isArray(pages) ? pages : [];
         shopifyEditSection.hidden = !editingProductId && !data && !productPages.length;
@@ -1439,9 +1450,9 @@
         resetShopifyImport();
         importingProductId = Number(button.getAttribute('data-aikaipin-product-id'));
         var sourcePlatform = String(button.getAttribute('data-aikaipin-source-platform') || '').trim().toLowerCase();
-        var platformLabel = sourcePlatform === 'shopline' ? 'Shopline' : 'Shopify';
+        var platformLabel = sourcePlatformLabel(sourcePlatform);
         if (shopifyImportFileLabel) shopifyImportFileLabel.textContent = '点击选择 ' + platformLabel + ' 商品 CSV';
-        if (shopifyImportFileHint) shopifyImportFileHint.textContent = '请选择从 ' + platformLabel + ' 后台导出的商品 CSV；系统会先校验并预览，确认后保存为新的产品页；文件不超过 20 MB';
+        if (shopifyImportFileHint) shopifyImportFileHint.textContent = sourcePlatform === 'xshoppy' && xshoppyHint ? xshoppyHint.textContent : '请选择从 ' + platformLabel + ' 后台导出的商品 CSV；系统会先校验并预览，确认后保存为新的产品页；文件不超过 20 MB';
         if (shopifyImportLandingPageUrl) shopifyImportLandingPageUrl.value = button.getAttribute('data-aikaipin-landing-page-url') || '';
         if (shopifyImportProduct) {
             shopifyImportProduct.innerHTML = '<strong>' + escapeHtml(button.getAttribute('data-aikaipin-product-name')) + '</strong><span>' +
@@ -1465,7 +1476,7 @@
             return;
         }
         if (!importingProductId || !file) {
-            notify('warning', '请选择文件', '请选择 Shopify 导出的 CSV 商品文件。');
+            notify('warning', '请选择文件', '请选择 CSV 商品文件。');
             return;
         }
         var data = new FormData();
@@ -1499,11 +1510,11 @@
             page_name: shopifyImportPageName ? shopifyImportPageName.value.trim() : '',
             landing_page_url: shopifyImportLandingPageUrl ? shopifyImportLandingPageUrl.value.trim() : ''
         }).then(function (payload) {
-            notify('success', '导入成功', payload.message || 'Shopify 商品资料已补充。');
+            notify('success', '导入成功', payload.message || '商品资料已补充。');
             if (shopifyImportModal && window.jQuery) window.jQuery(shopifyImportModal).modal('hide');
             window.setTimeout(function () { window.location.assign(window.location.href); }, 350);
         }).catch(function (error) {
-            notify('error', '导入失败', error.message || 'Shopify 商品资料导入失败。');
+            notify('error', '导入失败', error.message || '商品资料导入失败。');
             shopifyImportConfirm.disabled = false;
             shopifyImportConfirm.innerHTML = '<i class="fa fa-check"></i> 保存为新产品页';
         });
@@ -1833,7 +1844,7 @@
         }
 
         if (!isEditing && !shopifyCsvFiles.length) {
-            notify('warning', '请选择 Shopify 商品 CSV', '上传 Shopify 商品 CSV 文件为必填项，请选择文件后再保存。');
+            notify('warning', '请选择商品 CSV', '上传商品 CSV 文件为必填项，请选择文件后再保存。');
             var firstCsvInput = uploadShopifyCsvList && uploadShopifyCsvList.querySelector('[data-aikaipin-csv-file]');
             if (firstCsvInput) firstCsvInput.focus();
             setUploadSubmitState(false);

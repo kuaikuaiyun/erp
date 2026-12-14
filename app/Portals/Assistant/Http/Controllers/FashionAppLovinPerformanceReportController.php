@@ -46,27 +46,45 @@ class FashionAppLovinPerformanceReportController extends Controller
         if ($context instanceof Response) {
             return $context;
         }
-        $isFashionPortal = $request->routeIs('fashion.applovin-performance-reports.*');
-        $isDashboard = $request->routeIs('operation-dashboard.fashion-applovin-performance-reports.*');
+        $projectCode = (string) ($request->route('operation_project') ?: 'fuzhuang');
+        $project = OperationProjectCatalog::get($projectCode);
+        $isDashboard = $request->routeIs('operation-dashboard.*applovin-performance-reports.*');
+        $isAssistantPortal = $request->routeIs('assistant.*applovin-performance-reports.*');
+        $isProjectPortal = ! $isDashboard && ! $isAssistantPortal;
         if ($isDashboard) {
             abort_unless($context['portal']->code === 'yunying-kanban', 404);
-        } elseif ($isFashionPortal) {
-            abort_unless($context['portal']->code === 'fuzhuang', 404);
+        } elseif ($isProjectPortal) {
+            abort_unless($context['portal']->code === $projectCode, 404);
         } else {
             $this->authorization->assertAssistantPortal($context['portal']);
             abort_unless($this->authorization->isAssistantDepartmentMember($context['user']), 403);
         }
 
-        $performanceRoute = $isDashboard
-            ? 'operation-dashboard.fashion-applovin-performance-reports.index'
-            : ($isFashionPortal
-                ? 'fashion.applovin-performance-reports.index'
-                : 'assistant.fashion-applovin-performance-reports.index');
+        $performanceRoute = match (true) {
+            $isDashboard && $projectCode === 'danbao-general' => 'operation-dashboard.danbao-general-applovin-performance-reports.index',
+            $isDashboard => 'operation-dashboard.fashion-applovin-performance-reports.index',
+            $isProjectPortal => OperationProjectCatalog::route($project, 'applovin-performance-reports.index'),
+            $projectCode === 'danbao-general' => 'assistant.danbao-general-applovin-performance-reports.index',
+            default => 'assistant.fashion-applovin-performance-reports.index',
+        };
+        $reportProjectName = OperationProjectCatalog::shortName($projectCode);
+        $reportTitle = match ($projectCode) {
+            'fuzhuang' => '服装 AppLovin 业绩报表',
+            'danbao-general' => '百货 AppLovin 业绩报表',
+            default => $reportProjectName.' AppLovin 业绩报表',
+        };
+        $reportDescription = match ($projectCode) {
+            'fuzhuang' => '统计单包服装 AppLovin 店铺业绩',
+            'danbao-general' => '统计百货 AppLovin 对应的店铺业绩',
+            default => '统计'.$reportProjectName.'系统 AppLovin 提报对应的 XShoppy、Shopline 店铺业绩',
+        };
 
         if (! $request->boolean('_report_async')) {
             return view('portals.assistant.fashion-applovin-performance-reports.lazy-loading', [
                 'portal' => $context['portal']->loadMissing('menus'),
                 'user' => $context['user'],
+                'reportTitle' => $reportTitle,
+                'reportDescription' => $reportDescription,
                 'reportLoadUrl' => route($performanceRoute, array_merge(
                     $request->query->all(),
                     ['_report_async' => 1],
@@ -77,16 +95,15 @@ class FashionAppLovinPerformanceReportController extends Controller
         $request->query->remove('_report_async');
 
         $canSeeAll = $context['user']->isAdministrator() || strcasecmp((string) $context['user']->username, 'kky_boss') === 0;
-        $projectCode = 'fuzhuang';
         $projectDepartmentIds = OperationProjectCatalog::departmentIds($projectCode)
             ->map(fn ($id) => (int) $id)->values()->all();
         $managedDepartmentIds = $this->departmentAuthorization->managedDepartmentIds($context['user'])
             ->map(fn ($id) => (int) $id)->values()->all();
         $managedProjectDepartmentIds = array_values(array_intersect($managedDepartmentIds, $projectDepartmentIds));
-        $operatorOnly = $isFashionPortal && ! $canSeeAll && $managedProjectDepartmentIds === [];
+        $operatorOnly = $isProjectPortal && ! $canSeeAll && $managedProjectDepartmentIds === [];
         $visibleDepartmentIds = $isDashboard
             ? $this->dashboardScopes->visibleDepartmentIds($context['user'])
-            : ($isFashionPortal
+            : ($isProjectPortal
             ? ($canSeeAll ? $projectDepartmentIds : $managedProjectDepartmentIds)
             : $this->visibleDepartmentIds($context['user']));
         if ($visibleDepartmentIds !== null) {
@@ -503,6 +520,9 @@ class FashionAppLovinPerformanceReportController extends Controller
             'consumptionCustom' => $filters['consumption_custom'] ?? '', 'consumptionCustomMax' => $filters['consumption_custom_max'] ?? '',
             'selectedDepartmentIds' => $selectedDepartmentIds, 'departmentOptions' => $departments,
             'performanceResetRoute' => $performanceRoute,
+            'reportTitle' => $reportTitle,
+            'reportProjectName' => $reportProjectName,
+            'reportDescription' => $reportDescription,
         ]);
     }
 
