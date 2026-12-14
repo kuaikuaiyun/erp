@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantAdvertisingMedia;
 use App\Models\AssistantAdvertisingAgency;
-use App\Models\AssistantAdvertisingAccount;
 use App\Models\AssistantDomainStore;
 use App\Models\Department;
 use App\Models\OperationReport;
@@ -922,23 +921,7 @@ class OperationReportController extends Controller
         if ($editingReport) $editingReport->update($values);
         else OperationReport::query()->create($values);
         foreach ($ads as $row) {
-            if (isset($accounts[$row['account_number']])) {
-                $defaults->syncMatchedStore($accounts[$row['account_number']], $row);
-                continue;
-            }
-            $agency = AssistantAdvertisingAgency::query()->with('advertisingMedia')->find($row['agency_id'] ?? null);
-            if (! $agency) continue;
-            $assistantProjectId = \App\Models\AssistantProject::query()->where('assistant_department_id', $agency->assistant_department_id)->whereRaw('LOWER(TRIM(name)) = ?', ['shopify订阅'])->value('id');
-            $existingAccount = AssistantAdvertisingAccount::query()->where('assistant_department_id', $agency->assistant_department_id)->where('account_number', trim((string) $row['account_number']))->first();
-            AssistantAdvertisingAccount::query()->updateOrCreate(
-                ['assistant_department_id' => $agency->assistant_department_id, 'account_number' => trim((string) $row['account_number'])],
-                ['project_id' => $assistantProjectId ?: $existingAccount?->project_id, 'advertising_agency_id' => $agency->id, 'advertising_media_id' => $agency->advertising_media_id,
-                    'agency' => $agency->name, 'media' => $agency->advertisingMedia?->name ?: $row['media_source'],
-                    'account_name' => trim((string) $row['account_name']),
-                    'assistant_domain_store_id' => (int) $row['assistant_domain_store_id'], 'store_domain' => $row['store_domain'],
-                    'timezone' => ($row['timezone'] ?? null) ?: $existingAccount?->timezone,
-                    'operator_user_id' => null, 'operation_department_id' => null, 'is_enabled' => true]
-            );
+            $defaults->syncMatchedStore($accounts[$row['account_number']], $row);
         }
         foreach (collect($ads)->where(fn ($row) => mb_strtolower(trim((string) ($row['media_source'] ?? ''))) === 'applovin') as $row) {
             app(AppLovinAccountStoreBindingService::class)->bind(

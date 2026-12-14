@@ -49,8 +49,8 @@ class AdvertisingAccountDefaultsTest extends TestCase
         $this->assertSame('', $this->accounts['1']['timezone']);
         $this->assertArrayNotHasKey('22', $this->accounts);
         $this->assertSame([], $this->defaults->forDepartments([]));
-        foreach (['A-2' => true, '12-34' => true, '23-45' => true, '23--45' => false, 'B-2' => false] as $number => $expected) {
-            $this->assertSame($expected, Validator::make(['number' => $number], [
+        foreach (['A-2' => true, '12-34' => true, '23-45' => false, '22' => false, '23--45' => false, 'B-2' => false] as $number => $expected) {
+            $this->assertSame($expected, Validator::make(['number' => (string) $number], [
                 'number' => [$this->defaults->numberRule($this->accounts)],
             ])->passes());
         }
@@ -73,7 +73,10 @@ class AdvertisingAccountDefaultsTest extends TestCase
             $this->assertSame('Target', $rows[9]['account_name']);
             $this->assertSame('+05:30', $rows[9]['timezone']);
             $this->assertSame('+08:00', $rows[13]['timezone']);
-            $this->assertSame($manual, $rows[16]);
+            $validator = Validator::make($request->all(), [
+                $group.'.*.account_number' => ['required', 'string', $this->defaults->numberRule($this->accounts)],
+            ]);
+            $this->assertSame([$group.'.16.account_number'], $validator->errors()->keys());
         }
     }
 
@@ -117,7 +120,7 @@ class AdvertisingAccountDefaultsTest extends TestCase
         }
     }
 
-    public function test_import_uses_account_fields_and_rejects_incomplete_unknown_rows(): void
+    public function test_import_uses_account_fields_and_rejects_unknown_rows_even_with_manual_details(): void
     {
         $row = ['row' => 4, 'account_number' => '001', 'agency_name' => 'Wrong', 'media_source' => '', 'account_name' => ''];
         $matched = $this->defaults->applyToImport($row, $this->accounts);
@@ -126,6 +129,6 @@ class AdvertisingAccountDefaultsTest extends TestCase
         $this->assertSame('Target', $matched['account_name']);
         $this->assertSame('+05:30', $matched['timezone']);
         $this->expectException(\InvalidArgumentException::class);
-        $this->defaults->applyToImport($row, []);
+        $this->defaults->applyToImport($matched, []);
     }
 }

@@ -40,12 +40,11 @@ class AdvertisingAccountDefaultsService
             ])->all();
     }
 
-    /** Keep the existing format restriction for new numbers, but accept exact legacy account IDs. */
     public function numberRule(array $accounts): \Closure
     {
         return static function (string $attribute, mixed $value, \Closure $fail) use ($accounts): void {
-            if (is_string($value) && ! isset($accounts[$value]) && ! preg_match('/^\d+(?:-\d+)*$/D', $value)) {
-                $fail(__('advertising.number_format'));
+            if (is_string($value) && ! isset($accounts[$value])) {
+                $fail(__('advertising.unknown'));
             }
         };
     }
@@ -75,14 +74,14 @@ class AdvertisingAccountDefaultsService
     public function applyToImport(array $row, array $accounts): array
     {
         $account = $accounts[trim($row['account_number'])] ?? null;
-        if ($account) {
-            $row['agency_name'] = $account['agency'];
-            $row['media_source'] = $account['media'];
-            $row['account_name'] = $account['account_name'];
-            $row['timezone'] = $account['timezone'] ?: null;
-        } elseif ($row['agency_name'] === '' || $row['media_source'] === '' || $row['account_name'] === '') {
+        if (! $account) {
             throw new \InvalidArgumentException(__('advertising.unknown_import', ['row' => $row['row']]));
         }
+
+        $row['agency_name'] = $account['agency'];
+        $row['media_source'] = $account['media'];
+        $row['account_name'] = $account['account_name'];
+        $row['timezone'] = $account['timezone'] ?: null;
 
         return $row;
     }

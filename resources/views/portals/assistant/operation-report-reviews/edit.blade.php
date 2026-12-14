@@ -18,10 +18,10 @@
             @foreach(old('ads',$advertisingRows) as $index=>$row)
                 @php($existing = $row['existing_screenshot'] ?? $row['screenshot'] ?? null)
                 <tr>
-                    <td><input class="form-control" name="ads[{{$index}}][agency]" value="{{ $row['agency'] ?? '' }}" required></td>
-                    <td><input class="form-control" name="ads[{{$index}}][media_source]" value="{{ $row['media_source'] ?? '' }}" required></td>
-                    <td><input class="form-control" name="ads[{{$index}}][account_name]" value="{{ $row['account_name'] ?? '' }}" required></td>
-                    <td><input class="form-control" inputmode="text" pattern="[0-9]+(-[0-9]+)*" title="账户编号只能填写数字和中横线，例如 460-046-8347" name="ads[{{$index}}][account_number]" value="{{ $row['account_number'] ?? '' }}" required></td>
+                    <td><input readonly class="form-control" name="ads[{{$index}}][agency]" value="{{ $row['agency'] ?? '' }}" required></td>
+                    <td><input readonly class="form-control" name="ads[{{$index}}][media_source]" value="{{ $row['media_source'] ?? '' }}" required></td>
+                    <td><input readonly class="form-control" name="ads[{{$index}}][account_name]" value="{{ $row['account_name'] ?? '' }}" required></td>
+                    <td><input class="form-control" inputmode="text" name="ads[{{$index}}][account_number]" value="{{ $row['account_number'] ?? '' }}" required></td>
                     <td><select class="form-control timezone-input" name="ads[{{$index}}][timezone]" required><option value="">请选择时区</option>@foreach($timezoneOptions as $value=>$label)<option value="{{$value}}" @selected(($row['timezone']??'')===$value)>{{$label}}</option>@endforeach</select></td>
                     <td><input class="form-control money-input js-book-spend" type="number" min="0" step="0.0001" name="ads[{{$index}}][book_spend]" value="{{ $row['book_spend'] ?? 0 }}" required></td>
                     <td><input class="form-control money-input js-coefficient" type="number" min="0" step="0.0001" name="ads[{{$index}}][settlement_coefficient]" value="{{ $row['settlement_coefficient'] ?? 0 }}" required></td>
@@ -37,7 +37,7 @@
 </section>
 @endsection
 @push('scripts')
-<script src="{{ asset('assets/erp/advertising-account-lock.js') }}?v=20261214-2"></script>
+<script src="{{ asset('assets/erp/advertising-account-lock.js') }}?v=20261214-3"></script>
 <script>
 (function(){var body=document.querySelector('.assistant-ad-edit tbody'),deleted=document.getElementById('assistant-deleted-ad-inputs'),message=document.querySelector('.assistant-ad-edit .js-delete-message');if(!body||!deleted)return;function calculate(row){var spend=parseFloat(row.querySelector('.js-book-spend').value)||0,rate=parseFloat(row.querySelector('.js-coefficient').value)||0;row.querySelector('.js-actual-spend').textContent='$'+(spend*(1+rate)).toFixed(2);}body.querySelectorAll('tr').forEach(function(row){row.querySelectorAll('.js-book-spend,.js-coefficient').forEach(function(input){input.addEventListener('input',function(){calculate(row);});});row.querySelector('.js-delete-ad').addEventListener('click',function(){if(body.querySelectorAll('tr').length<=1){if(message)message.textContent='至少需要保留一条广告记录。';return;}var input=document.createElement('input');input.type='hidden';input.name='deleted_indexes[]';input.value=this.getAttribute('data-index');deleted.appendChild(input);row.remove();if(message)message.textContent='已标记删除，点击“保存修改”后生效。';});calculate(row);});})();
 </script>

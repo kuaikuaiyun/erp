@@ -39,11 +39,9 @@
             if (!row || row.closest('fieldset[disabled]')) return;
             input.placeholder = messages.number_hint;
             const name = row.querySelector('[name$="[account_name]"]');
-            if (name) name.placeholder = messages.name_hint;
             const number = input.value.trim();
             const saved = number && Object.prototype.hasOwnProperty.call(accounts, number) ? accounts[number] : null;
             const previous = row.dataset.matchedAdvertisingAccount;
-            if (!saved && !previous) return;
             const agency = row.querySelector('.ad-agency-name, [name$="[agency]"]');
             const media = row.querySelector('.ad-media, [name$="[media]"], [name$="[media_source]"]');
             const timezone = row.querySelector('select[name$="[timezone]"]');
@@ -70,13 +68,22 @@
                     refresh(store);
                 }
             }
-            [agency, media, name].forEach(field => lock(field, Boolean(saved), messages.locked));
-            if (!saved && media.matches('.js-media')) media.disabled = true;
-            lock(timezone, Boolean(saved && saved.timezone), messages.locked);
+            const hint = saved ? messages.locked : messages.number_hint;
+            [agency, media, name].forEach(field => {
+                if (field.tagName === 'SELECT') {
+                    const placeholder = field.querySelector('option[value=""]');
+                    if (placeholder) placeholder.textContent = messages.name_hint;
+                } else {
+                    field.placeholder = messages.name_hint;
+                }
+                lock(field, true, hint);
+            });
+            lock(timezone, !saved || Boolean(saved.timezone), hint);
             if (saved && !saved.timezone) timezone.title = messages.missing_timezone;
-            if (saved) input.removeAttribute('pattern');
-            else input.pattern = '[0-9]+(-[0-9]+)*';
-            input.setCustomValidity(saved && (!validAgency || !validMedia) ? messages.invalid : '');
+            input.removeAttribute('pattern');
+            const error = saved && (!validAgency || !validMedia) ? messages.invalid : (number && !saved ? messages.unknown : '');
+            input.setCustomValidity(error);
+            input.title = error || messages.number_hint;
             if (saved) row.dataset.matchedAdvertisingAccount = number;
             else delete row.dataset.matchedAdvertisingAccount;
         }

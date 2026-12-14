@@ -5,7 +5,6 @@ namespace App\Portals\Fashion\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantAdvertisingAgency;
-use App\Models\AssistantAdvertisingAccount;
 use App\Models\AssistantAdvertisingMedia;
 use App\Models\AssistantDomainStore;
 use App\Models\FashionAdvertisingReport;
@@ -383,36 +382,8 @@ class AdvertisingExpenseController extends Controller
                 (string) $row['account_number'], (int) $row['assistant_domain_store_id'], (int) $user->getKey()
             );
         }
-        $accountOwner = AdminUser::query()->find($performanceOwnerId);
-        $assistantDepartmentIds = $accountOwner
-            ? $this->assistantDepartmentIdsForUser($accountOwner)
-            : [];
-        $accountOperationDepartment = $accountOwner ? $this->assistantStoreOwners->operationDepartmentForUser($accountOwner) : null;
         foreach ($advertising as $row) {
-            if (isset($data['matched_accounts'][$row['account_number']])) {
-                app(AdvertisingAccountDefaultsService::class)->syncMatchedStore($data['matched_accounts'][$row['account_number']], $row);
-                continue;
-            }
-            $agency = AssistantAdvertisingAgency::query()->whereIn('assistant_department_id', $assistantDepartmentIds)
-                ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $row['agency']))])
-                ->whereHas('advertisingMedia', fn ($query) => $query->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $row['media']))]))
-                ->with('advertisingMedia')->first();
-            if (!$agency) continue;
-            $projectName = match ($this->project['code']) {
-                'fuzhuang' => '单包服装项目', 'danbao-general' => '单包百货项目',
-                'baokuan-fashion' => '爆品服装', 'baokuan-general' => '爆品百货',
-                'kunpeng-shopify' => 'shopify订阅', default => null,
-            };
-            $assistantProjectId = $projectName ? \App\Models\AssistantProject::query()->where('assistant_department_id', $agency->assistant_department_id)->where('name', $projectName)->value('id') : null;
-            $existingAccount = AssistantAdvertisingAccount::query()->where('assistant_department_id', $agency->assistant_department_id)->where('account_number', trim((string) $row['account_number']))->first();
-            AssistantAdvertisingAccount::query()->updateOrCreate(
-                ['assistant_department_id' => $agency->assistant_department_id, 'account_number' => trim((string) $row['account_number'])],
-                ['project_id' => $assistantProjectId ?: $existingAccount?->project_id, 'advertising_agency_id' => $agency->id, 'advertising_media_id' => $agency->advertising_media_id, 'agency' => $agency->name,
-                    'media' => $agency->advertisingMedia?->name ?: $row['media'], 'account_name' => trim((string) $row['account_name']),
-                    'assistant_domain_store_id' => (int) $row['assistant_domain_store_id'], 'store_domain' => $row['store_domain'],
-                    'timezone' => ($row['timezone'] ?? null) ?: $existingAccount?->timezone,
-                    'operator_user_id' => null, 'operation_department_id' => null, 'is_enabled' => true]
-            );
+            app(AdvertisingAccountDefaultsService::class)->syncMatchedStore($data['matched_accounts'][$row['account_number']], $row);
         }
 
         $newPaths = collect($performance)->pluck('screenshot_path')->merge(collect($advertising)->pluck('screenshot_path'))->filter()->all();
