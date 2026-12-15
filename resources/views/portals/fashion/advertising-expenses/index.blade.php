@@ -202,7 +202,7 @@
 @endsection
 
 @push('scripts')
-<script src="{{ asset('assets/erp/advertising-account-lock.js') }}?v=20261214-4"></script>
+<script src="{{ asset('assets/erp/advertising-account-lock.js') }}?v=20261214-5"></script>
 <script src="{{ asset('vendor/laravel-admin/AdminLTE/plugins/select2/select2.full.min.js') }}"></script>
 @if($usesBaokuanTemplate)
     <script src="{{ asset('js/baokuan-general-advertising-expenses.js') }}?v=20261204-3" defer></script>
@@ -226,7 +226,7 @@ if(operator&&!operator.disabled)operator.addEventListener('change',function(){
 function esc(v){var d=document.createElement('div');d.textContent=v==null?'':v;return d.innerHTML}
 function agencyOptions(){return '<option value="">请选择代理</option>'+agencies.map(function(a){return '<option value="'+esc(a)+'">'+esc(a)+'</option>'}).join('')}
 function mediaOptions(agency){return '<option value="">'+(agency?'请选择媒体':'请先选择代理')+'</option>'+((agencyMedia[agency]||[]).map(function(m){return '<option value="'+esc(m)+'">'+esc(m)+'</option>'}).join(''))}
-function storeOptions(selected){return '<option value="">请选择绑定店铺域名</option>'+operatorStores.map(function(s){return '<option value="'+s.id+'"'+(String(s.id)===String(selected||'')?' selected':'')+'>'+esc(s.domain)+(s.shop_name?'（'+esc(s.shop_name)+'）':'')+'</option>'}).join('')}
+function storeOptions(selected){return advertisingStoreOptions(operatorStores,selected)}
 function boundStore(row){var number=row.dataset.matchedAdvertisingAccount||(row.querySelector('.field-number')||{}).value||'';return accountBindings[String(number).trim().toLowerCase()]||''}
 function timezoneChoices(selected){return '<option value="">请选择时区</option>'+Object.keys(timezoneOptions).map(function(value){return '<option value="'+value+'"'+(value===selected?' selected':'')+'>'+esc(timezoneOptions[value])+'</option>'}).join('')}
 function syncStore(row,selected,timezone){var cell=row.querySelector('.js-applovin-store');if(!cell){cell=document.createElement('td');cell.className='js-applovin-store';row.children[4].before(cell)}var input=row.querySelector('[name*="[account_name]"]'),match=input&&input.name.match(/^advertising\[([^\]]+)\]/),index=match?match[1]:Date.now(),media=((row.querySelector('.js-media')||{}).value||'').toLowerCase(),binding=media==='applovin'?boundStore(row):'';selected=binding||selected;cell.innerHTML='<select class="form-control" required name="advertising['+index+'][assistant_domain_store_id]">'+storeOptions(selected)+'</select>';var timezoneControl=row.querySelector('[name*="[timezone]"]'),timezoneCell=timezoneControl&&timezoneControl.parentElement;if(!timezoneCell){timezoneCell=document.createElement('td');cell.after(timezoneCell)}timezoneCell.classList.add('js-ad-timezone');timezoneCell.innerHTML='<select class="form-control" required name="advertising['+index+'][timezone]">'+timezoneChoices(timezone||'')+'</select>';var select=cell.querySelector('select');if(!row.closest('.baokuan-ad-editor')&&window.jQuery&&jQuery.fn.select2)jQuery(select).select2({width:'100%',placeholder:'搜索店铺域名',allowClear:false})}
@@ -275,7 +275,7 @@ document.addEventListener('click',function(e){
     }
 });
 document.addEventListener('change',function(e){if(e.target.matches('.js-agency')){var row=e.target.closest('tr'),select=row.querySelector('.js-media'),value=e.target.value;select.innerHTML=mediaOptions(value);select.disabled=true;recalculate(row)}else if(e.target.matches('.js-media'))recalculate(e.target.closest('tr'))});
-document.addEventListener('input',function(e){if(e.target.matches('.js-book-spend'))recalculate(e.target.closest('tr'));if(e.target.matches('.field-number')){var row=e.target.closest('tr'),media=((row.querySelector('.js-media')||{}).value||'').toLowerCase(),binding=media==='applovin'?boundStore(row):'',select=row.querySelector('.js-applovin-store select');if(binding&&select&&select.querySelector('option[value="'+binding+'"]')){select.value=String(binding);if(window.jQuery)jQuery(select).trigger('change.select2')}}});
+document.addEventListener('input',function(e){if(e.target.matches('.js-book-spend'))recalculate(e.target.closest('tr'));if(e.target.matches('.field-number')){var row=e.target.closest('tr'),media=((row.querySelector('.js-media')||{}).value||'').toLowerCase(),binding=media==='applovin'?boundStore(row):'',select=row.querySelector('.js-applovin-store select');if(binding&&select&&select.querySelector('option[value="'+binding+'"]')){select.value=String(binding);select.dispatchEvent(new Event('change',{bubbles:true}))}}});
 var fashionActiveImageCell=null;
 document.addEventListener('click',function(e){var open=e.target.closest&&e.target.closest('.fashion-image-open');if(open)fashionActiveImageCell=open.closest('.fashion-image-cell');if(e.target.closest&&e.target.closest('#fashion-image-confirm')&&fashionActiveImageCell){var input=fashionActiveImageCell.querySelector('.fashion-image-input'),removeFlag=fashionActiveImageCell.querySelector('.fashion-remove-screenshot');if(input&&input.files&&input.files.length&&removeFlag)removeFlag.value='0'}});
 })();

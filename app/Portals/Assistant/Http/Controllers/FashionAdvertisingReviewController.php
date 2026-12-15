@@ -2,6 +2,7 @@
 
 namespace App\Portals\Assistant\Http\Controllers;
 
+use App\Services\AdvertisingStoreProject;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
@@ -191,6 +192,7 @@ class FashionAdvertisingReviewController extends Controller
 
         return view('portals.assistant.fashion-advertising-reviews.index', [
             ...$context,
+            'reviewStores' => AdvertisingStoreProject::reviewDetails($reports),
             'reports' => $reports,
             'filters' => $filters,
             'departments' => $departments,
@@ -240,7 +242,11 @@ class FashionAdvertisingReviewController extends Controller
         $this->loadPerformanceMetrics($report, OperationProjectCatalog::get((string) $report->project_code));
         $context['portal']->loadMissing('menus');
 
-        return view('portals.assistant.fashion-advertising-reviews.show', [...$context, 'report' => $report]);
+        return view('portals.assistant.fashion-advertising-reviews.show', [
+            ...$context,
+            'report' => $report,
+            'reviewStores' => AdvertisingStoreProject::reviewDetails([$report]),
+        ]);
     }
 
     private function accountDefaults(FashionAdvertisingReport $report): array
@@ -262,6 +268,7 @@ class FashionAdvertisingReviewController extends Controller
         return view('portals.assistant.fashion-advertising-reviews.edit', [
             ...$context,
             'report' => $report,
+            'operatorStores' => AdvertisingStoreProject::options((int) $report->submitter_id, $report->project_code),
             'advertisingAccountDefaults' => $this->accountDefaults($report),
             'timezoneOptions' => $this->advertisingTimezoneOptions(),
         ]);
@@ -284,7 +291,7 @@ class FashionAdvertisingReviewController extends Controller
             'entries.*.media' => ['required', 'string', 'max:100'],
             'entries.*.account_name' => ['required', 'string', 'max:191'],
             'entries.*.account_number' => ['required', 'string', 'max:191', app(AdvertisingAccountDefaultsService::class)->numberRule($accounts)],
-            'entries.*.store_domain' => ['nullable', 'string', 'max:191'],
+            'entries.*.assistant_domain_store_id' => ['nullable', 'integer'],
             'entries.*.timezone' => ['required', Rule::in(array_keys($this->advertisingTimezoneOptions()))],
             'entries.*.book_spend_usd' => ['required', 'numeric', 'min:0'],
             'entries.*.settlement_coefficient' => ['required', 'numeric', 'min:0'],
@@ -303,6 +310,9 @@ class FashionAdvertisingReviewController extends Controller
             throw ValidationException::withMessages(['entries' => '至少需要保留一条广告记录。']);
         }
 
+        $data['entries'] = AdvertisingStoreProject::validateRows(
+            $data['entries'], (int) $report->submitter_id, $report->project_code, 'entries', $report->adSpendEntries->keyBy('id')
+        );
         $deletedScreenshotPaths = [];
         DB::connection($report->getConnectionName())->transaction(function () use ($request, $report, $data, $context, $deletedEntryIds, &$deletedScreenshotPaths, $accounts): void {
             foreach ($data['entries'] as $index => $row) {
@@ -315,7 +325,8 @@ class FashionAdvertisingReviewController extends Controller
                     'media' => trim((string) $row['media']),
                     'account_name' => trim((string) $row['account_name']),
                     'account_number' => trim((string) $row['account_number']),
-                    'store_domain' => trim((string) ($row['store_domain'] ?? '')) ?: null,
+                    'assistant_domain_store_id' => $row['assistant_domain_store_id'],
+                    'store_domain' => $row['store_domain'],
                     'timezone' => (string) $row['timezone'],
                     'book_spend_usd' => $bookSpend,
                     'settlement_coefficient' => $coefficient,

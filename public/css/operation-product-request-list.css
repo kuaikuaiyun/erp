@@ -73,6 +73,19 @@
 .pr-remark { margin-top: 8px; line-height: 1.6; font-size: 12px; color: #974339; }
 .pr-remark b { display: block; margin-bottom: 2px; }
 .pr-images { color: #8498aa; }
+.pr-review-images { margin-top: 5px; }
+.pr-review-images a { position: relative; display: inline-flex; cursor: zoom-in; }
+.pr-review-images .fa-search-plus {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    padding: 3px;
+    border-radius: 6px 0;
+    color: white;
+    background: #163f63cc;
+    font-size: 11px;
+}
+.pr-review-images .is-image-missing ~ .fa-search-plus { display: none; }
 .pr-list .product-request-thumbnail, .pr-placeholder, .pr-list .product-request-image-missing {
     width: 38px;
     height: 38px;

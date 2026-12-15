@@ -2,6 +2,7 @@
 
 namespace App\Portals\Assistant\Http\Controllers;
 
+use App\Services\AdvertisingStoreProject;
 use App\Http\Controllers\Controller;
 use App\Models\OperationReport;
 use App\Models\AdminUser;
@@ -173,6 +174,7 @@ class OperationReportReviewController extends Controller
         return view('portals.assistant.operation-report-reviews.index', [
             'portal' => $context['portal']->loadMissing('menus'),
             'user' => $context['user'],
+            'reviewStores' => AdvertisingStoreProject::reviewDetails($reports),
             'reports' => $reports,
             'teamOptions' => $teamOptions,
             'operatorOptions' => $operatorOptions,
@@ -213,6 +215,7 @@ class OperationReportReviewController extends Controller
             'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'], 'report' => $report,
             'metricRows' => $rows, 'metricTotals' => $detailMetrics['totals'],
             'metricRowspans' => $detailMetrics['rowspans'],
+            'reviewStores' => AdvertisingStoreProject::reviewDetails([$report]),
             'advertisingRows' => $advertisingRows,
             'mediaRoiRows' => $detailMetrics['media_roi'],
             'canReview' => ! $report->trashed(),
@@ -245,6 +248,7 @@ class OperationReportReviewController extends Controller
             'user' => $context['user'],
             'report' => $report,
             'advertisingRows' => $report->advertising_rows ?: [],
+            'operatorStores' => AdvertisingStoreProject::options((int) $report->operator_user_id, AdvertisingStoreProject::SHOPIFY),
             'advertisingAccountDefaults' => $this->accountDefaults($report),
             'timezoneOptions' => $this->timezoneOptions(),
         ]);
@@ -263,6 +267,7 @@ class OperationReportReviewController extends Controller
         app(AdvertisingAccountDefaultsService::class)->applyToRequest($request, 'ads', $accounts);
         $validated = $request->validate([
             'ads' => ['required', 'array', 'min:1', 'max:50'],
+            'ads.*.assistant_domain_store_id' => ['nullable', 'integer'],
             'ads.*.agency' => ['required', 'string', 'max:100'],
             'ads.*.media_source' => ['required', 'string', 'max:100'],
             'ads.*.account_name' => ['required', 'string', 'max:191'],
@@ -286,6 +291,9 @@ class OperationReportReviewController extends Controller
             throw ValidationException::withMessages(['ads' => '至少需要保留一条广告记录。']);
         }
 
+        $validated['ads'] = AdvertisingStoreProject::validateRows(
+            $validated['ads'], (int) $report->operator_user_id, AdvertisingStoreProject::SHOPIFY, 'ads', $oldRows
+        );
         $removedScreenshotPaths = $oldRows->only($deletedIndexes->all())->pluck('screenshot')->filter()->values();
         $replacedScreenshotPaths = collect();
         $rows = collect($validated['ads'])->map(function (array $row, int $index) use ($request, $oldRows, $replacedScreenshotPaths, $accounts): array {
@@ -302,6 +310,8 @@ class OperationReportReviewController extends Controller
 
             return [
                 ...$old,
+                'assistant_domain_store_id' => $row['assistant_domain_store_id'],
+                'store_domain' => $row['store_domain'],
                 'agency_id' => $accounts[$row['account_number']]['agency_id'] ?? ($old['agency_id'] ?? null),
                 'media_id' => $accounts[$row['account_number']]['media_id'] ?? ($old['media_id'] ?? null),
                 'agency' => trim((string) $row['agency']),

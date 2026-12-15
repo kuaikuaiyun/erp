@@ -37,6 +37,42 @@
         return /^[0-9]+$/.test(digits) ? digits : '';
     }
 
+    window.advertisingStoreOptions = function (stores, selected) {
+        return '<option value="">请选择绑定店铺域名</option>' + stores.map(store => {
+            const label = store.domain + (store.shop_name ? '（' + store.shop_name + '）' : '')
+                + ' · ' + (store.project || '未设置项目');
+            const option = new Option(label, store.id, String(store.id) === String(selected || ''));
+            option.dataset.projectError = store.project_error || '';
+            return option.outerHTML;
+        }).join('');
+    };
+
+    const storeSelector = 'select[name$="[assistant_domain_store_id]"]';
+
+    function checkStore(select) {
+        if (!select) return true;
+        const option = select.options[select.selectedIndex];
+        const error = option && option.dataset.projectError || '';
+        const cell = select.closest('.js-applovin-store, td');
+        let warning = cell.querySelector('.ad-store-project-warning');
+        if (error && !warning) {
+            warning = document.createElement('div');
+            warning.className = 'ad-store-project-warning text-danger';
+            warning.setAttribute('role', 'alert');
+            warning.style.cssText = 'font-size:12px;white-space:normal;overflow-wrap:anywhere;margin-top:5px';
+            cell.appendChild(warning);
+        }
+        if (error) {
+            if (warning.textContent !== error) warning.textContent = error;
+            select.setAttribute('aria-invalid', 'true');
+        } else {
+            if (warning) warning.remove();
+            select.removeAttribute('aria-invalid');
+        }
+        select.setCustomValidity(error);
+        return !error;
+    }
+
     window.bindAdvertisingAccounts = function (body, accounts, messages, hooks) {
         if (!body) return;
         const selector = 'input[name$="[account_number]"]';
@@ -84,6 +120,7 @@
                     refresh(store);
                 }
             }
+            checkStore(store);
             const hint = saved ? messages.locked : messages.number_hint;
             [agency, media, name].forEach(field => {
                 if (field.tagName === 'SELECT') {
@@ -108,15 +145,42 @@
         function handle(event) {
             if (event.target.matches(selector)) sync(event.target);
         }
+        // Select2 triggers a jQuery change; ordinary selects dispatch a native change.
+        if (window.jQuery) {
+            window.jQuery(body).on('change', storeSelector, function () { checkStore(this); });
+        } else {
+            body.addEventListener('change', event => {
+                if (event.target.matches(storeSelector)) checkStore(event.target);
+            });
+        }
+        body.addEventListener('invalid', event => {
+            const select = event.target;
+            if (select.matches(storeSelector) && !checkStore(select)) {
+                event.preventDefault();
+                select.closest('.js-applovin-store, td').scrollIntoView({block: 'center'});
+            }
+        }, true);
+        const form = body.closest('form');
+        if (form) form.addEventListener('submit', event => {
+            const invalid = Array.from(body.querySelectorAll(storeSelector))
+                .find(select => !select.matches(':disabled') && !checkStore(select));
+            if (invalid) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                invalid.closest('.js-applovin-store, td').scrollIntoView({block: 'center'});
+            }
+        }, true);
         body.addEventListener('input', handle);
         body.addEventListener('change', handle);
         body.querySelectorAll(selector).forEach(sync);
         new MutationObserver(records => {
             for (const record of records) {
                 for (const node of record.addedNodes) {
-                    if (node.nodeType === 1) node.querySelectorAll(selector).forEach(sync);
+                    if (node.nodeType !== 1) continue;
+                    if (node.matches(storeSelector)) checkStore(node);
+                    node.querySelectorAll(selector).forEach(sync);
                 }
             }
-        }).observe(body, {childList: true});
+        }).observe(body, {childList: true, subtree: true});
     };
 })();

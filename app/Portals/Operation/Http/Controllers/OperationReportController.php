@@ -2,6 +2,7 @@
 
 namespace App\Portals\Operation\Http\Controllers;
 
+use App\Services\AdvertisingStoreProject;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantAdvertisingMedia;
@@ -542,7 +543,7 @@ class OperationReportController extends Controller
             'advertisingAgencyMedia' => AssistantAdvertisingAgency::enabledMediaNames($advertisingAssistantDepartmentIds),
             'advertisingAgencyNames' => AssistantAdvertisingAgency::enabledNames($advertisingAssistantDepartmentIds),
             'advertisingAgencyGroups' => $this->advertisingAgencyGroups($advertisingAssistantDepartmentIds),
-            'operatorStores' => AssistantDomainStore::query()->where('owner_user_id', $operatorId)->whereNotNull('domain')->where('domain', '!=', '')->orderBy('domain')->get(['id','domain','shop_name']),
+            'operatorStores' => AdvertisingStoreProject::options($operatorId, AdvertisingStoreProject::SHOPIFY),
             'advertisingTimezoneOptions' => $this->timezoneOptions(),
             'advertisingAccountDefaults' => app(AdvertisingAccountDefaultsService::class)
                 ->forDepartments($advertisingAssistantDepartmentIds),
@@ -801,16 +802,6 @@ class OperationReportController extends Controller
         $defaults = app(AdvertisingAccountDefaultsService::class);
         $accounts = $defaults->forDepartments($advertisingAssistantDepartmentIds);
         $defaults->applyToRequest($request, 'ads', $accounts, agencyAsId: true);
-        $inputAds = $request->input('ads', []);
-        foreach ($inputAds as $index => &$ad) {
-            if ($request->hasFile('ads.'.$index.'.screenshot')) {
-                $ad['existing_screenshot'] = $request->file('ads.'.$index.'.screenshot')
-                    ->store('operation-reports/ads', 'public');
-            }
-        }
-        unset($ad);
-        $request->merge(['ads' => $inputAds]);
-
         $validated = $request->validate([
             'report_date' => ['required', 'date_format:Y-m-d'],
             'report_id' => ['nullable', 'integer'],
@@ -853,8 +844,15 @@ class OperationReportController extends Controller
         }
         $existing = OperationReport::query()->whereDate('report_date', $validated['report_date'])->where('operator_user_id', $operatorId)->first();
 
+        $validated['ads'] = AdvertisingStoreProject::validateRows(
+            $validated['ads'], $operatorId, AdvertisingStoreProject::SHOPIFY, 'ads'
+        );
         $ads = [];
         foreach (($validated['ads'] ?? []) as $index => $ad) {
+            if ($request->hasFile('ads.'.$index.'.screenshot')) {
+                $ad['existing_screenshot'] = $request->file('ads.'.$index.'.screenshot')
+                    ->store('operation-reports/ads', 'public');
+            }
             if (empty($ad['existing_screenshot'])) {
                 throw ValidationException::withMessages(['ads.'.$index.'.screenshot' => '请上传第 '.($index + 1).' 条广告账户的广告消耗截图。']);
             }
@@ -869,8 +867,6 @@ class OperationReportController extends Controller
             if ($mediaSource === '') {
                 throw ValidationException::withMessages(['ads.'.$index.'.agency' => '该广告代理尚未关联广告社媒，请先到助理系统中设置。']);
             }
-            $store = AssistantDomainStore::query()->whereKey((int) ($ad['assistant_domain_store_id'] ?? 0))->where('owner_user_id', $operatorId)->first();
-            if (! $store) throw ValidationException::withMessages(['ads.'.$index.'.assistant_domain_store_id' => '每个广告账号都必须选择该运营已绑定的店铺。']);
             $ads[] = [
                 'agency_id' => (int) $ad['agency'],
                 'media_id' => (int) ($agencyMediaIds[$ad['agency']] ?? 0),
@@ -878,8 +874,8 @@ class OperationReportController extends Controller
                 'agency' => trim((string) ($agencyNames[$ad['agency']] ?? '')),
                 'account_name' => trim((string) ($ad['account_name'] ?? '')),
                 'account_number' => trim((string) ($ad['account_number'] ?? '')),
-                'assistant_domain_store_id' => $store?->getKey(),
-                'store_domain' => $store?->domain,
+                'assistant_domain_store_id' => $ad['assistant_domain_store_id'],
+                'store_domain' => $ad['store_domain'],
                 'timezone' => $ad['timezone'] ?? null,
                 'book_spend' => round($bookSpend, 4),
                 'settlement_coefficient' => round($coefficient, 4),
