@@ -26,7 +26,8 @@ Ladmin\Admin::css('/assets/erp/admin-notifications.css?v=20260929-2');
 Ladmin\Admin::css('/assets/erp/admin-navigation.css?v=20260929-1');
 Ladmin\Admin::css('/assets/erp/configuration-workspace.css?v=20260928-4');
 Ladmin\Admin::css('/assets/erp/organization-workspace.css?v=20261215-4');
-Ladmin\Admin::css('/assets/erp/portal-workspace.css?v=20261209-1');
+Ladmin\Admin::css('/assets/erp/menu-configuration.css?v=20261215-1');
+Ladmin\Admin::css('/assets/erp/portal-workspace.css?v=20261215-1');
 Ladmin\Admin::css('/assets/erp/interaction-loading-20261011-1.css?v=20261011-3');
 // Load scoped styles with the admin shell so PJAX navigation needs no head replacement.
 Ladmin\Admin::css(asset('css/erp-account-labels.css').'?v=20261116-1');
