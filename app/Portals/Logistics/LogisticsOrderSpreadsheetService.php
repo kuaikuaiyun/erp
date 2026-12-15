@@ -40,7 +40,7 @@ class LogisticsOrderSpreadsheetService
             ['本订单ID', 'shopify_order_id', self::TYPE_TEXT, 24],
             ['店铺名称', 'store_name', self::TYPE_TEXT, 18],
             ['来源Shopify域名', 'source_shop_domain', self::TYPE_TEXT, 28],
-            ['运营人员', 'operator_name', self::TYPE_TEXT, 18],
+            [__('logistics.orders.list.owner'), 'assigned_owner_name', self::TYPE_TEXT, 18],
             ['所属组', 'group_names', self::TYPE_TEXT, 22],
             ['是否加购', 'is_add_on', self::TYPE_TEXT, 14],
             ['订阅类型', 'subscription_type', self::TYPE_TEXT, 14],
@@ -270,6 +270,9 @@ class LogisticsOrderSpreadsheetService
 
         return match ($field) {
             'collection_account' => $this->collectionAccount($order),
+            'assigned_owner_name' => filled($order->assigned_owner_name)
+                ? $order->assigned_owner_name
+                : __('logistics.orders.list.owner_unassigned'),
             'tongtu_product_code', 'tongtu_sku', 'tongtu_product_name' => $this->exportTongtuItemField($order, $field),
             'actual_refund_total_usd' => round((float) $paypalRefunds->sum('refund_amount_usd') + (float) $creditCardRefunds->sum('refund_amount_usd'), 2),
             'paypal_actual_refunds' => $paypalRefunds->map(function (LogisticsPayPalRefund $refund): string {

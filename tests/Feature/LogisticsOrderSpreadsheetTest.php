@@ -74,6 +74,7 @@ class LogisticsOrderSpreadsheetTest extends TestCase
         self::assertNotContains('paypal_dispute_ids', $columns);
         Schema::create('logistics_orders', function (Blueprint $table) use ($columns): void {
             $table->increments('id');
+            $table->string('operator_name')->nullable();
             foreach (array_diff($columns, ['id']) as $column) $table->text($column)->nullable();
         });
         Schema::create('logistics_order_items', function (Blueprint $table): void {
@@ -99,10 +100,15 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             $table->unsignedBigInteger('logistics_paypal_dispute_id');
             $table->unsignedBigInteger('logistics_paypal_refund_id');
         });
-        DB::table('logistics_orders')->insert(['id' => 1, 'order_created_at' => '2026-11-02 00:00:00', 'collection_account_email' => 'only-email@example.com', 'shopify_payload' => json_encode(['customAttributes' => [['key' => 'yx_payments_alias', 'value' => '测试账号']]])]);
+        DB::table('logistics_orders')->insert([
+            'id' => 1, 'order_created_at' => '2026-11-02 00:00:00', 'collection_account_email' => 'only-email@example.com',
+            'shopify_payload' => json_encode(['customAttributes' => [['key' => 'yx_payments_alias', 'value' => '测试账号']]]),
+            'assigned_owner_name' => '订单归属人', 'operator_name' => '店铺使用人',
+        ]);
         DB::table('logistics_orders')->insert([
             'id' => 2, 'order_created_at' => '2026-11-01 00:00:00', 'shopify_payload' => '{invalid',
             'tongtu_product_code' => 'legacy-pcl', 'tongtu_sku' => 'legacy-sku', 'tongtu_product_name' => '旧配货名称',
+            'operator_name' => '只有使用人',
         ]);
         DB::table('logistics_orders')->insert([
             'id' => 3, 'order_created_at' => '2026-10-31 00:00:00', 'procurement_channel' => LogisticsOrder::PROCUREMENT_ALIEXPRESS,
@@ -141,6 +147,10 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             $book = IOFactory::load($path);
             $sheet = $book->getActiveSheet();
             $headers = $sheet->rangeToArray('A1:'.$sheet->getHighestColumn().'1')[0];
+            self::assertSame('真实归属人', (string) $sheet->getCell('G1')->getValue());
+            self::assertSame('订单归属人', (string) $sheet->getCell('G2')->getValue());
+            self::assertSame('未分配', (string) $sheet->getCell('G3')->getValue());
+            self::assertSame('所属组', (string) $sheet->getCell('H1')->getValue());
             self::assertSame(1, count(array_keys($headers, '收款账号', true)));
             $total = array_search('退款合计（USD）', $headers, true) + 1;
             $cell = $sheet->getCell([$total, 2]);
