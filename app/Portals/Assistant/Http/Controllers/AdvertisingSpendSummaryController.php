@@ -40,6 +40,10 @@ class AdvertisingSpendSummaryController extends Controller
         abort_unless($this->authorization->isAssistantDepartmentMember($context['user']), 403);
 
         $visibleDepartmentIds = $this->assistantStoreOwners->visibleAdvertisingDepartmentIds($context['user']);
+        // 兼容之前收藏的单地区查询链接。
+        if (is_string($request->input('region'))) {
+            $request->merge(['region' => $request->filled('region') ? [$request->input('region')] : []]);
+        }
         $validated = $request->validate([
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
@@ -52,7 +56,8 @@ class AdvertisingSpendSummaryController extends Controller
             'account_number' => ['nullable', 'string', 'max:191'],
             'exact_account' => ['nullable', 'boolean'],
             'project' => ['nullable', Rule::in(['shopify', ...array_keys(OperationProjectCatalog::all())])],
-            'region' => ['nullable', Rule::in(AssistantDomainStore::REGION_CODES)],
+            'region' => ['nullable', 'array', 'max:'.count(AssistantDomainStore::REGION_CODES)],
+            'region.*' => ['required', 'string', 'distinct', Rule::in(AssistantDomainStore::REGION_CODES)],
             'per_page' => ['nullable', 'integer', 'in:20,50,100'],
         ]);
         $now = Carbon::now(OperationReportMetricsService::REPORT_TIMEZONE);
@@ -182,7 +187,7 @@ class AdvertisingSpendSummaryController extends Controller
             'account_number' => trim((string) ($validated['account_number'] ?? '')),
             'exact_account' => $request->boolean('exact_account'),
             'project' => $selectedProject,
-            'region' => (string) ($validated['region'] ?? ''),
+            'region' => $validated['region'] ?? [],
         ];
         $number = $filters['account_number'];
         $googleId = preg_match('/^(?:[0-9]{10}|[0-9]{3}-[0-9]{3}-[0-9]{4})$/D', $number)
@@ -202,7 +207,7 @@ class AdvertisingSpendSummaryController extends Controller
                         || str_replace('-', '', $stored) !== $googleId) return false;
                 }
             }
-            if ($filters['region'] !== '' && $row['region'] !== $filters['region']) return false;
+            if ($filters['region'] && !in_array($row['region'], $filters['region'], true)) return false;
 
             return true;
         })->values();
@@ -246,7 +251,7 @@ class AdvertisingSpendSummaryController extends Controller
         $columns = collect([
             ['项目类型', 20], ['日期', 14], ['运营名称', 18], ['广告代理', 20], ['广告社媒', 16],
             ['账户名称', 24], ['账户编号', 24], ['时区', 14], ['账面广告费($)', 18], ['结算系数', 14],
-            ['手续费($)', 16], ['实际广告费($)', 18],
+            ['手续费($)', 16], ['实际广告费($)', 18], ['地区', 16],
         ])->map(static fn (array $column): array => ['label' => $column[0], 'width' => $column[1]])->all();
 
         return $this->xlsxWriter->response(
@@ -254,6 +259,7 @@ class AdvertisingSpendSummaryController extends Controller
             '广告费汇总',
             $columns,
             static function () use ($rows): iterable {
+                $regionLabels = AssistantDomainStore::regionLabels();
                 foreach ($rows as $row) {
                     yield [
                         'kind' => 'report',
@@ -271,6 +277,7 @@ class AdvertisingSpendSummaryController extends Controller
                             ['value' => (float) $row['settlement_coefficient'], 'type' => 'decimal', 'align' => 'right'],
                             ['value' => (float) $row['handling_fee'], 'type' => 'money', 'align' => 'right'],
                             ['value' => (float) $row['actual_spend'], 'type' => 'money', 'align' => 'right'],
+                            ['value' => $regionLabels[$row['region']] ?? '—', 'type' => 'string'],
                         ],
                     ];
                 }

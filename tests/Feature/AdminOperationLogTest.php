@@ -50,6 +50,33 @@ class AdminOperationLogTest extends TestCase
         $this->assertSame($timestamps, $logs->orderBy('id')->pluck('created_at')->all());
     }
 
+    public function test_status_filter_combines_with_source_and_handles_old_logs(): void
+    {
+        $logs = DB::connection('sqlite')->table('admin_operation_log');
+        foreach (['正常响应 · 200', '处理失败 · 200', '请求失败 · 404', '校验未通过', '{}', 'invalid'] as $id => $result) {
+            $logs->insert(['user_id' => 7, 'method' => 'GET', 'path' => 'admin/sample-'.$id,
+                'input' => $id < 4 ? json_encode(['_audit' => 1, 'fields' => [], 'result' => $result]) : $result]);
+        }
+        $logs->insert(['user_id' => 7, 'method' => 'GET', 'path' => '@portal/1/other-system',
+            'input' => json_encode(['_audit' => 1, 'fields' => [], 'result' => '请求失败 · 404'])]);
+        request()->query->set('source_system', 'admin');
+        foreach (['failed' => [1, 2, 3], '请求失败' => [2], '正常响应' => [0], '历史未记录' => [4], '旧记录无法解析' => [5]] as $status => $expected) {
+            request()->query->set('operation_status', $status);
+            $controller = new class extends OperationLogController {
+                public function renderList(): string
+                {
+                    return $this->grid()->render();
+                }
+            };
+            $html = $controller->renderList();
+            $this->assertStringContainsString('操作状态', $html);
+            $this->assertStringNotContainsString('other-system', $html);
+            foreach (range(0, 5) as $id) {
+                $this->assertSame(in_array($id, $expected, true), str_contains($html, 'admin/sample-'.$id), $status.' #'.$id);
+            }
+        }
+    }
+
     public function test_legacy_filters_are_readable_and_escaped(): void
     {
         $data = AdminOperation::read(json_encode(['organization-accounts_name' => '李<清>', 'password' => 'secret']));

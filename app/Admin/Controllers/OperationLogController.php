@@ -70,6 +70,25 @@ class OperationLogController extends LogController
                     $query->where('path', 'like', '@portal/'.(int) $this->input.'/%');
                 }
             }, '来源系统', 'source_system')->select($systems);
+            $failures = ['请求失败', '处理失败', '返回错误', '校验未通过', '请求异常', '未进入门户'];
+            $statuses = ['正常响应', '处理成功', ...$failures, '重定向', '已请求导出', '历史未记录', '旧记录无法解析'];
+            $options = ['failed' => '全部失败与异常'] + array_combine($statuses, $statuses);
+            $filter->where(function ($query) use ($failures, $options) {
+                if (!isset($options[$this->input])) {
+                    return;
+                }
+                // 旧日志可能不是有效 JSON。按实际处理结果筛选，HTTP 200 也可能是处理失败。
+                $result = "json_extract(input, '$.result')";
+                $label = $query->getConnection()->getDriverName() === 'sqlite'
+                    ? "substr($result, 1, instr($result || ' · ', ' · ') - 1)"
+                    : "substring_index(json_unquote($result), ' · ', 1)";
+                $status = "case when json_valid(input) then
+                    case when json_extract(input, '$._audit') = 1 and json_extract(input, '$.fields') is not null
+                        then coalesce($label, '历史未记录') else '历史未记录' end
+                    else '旧记录无法解析' end";
+                $selected = $this->input === 'failed' ? $failures : [$this->input];
+                $query->whereIn($query->getConnection()->raw($status), $selected);
+            }, '操作状态', 'operation_status')->select($options);
             $filter->equal('method', '请求方式')->select(array_combine(OperationLog::$methods, OperationLog::$methods));
             $filter->like('path', '请求路径');
             $filter->equal('ip', '来源 IP');
