@@ -19,7 +19,8 @@
 <section class="content-header"><h1>广告费汇总 <small>统计所有的广告费汇总</small></h1></section>
 <section class="content assistant-review-template">
     <div class="box ad-summary-filter assistant-review-filter-card"><div class="box-body">
-        <form method="get" action="{{ route('assistant.advertising-spend-summary.index') }}" class="ad-summary-toolbar review-filter" id="ad-summary-filter">
+        {{-- 导出依赖提交按钮的 export=1，禁用按钮会使浏览器漏传该参数。 --}}
+        <form method="get" action="{{ route('assistant.advertising-spend-summary.index') }}" class="ad-summary-toolbar review-filter" id="ad-summary-filter" data-loading="off">
             <div class="form-group"><label>开始日期</label><input class="form-control" type="date" name="date_from" value="{{ $dateFrom }}" required></div>
             <div class="form-group"><label>结束日期</label><input class="form-control" type="date" name="date_to" value="{{ $dateTo }}" required></div>
             <div class="form-group"><label>项目类型</label><select class="form-control" name="project"><option value="">全部项目</option>@foreach($projectOptions as $projectCode => $projectLabel)<option value="{{ $projectCode }}" @selected($filters['project'] === $projectCode)>{{ $projectLabel }}</option>@endforeach</select></div>
