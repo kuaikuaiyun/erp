@@ -33,14 +33,17 @@
 #operation-report-form .box-body { padding: 15px 18px }
 #operation-report-form .btn { border-radius: 6px }
 #operation-report-form fieldset { min-width: 0 }
+.sr-entry-wrap { overflow-x: auto; padding-bottom: 4px }
 .sr-entry-wrap .ad-table, .sr-entry-wrap #ad-rows { display: block; min-width: 0; margin: 0 !important; width: 100% }
+.sr-entry-wrap .ad-table { min-width: 1440px }
 .sr-entry-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .sr-entry-wrap [data-ad-row] {
     display: grid;
-    grid-template-columns: 1.22fr 1fr 1fr 1.25fr 1.3fr 1fr;
-    gap: 14px 16px;
+    grid-template-columns: minmax(160px,1.4fr) 1fr 1fr 1.3fr 1.55fr minmax(116px,1fr)
+        minmax(126px,1fr) 86px minmax(max-content,.65fr) minmax(max-content,.85fr) 136px;
+    gap: 10px;
     align-items: end;
-    padding: 14px 16px;
+    padding: 12px;
     background: #f7fafd;
     border: 1px solid #dce8f1;
     border-radius: 10px;
@@ -59,10 +62,12 @@
 .sr-entry-wrap td::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 500; color: #446179; margin-bottom: 6px; line-height: 18px }
 .sr-entry-wrap td:nth-child(3) { order: -1 }
 .sr-entry-wrap td:nth-child(7)::before { font-size: 11.5px }
-.sr-entry-wrap td:last-child { position: absolute; right: 10px; top: 8px }
-.sr-entry-wrap [data-ad-row]:not(:only-child) { padding-right: 52px }
+.sr-entry-wrap td:last-child { position: absolute; right: 10px; bottom: 19px }
+.sr-entry-wrap [data-ad-row]:not(:only-child) { padding-right: 44px }
 .sr-entry-wrap td:last-child::before { display: none }
-.sr-entry-wrap .ad-table .form-control, .sr-entry-wrap .ad-store-binding .select2-container { width: 100%; min-width: 0; font-size: 13px }
+.sr-entry-wrap .ad-table .form-control, .sr-entry-wrap .ad-table .ad-store-binding .select2-container { width: 100%; min-width: 0; font-size: 13px }
+.sr-entry-wrap .ad-table .form-control { padding-inline: 6px }
+.sr-entry-wrap td::before, .sr-entry-wrap .ad-image-cell, .sr-entry-wrap td.money { white-space: nowrap }
 .sr-entry-wrap .ad-table .form-control:is(:disabled,[readonly]), .sr-entry-wrap .ad-table .select2-container--disabled .select2-selection--single { background: #ebf1f6; color: #476176 }
 .sr-entry-wrap .ad-table .ad-account-number { border-color: #91bedc; background: #fff }
 .sr-entry-wrap td.money { color: #274b66; font-size: 15px; font-weight: 600; line-height: 36px }
@@ -102,7 +107,6 @@
 .sr-empty { padding: 42px 12px; color: var(--sr-muted); text-align: center }
 .sr-empty i { display: block; color: #8eaac0; font-size: 32px; margin-bottom: 8px }
 @container shopify-report (max-width: 1120px) {
-    .sr-entry-wrap [data-ad-row] { grid-template-columns: repeat(3,minmax(0,1fr)) }
     .sr-grid { grid-template-columns: 1.3fr .9fr 1.4fr 1fr 1fr 138px; gap: 10px }
     .sr-line { grid-template-columns: repeat(3,minmax(0,1fr)) }
 }
@@ -116,7 +120,6 @@
     .sr-links { grid-column: 1/-1; border-top: 1px dashed var(--sr-line); padding-top: 6px }
     .sr-form-header .ad-import-tools { margin: 0 }
     .sr-record { border-top: 1px solid var(--sr-line) }
-    .sr-entry-wrap [data-ad-row] { grid-template-columns: repeat(2,minmax(0,1fr)) }
 }
 @container shopify-report (max-width: 540px) {
     .sr-heading h1 { font-size: 19px }
@@ -129,10 +132,7 @@
     .sr-heading .sr-icon { display: none }
     .sr-line { grid-template-columns: repeat(2,minmax(0,1fr)) }
     .sr-line .sr-money { text-align: left }
-    .sr-entry-wrap [data-ad-row] { gap: 10px; padding: 12px 10px }
-    .sr-entry-wrap [data-ad-row]:not(:only-child) { padding: 35px 10px 12px }
     #operation-report-form .box-body, #operation-report-form .sr-form-header, .sr-bar, .sr-record { padding: 12px }
-    .sr-entry-wrap .ad-image-cell { grid-column: 1/-1 }
     .sr-entry-wrap .ad-table .form-control { padding-inline: 5px; font-size: 12px }
     .sr-status .op-status { padding: 4px 7px }
     .sr-grid { grid-template-columns: 1.25fr .85fr 1fr }

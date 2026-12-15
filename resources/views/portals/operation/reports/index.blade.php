@@ -24,7 +24,7 @@
 
 
 </style>
-<link rel="stylesheet" href="{{ asset('css/shopify-advertising-reports.css') }}?v=20261214">
+<link rel="stylesheet" href="{{ asset('css/shopify-advertising-reports.css') }}?v=20261215-1">
 @endpush
 
 @section('content')
