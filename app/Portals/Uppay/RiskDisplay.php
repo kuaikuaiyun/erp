@@ -201,6 +201,9 @@ final class RiskDisplay
             $rows = $rows->sort(fn ($a, $b) => $direction * ($field === 'orders' ? $a->orders <=> $b->orders : bccomp($a->ratio, $b->ratio, 18)));
         }
 
+        if (isset($filters['export'])) {
+            return [self::batch($snapshot, $check), $rows, $facets, $references, $accountOptions, $facetLinks, $checkSummary];
+        }
         $perPage = (int) ($filters['per_page'] ?? 20);
         $page = min((int) ($filters['page'] ?? 1), max(1, (int) ceil($rows->count() / $perPage)));
         $alerts = (new LengthAwarePaginator($rows->values()->forPage($page, $perPage), $rows->count(), $perPage, $page,

@@ -155,6 +155,7 @@ class UppayRiskExchangeTest extends TestCase
         $this->get($riskUrl)->assertOk()
             ->assertViewHas('batch', fn ($batch): bool => $batch === null)
             ->assertSee(__('portal.uppay.no_data_scope'))->assertDontSee('shared.example');
+        $this->get($riskUrl.'?export=xlsx')->assertForbidden();
         $this->get($permissions)->assertViewHas('noticeType', 'restricted');
         $portal->memberGrants()->delete();
 
@@ -242,6 +243,18 @@ class UppayRiskExchangeTest extends TestCase
             ->assertSee('data-risk-source-id="11" data-risk-page-number="2"', false)
             ->assertDontSee('type="hidden" name="page"', false)
             ->assertSeeText('显示 11–20 条，共 23 条');
+        $download = $this->get($riskPage.'&per_page=10&page=2&check_sort=orders&check_sort_direction=asc&export=xlsx')
+            ->assertOk()->assertDownload();
+        $file = tempnam(sys_get_temp_dir(), 'risk');
+        try {
+            file_put_contents($file, $download->streamedContent());
+            $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file)->getActiveSheet();
+            $this->assertSame(24, $sheet->getHighestDataRow());
+            $this->assertSame(101, $sheet->getCell('O2')->getValue());
+            $this->assertSame(123, $sheet->getCell('O24')->getValue());
+        } finally {
+            unlink($file);
+        }
         $this->get($riskPage.'&per_page=10&page=4', $refreshHeaders)->assertOk()
             ->assertSee('data-risk-page-number="3"', false)->assertSeeText('显示 21–23 条，共 23 条');
         $this->get($riskPage.'&per_page=10&page=2&check_sort=orders&check_sort_direction=asc', $refreshHeaders)
@@ -294,6 +307,17 @@ class UppayRiskExchangeTest extends TestCase
             ->assertViewHas('alerts', fn ($alerts) => $alerts->pluck('domain')->all() === ['shared.example'])
             ->assertSeeText('检查 #4000')->assertSeeText('示例通道账户')->assertSeeText('2026-11-22 至 2026-12-01')
             ->assertSee('<dt>最新账单交易日</dt><dd>2026-12-02</dd>', false);
+        $accountExport = $this->get($riskPage.'&account=account-example&export=xlsx')->assertOk()->assertDownload();
+        $file = tempnam(sys_get_temp_dir(), 'risk');
+        try {
+            file_put_contents($file, $accountExport->streamedContent());
+            $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file)->getActiveSheet();
+            $this->assertSame(2, $sheet->getHighestDataRow());
+            $this->assertSame('示例通道账户', $sheet->getCell('A2')->getValue());
+            $this->assertSame('shared.example', $sheet->getCell('E2')->getValue());
+        } finally {
+            unlink($file);
+        }
         $this->get($riskPage.'&account=pending-account', $refreshHeaders)->assertOk()
             ->assertSeeText('尚未收到检查结果。')->assertDontSeeText('检查 #3268');
         $this->get($riskPage.'&status=yellow', $refreshHeaders)->assertOk()
