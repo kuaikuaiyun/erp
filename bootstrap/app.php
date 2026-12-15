@@ -20,7 +20,10 @@ $app = Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(
             prepend: [\App\Http\Middleware\UseEnterpriseSessionDomain::class],
-            append: [\App\Http\Middleware\EnforceDingTalkSession::class],
+            append: [
+                \App\Http\Middleware\EnforceDingTalkSession::class,
+                \App\Http\Middleware\RecordPortalOperation::class,
+            ],
         );
         $middleware->validateCsrfTokens(except: [
             'shopify/webhooks/orders',

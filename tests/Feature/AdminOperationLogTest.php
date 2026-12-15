@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Admin\Controllers\OperationLogController;
+use App\Http\Middleware\EnforceDingTalkSession;
+use App\Http\Middleware\RecordPortalOperation;
 use App\Models\AdminUser;
 use App\Support\AdminOperation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Ladmin\Auth\Database\OperationLog;
 use Ladmin\Facades\Admin;
 use Ladmin\Middleware\LogOperation;
@@ -104,6 +107,65 @@ class AdminOperationLogTest extends TestCase
         $this->assertSame('处理失败 · 200', AdminOperation::read(OperationLog::sole()->input)['result']);
         config(['admin.operation_log.except' => ['admin/auth/logs*']]);
         $middleware->handle(Request::create('/admin/auth/logs'), fn () => response('ok'));
+        $this->assertSame(1, OperationLog::count());
+    }
+
+    public function test_web_portals_log_source_menu_decision_and_safe_record_ids(): void
+    {
+        config(['portals.main_domain' => 'www.erp.test', 'portals.root_domain' => 'erp.test']);
+        $db = DB::connection('sqlite');
+        $db->statement('create table portals (id integer primary key, code text, name text)');
+        $db->statement('create table portal_menus (id integer primary key, portal_id integer, title text, path text, sort integer, is_enabled integer)');
+        $db->statement("insert into portals values (1,'assistant','助理系统'), (2,'ops','运营系统')");
+        $db->statement("insert into portal_menus values (3,1,'广告费审核','/audit-reviews',1,1)");
+        $this->withoutMiddleware(EnforceDingTalkSession::class);
+        Route::middleware('web')->post('/audit-reviews/{report}/review', fn () => response()->json(['success' => true]))->name('audit.review');
+        Route::middleware('web')->get('/audit-reviews/pending-count', fn () => response('1'));
+        Route::middleware('web')->get('/audit-skus/{linkSku}/product-image', fn () => response('', 404))
+            ->name('product-requests.link-skus.product-image');
+        Route::middleware('web')->get('/audit-export/{token}', fn () => response('ok'))->name('audit.export');
+
+        $this->postJson('http://assistant.erp.test/audit-reviews/1642/review', [
+            'decision' => 'approved', 'review_reason' => 'SECRET', 'password' => 'SECRET',
+        ])->assertOk();
+        $this->get('http://assistant.erp.test/audit-reviews/pending-count')->assertOk();
+        $this->get('http://ops.erp.test/audit-skus/1547/product-image')->assertNotFound();
+        $log = OperationLog::sole();
+        $this->assertSame('@portal/1/audit-reviews/1642/review', $log->path);
+        $this->assertStringNotContainsString('SECRET', $log->input);
+        $data = AdminOperation::read($log->input);
+        $this->assertSame('助理系统', $data['system']);
+        $this->assertSame('广告费审核 · 提交审核结果', $data['operation']);
+        $this->assertSame('通过', $data['fields']['审核选择']);
+        $this->get('http://ops.erp.test/audit-export/SECRET?signature=SECRET')->assertOk();
+        $export = OperationLog::latest('id')->first();
+        $this->assertStringNotContainsString('SECRET', $export->path.$export->input);
+        $this->assertSame('运营系统', AdminOperation::read($export->input)['system']);
+
+        $controller = new class extends OperationLogController {
+            public function renderList(): string
+            {
+                return $this->grid()->render();
+            }
+        };
+        request()->query->set('source_system', '1');
+        $html = $controller->renderList();
+        $this->assertStringContainsString('广告费审核 · 提交审核结果', $html);
+        $this->assertStringNotContainsString('audit.export · 导出', $html);
+
+        Route::middleware('web')->get('/audit-skus/{linkSku}', fn () => response('', 404))->name('audit.show');
+        $this->get('http://ops.erp.test/audit-skus/1547')->assertNotFound();
+        $failure = OperationLog::where('path', '@portal/2/audit-skus/1547')->sole();
+        $this->assertSame('请求失败 · 404', AdminOperation::read($failure->input)['result']);
+    }
+
+    public function test_web_logger_skips_the_existing_admin_middleware_group(): void
+    {
+        $request = Request::create('/admin/organization/departments');
+        $request->setRouteResolver(fn () => app('router')->getRoutes()->match($request));
+        app(RecordPortalOperation::class)->handle($request, fn ($request) =>
+            app(LogOperation::class)->handle($request, fn () => response('ok'))
+        );
         $this->assertSame(1, OperationLog::count());
     }
 }

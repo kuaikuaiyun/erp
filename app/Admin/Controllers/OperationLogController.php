@@ -2,6 +2,7 @@
 
 namespace App\Admin\Controllers;
 
+use App\Models\Portal;
 use App\Support\AdminOperation;
 use Ladmin\Auth\Database\OperationLog;
 use Ladmin\Controllers\LogController;
@@ -19,12 +20,18 @@ class OperationLogController extends LogController
             $data = AdminOperation::read($this->input);
             return e($data['actor'] ?? ($this->user?->name ?: '用户 #'.$this->user_id));
         });
+        $grid->column('source_system', '来源系统')->display(function () {
+            return str_starts_with($this->path, '@portal/')
+                ? e(AdminOperation::read($this->input)['system'] ?? '业务门户')
+                : '总后台';
+        });
         $grid->column('path', '操作内容')->display(function () {
             $data = AdminOperation::read($this->input);
-            $title = AdminOperation::describe($this->method, $this->path, $data['fields']);
+            $title = $data['operation'] ?? AdminOperation::describe($this->method, $this->path, $data['fields']);
+            $path = preg_replace('~^@portal/\d+/~', '/', $this->path);
             return '<strong style="color:#215e86">'.e($title).'</strong>'
                 .(filled($data['target'] ?? null) ? ' · '.e($data['target']) : '')
-                .'<br><small class="text-muted" style="overflow-wrap:anywhere">'.e($this->path).'</small>';
+                .'<br><small class="text-muted" style="overflow-wrap:anywhere">'.e($path).'</small>';
         });
         $grid->column('input', '操作明细')->display(function () {
             return view('admin.operation-log.details', AdminOperation::read($this->input))->render();
@@ -51,13 +58,25 @@ class OperationLogController extends LogController
         $grid->filter(function (Grid\Filter $filter) {
             $users = config('admin.database.users_model');
             $filter->equal('user_id', '操作人')->select($users::pluck('name', 'id'));
+            $systems = ['admin' => '总后台'];
+            $portal = new Portal();
+            if ($portal->getConnection()->getSchemaBuilder()->hasTable($portal->getTable())) {
+                $systems += Portal::query()->orderBy('name')->pluck('name', 'id')->all();
+            }
+            $filter->where(function ($query) {
+                if ($this->input === 'admin') {
+                    $query->where('path', 'not like', '@portal/%');
+                } else {
+                    $query->where('path', 'like', '@portal/'.(int) $this->input.'/%');
+                }
+            }, '来源系统', 'source_system')->select($systems);
             $filter->equal('method', '请求方式')->select(array_combine(OperationLog::$methods, OperationLog::$methods));
             $filter->like('path', '请求路径');
             $filter->equal('ip', '来源 IP');
         });
 
         $exporter = new CsvExporter();
-        foreach (['user_id','path','input','response_info','method','ip'] as $column) {
+        foreach (['user_id','source_system','path','input','response_info','method','ip'] as $column) {
             $exporter->column($column, function ($html) {
                 $text = trim(html_entity_decode(strip_tags(str_replace(['<br>', '</div>', '</summary>'], ' ', $html)), ENT_QUOTES, 'UTF-8'));
                 return preg_match('/^[=+@-]/', $text) ? "'".$text : $text;

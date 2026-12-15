@@ -89,7 +89,7 @@ class RecordAdminOperation extends LogOperation
         }
     }
 
-    private function result(?Response $response, ?Throwable $failure): string
+    protected function result(?Response $response, ?Throwable $failure): string
     {
         if ($failure instanceof ValidationException || ($response && $response->getStatusCode() === 422)) {
             return '校验未通过';

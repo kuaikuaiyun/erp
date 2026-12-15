@@ -135,7 +135,7 @@ final class AdminOperation
         if (($data['_audit'] ?? null) === 1 && is_string($data['result'] ?? null) && is_array($data['fields'] ?? null)) {
             $data['fields'] = array_filter($data['fields'], 'is_scalar');
             $data['changes'] = array_filter((array) ($data['changes'] ?? []), 'is_scalar');
-            return array_intersect_key(array_filter($data, 'is_scalar'), array_flip(['actor', 'target', 'ms', 'result']))
+            return array_intersect_key(array_filter($data, 'is_scalar'), array_flip(['actor', 'target', 'ms', 'result', 'system', 'operation']))
                 + ['fields' => $data['fields'], 'changes' => $data['changes']];
         }
 
