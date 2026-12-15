@@ -76,6 +76,13 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             $table->increments('id');
             foreach (array_diff($columns, ['id']) as $column) $table->text($column)->nullable();
         });
+        Schema::create('logistics_order_items', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('logistics_order_id');
+            $table->string('tongtu_product_code')->nullable();
+            $table->string('tongtu_sku')->nullable();
+            $table->string('tongtu_product_name')->nullable();
+        });
         foreach (['logistics_paypal_refunds', 'logistics_credit_card_refunds'] as $tableName) {
             Schema::create($tableName, function (Blueprint $table): void {
                 $table->increments('id'); $table->unsignedInteger('logistics_order_id');
@@ -93,7 +100,19 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             $table->unsignedBigInteger('logistics_paypal_refund_id');
         });
         DB::table('logistics_orders')->insert(['id' => 1, 'order_created_at' => '2026-11-02 00:00:00', 'collection_account_email' => 'only-email@example.com', 'shopify_payload' => json_encode(['customAttributes' => [['key' => 'yx_payments_alias', 'value' => '测试账号']]])]);
-        DB::table('logistics_orders')->insert(['id' => 2, 'order_created_at' => '2026-11-01 00:00:00', 'shopify_payload' => '{invalid']);
+        DB::table('logistics_orders')->insert([
+            'id' => 2, 'order_created_at' => '2026-11-01 00:00:00', 'shopify_payload' => '{invalid',
+            'tongtu_product_code' => 'legacy-pcl', 'tongtu_sku' => 'legacy-sku', 'tongtu_product_name' => '旧配货名称',
+        ]);
+        DB::table('logistics_orders')->insert([
+            'id' => 3, 'order_created_at' => '2026-10-31 00:00:00', 'procurement_channel' => LogisticsOrder::PROCUREMENT_ALIEXPRESS,
+        ]);
+        DB::table('logistics_order_items')->insert([
+            ['id' => 10, 'logistics_order_id' => 1, 'tongtu_product_code' => 'zz-qiesidao-0929', 'tongtu_sku' => 'sku-1', 'tongtu_product_name' => '配货一'],
+            ['id' => 30, 'logistics_order_id' => 1, 'tongtu_product_code' => 'pcl-3', 'tongtu_sku' => 'sku-3', 'tongtu_product_name' => null],
+            ['id' => 20, 'logistics_order_id' => 1, 'tongtu_product_code' => null, 'tongtu_sku' => 'sku-2', 'tongtu_product_name' => '配货二'],
+            ['id' => 40, 'logistics_order_id' => 3, 'tongtu_product_code' => 'stale-pcl', 'tongtu_sku' => 'stale-sku', 'tongtu_product_name' => '旧映射'],
+        ]);
         $originalNote = 'Please refer Dispute ID PP-R-JAB-651907449. Thank you.';
         DB::table('logistics_paypal_refunds')->insert([
             ['id' => 1, 'logistics_order_id' => 1, 'refund_amount_usd' => 5.1, 'manual_reason' => '取消复购订单', 'refund_reason' => 'Dispute ID PP-R-IGNORE-001', 'event_code' => null, 'refunded_at' => '2026-11-04 00:00:00'],
@@ -146,6 +165,18 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             }
             $paypalDetails = (string) $sheet->getCell([array_search('PayPal实际退款（逐笔）', $headers, true) + 1, 2])->getValue();
             self::assertStringContainsString($originalNote, $paypalDetails);
+            $productColumns = [
+                __('logistics.product_statistics.headers.product_code') => ["zz-qiesidao-0929\n—\npcl-3", 'legacy-pcl'],
+                __('logistics.product_statistics.headers.tongtu_sku') => ["sku-1\nsku-2\nsku-3", 'legacy-sku'],
+                '通途配货名称' => ["配货一\n配货二\n—", '旧配货名称'],
+            ];
+            foreach ($productColumns as $label => [$details, $legacy]) {
+                $index = array_search($label, $headers, true);
+                self::assertNotFalse($index);
+                self::assertSame($details, (string) $sheet->getCell([$index + 1, 2])->getValue());
+                self::assertSame($legacy, (string) $sheet->getCell([$index + 1, 3])->getValue());
+                self::assertSame('不适用', (string) $sheet->getCell([$index + 1, 4])->getValue());
+            }
             $book->disconnectWorksheets();
         } finally { @unlink($path); }
     }

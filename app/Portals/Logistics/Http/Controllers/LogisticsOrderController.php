@@ -564,6 +564,9 @@ class LogisticsOrderController extends Controller
         $orders = $query
             ->select($this->spreadsheets->requiredOrderColumns())
             ->with([
+                'items' => fn ($items) => $items->orderBy('id')->select([
+                    'id', 'logistics_order_id', 'tongtu_product_code', 'tongtu_sku', 'tongtu_product_name',
+                ]),
                 'paypalRefunds' => fn ($refunds) => $refunds->orderByDesc('refunded_at')->orderByDesc('id'),
                 'paypalRefunds.disputeLinks:id,logistics_paypal_refund_id,logistics_paypal_dispute_id',
                 'paypalRefunds.disputeLinks.dispute:id,dispute_id',

@@ -82,7 +82,7 @@ class LogisticsOrderSpreadsheetService
     public function requiredOrderColumns(): array
     {
         return array_values(array_unique(array_merge(
-            ['id', 'shopify_payload'],
+            ['id', 'shopify_payload', 'procurement_channel'],
             array_filter(
                 array_column(self::columns(), 1),
                 static fn (string $field): bool => !in_array($field, [
@@ -270,6 +270,7 @@ class LogisticsOrderSpreadsheetService
 
         return match ($field) {
             'collection_account' => $this->collectionAccount($order),
+            'tongtu_product_code', 'tongtu_sku', 'tongtu_product_name' => $this->exportTongtuItemField($order, $field),
             'actual_refund_total_usd' => round((float) $paypalRefunds->sum('refund_amount_usd') + (float) $creditCardRefunds->sum('refund_amount_usd'), 2),
             'paypal_actual_refunds' => $paypalRefunds->map(function (LogisticsPayPalRefund $refund): string {
                 return implode(' | ', array_filter([
@@ -295,6 +296,24 @@ class LogisticsOrderSpreadsheetService
             'paypal_dispute_ids' => $paypalRefunds->flatMap($this->paypalDisputeIds(...))->unique()->implode("\n"),
             default => $order->getAttribute($field),
         };
+    }
+
+    private function exportTongtuItemField(LogisticsOrder $order, string $field): ?string
+    {
+        if (!$order->relationLoaded('items') || $order->items->isEmpty()) {
+            return $order->getAttribute($field);
+        }
+
+        $placeholder = __('logistics.common.not_available');
+        if ($order->usesAliExpressProcurement()) {
+            $placeholder = __('logistics.orders.procurement_channels.not_applicable');
+            return implode("\n", array_fill(0, $order->items->count(), $placeholder));
+        }
+
+        return $order->items
+            ->pluck($field)
+            ->map(static fn ($value): string => filled($value) ? (string) $value : $placeholder)
+            ->implode("\n");
     }
 
     private function paypalRefundReason(LogisticsPayPalRefund $refund): string
