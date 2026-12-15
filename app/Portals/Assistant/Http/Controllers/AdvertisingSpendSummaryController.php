@@ -249,9 +249,9 @@ class AdvertisingSpendSummaryController extends Controller
     private function exportResponse($rows, string $dateFrom, string $dateTo): Response
     {
         $columns = collect([
-            ['项目类型', 20], ['日期', 14], ['运营名称', 18], ['广告代理', 20], ['广告社媒', 16],
+            ['项目类型', 20], ['日期', 14], ['地区', 16], ['运营名称', 18], ['广告代理', 20], ['广告社媒', 16],
             ['账户名称', 24], ['账户编号', 24], ['时区', 14], ['账面广告费($)', 18], ['结算系数', 14],
-            ['手续费($)', 16], ['实际广告费($)', 18], ['地区', 16],
+            ['手续费($)', 16], ['实际广告费($)', 18],
         ])->map(static fn (array $column): array => ['label' => $column[0], 'width' => $column[1]])->all();
 
         return $this->xlsxWriter->response(
@@ -267,6 +267,7 @@ class AdvertisingSpendSummaryController extends Controller
                         'cells' => [
                             ['value' => $row['project_label'], 'type' => 'string'],
                             ['value' => $row['date'], 'type' => 'string', 'align' => 'center'],
+                            ['value' => $regionLabels[$row['region']] ?? '—', 'type' => 'string'],
                             ['value' => $row['operator_name'], 'type' => 'string'],
                             ['value' => $row['agency'], 'type' => 'string'],
                             ['value' => $row['media'], 'type' => 'string'],
@@ -277,7 +278,6 @@ class AdvertisingSpendSummaryController extends Controller
                             ['value' => (float) $row['settlement_coefficient'], 'type' => 'decimal', 'align' => 'right'],
                             ['value' => (float) $row['handling_fee'], 'type' => 'money', 'align' => 'right'],
                             ['value' => (float) $row['actual_spend'], 'type' => 'money', 'align' => 'right'],
-                            ['value' => $regionLabels[$row['region']] ?? '—', 'type' => 'string'],
                         ],
                     ];
                 }
