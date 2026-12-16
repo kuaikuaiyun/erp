@@ -116,6 +116,16 @@
                         <button type="button" class="flt-btn" data-apply>{{ $t('apply_price') }}</button>
                     </div>
                 </div>
+                <div class="ae-price-settings">
+                    <label>{{ $t('pricing.share') }}
+                        <input type="number" data-cost-share min="0.01" max="100" step="0.01" required value="{{ $pricing['costShare'] }}"> %
+                    </label>
+                    <label>{{ $t('pricing.discount') }}
+                        <input type="number" data-discount min="0" max="99.99" step="0.01" required value="{{ $pricing['discount'] }}"> %
+                    </label>
+                    <small>{{ $t('pricing.hint') }}</small>
+                    <small class="ae-warning" data-rate-error hidden>{{ $t('pricing.invalid') }}</small>
+                </div>
                 <details class="ae-formula" open>
                     <summary>
                         <strong>{{ $t('formula.title') }}</strong>
@@ -136,7 +146,7 @@
                             $unit = $cost['currency'];
                             $blank = $t('not_quoted');
                         @endphp
-                        <div data-calc="{{ $row['id'] }}" @if (!$loop->first) hidden @endif>
+                        <div data-calc="{{ $row['id'] }}" data-total="{{ $cost['total'] }}" data-unit="{{ $unit }}" @if (!$loop->first) hidden @endif>
                             <div class="ae-cost-wrap">
                                 <table class="ae-table ae-ledger" aria-label="{{ $row['sku'] }}">
                                     <thead><tr>
@@ -181,19 +191,26 @@
                                             <td>{{ $cost['original'] ?? '—' }} + {{ $cost['shipping'] ?? '—' }} + {{ $cost['tax'] ?? '—' }} = {{ $cost['total'] ?? $blank }}</td>
                                             <td>{{ $cost['total'] ?? $blank }}</td>
                                         </tr>
+                                        <tr>
+                                            <td>{{ $t('pricing.subscription') }}</td>
+                                            <td>{{ $cost['total'] ?? '—' }} ÷ <span data-share-label>{{ $pricing['costShare'] }}</span>%</td>
+                                            <td data-subscription>{{ $cost['subscription'] ?? '—' }}</td>
+                                        </tr>
+                                        <tr class="ae-ledger-total">
+                                            <td>{{ $t('pricing.original') }}</td>
+                                            <td><span data-subscription>{{ $cost['subscription'] ?? '—' }}</span> ÷ (1 − <span data-discount-label>{{ $pricing['discount'] }}</span>%)</td>
+                                            <td data-original-price>{{ $cost['originalPrice'] ?? '—' }}</td>
+                                        </tr>
                                     </tbody>
                                 </table>
                             </div>
                             <div class="ae-prefill">
                                 <strong>{{ $t('formula.prefill') }}</strong>
-                                @if ($cost['prefill'] !== null)
-                                    <span data-calc-unit="{{ $unit }}" @if ($unit !== 'USD') hidden @endif>
-                                        {{ $t('formula.manual') }} <strong>{{ $cost['prefill'] }} {{ $unit }}</strong>
-                                    </span>
-                                    <span class="ae-warning" @if ($unit === 'USD') hidden @endif>{{ $t('foreign_price') }}</span>
-                                @else
-                                    <span class="ae-warning">{{ $t('formula.unavailable') }}</span>
-                                @endif
+                                <span data-suggested @if (!$cost['prefill'] || $unit !== 'USD') hidden @endif>
+                                    {{ $t('formula.manual') }} <strong data-suggested-value>{{ $cost['prefill'] }} {{ $unit }}</strong>
+                                </span>
+                                <span class="ae-warning" data-mismatch hidden>{{ $t('foreign_price') }}</span>
+                                <span class="ae-warning" data-unpriced hidden>{{ $t('formula.unavailable') }}</span>
                             </div>
                         </div>
                     @endforeach
@@ -203,6 +220,7 @@
                         <div>{{ $t('formula.example') }} MIN(1.99, 3.25, 5.60) = 1.99 USD</div>
                         <div>{{ $t('unit_cost.tax') }} = {{ $t('formula.rule', ['rate' => $rate]) }}</div>
                         <div>{{ $t('cost_formula') }}</div>
+                        <div>{{ $t('pricing.rule') }}</div>
                         <div>{{ $t('cost_hint') }}</div>
                     </details>
                 </details>
@@ -259,8 +277,9 @@
                                     <td data-caption="{{ $t('quantity') }}"><input data-quantity required type="number" min="1" max="{{ $row['stock'] }}" value="{{ $row['stock'] }}" aria-label="{{ $t('quantity') }}"></td>
                                     <td data-caption="{{ $t('price') }}">
                                         <input data-price required type="number" min="0.01" max="99999999.99" step="0.01" aria-label="{{ $t('price') }}"
-                                               data-cost="{{ $cost['prefill'] }}" data-unit="{{ $cost['currency'] }}"
+                                               data-price-id="{{ $row['id'] }}" data-unit="{{ $cost['currency'] }}"
                                                value="{{ $cost['currency'] === 'USD' ? $cost['prefill'] : '' }}">
+                                        <button type="button" class="flt-row-action" data-restore-price hidden title="{{ $t('pricing.override') }}">{{ $t('pricing.restore') }}</button>
                                     </td>
                                 @endif
                             </tr>

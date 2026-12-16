@@ -122,10 +122,10 @@ class AliExpressShopifyPublisher
 
         return [
             'status' => $duplicate ? 'duplicate' : $record->status,
-            'message' => ($duplicate ? __(self::LANG.'duplicate').' ' : '').($record->error_message ?: __(self::LANG.$message)),
+            'message' => ($duplicate ? __(self::LANG.'duplicate').' ' : '').(AliExpressProductDetailService::catalogText((string) $record->error_message) ?: __(self::LANG.$message)),
             'url' => $record->shopify_admin_url, 'resume' => $resumable ? $record->id : null,
             'locked' => $record->status === 'success' || (bool) $record->checkpoint,
-            'target' => $record->publish_status, 'title' => $record->title,
+            'target' => $record->publish_status, 'title' => AliExpressProductDetailService::catalogText((string) $record->title),
             'currency' => $record->currency, 'variants' => $resumable ? $record->variants : [],
         ];
     }

@@ -6,7 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class AliExpressSelectionSku extends Model
 {
-    public const PREFIX = 'SMT-';
+    public const PREFIX = 'HP-';
+    public const LEGACY_PREFIX = 'SMT-';
+    public const PREFIXES = [self::PREFIX, self::LEGACY_PREFIX];
     public const DETAIL_FIELDS = ['supplier_price', 'supplier_currency', 'supplier_image_url', 'supplier_product_image_url', 'supplier_original_price'];
     public const ESTIMATED_FEE_FIELDS = ['estimated_shipping_fee', 'estimated_tax_fee'];
 
@@ -28,7 +30,14 @@ class AliExpressSelectionSku extends Model
 
     public static function hasPrefix(string $sku): bool
     {
-        return str_starts_with(trim($sku), self::PREFIX);
+        $sku = trim($sku);
+        foreach (self::PREFIXES as $prefix) {
+            if (str_starts_with($sku, $prefix) && $sku !== $prefix) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function keyFor(string $sku): string

@@ -8,7 +8,7 @@ use App\Portals\AliExpress\Http\Controllers\SelectionPoolController;
 use App\Portals\Operation\Http\Controllers\OperationAliExpressProductLibraryController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('operation/aliexpress-product-library')->name('operation.aliexpress-product-library.')
+Route::prefix('operation/overseas-catalog')->name('operation.aliexpress-product-library.')
     ->controller(OperationAliExpressProductLibraryController::class)->group(function (): void {
         Route::get('/', 'index')->name('index');
         Route::get('{product}/{mode}', 'dialog')->whereNumber('product')->whereIn('mode', ['detail', 'publish'])->name('dialog');

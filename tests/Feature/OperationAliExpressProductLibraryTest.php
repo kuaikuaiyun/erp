@@ -19,7 +19,7 @@ use Tests\TestCase;
 
 class OperationAliExpressProductLibraryTest extends TestCase
 {
-    private const URL = 'http://yunying.erp.test/operation/aliexpress-product-library';
+    private const URL = 'http://yunying.erp.test/operation/overseas-catalog';
     private const MIGRATION = 'migrations/2026_12_15_000002_install_operation_aliexpress_product_library.php';
     private const MENU = 'operation_aliexpress_product_library';
 
@@ -68,6 +68,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
             'path' => '#', 'sort' => 12, 'parent_id' => 0, 'is_enabled' => true,
         ]);
         (require database_path(self::MIGRATION))->up();
+        (require database_path('migrations/2026_12_16_000002_rename_operation_overseas_catalog.php'))->up();
 
         $user = new AdminUser();
         $user->forceFill(['username' => 'operator', 'name' => 'Operator', 'password' => 'unused', 'status' => 1])->save();
@@ -87,9 +88,9 @@ class OperationAliExpressProductLibraryTest extends TestCase
     {
         $this->product(1001, '保温水杯', ['Black', 'White', 'Blue', 'Green', 'Hidden']);
         $this->product(1002, '停用产品', ['Hidden']);
-        $list = $this->get(self::URL)->assertOk()->assertSee('速卖通产品库')
+        $list = $this->get(self::URL)->assertOk()->assertSee('海外货盘')
             ->assertSee('保温水杯')->assertSee('SMT-1001-Black')->assertSee('4 个规格')->assertSee('展开全部规格')
-            ->assertSee('https://www.aliexpress.com/item/1001.html')->assertSee('target="_blank"', false)
+            ->assertDontSee('参考页')->assertSee('/operation/overseas-catalog', false)
             ->assertSee('https://ae01.alicdn.com/main.jpg')->assertSeeInOrder(['ae-group-grid" hidden', 'SMT-1001-Green'], false)
             ->assertDontSee('停用产品')->assertViewHas('products', fn ($p) => $p->total() === 1 && $p->perPage() === 50);
         $detail = $this->get(self::URL.'/1/detail')->assertOk()->assertSee('SMT-1001-Green')
@@ -98,6 +99,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
             ->assertSee('复制选中 SKU')->assertSee('复制上架资料')->assertSee('data-all-variants', false);
         foreach ([$list, $detail, $publish] as $response) {
             $response->assertDontSee('Hidden')->assertDontSee('internal-note')
+                ->assertDontSee('速卖通')->assertDontSee('原链接')->assertDontSee('aliexpress.com')
                 ->assertDontSee('supplier-secret')->assertDontSee('718.91');
         }
         $this->get(self::URL.'?keyword=Hidden')->assertViewHas('products', fn ($p) => $p->total() === 0);
@@ -154,6 +156,49 @@ class OperationAliExpressProductLibraryTest extends TestCase
         $this->get(self::URL)->assertSee('https://ae01.alicdn.com/Black.jpg')->assertDontSee('example.org');
         $product->skus()->update(['supplier_image_url' => 'https://example.org/image.jpg']);
         $this->get(self::URL.'/1/detail')->assertSee('暂无图片')->assertDontSee('example.org');
+    }
+
+    public function test_catalog_restricts_menu_and_all_actions_even_for_another_administrator(): void
+    {
+        $portal = Portal::where('code', 'yunying')->firstOrFail();
+        $menu = $portal->menus->firstWhere('code', self::MENU);
+        $this->assertSame('海外货盘', $menu->title);
+        $this->assertSame('/operation/overseas-catalog', $menu->path);
+        $this->assertDatabaseHas('admin_permissions', ['name' => '[运营系统] 海外货盘']);
+        $auth = app(\App\Portal\Services\PortalMenuAuthorizationService::class);
+        $other = new AdminUser();
+        $other->forceFill(['username' => 'other', 'name' => 'Other', 'password' => 'unused', 'status' => 1])->save();
+        $other->departments()->attach(Department::where('slug', 'operations')->firstOrFail()->id, ['position' => 'member', 'is_primary' => true]);
+        foreach ([false, true] as $admin) {
+            if ($admin) {
+                $other->roles()->attach(DB::table('admin_roles')->where('slug', 'administrator')->value('id'));
+            }
+            $actor = $other->fresh();
+            $this->actingAs($actor, config('admin.auth.guard'));
+            $this->assertSame($admin, $actor->isAdministrator());
+            $this->assertFalse($auth->canAccess($actor, $menu, $portal));
+            $this->assertFalse($auth->visibleMenus($portal, $actor)->contains('code', self::MENU));
+            foreach (['', '/1/detail', '/1/publish'] as $suffix) {
+                $this->get(self::URL.$suffix)->assertForbidden();
+            }
+            foreach (['preview', 'review', 'shopify'] as $action) {
+                $this->postJson(self::URL.'/1/'.$action)->assertForbidden();
+            }
+        }
+    }
+
+    public function test_catalog_removes_source_from_product_data_and_copy_material(): void
+    {
+        $this->prepareShopify();
+        $name = '全球速卖通 Case AliExpress https://www.aliexpress.com/item/1001.html';
+        AliExpressSelectionProduct::whereKey(1)->update(['name' => $name]);
+        foreach (['', '/1/detail', '/1/publish'] as $suffix) {
+            $this->get(self::URL.$suffix)->assertOk()->assertSee('海外货盘 Case')
+                ->assertDontSee('AliExpress')->assertDontSee('速卖通')->assertDontSee('aliexpress.com');
+        }
+        $this->postJson(self::URL.'/1/preview')->assertOk()->assertSee('海外货盘 Test case')
+            ->assertDontSee('速卖通')->assertDontSee('AliExpress')->assertDontSee('aliexpress.com');
+        $this->assertSame($name, AliExpressSelectionProduct::findOrFail(1)->name);
     }
 
     public function test_menu_and_portal_permissions_apply_to_both_list_and_dialogs(): void
@@ -220,8 +265,8 @@ class OperationAliExpressProductLibraryTest extends TestCase
                 'product_id' => '1001', 'ship_to_country' => 'US', 'target_currency' => 'USD', 'target_language' => 'EN',
             ])->andReturn(['aliexpress_ds_product_get_response' => ['result' => [
                 'ae_item_base_info_dto' => [
-                    'product_id' => $wrongProduct ? '888' : '1001', 'subject' => 'Test case',
-                    'detail' => '<p onclick="bad()">Hello</p><script>token123</script><img src="https://ae01.alicdn.com/body.jpg">',
+                    'product_id' => $wrongProduct ? '888' : '1001', 'subject' => 'Ali Express Test case',
+                    'detail' => '<p onclick="bad()">Hello 速卖通</p><p>https://www.aliexpress.com/item/1001.html</p><script>token123</script><img src="https://ae01.alicdn.com/body.jpg">',
                 ],
                 'ae_multimedia_info_dto' => ['image_urls' => 'https://ae01.alicdn.com/main.jpg;https://invalid.test/evil;https://ae01.alicdn.com/front.jpg'],
                 'ae_item_sku_info_dtos' => ['ae_item_sku_info_d_t_o' => $rows],
@@ -248,12 +293,13 @@ class OperationAliExpressProductLibraryTest extends TestCase
             ->assertSee('未核价')->assertDontSee('718.91');
         $this->get(self::URL.'/1/detail')->assertOk()->assertSee('36.34')->assertSee('10.00');
         $preview = $this->postJson(self::URL.'/1/preview')->assertOk()->assertSee('预填售价')
-            ->assertSee('value="36.34"', false)->assertDontSee('value="2.01"', false);
+            ->assertSee('value="151.41"', false)->assertDontSee('value="8.38"', false)
+            ->assertSee('成本占比')->assertSee('订阅折扣')->assertSee('恢复公式价');
         $costs = $preview->viewData('costs');
         $preview->assertSee('单件最低有效物流报价（目的地：美国）')->assertDontSee('中国')
             ->assertDontSee('data-foreign')->assertDontSee('<small>请手动定价</small>', false)
             ->assertSee('参考税率 7%')->assertSee('data-calc-picker', false)
-            ->assertSeeInOrder(['成本计算明细', '金额（USD）', '商品原价', '商品优惠价', '15.87', '36.34', '预填售价'])
+            ->assertSeeInOrder(['成本计算明细', '金额（USD）', '采购原价', '商品优惠价', '15.87', '36.34', '订阅售价', '121.13', '产品原价', '151.41', '预填售价'])
             ->assertSee('免运费')->assertSee('金额（EUR）')->assertSee('查看详细计算规则')
             ->assertSee('(15.87 + 1.99) × 7% =')->assertSee('1.2502 ≈')->assertSee('（总成本价）')
             ->assertSee('按当前税率验算的结果与保存值不同')->assertSee('缺少计税价格或运费');
@@ -261,10 +307,36 @@ class OperationAliExpressProductLibraryTest extends TestCase
         $this->assertNull($costs[3]['check']);
         $this->assertSame('0.70', $costs[4]['check']['rounded']);
         $this->assertTrue($costs[4]['check']['different']);
-        $this->assertSame('2.01', $costs[2]['prefill']);
+        $this->assertSame('121.13', $costs[1]['subscription']);
+        $this->assertSame('151.41', $costs[1]['prefill']);
+        $this->assertSame('2.01', $costs[2]['total']);
+        $this->assertSame('6.70', $costs[2]['subscription']);
+        $this->assertSame('8.38', $costs[2]['prefill']);
         $this->assertNull($costs[3]['prefill']);
-        $this->assertSame('10.00', $costs[4]['prefill']);
+        $this->assertSame('41.66', $costs[4]['prefill']);
         $this->assertSame('USD', $costs[4]['currency']);
+    }
+
+    public function test_shopify_receives_the_prefilled_original_price_not_subscription_price(): void
+    {
+        $this->prepareShopify();
+        AliExpressSelectionSku::whereKey(1)->update([
+            'supplier_original_price' => '33.10', 'estimated_shipping_fee' => '1.99', 'estimated_tax_fee' => '1.25',
+        ]);
+        AliExpressSelectionSku::whereKey(2)->update([
+            'supplier_original_price' => '30000000', 'estimated_shipping_fee' => '0', 'estimated_tax_fee' => '0',
+        ]);
+        $page = $this->postJson(self::URL.'/1/preview')->assertOk();
+        $this->assertNull($page->viewData('costs')[2]['prefill']);
+        $preview = $page->viewData('preview');
+        $this->simulateShopify();
+        $ticket = $this->postJson(self::URL.'/1/review', [
+            'token' => $preview['token'], 'title' => 'Shop title', 'description' => $preview['description'],
+            'stores' => [1], 'currency' => 'USD', 'status' => 'DRAFT', 'gallery' => [1, 0],
+            'variants' => [['id' => 1, 'price' => $page->viewData('costs')[1]['prefill'], 'quantity' => 1]],
+        ])->assertOk()->json('ticket');
+        $this->submit(['store' => 1, 'ticket' => $ticket]);
+        $this->assertSame('151.41', $this->created[1]['variants'][0]['price']);
     }
 
     private function previewInput(bool $conflictingNames = false): array
@@ -427,7 +499,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
         $input = $this->previewInput();
         $this->simulateShopify();
         $review = $this->postJson(self::URL.'/1/review', $input)->assertOk()->json();
-        $this->assertSame('<p>Hello</p><img src="https://ae01.alicdn.com/body.jpg">', $review['description']);
+        $this->assertSame('<p>Hello 海外货盘</p><img src="https://ae01.alicdn.com/body.jpg">', $review['description']);
         $this->shopErrors[2] = 'currency';
         $args = ['store' => 1, 'ticket' => $review['ticket']];
         $first = $this->submit($args);
@@ -448,7 +520,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
         $this->shopErrors[1] = '';
         $this->assertSame('success', $this->submit($resume)['status']);
         $this->assertSame('DRAFT', $this->updated[1]['status']);
-        $this->assertSame('<p>Hello</p><img src="https://cdn.shopify.com/4.jpg">', $this->updated[1]['descriptionHtml']);
+        $this->assertSame('<p>Hello 海外货盘</p><img src="https://cdn.shopify.com/4.jpg">', $this->updated[1]['descriptionHtml']);
         $this->assertNotContains('1:SmtPublish', $this->events);
         $this->assertSame('duplicate', $this->submit($args)['status']);
         $this->assertSame('failed', $this->submit(['store' => 2] + $args)['status']);

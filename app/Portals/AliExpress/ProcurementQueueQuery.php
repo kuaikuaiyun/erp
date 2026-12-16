@@ -3,6 +3,7 @@
 namespace App\Portals\AliExpress;
 
 use App\Models\AliExpressProcurementItem;
+use App\Models\AliExpressSelectionSku;
 use App\Models\LogisticsOrder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Query;
@@ -15,7 +16,11 @@ class ProcurementQueueQuery
         $db = (new AliExpressProcurementItem())->getConnection();
         $source = "CASE WHEN lines.shopify_current_quantity IS NULL THEN lines.shopify_sku ELSE lines.shopify_source_sku END";
         $lineId = "CASE WHEN SUBSTR(lines.shopify_line_item_id, 1, 23) = 'gid://shopify/LineItem/' THEN SUBSTR(lines.shopify_line_item_id, 24) ELSE lines.shopify_line_item_id END";
-        $prefixed = "HEX(SUBSTR(TRIM($source), 1, 4)) = '534D542D'";
+        // Compare bytes so case-insensitive database collations match hasPrefix().
+        $prefixed = '('.implode(' OR ', array_map(
+            fn (string $prefix) => "HEX(TRIM($source)) LIKE '".strtoupper(bin2hex($prefix))."__%'",
+            AliExpressSelectionSku::PREFIXES
+        )).')';
         $sqlite = $db->getDriverName() === 'sqlite';
         $skuKey = $sqlite ? 'NULL' : "SHA2(TRIM($source), 256)";
         $quantity = 'COALESCE(lines.shopify_current_quantity, lines.quantity, 0)';

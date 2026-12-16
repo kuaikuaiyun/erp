@@ -118,19 +118,55 @@
         function rememberPrice(input) {
             if (!manualPrices.has(input)) manualPrices.set(input, new Map());
             manualPrices.get(input).set(currency(), input.value);
+            input.parentElement.querySelector('[data-restore-price]').hidden = false;
+        }
+
+        // Integer cents and hundredths of a percentage point, rounding half up at each division.
+        function formulaPrices(total, share, discount) {
+            if (!total || total === '0.00') return null;
+            const divide = (amount, rate) => (amount * 10000n + rate / 2n) / rate;
+            const money = cents => String(cents / 100n) + '.' + String(cents % 100n).padStart(2, '0');
+            const subscription = divide(BigInt(total.replace('.', '')), share);
+            const original = divide(subscription, 10000n - discount);
+            return {
+                subscription: money(subscription), original: money(original),
+                prefill: original <= 9999999999n ? money(original) : '',
+            };
+        }
+
+        function updatePrices() {
+            const unit = currency();
+            const share = one('[data-cost-share]');
+            const discount = one('[data-discount]');
+            const valid = share.validity.valid && discount.validity.valid;
+            one('[data-rate-error]').hidden = valid;
+            const points = field => BigInt(Math.round(field.valueAsNumber * 100));
+            const costs = new Map();
+            one('[data-price-currency]').textContent = unit;
+            all('[data-calc]').forEach(row => {
+                const {total, calc} = row.dataset;
+                const prices = valid ? formulaPrices(total, points(share), points(discount)) : null;
+                const matches = row.dataset.unit === unit;
+                const suggested = matches && prices?.prefill ? prices.prefill : '';
+                costs.set(calc, suggested);
+                row.querySelector('[data-share-label]').textContent = valid ? share.valueAsNumber : '—';
+                row.querySelector('[data-discount-label]').textContent = valid ? discount.valueAsNumber : '—';
+                row.querySelectorAll('[data-subscription]').forEach(el => el.textContent = prices?.subscription ?? '—');
+                row.querySelector('[data-original-price]').textContent = prices?.original ?? '—';
+                row.querySelector('[data-suggested]').hidden = !suggested;
+                row.querySelector('[data-suggested-value]').textContent = suggested ? suggested + ' ' + unit : '';
+                row.querySelector('[data-mismatch]').hidden = matches || !prices?.prefill;
+                row.querySelector('[data-unpriced]').hidden = !valid || !!prices?.prefill;
+            });
+            all('[data-price]').forEach(input => {
+                const manual = manualPrices.get(input)?.get(unit);
+                input.value = manual ?? costs.get(input.dataset.priceId) ?? '';
+                input.parentElement.querySelector('[data-restore-price]').hidden = manual === undefined;
+            });
         }
 
         function updateCurrency() {
-            const unit = currency();
-            one('[data-price-currency]').textContent = unit;
-            all('[data-calc-unit]').forEach(amount => {
-                amount.hidden = amount.dataset.calcUnit !== unit;
-                amount.nextElementSibling.hidden = !amount.hidden;
-            });
-            all('[data-price]').forEach(input => {
-                const matches = input.dataset.unit === unit;
-                input.value = manualPrices.get(input)?.get(unit) ?? (matches ? input.dataset.cost : '');
-            });
+            updatePrices();
             one('[data-batch]').value = '';
         }
         class PublishError extends Error {}
@@ -513,6 +549,7 @@
 
         panel.addEventListener('input', event => {
             if (event.target.matches('[data-currency]')) updateCurrency();
+            if (event.target.matches('[data-cost-share],[data-discount]')) updatePrices();
             if (event.target.matches('[data-price]')) rememberPrice(event.target);
             if (!event.target.matches('[data-store-filter]')) return;
             const term = event.target.value.toLowerCase().trim();
@@ -555,6 +592,11 @@
             if (button.matches('[data-restore]')) {
                 all('[data-title],[data-description]').forEach(field => field.value = field.defaultValue);
                 previewDescription(one('[data-description]').hidden);
+            }
+            if (button.matches('[data-restore-price]')) {
+                const input = button.parentElement.querySelector('[data-price]');
+                manualPrices.get(input)?.delete(currency());
+                updatePrices();
             }
             if (button.matches('[data-apply]')) {
                 const field = one('[data-batch]');

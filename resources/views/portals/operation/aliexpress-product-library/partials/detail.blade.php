@@ -27,13 +27,13 @@
                 <span class="ae-photo ae-blank">{{ $t('no_image') }}</span>
             @endif
             <dl>
-                @foreach (['name', 'number', 'url'] as $field)
+                @foreach (['name', 'number'] as $field)
                     <dt>{{ $t($field) }}</dt>
                     <dd>
-                        <span>{{ $product[$field] ?? $t('unavailable') }}</span>
+                        <span>{{ $product[$field] }}</span>
                         @if ($product[$field] !== null)
                             <button type="button" class="flt-row-action" data-copy="{{ $product[$field] }}">
-                                <i class="fa fa-copy" aria-hidden="true"></i> {{ $t($field === 'url' ? 'copy_url' : 'copy') }}
+                                <i class="fa fa-copy" aria-hidden="true"></i> {{ $t('copy') }}
                             </button>
                         @endif
                     </dd>

@@ -9,7 +9,7 @@
 
 @push('styles')
     <link rel="stylesheet" href="/css/frontend-list-template.css?v=20261125-1">
-    <link rel="stylesheet" href="/css/operation-aliexpress-product-library.css?v=20261216-4">
+    <link rel="stylesheet" href="/css/operation-aliexpress-product-library.css?v=20261216-5">
 @endpush
 
 @section('content')
@@ -86,11 +86,6 @@
                             </div>
                             <div class="ae-group-actions">
                                 <button type="button" class="flt-btn flt-primary" data-dialog-url="{{ $publishUrl }}" data-title="{{ $t('publish_title') }}" aria-haspopup="dialog"><i class="fa fa-upload" aria-hidden="true"></i>{{ $t('publish') }}</button>
-                                @if ($product['url'])
-                                    <a class="flt-row-action" href="{{ $product['url'] }}" target="_blank" rel="noopener noreferrer" title="{{ $t('reference_hint') }}"><i class="fa fa-external-link" aria-hidden="true"></i> {{ $t('reference') }}</a>
-                                @else
-                                    <button type="button" class="flt-row-action" disabled title="{{ $t('unavailable') }}">{{ $t('reference') }}</button>
-                                @endif
                                 <button type="button" class="flt-row-action" data-dialog-url="{{ $detailUrl }}" data-title="{{ $t('detail_title') }}" aria-haspopup="dialog">{{ $t('detail') }}</button>
                             </div>
                         </div>
@@ -187,5 +182,5 @@
 @endsection
 
 @push('scripts')
-    <script src="/js/operation-aliexpress-product-library.js?v=20261216-4"></script>
+    <script src="/js/operation-aliexpress-product-library.js?v=20261216-5"></script>
 @endpush

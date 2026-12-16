@@ -146,7 +146,7 @@ class LogisticsOrderIdentifierPreservationTest extends TestCase
             'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'line-page-1'],
         ]];
         Http::fake(['https://'.$domain.'/*' => Http::response(['data' => ['order' => ['lineItems' => [
-            'nodes' => [['id' => 'gid://shopify/LineItem/701', 'sku' => ' SMT-MIXED ', 'quantity' => 1, 'currentQuantity' => 1]],
+            'nodes' => [['id' => 'gid://shopify/LineItem/701', 'sku' => ' HP-MIXED ', 'quantity' => 1, 'currentQuantity' => 1]],
             'pageInfo' => ['hasNextPage' => false, 'endCursor' => 'line-page-2'],
         ]]]])]);
 
@@ -166,6 +166,8 @@ class LogisticsOrderIdentifierPreservationTest extends TestCase
 
         $legacy = LogisticsOrder::query()->create(['shopify_order_id' => '126', 'source_shop_domain' => $domain, 'tongtu_order_number' => 'legacy-1004']);
         $payload['lineItems']['nodes'][1]['currentQuantity'] = 1;
+        self::assertSame(LogisticsOrder::PROCUREMENT_ALIEXPRESS,
+            $persist->invoke($sync, $store, array_replace($payload, ['legacyResourceId' => '127']), $domain)['order']->procurement_channel);
         $persist->invoke($sync, $store, array_replace($payload, ['legacyResourceId' => '126']), $domain);
         self::assertNull($legacy->fresh()->procurement_channel);
         self::assertSame('legacy-1004', $legacy->fresh()->tongtu_order_number);

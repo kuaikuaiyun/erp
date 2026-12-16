@@ -56,19 +56,19 @@ class AliExpressProductStatisticsTest extends TestCase
 
     public function test_new_orders_snapshot_active_exact_smt_mappings_and_do_not_reassign_old_lines(): void
     {
-        $selectionId = $this->selection(self::PRODUCT_ID, ['SMT-RED', 'SMT-BLUE', 'ORDINARY']);
+        $selectionId = $this->selection(self::PRODUCT_ID, ['SMT-RED', 'HP-BLUE', 'ORDINARY']);
         DB::table('aliexpress_selection_skus')->insert([
             'product_id' => $selectionId, 'sku' => 'SMT-DISABLED',
             'sku_key' => AliExpressSelectionSku::keyFor('SMT-DISABLED'), 'is_enabled' => false,
         ]);
-        $payload = $this->payload([' SMT-RED ', 'SMT-BLUE', 'ORDINARY', 'SMT-DISABLED', 'SMT-red']);
+        $payload = $this->payload([' SMT-RED ', 'HP-BLUE', 'ORDINARY', 'SMT-DISABLED', 'SMT-red']);
         $service = app(LogisticsOrderItemService::class);
         $new = $this->order('101');
         $old = $this->order('100');
         $service->syncFromShopifyPayload($old, $payload);
         $service->syncFromShopifyPayload($new, $payload, snapshotAliExpressProducts: true);
         $expected = [
-            'SMT-RED' => self::PRODUCT_ID, 'SMT-BLUE' => self::PRODUCT_ID, 'ORDINARY' => null,
+            'SMT-RED' => self::PRODUCT_ID, 'HP-BLUE' => self::PRODUCT_ID, 'ORDINARY' => null,
             'SMT-DISABLED' => null, 'SMT-red' => null,
         ];
         $this->assertSame($expected, $new->items()->orderBy('id')->pluck('aliexpress_product_id', 'shopify_sku')->all());

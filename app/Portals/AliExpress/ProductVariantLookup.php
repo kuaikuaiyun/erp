@@ -33,7 +33,7 @@ class ProductVariantLookup
         }
 
         $productCurrency = $result['ae_item_base_info_dto']['currency_code'] ?? null;
-        $variants = array_map(function (array $sku) use ($productCurrency, $includeStock): array {
+        $variants = array_map(function (array $sku) use ($productCurrency, $includeStock, $includeFreight): array {
             $labels = [];
             $image = AliExpressSelectionSku::supplierImageUrl($sku['sku_image'] ?? null);
             $properties = $this->rows($sku['ae_sku_property_dtos'] ?? null, 'ae_sku_property_d_t_o');
@@ -61,7 +61,7 @@ class ProductVariantLookup
                 'price' => is_numeric($price) ? (string) $price : null,
                 'original_price' => is_numeric($originalPrice) ? (string) $originalPrice : null,
                 'currency' => filled($sku['currency_code'] ?? null) ? $sku['currency_code'] : $productCurrency,
-            ] + ($includeStock ? [
+            ] + ($includeFreight ? ['ship_from' => $this->shippingOrigin($properties)] : []) + ($includeStock ? [
                 'stock' => is_numeric($sku['sku_available_stock'] ?? null) ? (int) $sku['sku_available_stock'] : null,
             ] : []);
         }, $this->rows($result['ae_item_sku_info_dtos'] ?? null, 'ae_item_sku_info_d_t_o'));
@@ -82,19 +82,43 @@ class ProductVariantLookup
         ];
     }
 
+    private function shippingOrigin(array $properties): ?string
+    {
+        foreach ($properties as $property) {
+            $name = strtolower(trim((string) ($property['sku_property_name'] ?? '')));
+            if ((string) ($property['sku_property_id'] ?? '') !== '200007763' && $name !== 'ships from') {
+                continue;
+            }
+
+            $value = strtoupper(trim((string) ($property['sku_property_value'] ?? '')));
+            if ($value === '') {
+                $value = strtoupper(trim((string) ($property['property_value_definition_name'] ?? '')));
+            }
+
+            return match ($value) {
+                'UNITED STATES', 'UNITED STATES OF AMERICA', 'USA', '美国' => 'US',
+                'CHINA', 'MAINLAND CHINA', 'CHINA MAINLAND', '中国' => 'CN',
+                default => preg_match('/^[A-Z]{2}$/', $value) ? $value : null,
+            };
+        }
+
+        // Retain the previous default only for SKUs without a warehouse attribute.
+        return 'CN';
+    }
+
     private function withFreight(array $variants, string $productId, string $country, AliExpressProcurementAccount $account): array
     {
         $arguments = [];
         foreach ($variants as $variant) {
             $skuId = $variant['sku_id'];
-            if (ctype_digit($skuId)) {
+            if (ctype_digit($skuId) && $variant['ship_from'] !== null) {
                 $arguments[$skuId] = [
                     'param_aeop_freight_calculate_for_buyer_d_t_o' => json_encode([
                         'country_code' => $country,
                         'product_id' => (string) (int) $productId === $productId ? (int) $productId : $productId,
                         'sku_id' => (string) (int) $skuId === $skuId ? (int) $skuId : $skuId,
                         'product_num' => 1,
-                        'send_goods_country_code' => 'CN',
+                        'send_goods_country_code' => $variant['ship_from'],
                     ], JSON_THROW_ON_ERROR),
                 ];
             }
@@ -106,6 +130,7 @@ class ProductVariantLookup
 
         return array_map(function (array $variant) use ($replies, $taxRate): array {
             $freight = $this->freightEstimate($variant, $replies[$variant['sku_id']] ?? null);
+            unset($variant['ship_from']);
 
             return $variant + $freight + [
                 'estimated_tax_fee' => $this->taxEstimate($variant['price'], $freight['estimated_shipping_fee'], $taxRate),
@@ -139,7 +164,7 @@ class ProductVariantLookup
                     || (float) $amount < 0 || (float) $amount >= 1e14 || $quoteCurrency === '') {
                     continue;
                 }
-                if ($quoteCurrency === $currency) {
+                if ($quoteCurrency === $currency || (float) $amount === 0.0) {
                     $amounts[] = (float) $amount;
                 } else {
                     $otherCurrency = true;

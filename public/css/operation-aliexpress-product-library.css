@@ -326,6 +326,13 @@ body:has(.ae-library dialog[open]) { overflow: hidden; }
 /* Pricing and review tables use local column widths instead of the product list's sticky columns. */
 .ae-publisher .ae-batch { display: flex; align-items: center; gap: 8px; }
 .ae-publisher .ae-batch input[data-batch] { max-width: 138px; }
+.ae-publisher .ae-price-settings { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; margin: 0 0 12px; }
+.ae-publisher .ae-price-settings label { display: flex; gap: 6px; align-items: center; margin: 0; font-weight: 600; color: #284d68; }
+.ae-library .ae-publisher [data-form] .ae-price-settings input[type=number] { width: 86px; padding: 6px 8px; font-variant-numeric: tabular-nums; }
+.ae-publisher .ae-price-settings small { flex-basis: 100%; font-size: 12px; color: #526e83; }
+.ae-publisher .ae-price-settings small.ae-warning { color: #ab4622; }
+.ae-publisher .ae-pricing [data-restore-price] { font-size: 12px; margin-top: 4px; }
+.ae-publisher .ae-pricing [data-restore-price][hidden], .ae-publisher .ae-price-settings [hidden], .ae-publisher .ae-prefill [hidden] { display: none; }
 .ae-publisher .ae-price-scroll { overflow-x: auto; }
 .ae-publisher .ae-table { min-width: 0; border: 1px solid var(--ae-line); border-radius: 8px; overflow: hidden; }
 .ae-publisher .ae-table thead th { width: auto; padding: 9px; color: #4d6a82; position: static; background: #f4f8fb; }

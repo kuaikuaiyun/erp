@@ -20,6 +20,10 @@ class PortalMenuAuthorizationService
 
     public function canAccess(AdminUser $user, PortalMenu $menu, ?Portal $portal = null): bool
     {
+        if ($this->catalogRestricted($user, $menu, $portal)) {
+            return false;
+        }
+
         if ($this->isStorePreview($menu)) {
             return AssistantPortalAuthorizationService::canPreviewDomainStores($user)
                 && ($portal ?? $menu->portal)?->code === AssistantPortalAuthorizationService::PORTAL_CODE;
@@ -46,6 +50,9 @@ class PortalMenuAuthorizationService
     public function visibleMenus(Portal $portal, AdminUser $user): Collection
     {
         $menus = $portal->menus;
+        if ($portal->code === 'yunying') {
+            $menus = $menus->reject(fn (PortalMenu $menu) => $this->catalogRestricted($user, $menu, $portal))->values();
+        }
         if ($portal->code !== AssistantPortalAuthorizationService::PORTAL_CODE
             || !AssistantPortalAuthorizationService::canPreviewDomainStores($user)) {
             $menus = $menus->reject(fn (PortalMenu $menu) => $this->isStorePreview($menu))->values();
@@ -87,6 +94,14 @@ class PortalMenuAuthorizationService
         }
 
         return $menus->whereIn('id', $visibleIds->unique()->all())->values();
+    }
+
+    private function catalogRestricted(AdminUser $user, PortalMenu $menu, ?Portal $portal): bool
+    {
+        // Temporary rollout, checked before the administrator shortcut.
+        return $menu->code === 'operation_aliexpress_product_library'
+            && ($portal ?? $menu->portal)?->code === 'yunying'
+            && (int) $user->getKey() !== 1;
     }
 
     private function isStorePreview(PortalMenu $menu): bool

@@ -182,7 +182,7 @@ class SelectionPoolController extends Controller
         }
 
         $product->loadMissing('skus');
-        $prefix = $product->sku_prefix ?? $this->prefix($context['user']);
+        $prefix = $this->prefix($context['user'], $product->sku_prefix);
 
         return view('portals.aliexpress.selection.form', compact('product', 'prefix'));
     }
@@ -252,7 +252,7 @@ class SelectionPoolController extends Controller
                     : $product;
                 $sourceChanged = $record->exists && $record->supplier_product_id !== $supplier['supplier_product_id'];
                 $existing = $record->exists ? $record->skus()->lockForUpdate()->get()->keyBy('id') : collect();
-                $prefix = $record->sku_prefix ?? $this->prefix($user);
+                $prefix = $this->prefix($user, $record->sku_prefix);
                 $newCount = collect($data['rows'])->filter(fn (array $row) => empty($row['id']))->count();
                 if ($existing->count() + $newCount > 50) {
                     throw ValidationException::withMessages(['rows' => __('aliexpress.messages.max_rows')]);
@@ -271,7 +271,7 @@ class SelectionPoolController extends Controller
                 $record->fill($supplier + [
                     'name' => $data['name'],
                     'remark' => $data['remark'] ?? null,
-                    'sku_prefix' => $prefix,
+                    'sku_prefix' => $newCount > 0 ? $prefix : ($record->sku_prefix ?? $prefix),
                     'created_by' => $record->created_by ?? $user->id,
                     'updated_by' => $user->id,
                 ])->save();
@@ -357,8 +357,14 @@ class SelectionPoolController extends Controller
         return redirect()->route('aliexpress.selection.index')->with('success', $message);
     }
 
-    private function prefix(AdminUser $user): string
+    private function prefix(AdminUser $user, ?string $stored): string
     {
+        if ($stored !== null) {
+            return str_starts_with($stored, AliExpressSelectionSku::LEGACY_PREFIX)
+                ? AliExpressSelectionSku::PREFIX.substr($stored, strlen(AliExpressSelectionSku::LEGACY_PREFIX))
+                : $stored;
+        }
+
         $department = app(ProductRequestAccessService::class)->primaryDepartment($user);
         $team = trim((string) $department?->short_name) ?: trim((string) $department?->name);
         $team = mb_substr((string) preg_replace('/[\s,，;；]+/u', '', $team), 0, 48) ?: 'SKU';

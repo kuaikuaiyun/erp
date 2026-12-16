@@ -24,6 +24,7 @@ class OperationAliExpressProductLibraryController extends Controller
     private const MENU = 'operation_aliexpress_product_library';
     private const VIEW = 'portals.operation.aliexpress-product-library.';
     private const TIMEZONE = 'Asia/Shanghai';
+    private const PRICING = ['costShare' => 30, 'discount' => 20];
     private const COST_FIELDS = ['supplier_original_price', 'estimated_shipping_fee', 'estimated_tax_fee', 'supplier_currency'];
 
     public function __construct(private readonly PortalEntryController $entries)
@@ -112,7 +113,7 @@ class OperationAliExpressProductLibraryController extends Controller
             $failure = null;
         } catch (ValidationException $exception) {
             $preview = null;
-            $failure = $exception->getMessage();
+            $failure = AliExpressProductDetailService::catalogText($exception->getMessage()) ?: __(self::MENU.'.fetch_failed');
         } catch (\Throwable) {
             $preview = null;
             $failure = __(self::MENU.'.fetch_failed');
@@ -123,7 +124,7 @@ class OperationAliExpressProductLibraryController extends Controller
         $rate = (string) BigDecimal::of($rate)->strippedOfTrailingZeros();
         $costs = $record->skus->mapWithKeys(fn ($sku) => [$sku->id => $this->previewCost($sku, $rate)]);
 
-        return response()->view(self::VIEW.'partials.shopify', compact('preview', 'stores', 'failure', 'costs', 'rate'))
+        return response()->view(self::VIEW.'partials.shopify', compact('preview', 'stores', 'failure', 'costs', 'rate') + ['pricing' => self::PRICING])
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -223,7 +224,7 @@ class OperationAliExpressProductLibraryController extends Controller
 
         $products = AliExpressSelectionProduct::query()
             ->joinSub($changes, 'changes', 'changes.product_id', '=', 'aliexpress_selection_products.id')
-            ->select(['id', 'name', 'supplier_product_id', 'supplier_url', 'created_at', 'quote_state'])
+            ->select(['id', 'name', 'supplier_product_id', 'created_at', 'quote_state'])
             ->selectRaw('CASE WHEN updated_at IS NULL OR sku_updated_at > updated_at
                 THEN sku_updated_at ELSE updated_at END AS library_updated_at');
 
@@ -254,7 +255,20 @@ class OperationAliExpressProductLibraryController extends Controller
             ];
         }
 
-        return $cost + ['check' => $check];
+        $subscription = $original = null;
+        if ($cost['total'] !== null && BigDecimal::of($cost['total'])->isPositive()) {
+            $subscription = BigDecimal::of($cost['total'])->multipliedBy(100)
+                ->dividedBy(self::PRICING['costShare'], 2, RoundingMode::HALF_UP);
+            $original = $subscription->multipliedBy(100)
+                ->dividedBy(100 - self::PRICING['discount'], 2, RoundingMode::HALF_UP);
+        }
+
+        return $cost + [
+            'check' => $check,
+            'subscription' => $subscription === null ? null : (string) $subscription,
+            'originalPrice' => $original === null ? null : (string) $original,
+            'prefill' => $original?->isLessThanOrEqualTo('99999999.99') ? (string) $original : null,
+        ];
     }
 
     private function unitCost(AliExpressSelectionSku $sku): array
@@ -278,7 +292,6 @@ class OperationAliExpressProductLibraryController extends Controller
         return $parts + [
             'currency' => $sku->supplier_currency ?: 'USD',
             'total' => $total,
-            'prefill' => $cents > 0 && $cents <= 9999999999 ? $total : null,
         ];
     }
 
@@ -287,7 +300,7 @@ class OperationAliExpressProductLibraryController extends Controller
         $variants = $product->skus->map(fn (AliExpressSelectionSku $sku) => [
             'sku' => $sku->sku,
             'cost' => $this->unitCost($sku),
-            'attribute' => implode(' / ', array_filter([$sku->attribute, $sku->package_label], 'filled')),
+            'attribute' => AliExpressProductDetailService::catalogText(implode(' / ', array_filter([$sku->attribute, $sku->package_label], 'filled'))),
             'image' => AliExpressSelectionSku::supplierImageUrl($sku->supplier_image_url),
         ]);
         $image = $product->skus->lazy()->map(fn ($sku) => AliExpressSelectionSku::supplierImageUrl($sku->supplier_product_image_url))
@@ -298,17 +311,13 @@ class OperationAliExpressProductLibraryController extends Controller
                 $values = $group->pluck('total')->sortBy(fn ($value) => (int) str_replace('.', '', $value));
                 return $values->first() === $values->last() ? $values->first() : $values->first().' – '.$values->last();
             });
-        $url = (string) $product->supplier_url;
-        $validUrl = preg_match('#\Ahttps://(?:[a-z0-9-]+\.)*aliexpress\.(?:com|us|ru)/item/([0-9]{1,32})\.html\z#i', $url, $match)
-            && $match[1] === (string) $product->supplier_product_id;
 
         return [
             'id' => $product->getKey(),
-            'name' => $product->name,
+            'name' => AliExpressProductDetailService::catalogText($product->name) ?: __(self::MENU.'.title'),
             'number' => $product->supplier_product_id,
             'quote' => $product->quote_state,
             'ranges' => $ranges,
-            'url' => $validUrl ? $url : null,
             'image' => $image ?? $fallback,
             'fallback' => $image ? $fallback : null,
             'variants' => $variants,

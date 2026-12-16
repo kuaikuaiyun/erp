@@ -1,7 +1,6 @@
 @php
     $heading = implode("\n", array_filter([
         $t('material_heading', ['name' => $product['name'], 'number' => $product['number']]),
-        $product['url'] ? $t('material_url', ['url' => $product['url']]) : null,
         $product['image'] ? $t('material_image', ['image' => $product['image']]) : null,
         $t('material_variants'),
     ]));

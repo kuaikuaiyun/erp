@@ -21,6 +21,19 @@ class AliExpressProductDetailService
     {
     }
 
+    public static function catalogText(string $text): string
+    {
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = preg_replace('~(?:(?:https?:)?//)?(?:[\w-]+\.)*(?:aliexpress\.[a-z.]+|ali\.ski|aliex\.press)(?:[/?#][^\s<>"，。]*)?~iu', '', $text);
+
+        return trim(self::replaceBrand($text));
+    }
+
+    private static function replaceBrand(string $text): string
+    {
+        return preg_replace('~(?:阿里巴巴\s*)?(?:全球\s*)?速\s*[卖賣]\s*通|ali[\s._-]*express~iu', __(self::LANG.'title'), $text);
+    }
+
     public function preview(AliExpressSelectionProduct $product, AdminUser $actor): array
     {
         $number = (string) $product->supplier_product_id;
@@ -51,7 +64,8 @@ class AliExpressProductDetailService
         }
         $inline = [];
         $description = $this->clean((string) ($base['detail'] ?? ''), $inline);
-        $title = Str::limit(trim(strip_tags((string) ($base['subject'] ?? ''))) ?: $product->name, 255, '');
+        $title = Str::limit(self::catalogText(strip_tags((string) ($base['subject'] ?? '')))
+            ?: self::catalogText($product->name) ?: __(self::LANG.'title'), 255, '');
         $expires = now()->addMinutes(10)->timestamp;
         $snapshot = compact('number', 'gallery', 'variants', 'inline', 'expires');
         $token = $this->remember($actor, $product, 'preview', $snapshot);
@@ -83,6 +97,8 @@ class AliExpressProductDetailService
         foreach ($this->rows($row['ae_sku_property_dtos'] ?? [], 'ae_sku_property_d_t_o') as $prop) {
             $name = trim((string) ($prop['sku_property_name'] ?? ''));
             $value = trim((string) ($prop['sku_property_value'] ?? '')) ?: trim((string) ($prop['property_value_definition_name'] ?? ''));
+            $name = self::catalogText($name);
+            $value = self::catalogText($value);
             if ($name === '' || $value === '' || isset($options[$name])) {
                 $invalid = true;
             }
@@ -90,7 +106,7 @@ class AliExpressProductDetailService
             $image ??= AliExpressSelectionSku::supplierImageUrl($prop['sku_image'] ?? null);
         }
         if (!$options) {
-            $options = [__(self::LANG.'style_option') => trim((string) $sku->attribute)];
+            $options = [__(self::LANG.'style_option') => self::catalogText((string) $sku->attribute)];
         }
         if (count($options) > 3) {
             $options = [__(self::LANG.'style_option') => implode(' / ', $options)];
@@ -164,7 +180,10 @@ class AliExpressProductDetailService
 
         $inline = [];
         $description = $this->clean($input['description'], $inline, $snapshot['inline']);
-        $title = trim(strip_tags($input['title']));
+        $title = self::catalogText(strip_tags($input['title']));
+        if (mb_strlen($title) > 255) {
+            $this->reject('invalid_input');
+        }
         if (blank($title) || (blank(strip_tags($description)) && !$inline)) {
             $this->reject('incomplete');
         }
@@ -222,7 +241,11 @@ class AliExpressProductDetailService
         $walk = function (DOMNode $node) use (&$walk, &$images, $allowed): string {
             if ($node->nodeType === XML_TEXT_NODE) {
                 $text = $node->textContent;
-                return preg_match('~https?://|www\.|aliexpress|whats\s*app|wechat|telegram|[\w.+-]+@[\w.-]+\.\w+~iu', $text) ? '' : e($text);
+                if (preg_match('~https?://|www\.|aliexpress\.|ali\.ski|aliex\.press|whats\s*app|wechat|telegram|[\w.+-]+@[\w.-]+\.\w+~iu', $text)) {
+                    return '';
+                }
+
+                return e(self::replaceBrand($text));
             }
             if ($node->nodeType !== XML_ELEMENT_NODE || in_array($node->nodeName, [
                 'script', 'style', 'iframe', 'object', 'embed', 'form', 'svg', 'video', 'noscript', 'template', 'a',

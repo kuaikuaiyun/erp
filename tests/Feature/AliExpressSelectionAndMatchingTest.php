@@ -128,7 +128,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
             ->assertSee('data-ae-form-url=', false)->assertSee('data-ae-dialog', false);
         $this->get(self::HOST.self::MANAGE.'/create')->assertRedirect(self::HOST.self::MANAGE);
         $this->get(self::HOST.self::MANAGE.'/create', self::AJAX)->assertOk()
-            ->assertSee('SMT-TEAM-20261126-')->assertSee('data-ae-editor', false)
+            ->assertSee('HP-TEAM-20261126-')->assertSee('data-ae-editor', false)
             ->assertSee('<tbody data-ae-rows>', false)->assertSee('<tr data-ae-row>', false)
             ->assertDontSee('盒量')->assertDontSee('[package_label]', false)->assertDontSee('<html', false);
 
@@ -142,9 +142,9 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $black = $product->skus->first();
         $white = $product->skus->last();
         $this->assertSame(self::LINK, $product->supplier_url);
-        $this->assertSame('SMT-TEAM-20261126-baowenbei-heise', $black->sku);
+        $this->assertSame('HP-TEAM-20261126-baowenbei-heise', $black->sku);
         $this->assertSame('', $black->package_label);
-        $this->assertSame('SMT-TEAM-20261126-baowenbei-baise', $white->sku);
+        $this->assertSame('HP-TEAM-20261126-baowenbei-baise', $white->sku);
 
         $url = self::HOST.self::MANAGE.'/lookup?'.http_build_query(['supplier_url' => self::LINK.'?utm_source=second']);
         $this->getJson($url)->assertOk()->assertJsonPath('existing.id', $product->id);
@@ -153,10 +153,12 @@ class AliExpressSelectionAndMatchingTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('rows.0.pinyin');
         $this->assertDatabaseCount('aliexpress_selection_products', 1);
 
-        $legacySku = $black->sku.'-1pc';
+        $product->update(['sku_prefix' => 'SMT-TEAM-20261126-']);
+        $legacySku = 'SMT-TEAM-20261126-baowenbei-heise-1pc';
         $black->update(['sku' => $legacySku, 'sku_key' => AliExpressSelectionSku::keyFor($legacySku), 'package_label' => '1pc']);
         $this->travel(1)->day();
         $this->get(self::HOST.self::MANAGE.'/'.$product->id.'/edit', self::AJAX)->assertOk()
+            ->assertSee('data-prefix="HP-TEAM-20261126-"', false)
             ->assertSee($black->sku)->assertDontSee('<html', false);
         $this->putJson(self::HOST.self::MANAGE.'/'.$product->id, array_replace($data, ['rows' => [
             ['id' => $black->id, 'supplier_sku' => 'sku-100', 'is_enabled' => '1'],
@@ -165,7 +167,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         ]]), self::AJAX)->assertOk()->assertExactJson(['saved' => true]);
         $this->assertDatabaseHas('aliexpress_selection_skus', ['id' => $white->id, 'sku' => $white->sku, 'is_enabled' => false]);
         $this->assertDatabaseHas('aliexpress_selection_skus', ['id' => $black->id, 'sku' => $legacySku, 'package_label' => '1pc', 'supplier_sku' => 'sku-100']);
-        $this->assertDatabaseHas('aliexpress_selection_skus', ['sku' => 'SMT-TEAM-20261126-baowenbei-lanse', 'package_label' => '']);
+        $this->assertDatabaseHas('aliexpress_selection_skus', ['sku' => 'HP-TEAM-20261126-baowenbei-lanse', 'package_label' => '']);
 
         $this->signIn('browse', ['aliexpress_selection_browse']);
         $this->get(self::HOST.'/aliexpress/selection')->assertOk()->assertSee($black->sku)->assertDontSee($white->sku)
@@ -222,8 +224,8 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->post(self::HOST.self::MANAGE, ['supplier_url' => self::LINK, 'name' => '保温水杯', 'rows' => [
             $this->row('heise'), $this->row('baise', '0'),
         ]])->assertRedirect(self::HOST.self::MANAGE);
-        $black = 'SMT-TEAM-20261126-baowenbei-heise';
-        $white = 'SMT-TEAM-20261126-baowenbei-baise';
+        $black = 'HP-TEAM-20261126-baowenbei-heise';
+        $white = 'HP-TEAM-20261126-baowenbei-baise';
         AliExpressSelectionSku::query()->where('sku', $black)->update(['supplier_sku_attr' => '14:771#A;200:3']);
 
         $this->travel(2)->minutes();
@@ -331,7 +333,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
     {
         $this->signIn('purchaser', ['aliexpress_selection_manage', 'aliexpress_procurement']);
         $domain = 'test-shop.myshopify.com';
-        $sku = 'SMT-TEAM-20261126-baowenbei-heise';
+        $sku = 'HP-TEAM-20261126-baowenbei-heise';
         $this->post(self::HOST.self::MANAGE, ['supplier_url' => self::LINK, 'name' => '测试商品', 'rows' => [
             array_replace($this->row('heise'), ['supplier_sku' => '12000050882519282', 'supplier_sku_attr' => '14:3']),
         ]])->assertRedirect();
@@ -824,7 +826,16 @@ class AliExpressSelectionAndMatchingTest extends TestCase
                 'ae_sku_property_dtos' => [[
                     'sku_property_name' => 'Color', 'sku_property_value' => 'Black', 'sku_image' => 'https://alicdn.com.example.test/black.jpg',
                 ]],
-            ], ['sku_id' => '12000050882519284'], ['sku_id' => '12000050882519285', 'offer_sale_price' => 0]]],
+            ], ['sku_id' => '12000050882519284'], ['sku_id' => '12000050882519285', 'offer_sale_price' => 0], [
+                'sku_id' => '12000059605135387', 'offer_sale_price' => '23.09', 'sku_price' => '44.09',
+                'ae_sku_property_dtos' => ['ae_sku_property_d_t_o' => [
+                    ['sku_property_name' => 'Size', 'sku_property_value' => 'XS'],
+                    ['sku_property_id' => 200007763, 'sku_property_name' => 'Ships From', 'sku_property_value' => 'United States'],
+                ]],
+            ], [
+                'sku_id' => '12000059605135388', 'sku_price' => '23.09',
+                'ae_sku_property_dtos' => [['sku_property_id' => '200007763', 'sku_property_value' => 'China']],
+            ]]],
         ]]];
         Http::fake(['https://api-sg.aliexpress.com/sync' => function ($request) use ($productReply) {
             if ($request['method'] === 'aliexpress.ds.product.get') {
@@ -834,12 +845,14 @@ class AliExpressSelectionAndMatchingTest extends TestCase
             $params = json_decode($request['param_aeop_freight_calculate_for_buyer_d_t_o'], true, flags: JSON_THROW_ON_ERROR);
             $this->assertSame([
                 'country_code' => 'US', 'product_id' => 1005007770001, 'sku_id' => $params['sku_id'],
-                'product_num' => 1, 'send_goods_country_code' => 'CN',
+                'product_num' => 1, 'send_goods_country_code' => $params['sku_id'] === 12000059605135387 ? 'US' : 'CN',
             ], $params);
             $offers = match ($params['sku_id']) {
                 12000050882519282 => [[1.99, 'USD', 0]],
                 12000050882519283 => [[3.50, 'USD', 0], [1.99, 'USD', 0], [0, 'USD', 1]],
                 12000050882519285 => [[0, 'USD', 0]],
+                12000059605135387 => [[0.0, 'CNY', 0]],
+                12000059605135388 => [[1.99, 'CNY', 0]],
                 default => [],
             };
 
@@ -859,6 +872,8 @@ class AliExpressSelectionAndMatchingTest extends TestCase
                 ['sku_id' => '12000050882519283', 'sku_attr' => '14:772', 'label' => 'Color: Black', 'image_url' => null, 'price' => '5.75', 'original_price' => '5.75', 'currency' => 'USD', 'estimated_shipping_fee' => '1.99', 'shipping_error' => null, 'estimated_tax_fee' => '0.54'],
                 ['sku_id' => '12000050882519284', 'sku_attr' => '', 'label' => '', 'image_url' => null, 'price' => null, 'original_price' => null, 'currency' => 'USD', 'estimated_shipping_fee' => null, 'shipping_error' => 'No available delivery service', 'estimated_tax_fee' => null],
                 ['sku_id' => '12000050882519285', 'sku_attr' => '', 'label' => '', 'image_url' => null, 'price' => '0', 'original_price' => null, 'currency' => 'USD', 'estimated_shipping_fee' => '0.00', 'shipping_error' => null, 'estimated_tax_fee' => '0.00'],
+                ['sku_id' => '12000059605135387', 'sku_attr' => '', 'label' => 'Size: XS / Ships From: United States', 'image_url' => null, 'price' => '23.09', 'original_price' => '44.09', 'currency' => 'USD', 'estimated_shipping_fee' => '0.00', 'shipping_error' => null, 'estimated_tax_fee' => '1.62'],
+                ['sku_id' => '12000059605135388', 'sku_attr' => '', 'label' => 'China', 'image_url' => null, 'price' => '23.09', 'original_price' => '23.09', 'currency' => 'USD', 'estimated_shipping_fee' => null, 'shipping_error' => '运费币种与规格币种不同', 'estimated_tax_fee' => null],
             ],
         ]);
         AliExpressProcurementApp::query()->sole()->update(['reference_tax_rate' => '8.25']);
@@ -892,7 +907,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->postJson($manage, $data)->assertOk();
         $product = AliExpressSelectionProduct::query()->sole();
         $sku = $product->skus->sole();
-        $this->assertSame('SMT-TEAM-20261126-baowenbei-beige', $sku->sku);
+        $this->assertSame('HP-TEAM-20261126-baowenbei-beige', $sku->sku);
         $this->assertSame('12000050882519282', $sku->supplier_sku);
         $this->assertSame('14:771#A;200:3', $sku->supplier_sku_attr);
         $this->assertSame('4.99', $sku->supplier_price);
@@ -924,7 +939,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
             'supplier_variant_product_id' => '1005007770001', 'supplier_price' => '5.50', 'supplier_currency' => 'USD',
             'supplier_product_image_url' => 'https://ae01.alicdn.com/kf/main.jpg',
         ]]]))->assertOk();
-        $this->assertSame('SMT-TEAM-20261126-baowenbei-beige', $sku->refresh()->sku);
+        $this->assertSame('HP-TEAM-20261126-baowenbei-beige', $sku->refresh()->sku);
         $this->assertSame('5.50', $sku->supplier_price);
         $this->assertNull($sku->estimated_shipping_fee);
         $this->assertSame('14:771#A;200:3', $sku->supplier_sku_attr);
@@ -934,7 +949,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
             ->assertDontSee('5.50')->assertDontSee('https://ae01.alicdn.com/kf/main.jpg')->assertDontSee('相关订单')
             ->assertDontSee('class="ae-sku-costs"', false);
         $this->getJson($lookup)->assertForbidden();
-        Http::assertSentCount(10);
+        Http::assertSentCount(14); // Two lookups, each with one product request and six SKU quotes.
     }
 
     public function test_selection_does_not_expose_a_freight_route(): void

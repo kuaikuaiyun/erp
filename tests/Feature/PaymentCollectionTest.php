@@ -78,6 +78,22 @@ final class PaymentCollectionTest extends TestCase
         $this->assertDatabaseHas('payment_collection_daily', ['rate_orders' => 15, 'total_orders' => 20]);
     }
 
+    public function test_fintrixtech_accepts_order_currency_amounts_and_deduplicated_denominator(): void
+    {
+        $totals = [
+            'total_orders' => 5, 'success_orders' => 2, 'rate_orders' => 4,
+            'amounts' => [['currency' => 'AUD', 'total_amount' => '70.00', 'success_amount' => '25.00', 'success_orders' => 2]],
+        ];
+        $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot([
+            'provider' => 'fintrixtech', 'totals' => $totals,
+            'details' => [['site' => 'Visa', 'dimension' => 'cardType'] + $totals],
+        ]))->assertOk()->assertJsonPath('result', 'updated');
+        $this->assertDatabaseHas('payment_collection_daily', [
+            'provider' => 'fintrixtech', 'total_orders' => 5, 'rate_orders' => 4,
+        ]);
+        $this->assertDatabaseHas('payment_collection_details', ['site' => 'Visa', 'dimension' => 'cardType']);
+    }
+
     public function test_old_coverage_cannot_replace_latest_snapshot_and_failed_attempt_preserves_counts(): void
     {
         $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot())->assertOk();
