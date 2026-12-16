@@ -118,6 +118,7 @@ CSV);
         ])->render();
         $this->assertStringContainsString(route('danbao-general.ai-product-reference.publish', $product), $html);
         $this->assertStringContainsString('data-publish-platform-label="XShoppy"', $html);
+        $this->assertMatchesRegularExpression('/<form\b[^>]*data-loading="off"/', $html);
         $this->assertStringContainsString('name="download_csv" value="1"', $html);
         $this->assertStringContainsString('生成并下载 CSV', $html);
         $this->assertStringNotContainsString('确认上架', $html);

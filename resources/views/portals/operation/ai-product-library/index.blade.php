@@ -864,6 +864,8 @@
                             if (downloading) return;
                             downloading = true;
                             publishSubmit.disabled = true;
+                            var csvButtonLabel = publishSubmit.innerHTML;
+                            publishSubmit.innerHTML = '<i class="fa fa-spinner fa-spin"></i> 正在生成 CSV…';
                             var csvData = new FormData(publishForm);
                             csvMessage.textContent = '正在生成 CSV…';
                             fetch(publishForm.action, {method:'POST', body:csvData, headers:{Accept:'application/json'}})
@@ -886,7 +888,11 @@
                                     setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
                                 })
                                 .catch(function (error) { csvMessage.textContent = error.message || '下载失败，请刷新后重试。'; })
-                                .finally(function () { downloading = false; refreshSelectedStoreCount(); });
+                                .finally(function () {
+                                    downloading = false;
+                                    publishSubmit.innerHTML = csvButtonLabel;
+                                    refreshSelectedStoreCount();
+                                });
                             return;
                         }
                         if (publishForm.getAttribute('data-publishing') === '1') {

@@ -1,4 +1,5 @@
-<form method="post" action="{{ route($libraryRoutePrefix.'.publish', $product) }}" class="operation-ai-publish-form" data-publish-platform-label="{{ $platformLabel }}">
+<form method="post" action="{{ route($libraryRoutePrefix.'.publish', $product) }}" class="operation-ai-publish-form" data-publish-platform-label="{{ $platformLabel }}"
+    @if($platform === 'xshoppy') data-loading="off" @endif>
     @csrf
     @if($platform === 'xshoppy')
         <input type="hidden" name="download_csv" value="1">
