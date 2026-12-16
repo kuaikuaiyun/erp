@@ -240,7 +240,7 @@ class OperationReportDashboardController extends Controller
         // department through the service here used to execute the operation tree
         // query plus a pivot query once for every operator.
         $subscriptionDepartmentLookup = array_fill_keys(
-            collect($visibleDepartmentIds)->map(fn ($id): int => (int) $id)->all(),
+            collect($operatorDepartmentIds)->map(fn ($id): int => (int) $id)->all(),
             true,
         );
         $operatorDepartments = $operators->mapWithKeys(function (AdminUser $operator) use ($subscriptionDepartmentLookup): array {
@@ -729,8 +729,7 @@ class OperationReportDashboardController extends Controller
             return (string) ($a['shop_domain'] ?? '') <=> (string) ($b['shop_domain'] ?? '');
         });
 
-        $approvedAdSpend = (float) $allReports->where('status', OperationReport::STATUS_APPROVED)->sum('actual_ad_spend');
-        $totals = $this->totals($rows, $approvedAdSpend);
+        $totals = $this->totals($rows);
         $totals['first_roi_class'] = $this->roiClass($totals['first_roi'] ?? null);
         if ($isExport) {
             abort_if($isDashboard || $isOperationPortal, 403);
@@ -1087,10 +1086,12 @@ class OperationReportDashboardController extends Controller
         ];
     }
 
-    private function totals(array $rows, float $actualAdSpend): array
+    private function totals(array $rows): array
     {
         $fields = ['first_subscription_orders', 'first_subscription_revenue', 'first_normal_orders', 'first_normal_revenue', 'first_total_orders', 'first_total_revenue', 'first_purchase_cost', 'first_shipping_cost', 'first_return_fee', 'renewal_orders', 'renewal_revenue', 'renewal_cost', 'total_orders', 'total_revenue'];
         $rowCollection = collect($rows);
+        // The selected report spend is repeated on each shop row. Count it once per displayed group.
+        $actualAdSpend = (float) $rowCollection->uniqueStrict('_report_id')->sum('report_actual_ad_spend');
         $totals = collect($fields)->mapWithKeys(fn ($field) => [$field => (float) $rowCollection->sum($field)])->all();
         $totals['first_total_cost'] = $totals['first_purchase_cost'] + $totals['first_shipping_cost'] + $totals['first_return_fee'];
         $totals['actual_ad_spend'] = $actualAdSpend;
@@ -1104,6 +1105,7 @@ class OperationReportDashboardController extends Controller
             ->sum('first_total_revenue');
         $hasMissingTimezone = $rowCollection->contains(fn (array $row): bool => (bool) ($row['roi_timezone_missing'] ?? false));
         $totals['first_roi'] = ! $hasMissingTimezone && $actualAdSpend > 0 ? $reportedFirstRevenue / $actualAdSpend : null;
+        $totals['first_roi_revenue'] = $reportedFirstRevenue;
         $totals['first_average_order_value'] = $totals['first_total_orders'] > 0
             ? $totals['first_total_revenue'] / $totals['first_total_orders']
             : null;
