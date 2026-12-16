@@ -10,7 +10,7 @@
 
     var nextPickerId = 0;
 
-    function initialise(select) {
+    function initialise(select, config) {
         if (select.dataset.filterPickerReady === '1') return;
         select.dataset.filterPickerReady = '1';
 
@@ -81,8 +81,10 @@
                 return;
             }
             var labels = selected.map(function (option) { return option.text.trim(); });
-            summary.textContent = labels.length === 1 ? labels[0] : '已选择 ' + labels.length + ' 项：' + labels.join('、');
-            summary.title = labels.join('、');
+            summary.title = labels.join(select.dataset.separator || '、');
+            summary.textContent = labels.length === 1 ? labels[0]
+                : select.dataset.selectedText ? select.dataset.selectedText.replace(':count', labels.length)
+                : '已选择 ' + labels.length + ' 项：' + summary.title;
             details.classList.toggle('has-selection', multiple || selected.some(function (option) { return option.value !== ''; }));
         }
 
@@ -105,7 +107,7 @@
                 select.dispatchEvent(new Event('change', { bubbles: true }));
             });
             label.append(checkbox, element('span', '', option.text.trim()));
-            return label;
+            return config && config.renderOption ? config.renderOption(select, option, label) : label;
         }
 
         function createTreeGroup(group, position) {
@@ -137,6 +139,7 @@
         }
 
         function draw() {
+            if (config && config.dynamic) options = Array.from(select.options);
             var visible = visibleOptions();
             var active = document.activeElement;
             var focusedValue = tree && list.contains(active) && active.matches('input') ? active.value : null;
@@ -202,8 +205,10 @@
         updateSummary();
     }
 
-    function initialize(root) {
-        root.querySelectorAll('select[data-filter-multiselect], .assistant-review-filter-card select.form-control:not([multiple])').forEach(initialise);
+    function initialize(root, config) {
+        root.querySelectorAll('select[data-filter-multiselect], .assistant-review-filter-card select.form-control:not([multiple])').forEach(function (select) {
+            initialise(select, config);
+        });
     }
 
     function start() {

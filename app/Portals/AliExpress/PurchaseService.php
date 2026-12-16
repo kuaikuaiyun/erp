@@ -4,6 +4,7 @@ namespace App\Portals\AliExpress;
 
 use App\Models\AliExpressProcurementAccount;
 use App\Models\AliExpressProcurementItem;
+use App\Models\AliExpressProcurementOrderUpdate;
 use App\Models\AliExpressSelectionProduct;
 use App\Models\AliExpressSelectionSku;
 use App\Models\LogisticsOrder;
@@ -117,9 +118,14 @@ class PurchaseService
             $this->fail('pending_review');
         }
 
-        AliExpressProcurementItem::query()->whereKey($id)->update([
-            'purchase_order_ids' => $this->encode($ids), 'purchased_at' => now(),
-        ]);
+        $item->getConnection()->transaction(function () use ($id, $ids): void {
+            AliExpressProcurementItem::query()->whereKey($id)->update([
+                'purchase_order_ids' => $this->encode($ids), 'purchased_at' => now(),
+            ]);
+            foreach ($ids as $orderId) {
+                AliExpressProcurementOrderUpdate::registerOrder($orderId);
+            }
+        });
 
         return $ids;
     }

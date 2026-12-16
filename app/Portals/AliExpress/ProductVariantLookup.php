@@ -2,8 +2,12 @@
 
 namespace App\Portals\AliExpress;
 
-use App\Models\AliExpressSelectionSku;
 use App\Models\AliExpressProcurementAccount;
+use App\Models\AliExpressProcurementApp;
+use App\Models\AliExpressSelectionSku;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ProductVariantLookup
@@ -12,8 +16,9 @@ class ProductVariantLookup
     {
     }
 
-    public function fetch(string $productId, string $country = 'US', ?AliExpressProcurementAccount $account = null, bool $includeStock = false): array
+    public function fetch(string $productId, string $country = 'US', ?AliExpressProcurementAccount $account = null, bool $includeStock = false, bool $includeFreight = false): array
     {
+        $account ??= $this->api->account();
         $payload = $this->api->call('aliexpress.ds.product.get', [
             'product_id' => $productId,
             'ship_to_country' => $country,
@@ -44,15 +49,17 @@ class ProductVariantLookup
             if ($attribute === '' && str_contains((string) ($sku['id'] ?? ''), ':')) {
                 $attribute = (string) $sku['id'];
             }
+            $originalPrice = $sku['sku_price'] ?? null;
             $price = $sku['offer_sale_price'] ?? null;
             if (!is_numeric($price)) {
-                $price = $sku['sku_price'] ?? null;
+                $price = $originalPrice;
             }
 
             return [
                 'sku_id' => (string) ($sku['sku_id'] ?? ''), 'sku_attr' => $attribute,
                 'label' => implode(' / ', $labels), 'image_url' => $image,
                 'price' => is_numeric($price) ? (string) $price : null,
+                'original_price' => is_numeric($originalPrice) ? (string) $originalPrice : null,
                 'currency' => filled($sku['currency_code'] ?? null) ? $sku['currency_code'] : $productCurrency,
             ] + ($includeStock ? [
                 'stock' => is_numeric($sku['sku_available_stock'] ?? null) ? (int) $sku['sku_available_stock'] : null,
@@ -69,7 +76,90 @@ class ProductVariantLookup
             }
         }
 
-        return ['variants' => $variants, 'product_image_url' => $mainImage];
+        return [
+            'variants' => $includeFreight ? $this->withFreight($variants, $productId, $country, $account) : $variants,
+            'product_image_url' => $mainImage,
+        ];
+    }
+
+    private function withFreight(array $variants, string $productId, string $country, AliExpressProcurementAccount $account): array
+    {
+        $arguments = [];
+        foreach ($variants as $variant) {
+            $skuId = $variant['sku_id'];
+            if (ctype_digit($skuId)) {
+                $arguments[$skuId] = [
+                    'param_aeop_freight_calculate_for_buyer_d_t_o' => json_encode([
+                        'country_code' => $country,
+                        'product_id' => (string) (int) $productId === $productId ? (int) $productId : $productId,
+                        'sku_id' => (string) (int) $skuId === $skuId ? (int) $skuId : $skuId,
+                        'product_num' => 1,
+                        'send_goods_country_code' => 'CN',
+                    ], JSON_THROW_ON_ERROR),
+                ];
+            }
+        }
+
+        $replies = $this->api->callMany('aliexpress.logistics.buyer.freight.calculate', $arguments, $account);
+        $taxRate = AliExpressProcurementApp::query()->find(AliExpressProcurementApp::CONFIGURATION_ID, ['reference_tax_rate'])?->reference_tax_rate
+            ?? AliExpressProcurementApp::DEFAULT_REFERENCE_TAX_RATE;
+
+        return array_map(function (array $variant) use ($replies, $taxRate): array {
+            $freight = $this->freightEstimate($variant, $replies[$variant['sku_id']] ?? null);
+
+            return $variant + $freight + [
+                'estimated_tax_fee' => $this->taxEstimate($variant['price'], $freight['estimated_shipping_fee'], $taxRate),
+            ];
+        }, $variants);
+    }
+
+    private function taxEstimate(?string $price, ?string $freight, string $rate): ?string
+    {
+        if ($price === null || $freight === null || (float) $price < 0 || (float) $price >= 1e14) {
+            return null;
+        }
+
+        $estimate = BigDecimal::of(trim($price))->plus($freight)->multipliedBy($rate)->dividedBy(100, 2, RoundingMode::HALF_UP);
+
+        return $estimate->isLessThan('100000000000000') ? (string) $estimate : null;
+    }
+
+    private function freightEstimate(array $variant, ?array $reply): array
+    {
+        $result = data_get($reply, 'aliexpress_logistics_buyer_freight_calculate_response.result');
+        $services = $this->rows(data_get($result, 'aeop_freight_calculate_result_for_buyer_d_t_o_list'), 'aeop_freight_calculate_result_for_buyer_dto');
+        $currency = strtoupper(trim((string) ($variant['currency'] ?? ''))) ?: 'USD';
+        $amounts = [];
+        $otherCurrency = false;
+        if (filter_var(data_get($result, 'success'), FILTER_VALIDATE_BOOLEAN)) {
+            foreach ($services as $service) {
+                $amount = data_get($service, 'freight.amount');
+                $quoteCurrency = strtoupper(trim((string) data_get($service, 'freight.currency_code')));
+                if ((string) ($service['error_code'] ?? 0) !== '0' || !is_numeric($amount)
+                    || (float) $amount < 0 || (float) $amount >= 1e14 || $quoteCurrency === '') {
+                    continue;
+                }
+                if ($quoteCurrency === $currency) {
+                    $amounts[] = (float) $amount;
+                } else {
+                    $otherCurrency = true;
+                }
+            }
+        }
+
+        if ($amounts !== []) {
+            return ['estimated_shipping_fee' => number_format(min($amounts), 2, '.', ''), 'shipping_error' => null];
+        }
+        if ($otherCurrency) {
+            $error = __('aliexpress.variant_import.shipping_currency_mismatch');
+        } elseif (!ctype_digit($variant['sku_id'])) {
+            $error = __('aliexpress.variant_import.missing_id');
+        } else {
+            $error = data_get($result, 'error_desc') ?: data_get($reply, 'error_response.sub_msg') ?: data_get($reply, 'error_response.message') ?: data_get($reply, 'error_response.msg');
+            $error = is_string($error) && trim($error) !== '' ? Str::limit(trim($error), 180) : __('aliexpress.variant_import.shipping_unavailable');
+        }
+
+        return ['estimated_shipping_fee' => null, 'shipping_error' => $error];
     }
 
     private function rows(mixed $value, string $wrapper): array

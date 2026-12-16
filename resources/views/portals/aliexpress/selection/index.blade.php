@@ -25,10 +25,59 @@
         .ae-selection .ae-selection-time-column { width: 10%; }
         .ae-selection .ae-selection-actions-column { width: 11%; }
         .ae-selection .ae-selection-table :is(th, td):is(:first-child, :nth-child(3)) { text-align: left; }
+        .ae-selection .ae-selection-image-row { display: flex; align-items: center; gap: 10px; }
+        .ae-selection .ae-selection-image-row > div { min-width: 0; }
+        .ae-selection .ae-selection-image { display: block; flex: none; border-radius: 5px; }
+        .ae-selection .ae-selection-image img { display: block; width: 48px; height: 48px; object-fit: contain; border: 1px solid #d9e8f3; border-radius: inherit; background: #fff; }
+        .ae-selection .ae-selection-image:focus-visible { outline: 2px solid #2188be; outline-offset: 2px; }
         .ae-selection .ae-product-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
         .ae-selection .ae-product-id { white-space: nowrap; font-variant-numeric: tabular-nums; }
         .ae-selection .ae-sku-preview-list { display: grid; gap: 4px; min-width: 0; padding: 0; margin: 0; list-style: none; }
         .ae-selection .ae-sku-preview-list li { min-width: 0; }
+        .ae-selection .ae-selection-table.is-manage table { min-width: 1320px; }
+        .ae-selection .is-manage .ae-selection-product-column { width: 16%; }
+        .ae-selection .is-manage .ae-selection-id-column { width: 10%; }
+        .ae-selection .is-manage .ae-selection-skus-column { width: 39%; }
+        .ae-selection .is-manage .ae-selection-link-column { width: 8%; }
+        .ae-selection .is-manage .ae-selection-status-column { width: 6%; }
+        .ae-selection .is-manage .ae-selection-time-column { width: 9%; }
+        .ae-selection .is-manage .ae-selection-actions-column { width: 12%; }
+        .ae-selection .ae-delete-form { display: inline; margin-left: 5px; }
+        .ae-selection .ae-selection-table.is-manage { --sku-amount-width: 256px; }
+        .ae-selection .ae-sku-heading,
+        .ae-selection .is-manage .ae-sku-preview-list li {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) var(--sku-amount-width);
+            gap: 12px;
+            align-items: center;
+        }
+        .ae-selection .is-manage .ae-sku-preview-list { gap: 0; }
+        .ae-selection .is-manage .ae-sku-preview-list li { padding: 5px 0; }
+        .ae-selection .is-manage .ae-sku-preview-list li + li { border-top: 1px solid #e1ebf3; }
+        .ae-selection .is-manage .ae-sku-preview-list .ae-sku-chip { min-width: 0; justify-self: start; }
+        .ae-selection .ae-sku-costs {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+            margin: 4px 0 0;
+            font-size: 12px;
+            line-height: 1.4;
+            text-align: left;
+        }
+        .ae-selection .ae-sku-costs dt { color: #526d83; font-weight: 400; }
+        .ae-selection .ae-sku-costs dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+        .ae-selection .ae-selection-table .ae-sku-costs {
+            grid-template-columns: 88px repeat(2, minmax(0, 1fr));
+            margin: 0;
+            text-align: right;
+        }
+        .ae-selection .ae-selection-table .ae-sku-costs dt {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
         .ae-selection .ae-sku-chip {
             display: block;
             box-sizing: border-box;
@@ -62,6 +111,7 @@
         .ae-selection .ae-related-table td { padding: 8px 10px; }
         .ae-selection .ae-order-hint { margin: 10px 0; color: #71899d; }
         .ae-selection .ae-dialog { width: min(1180px, 94vw); max-height: 88dvh; }
+        .ae-selection .ae-dialog:has(.ae-editor) { width: min(1200px, 94vw); }
         .ae-selection .ae-dialog > header { position: sticky; top: 0; z-index: 2; padding-block: 12px; }
         .ae-selection .ae-dialog > header h3 { margin: 0; overflow-wrap: anywhere; }
         .ae-selection .ae-dialog .ae-dialog-status { text-align: center; }
@@ -85,25 +135,34 @@
         .ae-selection .ae-specification small { display: block; margin: 5px 0; color: #71899d; }
         .ae-selection .ae-specification code { overflow-wrap: anywhere; white-space: normal; }
         .ae-selection .ae-sku-editor-table { max-height: 300px; margin-bottom: 12px; border: 1px solid #e1eaf1; border-radius: 8px; }
-        .ae-selection .ae-sku-editor-table table { min-width: 1020px; table-layout: fixed; }
-        .ae-selection .ae-sku-editor-table .ae-sku-preview-column { width: 24%; }
-        .ae-selection .ae-sku-editor-table .ae-sku-pinyin-column { width: 10%; }
-        .ae-selection .ae-sku-editor-table .ae-sku-attribute-column { width: 13%; }
-        .ae-selection .ae-sku-editor-table .ae-sku-supplier-column { width: 16%; }
-        .ae-selection .ae-sku-editor-table .ae-sku-order-column { width: 18%; }
-        .ae-selection .ae-sku-editor-table .ae-sku-status-column { width: 10%; }
-        .ae-selection .ae-sku-editor-table .ae-sku-action-column { width: 9%; }
+        .ae-selection .ae-sku-editor-table table { min-width: 1120px; table-layout: fixed; }
+        .ae-selection .ae-sku-editor-table .ae-sku-pinyin-column { width: 90px; }
+        .ae-selection .ae-sku-editor-table .ae-sku-attribute-column { width: 100px; }
+        .ae-selection .ae-sku-editor-table .ae-sku-supplier-column { width: 120px; }
+        .ae-selection .ae-sku-editor-table .ae-sku-order-column { width: 140px; }
+        .ae-selection .ae-sku-editor-table .ae-sku-cost-column { width: 132px; }
+        .ae-selection .ae-sku-editor-table .ae-sku-money-column { width: 82px; }
+        .ae-selection .ae-sku-editor-table .ae-sku-status-column { width: 108px; }
+        .ae-selection .ae-sku-editor-table .ae-sku-action-column { width: 101px; }
+        .ae-selection .ae-sku-editor-table th { white-space: normal; }
+        .ae-selection .ae-sku-editor-table .ae-sku-cost-heading, .ae-selection .ae-sku-editor-table [data-ae-remove] { white-space: nowrap; }
+        .ae-selection .ae-sku-cost { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: 6px; }
+        .ae-selection .ae-sku-cost input { min-width: 0; }
+        .ae-selection .ae-sku-currency { color: #71899d; }
         .ae-selection .ae-sku-editor-table td { padding: 6px 8px; text-align: left; vertical-align: middle; }
         .ae-selection .ae-sku-editor-table td:is(:first-child, :last-child) { position: static; }
         .ae-selection .ae-sku-editor-table :is(th, td):is(:first-child, :last-child) { left: auto; right: auto; box-shadow: none; }
         .ae-selection .ae-sku-editor-table td:last-child { text-align: center; }
         .ae-selection .ae-variant-options-scroll { max-height: 260px; overflow: auto; }
-        .ae-selection .ae-variant-options-scroll table { min-width: 650px; table-layout: fixed; }
+        .ae-selection .ae-variant-options-scroll table { min-width: 935px; table-layout: fixed; }
         .ae-selection .ae-variant-check-column { width: 56px; }
         .ae-selection .ae-variant-image-column { width: 84px; }
         .ae-selection .ae-variant-id-column { width: 180px; }
         .ae-selection .ae-variant-price-column { width: 92px; }
         .ae-selection .ae-variant-currency-column { width: 64px; }
+        .ae-selection .ae-variant-shipping-column { width: 175px; }
+        .ae-selection .ae-variant-tax-column { width: 110px; }
+        .ae-selection .ae-variant-options-scroll td:nth-last-child(2) { overflow-wrap: anywhere; }
         .ae-selection .ae-variant-options-scroll :is(th, td) { padding: 7px 10px; text-align: center; vertical-align: middle; }
         .ae-selection .ae-variant-options-scroll :is(th, td):nth-child(3) { text-align: left; }
         .ae-selection .ae-variant-options-scroll td:is(:first-child, :last-child) { position: static; }
@@ -127,6 +186,7 @@
 <section class="content-header"><h1>{{ $title }} <small>{{ __('aliexpress.page_descriptions.'.$page) }}</small></h1></section>
 <section class="content flt ae-selection" data-aliexpress data-copied="{{ __('aliexpress.messages.copied') }}" data-copy-failed="{{ __('aliexpress.messages.copy_failed') }}">
     @if (session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
+    @if (session('error'))<div class="alert alert-danger" role="alert">{{ session('error') }}</div>@endif
     <form class="flt-card flt-filters" method="get" action="{{ $action }}" data-loading="region" data-loading-target="#ae-list"
         data-logistics-filters data-search-options="{{ __('frontend_list_template.search_options') }}"
         data-no-options="{{ __('frontend_list_template.no_options') }}" data-clear-choice="{{ __('frontend_list_template.clear_choice') }}">
@@ -164,7 +224,7 @@
             @endif
         </div>
         <div class="flt-table-region">
-            <div class="flt-table-scroll ae-selection-table {{ $products->isEmpty() ? 'is-empty' : '' }}" tabindex="0" aria-label="{{ $title }}">
+            <div class="flt-table-scroll ae-selection-table {{ $manage ? 'is-manage' : '' }} {{ $products->isEmpty() ? 'is-empty' : '' }}" tabindex="0" aria-label="{{ $title }}">
                 <table>
                     <caption class="flt-sr-only">{{ $title }}</caption>
                     <colgroup>
@@ -173,7 +233,20 @@
                     </colgroup>
                     <thead><tr>
                         @foreach (['name', 'supplier_product_id', 'sku', 'supplier_url', 'status', 'updated_at', 'actions'] as $column)
-                            <th scope="col">{{ __('aliexpress.fields.'.$column) }}</th>
+                            <th scope="col">
+                                @if ($manage && $column === 'sku')
+                                    <div class="ae-sku-heading">
+                                        <span>{{ __('aliexpress.fields.sku') }}</span>
+                                        <div class="ae-sku-costs">
+                                            @foreach (['supplier_original_price', ...\App\Models\AliExpressSelectionSku::ESTIMATED_FEE_FIELDS] as $costField)
+                                                <span>{{ __('aliexpress.fields.'.$costField) }}</span>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                @else
+                                    {{ __('aliexpress.fields.'.$column) }}
+                                @endif
+                            </th>
                         @endforeach
                     </tr></thead>
                     <tbody>
@@ -181,13 +254,29 @@
                         @php
                             $active = $product->skus->where('is_enabled', true);
                             $remaining = max(0, $product->skus->count() - 5);
+                            $mainImage = $manage ? $product->skus->lazy()
+                                ->map(fn ($sku) => \App\Models\AliExpressSelectionSku::supplierImageUrl($sku->supplier_product_image_url))
+                                ->first(fn ($url) => $url !== null) : null;
                             $copy = implode("\n", array_filter([
                                 $product->name, $product->supplier_url, $product->remark,
                                 ...$active->map(fn ($sku) => $sku->sku.' · '.$sku->attribute.(filled($sku->package_label) ? ' · '.$sku->package_label : ''))->all(),
                             ], fn ($value) => $value !== '' && $value !== null));
                         @endphp
                         <tr>
-                            <td class="flt-name"><strong class="ae-product-name" title="{{ $product->name }}">{{ $product->name }}</strong>@if ($product->remark)<small class="ae-remark">{{ $product->remark }}</small>@endif</td>
+                            <td class="flt-name">
+                                <div class="ae-selection-image-row">
+                                    @if ($mainImage)
+                                        <a class="ae-selection-image" href="{{ $mainImage }}" target="_blank" rel="noopener noreferrer"
+                                            aria-label="{{ __('aliexpress.variant_import.product_image') }} · {{ $product->name }}">
+                                            <img src="{{ $mainImage }}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer">
+                                        </a>
+                                    @endif
+                                    <div>
+                                        <strong class="ae-product-name" title="{{ $product->name }}">{{ $product->name }}</strong>
+                                        @if ($product->remark)<small class="ae-remark">{{ $product->remark }}</small>@endif
+                                    </div>
+                                </div>
+                            </td>
                             <td class="ae-product-id">{{ $product->supplier_product_id }}</td>
                             <td data-ae-sku-cell data-ae-title="{{ __('aliexpress.actions.sku_details') }}">
                                 @if ($product->skus->isEmpty())
@@ -195,8 +284,13 @@
                                 @else
                                     <ul class="ae-sku-preview-list" data-ae-sku-preview-list>
                                         @foreach ($product->skus->take(5) as $sku)
-                                            <li><button type="button" class="ae-sku-chip" data-ae-details aria-haspopup="dialog" title="{{ $sku->sku }}"
-                                                aria-label="{{ __('aliexpress.actions.open_sku_details', ['sku' => $sku->sku]) }}"><span class="ae-sku-chip-label">{{ $sku->sku }}</span></button></li>
+                                            <li>
+                                                <button type="button" class="ae-sku-chip" data-ae-details aria-haspopup="dialog" title="{{ $sku->sku }}"
+                                                    aria-label="{{ __('aliexpress.actions.open_sku_details', ['sku' => $sku->sku]) }}"><span class="ae-sku-chip-label">{{ $sku->sku }}</span></button>
+                                                @if ($manage)
+                                                    @include('portals.aliexpress.selection.sku-costs')
+                                                @endif
+                                            </li>
                                         @endforeach
                                     </ul>
                                     @if ($remaining)
@@ -213,6 +307,12 @@
                                 @if ($active->isNotEmpty())<button type="button" class="flt-row-action" data-ae-copy="{{ $copy }}">{{ __('aliexpress.actions.copy') }}</button>@endif
                                 @if ($manage)
                                     <button type="button" class="flt-row-action" data-ae-form-url="{{ route('aliexpress.selection.edit', $product) }}" data-ae-title="{{ __('aliexpress.actions.edit') }}">{{ __('frontend_list_template.edit') }}</button>
+                                    <form class="ae-delete-form" method="post" action="{{ route('aliexpress.selection.destroy', $product) }}" data-loading="off">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="button" class="flt-row-action" data-action="delete"
+                                            data-ae-delete="{{ __('aliexpress.messages.confirm_delete', ['name' => $product->name, 'count' => $product->skus->count()]) }}">{{ __('frontend_list_template.delete') }}</button>
+                                    </form>
                                 @endif
                             </td>
                         </tr>
@@ -262,5 +362,5 @@
 
 @push('scripts')
     <script src="{{ request()->getSchemeAndHttpHost() }}/assets/erp/shopify-orders-filters.js?v=20261123-19"></script>
-    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=12"></script>
+    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=16"></script>
 @endpush

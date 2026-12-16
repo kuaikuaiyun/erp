@@ -11,6 +11,10 @@
             <label class="ae-full-width">{{ __('aliexpress.configuration.fields.app_secret') }}
                 <input type="text" name="app_secret" value="{{ $application?->app_secret }}" required maxlength="8192" spellcheck="false">
             </label>
+            <label>{{ __('aliexpress.configuration.fields.reference_tax_rate') }}
+                <input type="number" name="reference_tax_rate" min="0" max="100" step="0.01" required
+                    value="{{ $application?->reference_tax_rate ?? \App\Models\AliExpressProcurementApp::DEFAULT_REFERENCE_TAX_RATE }}">
+            </label>
         </div>
     </div>
     <footer>

@@ -76,6 +76,7 @@ class ProcurementConfigurationController extends Controller
         $validator = Validator::make($request->all(), [
             'app_key' => ['required', 'string', 'max:191'],
             'app_secret' => ['required', 'string', 'max:8192'],
+            'reference_tax_rate' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'between:0,100'],
         ], [], __('aliexpress.configuration.fields'));
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);

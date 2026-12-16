@@ -7,13 +7,19 @@ use Illuminate\Database\Eloquent\Model;
 class AliExpressSelectionSku extends Model
 {
     public const PREFIX = 'SMT-';
-    public const DETAIL_FIELDS = ['supplier_price', 'supplier_currency', 'supplier_image_url', 'supplier_product_image_url'];
+    public const DETAIL_FIELDS = ['supplier_price', 'supplier_currency', 'supplier_image_url', 'supplier_product_image_url', 'supplier_original_price'];
+    public const ESTIMATED_FEE_FIELDS = ['estimated_shipping_fee', 'estimated_tax_fee'];
 
     protected $table = 'aliexpress_selection_skus';
 
-    protected $fillable = ['sku', 'sku_key', 'pinyin', 'attribute', 'package_label', 'supplier_sku', 'supplier_sku_attr', 'is_enabled', ...self::DETAIL_FIELDS];
+    protected $fillable = ['sku', 'sku_key', 'pinyin', 'attribute', 'package_label', 'supplier_sku', 'supplier_sku_attr', 'is_enabled', ...self::DETAIL_FIELDS, ...self::ESTIMATED_FEE_FIELDS];
 
-    protected $casts = ['is_enabled' => 'boolean'];
+    protected $casts = [
+        'is_enabled' => 'boolean',
+        'supplier_original_price' => 'decimal:4',
+        'estimated_shipping_fee' => 'decimal:4',
+        'estimated_tax_fee' => 'decimal:4',
+    ];
 
     public function getConnectionName()
     {

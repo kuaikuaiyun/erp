@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="{{ request()->getSchemeAndHttpHost() }}/css/frontend-list-template.css?v=20261123-19">
     <link rel="stylesheet" href="{{ request()->getSchemeAndHttpHost() }}/assets/erp/shopify-orders-list.css?v=8">
     <style>
-        .ae-procurement .logistics-orders-table.ae-order-table { width: 100%; min-width: 1180px; }
+        .ae-procurement .logistics-orders-table.ae-order-table { width: 100%; min-width: 1450px; }
         .ae-procurement .is-empty .logistics-orders-table.ae-order-table { width: 100%; min-width: 0; }
         .ae-procurement .logistics-orders-table.ae-order-table :is(th, td) { min-width: 0; }
         .ae-procurement .logistics-orders-table.ae-order-table th { width: auto; }
@@ -23,6 +23,11 @@
         .ae-procurement .ae-order-table col.ae-store-column { width: 18%; }
         .ae-procurement .ae-order-table col.ae-payment-column { width: 14%; }
         .ae-procurement .ae-order-table col.ae-purchase-column { width: 16%; }
+        .ae-procurement .ae-order-table col.ae-fee-column { width: 198px; }
+        .ae-procurement .ae-purchase-information .ae-fees { grid-template-columns: max-content minmax(0, 1fr); }
+        .ae-procurement .ae-fees dd { text-align: right; font-variant-numeric: tabular-nums; }
+        .ae-procurement .ae-fees :is(dt, dd):last-of-type { border-top: 1px solid #d8e4ef; padding-top: 4px; font-weight: 700; }
+        .ae-procurement .ae-fee-group + .ae-fee-group { border-top: 1px dashed #d8e4ef; margin-top: 8px; padding-top: 6px; }
         .ae-procurement .ae-order-table col.ae-actions-column { width: 132px; }
         .ae-procurement .ae-order-table thead th { white-space: normal; overflow-wrap: anywhere; }
         .ae-procurement .ae-order-table td.orders-row-actions { white-space: normal; }
@@ -142,7 +147,7 @@
                     <caption class="flt-sr-only">{{ $title }}</caption>
                     <colgroup>
                         <col class="ae-check-column"><col class="ae-order-column"><col class="ae-store-column">
-                        <col><col class="ae-payment-column"><col class="ae-purchase-column"><col class="ae-actions-column">
+                        <col><col class="ae-payment-column"><col class="ae-purchase-column"><col class="ae-fee-column"><col class="ae-actions-column">
                     </colgroup>
                     <thead><tr>
                         <th scope="col" class="logistics-sticky-left flt-check"><input type="checkbox" data-ae-procurement-check-all aria-label="{{ __('frontend_list_template.check_page') }}" @disabled($items->isEmpty())></th>
@@ -151,6 +156,7 @@
                         <th scope="col" class="logistics-sale-product-details-heading">{{ __('logistics.orders.sale_product_details') }}</th>
                         <th scope="col" class="logistics-payment-information-heading">{{ __('logistics.orders.payment_information') }}</th>
                         <th scope="col" class="ae-purchase-information">{{ __('aliexpress.fields.procurement_information') }}</th>
+                        <th scope="col" class="ae-purchase-information">{{ __('aliexpress.fields.procurement_fees') }}</th>
                         <th scope="col">{{ __('aliexpress.fields.procurement_actions') }}</th>
                     </tr></thead>
                     <tbody>
@@ -201,6 +207,13 @@
                                     <div class="ae-purchase-order-status" data-order-status-id="{{ $item->id }}">
                                         @include('portals.aliexpress.procurement.order-status')
                                     </div>
+                                @endif
+                            </td>
+                            <td class="ae-purchase-information" data-order-fees>
+                                @if ($purchased)
+                                    @include('portals.aliexpress.procurement.order-fees')
+                                @else
+                                    {{ $blank }}
                                 @endif
                             </td>
                             <td class="orders-row-actions">
@@ -337,5 +350,5 @@
 
 @push('scripts')
     <script src="{{ request()->getSchemeAndHttpHost() }}/assets/erp/shopify-orders-filters.js?v=20261123-19"></script>
-    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-procurement.js?v=20261214-2" defer></script>
+    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-procurement.js?v=20261216-1" defer></script>
 @endpush

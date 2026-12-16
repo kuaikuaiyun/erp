@@ -1,3 +1,6 @@
+@php
+    $hasTimeout = false;
+@endphp
 @forelse ($item->purchaseOrderIds() as $purchaseId)
     @php
         $update = $orderUpdates->get($purchaseId);
@@ -9,7 +12,8 @@
             $update !== null => 'unknown',
             default => 'awaiting_payment',
         };
-        $closed = in_array($update?->order_status, ['IN_CANCEL', 'CANCELLED', 'CANCELED', 'CLOSED'], true);
+        $closed = $payment === 'payment_timeout' || in_array($update?->order_status, ['IN_CANCEL', 'CANCELLED', 'CANCELED', 'CLOSED'], true);
+        $hasTimeout = $hasTimeout || $payment === 'payment_timeout';
         $shipping = $closed ? 'closed' : ($update?->shipping_status ?? 'unknown');
     @endphp
     <dl>
@@ -24,7 +28,7 @@
             @forelse ($update?->tracking_numbers ?? [] as $trackingNumber)
                 <span class="ae-purchase-order-id">{{ $trackingNumber }}</span>
             @empty
-                {{ __('aliexpress.purchase.information.tracking_pending') }}
+                {{ $closed ? __('aliexpress.hints.blank') : __('aliexpress.purchase.information.tracking_pending') }}
             @endforelse
         </dd>
     </dl>
@@ -42,6 +46,7 @@
         $needsReview => 'review',
         filled($item->shopify_fulfillment_error) => 'failed',
         filled($item->shopify_fulfillment_started_at) => 'sending',
+        $hasTimeout => 'closed',
         filled($item->shopify_fulfillment_queued_at) => 'queued',
         default => 'pending',
     };

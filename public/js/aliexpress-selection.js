@@ -139,6 +139,15 @@
     });
 
     root.addEventListener('click', async function (event) {
+        const deleteButton = event.target.closest('[data-ae-delete]');
+        if (deleteButton) {
+            if (window.confirm(deleteButton.dataset.aeDelete)) {
+                deleteButton.disabled = true;
+                deleteButton.form.requestSubmit();
+            }
+            return;
+        }
+
         const close = event.target.closest('[data-ae-close]');
         if (close) {
             closeDialog();
@@ -325,6 +334,8 @@
                 row.querySelector('[data-ae-supplier-attr]').value = '';
                 row.querySelector('[data-ae-variant-product]').value = '';
                 row.querySelectorAll('[data-ae-sku-detail]').forEach(input => { input.value = ''; });
+                row.querySelectorAll('[data-ae-estimated-fee]').forEach(input => { input.value = ''; });
+                row.querySelector('[data-ae-cost-currency]').textContent = 'USD';
             }
             renderPreview(row);
         });
@@ -447,6 +458,8 @@
                 row.insertCell().textContent = variant.sku_id || texts.missing_id;
                 row.insertCell().textContent = variant.price ?? texts.blank;
                 row.insertCell().textContent = variant.currency || texts.blank;
+                row.insertCell().textContent = variant.estimated_shipping_fee ?? variant.shipping_error ?? texts.blank;
+                row.insertCell().textContent = variant.estimated_tax_fee ?? texts.blank;
                 return row;
             }));
             picker.hidden = items.length === 0;
@@ -462,12 +475,23 @@
         }
 
         function fillVariant(row, variant) {
+            const costCurrency = row.querySelector('[data-ae-cost-currency]');
+            const currency = variant.currency || 'USD';
+            if (costCurrency.textContent.trim() !== currency) {
+                row.querySelectorAll('[data-ae-estimated-fee]').forEach(input => { input.value = ''; });
+            }
+            costCurrency.textContent = currency;
+            row.querySelectorAll('[data-ae-estimated-fee]').forEach(input => {
+                const estimate = variant[input.dataset.aeEstimatedFee];
+                if (!input.value.trim() && estimate != null) input.value = estimate;
+            });
             row.querySelector('[data-ae-supplier-sku]').value = variant.sku_id;
             const attribute = row.querySelector('[data-ae-supplier-attr]');
             if (!attribute.value) attribute.value = variant.sku_attr;
             row.querySelector('[data-ae-variant-product]').value = productId;
             const details = {
                 supplier_price: variant.price,
+                supplier_original_price: variant.original_price,
                 supplier_currency: variant.currency,
                 supplier_image_url: variant.image_url,
                 supplier_product_image_url: productImage,
@@ -477,7 +501,16 @@
             });
         }
 
+        let referenceProductId = form.dataset.supplierProductId;
         supplier.addEventListener('input', function () {
+            const enteredProductId = supplier.value.trim().match(/^https?:\/\/(?:[a-z0-9-]+\.)*aliexpress\.(?:com|us|ru)\/item\/([0-9]{1,32})\.html\/?(?=[?#]|$)/i)?.[1];
+            if (enteredProductId && enteredProductId !== referenceProductId) {
+                if (referenceProductId) {
+                    form.querySelectorAll('[data-ae-estimated-fee], [data-ae-sku-detail], [data-ae-variant-product]').forEach(input => { input.value = ''; });
+                    form.querySelectorAll('[data-ae-cost-currency]').forEach(label => { label.textContent = 'USD'; });
+                }
+                referenceProductId = enteredProductId;
+            }
             activeRequest?.abort();
             reset();
             status.textContent = '';

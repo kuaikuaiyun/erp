@@ -5,6 +5,7 @@ namespace App\Portal\Services;
 use App\Models\AdminUser;
 use App\Models\Portal;
 use App\Models\PortalMenu;
+use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Services\DepartmentAuthorizationService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -19,6 +20,11 @@ class PortalMenuAuthorizationService
 
     public function canAccess(AdminUser $user, PortalMenu $menu, ?Portal $portal = null): bool
     {
+        if ($this->isStorePreview($menu)) {
+            return AssistantPortalAuthorizationService::canPreviewDomainStores($user)
+                && ($portal ?? $menu->portal)?->code === AssistantPortalAuthorizationService::PORTAL_CODE;
+        }
+
         if ($this->isAdministratorOnlyMenu($menu)) return $user->isAdministrator();
         if ($this->isBossOnlyMenu($menu)) {
             return $this->isBoss($user);
@@ -40,6 +46,10 @@ class PortalMenuAuthorizationService
     public function visibleMenus(Portal $portal, AdminUser $user): Collection
     {
         $menus = $portal->menus;
+        if ($portal->code !== AssistantPortalAuthorizationService::PORTAL_CODE
+            || !AssistantPortalAuthorizationService::canPreviewDomainStores($user)) {
+            $menus = $menus->reject(fn (PortalMenu $menu) => $this->isStorePreview($menu))->values();
+        }
         if ($user->isAdministrator()) {
             return $this->isBoss($user)
                 ? $menus
@@ -59,13 +69,13 @@ class PortalMenuAuthorizationService
             foreach ($children as $child) {
                 $hasVisibleChild = $walk($child) || $hasVisibleChild;
             }
-            $visible = $children->isNotEmpty()
+            $visible = $this->isStorePreview($menu) || ($children->isNotEmpty()
                 ? $hasVisibleChild
                 : (!$menu->permission_slug || $this->authorization->hasPermission(
                     $user,
                     $menu->permission_slug,
                     $permissionSlugs ??= $this->authorization->permissionsForPortal($user, $portal)->pluck('slug'),
-                ));
+                )));
             if ($visible) {
                 $visibleIds->push((int) $menu->getKey());
             }
@@ -77,6 +87,11 @@ class PortalMenuAuthorizationService
         }
 
         return $menus->whereIn('id', $visibleIds->unique()->all())->values();
+    }
+
+    private function isStorePreview(PortalMenu $menu): bool
+    {
+        return $menu->code === 'assistant_domain_stores_v2' || $menu->path === '/domain-stores-v2';
     }
 
     private function isAdministratorOnlyMenu(PortalMenu $menu): bool

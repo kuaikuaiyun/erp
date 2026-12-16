@@ -24,6 +24,11 @@ class AssistantPortalAuthorizationService
         abort_unless($portal->code === self::PORTAL_CODE, 404);
     }
 
+    public static function canPreviewDomainStores(AdminUser $user): bool
+    {
+        return (int) $user->getKey() === 1;
+    }
+
     public function canManage(AdminUser $user): bool
     {
         if ($user->isAdministrator()) {

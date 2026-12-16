@@ -1,0 +1,262 @@
+<?php
+
+namespace App\Portals\Operation;
+
+use App\Models\AdminUser;
+use App\Models\AliExpressSelectionProduct;
+use App\Models\AliExpressSelectionSku;
+use App\Portals\AliExpress\DropshipApiClient;
+use DOMDocument;
+use DOMNode;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class AliExpressProductDetailService
+{
+    private const LANG = 'operation_aliexpress_product_library.';
+    private const LIMIT = 200000;
+
+    public function __construct(private readonly DropshipApiClient $client)
+    {
+    }
+
+    public function preview(AliExpressSelectionProduct $product, AdminUser $actor): array
+    {
+        $number = (string) $product->supplier_product_id;
+        $payload = $this->client->call('aliexpress.ds.product.get', [
+            'product_id' => $number, 'ship_to_country' => 'US',
+            'target_currency' => 'USD', 'target_language' => 'EN',
+        ]);
+        $body = $payload['aliexpress_ds_product_get_response'] ?? $payload;
+        $result = $body['result'] ?? [];
+        $base = $result['ae_item_base_info_dto'] ?? [];
+        if (!ctype_digit($number) || !empty($payload['error_response']) || (string) ($base['product_id'] ?? '') !== $number
+            || (isset($base['product_status_type']) && strcasecmp($base['product_status_type'], 'onSelling') !== 0)) {
+            $this->reject('fetch_failed');
+        }
+
+        $sources = $result['ae_multimedia_info_dto']['image_urls'] ?? [];
+        $gallery = collect(is_string($sources) ? explode(';', $sources) : $sources)
+            ->map(fn ($url) => AliExpressSelectionSku::supplierImageUrl($url))->filter()->unique()->values()->all();
+        $supplier = [];
+        foreach ($this->rows($result['ae_item_sku_info_dtos'] ?? [], 'ae_item_sku_info_d_t_o') as $row) {
+            $supplier[(string) ($row['sku_id'] ?? '')][] = $row;
+        }
+
+        $variants = [];
+        foreach ($product->skus as $sku) {
+            $matches = $supplier[(string) $sku->supplier_sku] ?? [];
+            $variants[$sku->id] = $this->variant($sku, count($matches) === 1 ? $matches[0] : []);
+        }
+        $inline = [];
+        $description = $this->clean((string) ($base['detail'] ?? ''), $inline);
+        $title = Str::limit(trim(strip_tags((string) ($base['subject'] ?? ''))) ?: $product->name, 255, '');
+        $expires = now()->addMinutes(10)->timestamp;
+        $snapshot = compact('number', 'gallery', 'variants', 'inline', 'expires');
+        $token = $this->remember($actor, $product, 'preview', $snapshot);
+
+        return compact('token', 'title', 'description', 'gallery', 'expires') + [
+            'variants' => array_values(array_map(fn ($row) => array_diff_key($row, ['mapping' => true]), $variants)),
+        ];
+    }
+
+    private function rows(mixed $value, string $wrapper): array
+    {
+        $items = $value[$wrapper] ?? $value;
+        if (!is_array($items) || !$items) {
+            return [];
+        }
+
+        return array_is_list($items) ? array_filter($items, 'is_array') : [$items];
+    }
+
+    private function variant(AliExpressSelectionSku $sku, array $row): array
+    {
+        $attr = (string) ($row['sku_attr'] ?? '');
+        if ($attr === '' && str_contains((string) ($row['id'] ?? ''), ':')) {
+            $attr = (string) $row['id'];
+        }
+        $options = [];
+        $image = AliExpressSelectionSku::supplierImageUrl($row['sku_image'] ?? null);
+        $invalid = false;
+        foreach ($this->rows($row['ae_sku_property_dtos'] ?? [], 'ae_sku_property_d_t_o') as $prop) {
+            $name = trim((string) ($prop['sku_property_name'] ?? ''));
+            $value = trim((string) ($prop['sku_property_value'] ?? '')) ?: trim((string) ($prop['property_value_definition_name'] ?? ''));
+            if ($name === '' || $value === '' || isset($options[$name])) {
+                $invalid = true;
+            }
+            $options[$name] = $value;
+            $image ??= AliExpressSelectionSku::supplierImageUrl($prop['sku_image'] ?? null);
+        }
+        if (!$options) {
+            $options = [__(self::LANG.'style_option') => trim((string) $sku->attribute)];
+        }
+        if (count($options) > 3) {
+            $options = [__(self::LANG.'style_option') => implode(' / ', $options)];
+        }
+        $stock = filter_var($row['sku_available_stock'] ?? null, FILTER_VALIDATE_INT);
+        $reason = match (true) {
+            !$this->validCode($sku) => 'invalid_sku',
+            !$row, !ctype_digit((string) $sku->supplier_sku), blank($attr), $attr !== $sku->supplier_sku_attr => 'unmatched',
+            $invalid, in_array('', $options, true), max(array_map('mb_strlen', $options)) > 255 => 'invalid_options',
+            $stock === false, $stock <= 0 => 'no_stock',
+            default => null,
+        };
+
+        return [
+            'id' => $sku->id, 'sku' => $sku->sku, 'mapping' => $this->mapping($sku),
+            'options' => $reason ? [] : $options, 'image' => $reason ? null : $image,
+            'stock' => $reason ? 0 : $stock, 'reason' => $reason ? __(self::LANG.$reason) : null,
+        ];
+    }
+
+    private function validCode(AliExpressSelectionSku $sku): bool
+    {
+        return $sku->is_enabled && $sku->sku === trim($sku->sku)
+            && AliExpressSelectionSku::hasPrefix($sku->sku) && $sku->sku !== AliExpressSelectionSku::PREFIX
+            && $sku->sku_key === AliExpressSelectionSku::keyFor($sku->sku);
+    }
+
+    private function mapping(AliExpressSelectionSku $sku): string
+    {
+        return hash('sha256', json_encode([$sku->sku, $sku->supplier_sku, $sku->supplier_sku_attr], JSON_THROW_ON_ERROR));
+    }
+
+    public function assertCurrent(AliExpressSelectionProduct $product, array $draft): void
+    {
+        $local = $product->skus->keyBy('id');
+        foreach ($draft['variants'] as $variant) {
+            $sku = $local->get($variant['id']);
+            if ((string) $product->supplier_product_id !== $draft['number'] || !$sku || !$this->validCode($sku)
+                || $this->mapping($sku) !== $variant['mapping']) {
+                $this->reject('changed');
+            }
+        }
+    }
+
+    public function review(AliExpressSelectionProduct $product, AdminUser $actor, array $input): array
+    {
+        $snapshot = $this->recall($actor, $product, 'preview', $input['token']);
+        $gallery = [];
+        foreach ($input['gallery'] as $index) {
+            $gallery[] = $snapshot['gallery'][$index] ?? $this->reject('invalid_image');
+        }
+        $variants = $seen = [];
+        $keys = null;
+        foreach ($input['variants'] as $item) {
+            $row = $snapshot['variants'][$item['id']] ?? null;
+            if (!$row || $row['reason'] || $item['quantity'] > $row['stock']) {
+                $this->reject('invalid_selection');
+            }
+            $options = $row['options'];
+            ksort($options);
+            $identity = mb_strtolower(json_encode($options, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+            $keys ??= array_keys($options);
+            if ($keys !== array_keys($options) || isset($seen[$identity])) {
+                $this->reject('invalid_options');
+            }
+            $seen[$identity] = true;
+            unset($row['stock'], $row['reason']);
+            $row['image'] ??= $gallery[0];
+            $variants[] = $row + ['quantity' => (int) $item['quantity'], 'price' => number_format((float) $item['price'], 2, '.', '')];
+        }
+
+        $inline = [];
+        $description = $this->clean($input['description'], $inline, $snapshot['inline']);
+        $title = trim(strip_tags($input['title']));
+        if (blank($title) || (blank(strip_tags($description)) && !$inline)) {
+            $this->reject('incomplete');
+        }
+        $images = array_values(array_unique([...$gallery, ...array_column($variants, 'image'), ...$inline]));
+        if (count($images) > 250) {
+            $this->reject('too_many_images');
+        }
+        $draft = compact('title', 'description', 'images', 'variants') + [
+            'number' => $snapshot['number'], 'expires' => $snapshot['expires'],
+            'stores' => array_map('intval', $input['stores']), 'status' => $input['status'], 'currency' => $input['currency'],
+        ];
+        $this->assertCurrent($product, $draft);
+        $ticket = $this->remember($actor, $product, 'review', $draft);
+
+        return compact('ticket', 'title', 'description', 'images');
+    }
+
+    public function reviewed(AliExpressSelectionProduct $product, AdminUser $actor, string $ticket): array
+    {
+        $draft = $this->recall($actor, $product, 'review', $ticket);
+        $this->assertCurrent($product, $draft);
+
+        return $draft;
+    }
+
+    private function remember(AdminUser $actor, AliExpressSelectionProduct $product, string $step, array $state): string
+    {
+        $token = Str::random(48);
+        if (!Cache::put("op-ae:$step:$actor->id:$product->id:$token", $state, $state['expires'] - now()->timestamp)) {
+            $this->reject('expired');
+        }
+
+        return $token;
+    }
+
+    private function recall(AdminUser $actor, AliExpressSelectionProduct $product, string $step, string $token): array
+    {
+        $state = Cache::get("op-ae:$step:$actor->id:$product->id:$token");
+        if (!$state || $state['expires'] <= now()->timestamp) {
+            $this->reject('expired');
+        }
+
+        return $state;
+    }
+
+    // Rebuild from text and allowed elements. No input attributes survive except approved image sources.
+    private function clean(string $html, array &$images, ?array $allowed = null): string
+    {
+        if (strlen($html) > self::LIMIT) {
+            $this->reject('long_description');
+        }
+        $dom = new DOMDocument();
+        $dom->loadHTML('<!doctype html><html><head><meta charset="utf-8"></head><body>'.$html.'</body></html>',
+            LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        $walk = function (DOMNode $node) use (&$walk, &$images, $allowed): string {
+            if ($node->nodeType === XML_TEXT_NODE) {
+                $text = $node->textContent;
+                return preg_match('~https?://|www\.|aliexpress|whats\s*app|wechat|telegram|[\w.+-]+@[\w.-]+\.\w+~iu', $text) ? '' : e($text);
+            }
+            if ($node->nodeType !== XML_ELEMENT_NODE || in_array($node->nodeName, [
+                'script', 'style', 'iframe', 'object', 'embed', 'form', 'svg', 'video', 'noscript', 'template', 'a',
+            ], true)) {
+                return '';
+            }
+            $tag = $node->nodeName;
+            if ($tag === 'img') {
+                $url = AliExpressSelectionSku::supplierImageUrl($node->getAttribute('src') ?: $node->getAttribute('data-src'));
+                if (!$url || ($allowed !== null && !in_array($url, $allowed, true))) {
+                    return '';
+                }
+                $images[] = $url;
+                return '<img src="'.e($url).'">';
+            }
+            if ($tag === 'br') {
+                return '<br>';
+            }
+            $content = '';
+            foreach ($node->childNodes as $child) {
+                $content .= $walk($child);
+            }
+
+            return $content !== '' && in_array($tag, [
+                'p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'b', 'strong', 'em', 'i', 'div',
+                'table', 'thead', 'tbody', 'tr', 'th', 'td',
+            ], true) ? "<$tag>$content</$tag>" : $content;
+        };
+
+        return trim($walk($dom->getElementsByTagName('body')->item(0)));
+    }
+
+    private function reject(string $key): never
+    {
+        throw ValidationException::withMessages(['product' => __(self::LANG.$key)]);
+    }
+}

@@ -45,6 +45,8 @@
             @foreach (['app_key', 'app_secret'] as $field)
                 <p><strong>{{ __('aliexpress.configuration.fields.'.$field) }}</strong> <code class="ae-credential">{{ $application?->{$field} ?? $blank }}</code></p>
             @endforeach
+            <p><strong>{{ __('aliexpress.configuration.fields.reference_tax_rate') }}</strong>
+                {{ $application?->reference_tax_rate ?? \App\Models\AliExpressProcurementApp::DEFAULT_REFERENCE_TAX_RATE }}%</p>
             <small>{{ __('aliexpress.configuration.test_credentials') }}</small>
         </div>
     </section>

@@ -13,10 +13,20 @@ class AliExpressProcurementOrderUpdate extends Model
     public $timestamps = false;
 
     protected $casts = [
+        'fee_details' => 'array',
         'tracking_numbers' => 'array',
         'check_payment' => 'boolean',
         'shopify_tracking_verified' => 'boolean',
     ];
+
+    public static function registerOrder(string $orderId, bool $schedule = true): void
+    {
+        static::query()->insertOrIgnore([
+            'order_id' => $orderId,
+            'event_hash' => hash('sha256', 'purchase:'.$orderId),
+            'next_sync_at' => $schedule ? now() : null,
+        ]);
+    }
 
     public function getConnectionName()
     {

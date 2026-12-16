@@ -2,12 +2,14 @@
     $title = $product->exists ? __('aliexpress.actions.edit') : __('aliexpress.actions.create');
     $action = $product->exists ? route('aliexpress.selection.update', $product) : route('aliexpress.selection.store');
     $existing = $product->skus->keyBy('id');
-    $rows = $product->skus->map(fn ($sku) => $sku->only(['id', 'supplier_sku', 'supplier_sku_attr', 'is_enabled']))->all() ?: [['is_enabled' => '1']];
+    $rows = $product->skus->map(fn ($sku) => $sku->only([
+        'id', 'supplier_sku', 'supplier_sku_attr', 'is_enabled', 'supplier_original_price', ...\App\Models\AliExpressSelectionSku::ESTIMATED_FEE_FIELDS,
+    ]))->all() ?: [['is_enabled' => '1']];
 @endphp
 
 <form class="ae-editor" method="post" action="{{ $action }}" data-loading="off"
     data-ae-editor data-ae-title="{{ $title }}" data-prefix="{{ $prefix }}" data-preview-empty="{{ __('aliexpress.hints.preview') }}"
-    data-lookup-url="{{ route('aliexpress.selection.lookup') }}" data-product-id="{{ $product->id }}"
+    data-lookup-url="{{ route('aliexpress.selection.lookup') }}" data-product-id="{{ $product->id }}" data-supplier-product-id="{{ $product->supplier_product_id }}"
     data-lookup-checking="{{ __('aliexpress.messages.checking') }}" data-lookup-found="{{ __('aliexpress.messages.lookup_found') }}"
     data-lookup-clear="{{ __('aliexpress.messages.lookup_clear') }}" data-lookup-current="{{ __('aliexpress.messages.lookup_current') }}"
     data-lookup-failed="{{ __('aliexpress.messages.lookup_failed') }}" data-max-rows="{{ __('aliexpress.messages.max_rows') }}"
@@ -45,6 +47,8 @@
                     <colgroup>
                         <col class="ae-variant-check-column"><col class="ae-variant-image-column"><col>
                         <col class="ae-variant-id-column"><col class="ae-variant-price-column"><col class="ae-variant-currency-column">
+                        <col class="ae-variant-shipping-column">
+                        <col class="ae-variant-tax-column">
                     </colgroup>
                     <thead><tr>
                         <th scope="col">
@@ -56,6 +60,8 @@
                         <th scope="col">{{ __('aliexpress.variant_import.sku_id') }}</th>
                         <th scope="col">{{ __('aliexpress.variant_import.price') }}</th>
                         <th scope="col">{{ __('aliexpress.variant_import.currency') }}</th>
+                        <th scope="col">{{ __('aliexpress.variant_import.shipping') }}</th>
+                        <th scope="col">{{ __('aliexpress.variant_import.tax') }}</th>
                     </tr></thead>
                     <tbody data-ae-variant-options></tbody>
                 </table>
@@ -67,19 +73,26 @@
             <p class="ae-field-note ae-variant-action-status" role="status" data-ae-variant-action-status></p>
         </section>
         <p class="ae-field-note">{{ __('aliexpress.hints.specification') }}</p>
+        <p class="ae-field-note">{{ __('aliexpress.fields.selection_cost_hint') }}</p>
 
         <div class="flt-table-scroll ae-sku-editor-table" tabindex="0" aria-label="{{ __('aliexpress.hints.sku_editor') }}">
             <table>
                 <caption class="flt-sr-only">{{ __('aliexpress.hints.sku_editor') }}</caption>
                 <colgroup>
                     <col class="ae-sku-preview-column"><col class="ae-sku-pinyin-column"><col class="ae-sku-attribute-column">
-                    <col class="ae-sku-supplier-column"><col class="ae-sku-order-column"><col class="ae-sku-status-column"><col class="ae-sku-action-column">
+                    <col class="ae-sku-supplier-column"><col class="ae-sku-order-column">
+                    <col class="ae-sku-cost-column"><col class="ae-sku-money-column"><col class="ae-sku-money-column">
+                    <col class="ae-sku-status-column"><col class="ae-sku-action-column">
                 </colgroup>
                 <thead><tr>
                     @foreach (['sku', 'pinyin', 'attribute', 'supplier_sku'] as $column)
                         <th scope="col">{{ __('aliexpress.fields.'.$column) }}</th>
                     @endforeach
                     <th scope="col">{{ __('aliexpress.variant_import.sku_attr') }}</th>
+                    <th scope="col" class="ae-sku-cost-heading">{{ __('aliexpress.fields.supplier_original_price') }}</th>
+                    @foreach (\App\Models\AliExpressSelectionSku::ESTIMATED_FEE_FIELDS as $costField)
+                        <th scope="col">{{ __('aliexpress.fields.'.$costField) }}</th>
+                    @endforeach
                     <th scope="col">{{ __('aliexpress.fields.status') }}</th>
                     <th scope="col">{{ __('aliexpress.fields.actions') }}</th>
                 </tr></thead>
@@ -100,7 +113,9 @@
                         @endif
                         <input type="hidden" name="{{ $field }}[supplier_variant_product_id]" data-ae-variant-product>
                         @foreach (\App\Models\AliExpressSelectionSku::DETAIL_FIELDS as $detailField)
-                            <input type="hidden" name="{{ $field }}[{{ $detailField }}]" data-ae-sku-detail="{{ $detailField }}">
+                            @continue($detailField === 'supplier_original_price')
+                            <input type="hidden" name="{{ $field }}[{{ $detailField }}]" data-ae-sku-detail="{{ $detailField }}"
+                                value="{{ $detailField === 'supplier_currency' ? $stored?->supplier_currency : '' }}">
                         @endforeach
                     </td>
                     @foreach (['pinyin', 'attribute'] as $segment)
@@ -117,6 +132,23 @@
                         aria-label="{{ __('aliexpress.fields.supplier_sku') }}" value="{{ $row['supplier_sku'] ?? '' }}"></td>
                     <td><input type="text" name="{{ $field }}[supplier_sku_attr]" data-ae-supplier-attr maxlength="2000"
                         aria-label="{{ __('aliexpress.variant_import.sku_attr') }}" value="{{ $row['supplier_sku_attr'] ?? '' }}"></td>
+                    <td>
+                        <div class="ae-sku-cost">
+                            <input type="text" name="{{ $field }}[supplier_original_price]" data-ae-sku-detail="supplier_original_price"
+                                readonly placeholder="{{ __('aliexpress.hints.blank') }}" aria-label="{{ __('aliexpress.fields.supplier_original_price') }}" value="{{ $row['supplier_original_price'] ?? '' }}">
+                            <small class="ae-sku-currency" data-ae-cost-currency>{{ $stored?->supplier_currency ?: 'USD' }}</small>
+                        </div>
+                    </td>
+                    @foreach (\App\Models\AliExpressSelectionSku::ESTIMATED_FEE_FIELDS as $feeField)
+                        @php
+                            $feeValue = $row[$feeField] ?? '';
+                            if (is_numeric($feeValue)) {
+                                $feeValue = number_format((float) $feeValue, 2, '.', '');
+                            }
+                        @endphp
+                        <td><input type="text" inputmode="decimal" maxlength="19" pattern="[0-9]{1,14}(\.[0-9]{1,4})?" name="{{ $field }}[{{ $feeField }}]"
+                            data-ae-estimated-fee="{{ $feeField }}" aria-label="{{ __('aliexpress.fields.'.$feeField) }}" value="{{ $feeValue }}"></td>
+                    @endforeach
                     <td>
                         <select name="{{ $field }}[is_enabled]" aria-label="{{ __('aliexpress.fields.status') }}">
                             <option value="1" @selected((bool) ($row['is_enabled'] ?? true))>{{ __('aliexpress.status.enabled') }}</option>

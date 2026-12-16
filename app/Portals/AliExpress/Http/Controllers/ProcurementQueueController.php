@@ -128,6 +128,11 @@ class ProcurementQueueController extends Controller
         $cells = $items->mapWithKeys(fn (AliExpressProcurementItem $item) => [
             $item->id => view('portals.aliexpress.procurement.order-status', ['item' => $item, 'orderUpdates' => $orderUpdates])->render(),
         ]);
+        if ($request->boolean('include_fees')) {
+            $cells->put('fees', $items->mapWithKeys(fn (AliExpressProcurementItem $item) => [
+                $item->id => view('portals.aliexpress.procurement.order-fees', ['item' => $item, 'orderUpdates' => $orderUpdates])->render(),
+            ]));
+        }
 
         return response()->json($cells)->header('Cache-Control', 'no-store, private');
     }

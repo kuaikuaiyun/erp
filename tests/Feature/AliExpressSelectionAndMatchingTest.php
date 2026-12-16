@@ -63,11 +63,14 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         (require database_path('migrations/2026_10_29_000003_add_portal_menu_page_permissions.php'))->up();
         (require database_path('migrations/2026_11_26_000003_install_aliexpress_dropshipping.php'))->up();
         (require database_path('migrations/2026_12_11_000100_add_aliexpress_procurement_configuration.php'))->up();
+        (require database_path('migrations/2026_12_15_000005_add_reference_tax_rate_to_aliexpress_procurement_apps.php'))->up();
         (require database_path('migrations/2026_12_11_000101_add_aliexpress_supplier_sku_attr.php'))->up();
         (require database_path('migrations/2026_12_11_000102_add_aliexpress_selection_sku_details.php'))->up();
+        (require database_path('migrations/2026_12_15_000003_add_cost_estimates_to_aliexpress_selection_skus.php'))->up();
         (require database_path('migrations/2026_12_11_000104_add_purchased_at_to_aliexpress_procurement_items.php'))->up();
         (require database_path('migrations/2026_12_11_000105_add_aliexpress_purchase_submission.php'))->up();
         (require database_path('migrations/2026_12_11_000106_create_aliexpress_procurement_order_updates.php'))->up();
+        (require database_path('migrations/2026_12_16_000001_add_fees_to_aliexpress_procurement_order_updates.php'))->up();
         (require database_path('migrations/2026_12_14_000000_add_shopify_fulfillment_to_aliexpress_procurement_items.php'))->up();
         (require database_path('migrations/2026_12_14_000001_add_aliexpress_shopify_tracking_queue.php'))->up();
 
@@ -171,6 +174,29 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->postJson(self::HOST.self::MANAGE, $data)->assertForbidden();
         $this->get(self::HOST.self::MANAGE.'/'.$product->id.'/edit', self::AJAX)->assertForbidden();
         $this->getJson($url)->assertForbidden();
+    }
+
+    public function test_only_managers_can_delete_unused_products_with_their_skus(): void
+    {
+        $this->signIn('manager', ['aliexpress_selection_manage']);
+        $manage = self::HOST.self::MANAGE;
+        $this->postJson($manage, ['supplier_url' => self::LINK, 'name' => '水杯',
+            'rows' => [$this->row('black'), $this->row('white')]])->assertOk();
+        $product = AliExpressSelectionProduct::query()->sole();
+        $url = $manage.'/'.$product->id;
+        $this->get($manage)->assertOk()->assertSee('确定永久删除选品「水杯」及其全部 2 条 SKU 吗？');
+        $this->signIn('viewer', ['aliexpress_selection_browse']);
+        $this->delete($url)->assertForbidden();
+        $this->signIn('editor', ['aliexpress_selection_manage']);
+        $line = DB::table('logistics_order_items')->insertGetId([
+            'logistics_order_id' => 1, 'shopify_line_item_id' => '700', 'shopify_sku' => $product->skus->last()->sku,
+        ]);
+        $this->from($manage)->delete($url)->assertRedirect($manage)->assertSessionHas('error');
+        $this->assertSame(2, $product->skus()->count());
+        DB::table('logistics_order_items')->where('id', $line)->delete();
+        $this->from($manage)->delete($url)->assertRedirect($manage)->assertSessionHas('success');
+        $this->assertDatabaseCount('aliexpress_selection_products', 0);
+        $this->assertDatabaseCount('aliexpress_selection_skus', 0);
     }
 
     public function test_selection_browse_can_be_disabled_without_affecting_selection_maintenance(): void
@@ -381,6 +407,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->postJson($itemUrl.'/purchase', $input)->assertOk()->assertJsonPath('orders.0', '12345678901234567890');
         $this->postJson($itemUrl.'/purchase', $input)->assertUnprocessable();
         $this->assertDatabaseHas('aliexpress_procurement_items', ['logistics_order_id' => $order, 'shopify_line_item_id' => '700', 'purchase_account_id' => $account->id, 'purchase_order_ids' => '["12345678901234567890"]']);
+        $this->assertNotNull(AliExpressProcurementOrderUpdate::query()->findOrFail('12345678901234567890')->next_sync_at);
         $this->assertSame($payload, json_decode(DB::table('logistics_orders')->where('id', $order)->value('shopify_payload'), true));
         Http::assertSent(function ($request) {
             if ($request['method'] !== 'aliexpress.trade.buy.placeorder') return false;
@@ -591,7 +618,13 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         Http::preventStrayRequests();
         Http::fake(['https://api-sg.aliexpress.com/sync' => Http::sequence()
             ->push($orderResponse(['order_status' => 'PLACE_ORDER_SUCCESS', 'logistics_status' => 'NO_LOGISTICS']))
-            ->push($orderResponse(['order_status' => 'WAIT_SELLER_SEND_GOODS']))
+            ->push($orderResponse(['order_status' => 'WAIT_SELLER_SEND_GOODS',
+                'order_amount' => ['amount' => '17.00', 'currency_code' => 'USD'],
+                'child_order_list' => ['aeop_child_order_info' => [
+                    ['sale_fee' => ['amount' => '10.10', 'currency_code' => 'USD']],
+                    ['sale_fee' => ['amount' => '5.79', 'currency_code' => 'USD']],
+                ]],
+            ]))
             ->push($orderResponse(['order_status' => 'WAIT_BUYER_ACCEPT_GOODS', 'logistics_status' => 'SELLER_SEND_GOODS']))
             ->push($orderResponse([
                 'order_status' => 'WAIT_BUYER_ACCEPT_GOODS',
@@ -654,8 +687,49 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->assertStringContainsString('已发货', $html);
         $this->assertStringContainsString('TRACK-001', $html);
         $this->assertStringContainsString('等待回传', $html);
+        $fees = $this->getJson($statusesUrl.'&include_fees=1')->assertOk()->json('fees.'.$item->id);
+        $this->assertStringContainsString('15.89 USD', $fees);
+        $this->assertStringContainsString('17.00 USD', $fees);
         $this->signIn('webhook-selection-only', ['aliexpress_selection_manage']);
         $this->getJson($statusesUrl)->assertForbidden();
+    }
+
+    public function test_payment_timeout_corrects_paid_order_and_saves_fees_without_shipping(): void
+    {
+        $this->signIn('timeout-buyer', ['aliexpress_procurement']);
+        AliExpressProcurementApp::create(['id' => 1, 'app_key' => 'key', 'app_secret' => 'secret']);
+        $account = AliExpressProcurementAccount::create([
+            'name' => 'Buyer', 'buyer_identifier' => 'buyer', 'access_token' => 'token', 'is_enabled' => true,
+        ]);
+        $this->order('timeout.myshopify.com', '2026-11-26T09:01:00+08:00', ['SMT-TIMEOUT']);
+        $this->travel(2)->minutes();
+        $this->artisan('aliexpress:match-orders')->assertSuccessful();
+        $item = AliExpressProcurementItem::query()->sole();
+        $id = '8217243563245622';
+        $item->forceFill(['purchase_account_id' => $account->id, 'purchased_at' => now(), 'purchase_order_ids' => json_encode([$id])])->save();
+        AliExpressProcurementOrderUpdate::registerOrder($id, schedule: false);
+        AliExpressProcurementOrderUpdate::whereKey($id)->update(['payment_status' => 'paid', 'order_status' => 'FINISH']);
+        $usd = fn ($value) => ['amount' => $value, 'currency_code' => 'USD'];
+        Http::preventStrayRequests();
+        Http::fake(['https://api-sg.aliexpress.com/sync' => Http::response(['result' => [
+            'order_status' => 'FINISH', 'order_amount' => $usd('17.00'),
+            'child_order_list' => ['aeop_child_order_info' => [[
+                'end_reason' => 'PAYMENT_TIMEOUT_BUYER', 'sale_fee' => $usd('15.89'),
+                'shipping_fee' => $usd('1.99'), 'shipping_discount_fee' => $usd('1.99'),
+                'sale_discount_fee' => $usd('0'), 'actual_shipping_fee' => $usd('0'), 'actual_tax_fee' => $usd('1.11'),
+            ]]],
+        ]])]);
+        $this->artisan('aliexpress:sync-procurement-orders', ['--order-id' => $id])->assertSuccessful();
+        $update = AliExpressProcurementOrderUpdate::findOrFail($id);
+        $this->assertSame('payment_timeout', $update->payment_status);
+        $this->assertSame('closed', $update->shipping_status);
+        $this->assertFalse($update->shopify_tracking_verified);
+        $this->assertNull($update->next_sync_at);
+        $this->assertNull($item->fresh()->shopify_fulfillment_queued_at);
+        $this->get(self::HOST.'/aliexpress/procurement')->assertOk()->assertSeeInOrder([
+            '采购费用明细', '未付款（超时关闭）', '商品小计', '15.89 USD', '商品优惠', '0.00 USD',
+            '原始运费', '1.99 USD', '运费优惠', '1.99 USD', '实际运费', '0.00 USD', '实际税费', '1.11 USD', '订单总额', '17.00 USD',
+        ]);
     }
 
     public function test_administrator_can_save_and_edit_plaintext_procurement_configuration(): void
@@ -667,11 +741,16 @@ class AliExpressSelectionAndMatchingTest extends TestCase
 
         $url = self::HOST.self::CONFIGURATION;
         $this->get($url)->assertOk()->assertSeeInOrder(['速卖通采购', '选品维护', '选品查看', '待采购', '采购配置']);
-        $this->get($url.'/application/edit', self::AJAX)->assertOk()->assertSee('data-ae-editor', false);
+        $this->get($url.'/application/edit', self::AJAX)->assertOk()->assertSee('data-ae-editor', false)->assertSee('value="7.00"', false);
         $this->putJson($url.'/application', ['app_key' => 'test-key', 'app_secret' => 'plain-secret'])->assertOk();
+        $this->assertSame('7.00', AliExpressProcurementApp::query()->sole()->reference_tax_rate);
+        $this->putJson($url.'/application', ['app_key' => 'test-key', 'app_secret' => 'plain-secret', 'reference_tax_rate' => '100.01'])
+            ->assertUnprocessable()->assertJsonValidationErrors('reference_tax_rate');
+        $this->putJson($url.'/application', ['app_key' => 'test-key', 'app_secret' => 'plain-secret', 'reference_tax_rate' => '8.25'])->assertOk();
         $this->putJson($url.'/application', ['app_key' => 'test-key', 'app_secret' => 'updated-secret'])->assertOk();
         $this->assertDatabaseCount('aliexpress_procurement_apps', 1);
         $this->assertDatabaseHas('aliexpress_procurement_apps', ['app_secret' => 'updated-secret']);
+        $this->get($url)->assertOk()->assertSee('8.25%');
 
         $this->get($url.'/accounts/create', self::AJAX)->assertOk()->assertSee('data-ae-editor', false);
         $data = ['name' => 'Buyer One', 'buyer_identifier' => '10001', 'access_token' => 'plain-token',
@@ -714,6 +793,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
 
         $this->get($manage.'/create', self::AJAX)->assertOk()->assertSee('获取速卖通规格')
             ->assertSee('data-ae-select-all-variants', false)->assertSee('价格')->assertSee('币种')
+            ->assertSee('成本价（原价）')->assertSee('参考地区：美国')
             ->assertDontSee('查询配送');
         $this->getJson($lookup)->assertUnprocessable()->assertJsonValidationErrors('supplier_url');
         $this->getJson($manage.'/variants?'.http_build_query(['supplier_url' => 'https://aliexpress.com.example.test/item/1005007770001.html']))
@@ -726,7 +806,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
                 'access_token_expires_at' => $expires, 'is_enabled' => $enabled,
             ]);
         }
-        Http::fake(['https://api-sg.aliexpress.com/sync' => Http::response(['aliexpress_ds_product_get_response' => ['result' => [
+        $productReply = ['aliexpress_ds_product_get_response' => ['result' => [
             'ae_item_base_info_dto' => ['product_id' => '1005007770001', 'currency_code' => 'USD'],
             'ae_multimedia_info_dto' => ['image_urls' => '0;http://ae01.alicdn.com/kf/main.jpg;https://ae01.alicdn.com/kf/other.jpg'],
             'ae_item_sku_info_dtos' => ['ae_item_sku_info_d_t_o' => [[
@@ -741,16 +821,44 @@ class AliExpressSelectionAndMatchingTest extends TestCase
                     'sku_property_name' => 'Color', 'sku_property_value' => 'Black', 'sku_image' => 'https://alicdn.com.example.test/black.jpg',
                 ]],
             ], ['sku_id' => '12000050882519284'], ['sku_id' => '12000050882519285', 'offer_sale_price' => 0]]],
-        ]]])]);
+        ]]];
+        Http::fake(['https://api-sg.aliexpress.com/sync' => function ($request) use ($productReply) {
+            if ($request['method'] === 'aliexpress.ds.product.get') {
+                return Http::response($productReply);
+            }
+            $this->assertSame('aliexpress.logistics.buyer.freight.calculate', $request['method']);
+            $params = json_decode($request['param_aeop_freight_calculate_for_buyer_d_t_o'], true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame([
+                'country_code' => 'US', 'product_id' => 1005007770001, 'sku_id' => $params['sku_id'],
+                'product_num' => 1, 'send_goods_country_code' => 'CN',
+            ], $params);
+            $offers = match ($params['sku_id']) {
+                12000050882519282 => [[1.99, 'USD', 0]],
+                12000050882519283 => [[3.50, 'USD', 0], [1.99, 'USD', 0], [0, 'USD', 1]],
+                12000050882519285 => [[0, 'USD', 0]],
+                default => [],
+            };
+
+            return Http::response(['aliexpress_logistics_buyer_freight_calculate_response' => ['result' => $offers === []
+                ? ['success' => false, 'error_desc' => 'No available delivery service']
+                : ['success' => true, 'aeop_freight_calculate_result_for_buyer_d_t_o_list' => [
+                    'aeop_freight_calculate_result_for_buyer_dto' => array_map(fn ($offer) => [
+                        'freight' => ['amount' => $offer[0], 'currency_code' => $offer[1]], 'error_code' => $offer[2],
+                    ], $offers),
+                ]],
+            ]]);
+        }]);
 
         $this->getJson($lookup)->assertOk()->assertExactJson([
             'product_id' => '1005007770001', 'product_image_url' => 'https://ae01.alicdn.com/kf/main.jpg', 'variants' => [
-                ['sku_id' => '12000050882519282', 'sku_attr' => '14:771#A;200:3', 'label' => 'Color: Beige', 'image_url' => 'https://ae-pic-a1.aliexpress-media.com/kf/beige.jpg', 'price' => '4.99', 'currency' => 'EUR'],
-                ['sku_id' => '12000050882519283', 'sku_attr' => '14:772', 'label' => 'Color: Black', 'image_url' => null, 'price' => '5.75', 'currency' => 'USD'],
-                ['sku_id' => '12000050882519284', 'sku_attr' => '', 'label' => '', 'image_url' => null, 'price' => null, 'currency' => 'USD'],
-                ['sku_id' => '12000050882519285', 'sku_attr' => '', 'label' => '', 'image_url' => null, 'price' => '0', 'currency' => 'USD'],
+                ['sku_id' => '12000050882519282', 'sku_attr' => '14:771#A;200:3', 'label' => 'Color: Beige', 'image_url' => 'https://ae-pic-a1.aliexpress-media.com/kf/beige.jpg', 'price' => '4.99', 'original_price' => '6.00', 'currency' => 'EUR', 'estimated_shipping_fee' => null, 'shipping_error' => '运费币种与规格币种不同', 'estimated_tax_fee' => null],
+                ['sku_id' => '12000050882519283', 'sku_attr' => '14:772', 'label' => 'Color: Black', 'image_url' => null, 'price' => '5.75', 'original_price' => '5.75', 'currency' => 'USD', 'estimated_shipping_fee' => '1.99', 'shipping_error' => null, 'estimated_tax_fee' => '0.54'],
+                ['sku_id' => '12000050882519284', 'sku_attr' => '', 'label' => '', 'image_url' => null, 'price' => null, 'original_price' => null, 'currency' => 'USD', 'estimated_shipping_fee' => null, 'shipping_error' => 'No available delivery service', 'estimated_tax_fee' => null],
+                ['sku_id' => '12000050882519285', 'sku_attr' => '', 'label' => '', 'image_url' => null, 'price' => '0', 'original_price' => null, 'currency' => 'USD', 'estimated_shipping_fee' => '0.00', 'shipping_error' => null, 'estimated_tax_fee' => '0.00'],
             ],
         ]);
+        AliExpressProcurementApp::query()->sole()->update(['reference_tax_rate' => '8.25']);
+        $this->getJson($lookup)->assertOk()->assertJsonPath('variants.1.estimated_tax_fee', '0.64');
         Http::assertSent(function ($request): bool {
             $params = $request->data();
             $signature = $params['sign'];
@@ -769,11 +877,14 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $row = array_replace($this->row('beige'), [
             'supplier_sku' => '12000050882519282', 'supplier_sku_attr' => '14:771#A;200:3', 'supplier_variant_product_id' => '1005007770001',
             'supplier_price' => '4.99', 'supplier_currency' => 'EUR', 'supplier_image_url' => 'https://ae-pic-a1.aliexpress-media.com/kf/beige.jpg',
+            'supplier_original_price' => '6.00', 'estimated_shipping_fee' => '1.25', 'estimated_tax_fee' => '0',
             'supplier_product_image_url' => 'https://ae01.alicdn.com/kf/main.jpg',
         ]);
         $data = ['supplier_url' => self::LINK, 'name' => '测试商品', 'rows' => [$row]];
         $this->postJson($manage, array_replace($data, ['supplier_url' => str_replace('7770001', '7770002', self::LINK)]))
             ->assertUnprocessable()->assertJsonValidationErrors('rows.0.supplier_sku');
+        $this->postJson($manage, array_replace($data, ['rows' => [array_replace($row, ['estimated_shipping_fee' => '-1', 'estimated_tax_fee' => '0.00001'])]]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['rows.0.estimated_shipping_fee', 'rows.0.estimated_tax_fee']);
         $this->postJson($manage, $data)->assertOk();
         $product = AliExpressSelectionProduct::query()->sole();
         $sku = $product->skus->sole();
@@ -781,14 +892,28 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->assertSame('12000050882519282', $sku->supplier_sku);
         $this->assertSame('14:771#A;200:3', $sku->supplier_sku_attr);
         $this->assertSame('4.99', $sku->supplier_price);
+        $this->assertSame('6.0000', $sku->supplier_original_price);
+        $this->assertSame('1.2500', $sku->estimated_shipping_fee);
+        $this->assertSame('0.0000', $sku->estimated_tax_fee);
         $this->assertSame('EUR', $sku->supplier_currency);
         $this->assertSame('https://ae-pic-a1.aliexpress-media.com/kf/beige.jpg', $sku->supplier_image_url);
-        $this->get($manage.'/'.$product->id.'/edit', self::AJAX)->assertOk()->assertSee($sku->supplier_sku_attr);
+        $listing = $this->get($manage)->assertOk()
+            ->assertSee('src="https://ae01.alicdn.com/kf/main.jpg"', false)
+            ->assertSee('src="https://ae-pic-a1.aliexpress-media.com/kf/beige.jpg"', false);
+        foreach (['6.00 EUR', '1.25 EUR', '0.00 EUR'] as $amount) {
+            $this->assertSame(2, substr_count($listing->getContent(), '<dd>'.$amount.'</dd>'));
+        }
+        $this->get($manage.'/'.$product->id.'/edit', self::AJAX)->assertOk()->assertSee($sku->supplier_sku_attr)
+            ->assertSee('value="6.0000"', false)->assertSee('value="1.25"', false)->assertSee('value="0.00"', false);
 
         $this->putJson($manage.'/'.$product->id, array_replace($data, ['rows' => [[
             'id' => $sku->id, 'supplier_sku' => $sku->supplier_sku, 'is_enabled' => '1',
+            'estimated_shipping_fee' => '2.50', 'estimated_tax_fee' => null,
         ]]]))->assertOk();
         $this->assertSame('4.99', $sku->refresh()->supplier_price);
+        $this->assertSame('6.0000', $sku->supplier_original_price);
+        $this->assertSame('2.5000', $sku->estimated_shipping_fee);
+        $this->assertNull($sku->estimated_tax_fee);
 
         $this->putJson($manage.'/'.$product->id, array_replace($data, ['rows' => [[
             'id' => $sku->id, 'supplier_sku' => $sku->supplier_sku, 'is_enabled' => '1',
@@ -797,13 +922,15 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         ]]]))->assertOk();
         $this->assertSame('SMT-TEAM-20261126-baowenbei-beige', $sku->refresh()->sku);
         $this->assertSame('5.50', $sku->supplier_price);
+        $this->assertNull($sku->estimated_shipping_fee);
         $this->assertSame('14:771#A;200:3', $sku->supplier_sku_attr);
 
         $this->signIn('variants-browse', ['aliexpress_selection_browse']);
         $this->get(self::HOST.'/aliexpress/selection')->assertOk()->assertSee('SKU 规格明细')->assertSee('复制 SKU')
-            ->assertDontSee('5.50')->assertDontSee('https://ae01.alicdn.com/kf/main.jpg')->assertDontSee('相关订单');
+            ->assertDontSee('5.50')->assertDontSee('https://ae01.alicdn.com/kf/main.jpg')->assertDontSee('相关订单')
+            ->assertDontSee('class="ae-sku-costs"', false);
         $this->getJson($lookup)->assertForbidden();
-        Http::assertSentCount(1);
+        Http::assertSentCount(10);
     }
 
     public function test_selection_does_not_expose_a_freight_route(): void

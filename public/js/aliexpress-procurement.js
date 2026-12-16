@@ -35,6 +35,7 @@
         if (!cells.length) return;
 
         const url = new URL(list.dataset.statusUrl, window.location.origin);
+        url.searchParams.set('include_fees', '1');
         cells.forEach((cell) => url.searchParams.append('ids[]', cell.dataset.orderStatusId));
         refreshingStatuses = true;
         try {
@@ -45,6 +46,11 @@
                 const html = statuses[cell.dataset.orderStatusId];
                 if (typeof html === 'string' && cell.innerHTML.trim() !== html.trim()) {
                     cell.innerHTML = html;
+                }
+                const fees = statuses.fees?.[cell.dataset.orderStatusId];
+                const feeCell = cell.closest('tr').querySelector('[data-order-fees]');
+                if (feeCell && typeof fees === 'string' && feeCell.innerHTML.trim() !== fees.trim()) {
+                    feeCell.innerHTML = fees;
                 }
             }
         } catch {

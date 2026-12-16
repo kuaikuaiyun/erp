@@ -16,8 +16,22 @@
                 </tr></thead>
                 <tbody>
                 @foreach ($product->skus as $sku)
+                    @php($variantImage = $manage ? \App\Models\AliExpressSelectionSku::supplierImageUrl($sku->supplier_image_url) : null)
                     <tr>
-                        <td class="ae-sku-detail-code"><code>{{ $sku->sku }}</code></td>
+                        <td class="ae-sku-detail-code">
+                            <div class="ae-selection-image-row">
+                                @if ($variantImage)
+                                    <a class="ae-selection-image" href="{{ $variantImage }}" target="_blank" rel="noopener noreferrer"
+                                        aria-label="{{ __('aliexpress.variant_import.variant_image') }} · {{ $sku->sku }}">
+                                        <img src="{{ $variantImage }}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer">
+                                    </a>
+                                @endif
+                                <div><code>{{ $sku->sku }}</code></div>
+                            </div>
+                            @if ($manage)
+                                @include('portals.aliexpress.selection.sku-costs')
+                            @endif
+                        </td>
                         <td>{{ $sku->attribute }}@if (filled($sku->package_label)) · {{ $sku->package_label }}@endif</td>
                         @if ($manage)
                             <td>{{ $sku->supplier_sku }}</td>
