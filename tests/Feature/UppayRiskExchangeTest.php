@@ -14,6 +14,35 @@ use Tests\TestCase;
 
 class UppayRiskExchangeTest extends TestCase
 {
+    public function test_custom_dates_allocate_fees_before_converting_and_use_only_eligible_domain_peers(): void
+    {
+        $row = [
+            'day' => '2026-11-26', 'last' => '2026-11-26 01:00:00', 'account' => 'one',
+            'link' => ['domain' => 'first.example', 'owner' => '甲', 'department' => '团队', 'region' => '地区'],
+            'currency' => 'EUR', 'project' => '服装', 'fee_team' => '团队', 'settlement' => '100',
+            'orders' => 20, 'settled' => 20, 'estimate' => '200', 'logistics' => '14', 'cny' => '7',
+            'cost' => '10', 'platform' => '2', 'subject' => '99',
+        ];
+        $second = ['link' => ['domain' => 'second.example'] + $row['link'], 'platform' => null] + $row;
+        $month = [
+            'orders' => [$row, $second, ['account' => 'two', 'cost' => '999'] + $row],
+            'pools' => [['project' => '服装', 'currency' => 'EUR', 'teams' => null, 'basis' => '1000', 'amount' => '10']],
+            'rates' => ['EUR' => ['2026-11-26' => '2']],
+        ];
+        $result = (new \App\Portals\Uppay\RiskOrderCalculator())->calculate([$month], 'one', '2026-11-26', '2026-11-30', ['first.example' => '乙']);
+        $rows = collect($result['rows']);
+        $first = $rows->firstWhere('domain', 'first.example');
+        $this->assertSame(2, $first['peers']);
+        $this->assertSame('0.150000000000000000', $first['ratio']);
+        $this->assertSame('0.145000000000000000', $first['yellow_line']);
+        $this->assertSame('0.147000000000000000', $first['red_line']);
+        $this->assertSame('red', $first['status']);
+        $owner = $rows->firstWhere('dimension', 'owner');
+        $this->assertSame('0.130000000000000000', $owner['ratio']);
+        $this->assertSame('乙', $owner['links'][0]['owner']);
+        $this->assertSame($first['ratio'], $owner['links'][0]['metrics']['ratio']);
+    }
+
     public function test_portal_access_and_risk_data_scope_are_authorized_independently(): void
     {
         config([
@@ -86,6 +115,8 @@ class UppayRiskExchangeTest extends TestCase
         (require database_path('migrations/2026_12_08_230010_verify_uppay_risk_scope_catalogs.php'))->up();
         (require database_path('migrations/2026_12_09_000001_create_portal_members_table.php'))->up();
         (require database_path('migrations/2026_12_09_230001_create_uppay_risk_display_snapshots.php'))->up();
+        (require database_path('migrations/2026_12_16_230001_create_uppay_risk_date_queries.php'))->up();
+        (require database_path('migrations/2026_12_16_230002_create_uppay_risk_order_months.php'))->up();
         DB::table('uppay_risk_display_snapshots')->where('period', 60)->update([
             'check_id' => 1, 'revision' => str_repeat('f', 64), 'accounts' => json_encode([
                 ['account' => '', 'label' => '全部账户', 'check' => [
@@ -347,6 +378,54 @@ class UppayRiskExchangeTest extends TestCase
         $this->get($riskUrl.'/checks/'.$revision.'/alerts/1')->assertNotFound();
         $this->get($riskUrl.'/checks/'.$revision.'/alerts/4')->assertNotFound();
         $this->get($riskUrl.'/checks/'.$revision.'/alerts/0')->assertOk()->assertSeeText('12.32%');
+        $datesUrl = $riskPage.'&order_from=2026-11-26&order_to=2026-12-02';
+        $this->get($riskPage.'&order_from=2026-11-21&order_to=2026-12-02')->assertUnprocessable();
+        $this->get($datesUrl, $refreshHeaders)->assertOk()->assertSeeText('订单数据尚未同步完整')
+            ->assertSee('min="2026-11-22" max="2026-12-02"', false)->assertSeeText('近 7 天')
+            ->assertDontSeeText('近 20 天')->assertDontSeeText('shared.example')->assertDontSeeText('导出');
+        $this->get($datesUrl.'&export=xlsx')->assertStatus(409);
+        $ordersUrl = '/api/v1/uppay/ye-risk/display/orders';
+        $order = static fn ($day, $link, $cost) => [
+            'day' => $day, 'last' => $day.' 01:00:00', 'account' => 'account-example',
+            'currency' => 'USD', 'project' => '单包服装', 'orders' => 21, 'settled' => 21,
+            'estimate' => '100', 'settlement' => '100', 'cost' => $cost, 'subject' => '0',
+            'platform' => '0', 'logistics' => '0', 'cny' => null, 'fee_team' => $link['team'],
+            'link' => ['domain' => $link['domain'], 'owner' => $link['owner'], 'department' => $link['team'], 'region' => $link['region']],
+        ];
+        $nov = ['from' => '2026-11-22', 'to' => '2026-11-30', 'previous' => null, 'revision' => str_repeat('b', 64),
+            'orders' => [$order('2026-11-25', $allowed, '99'), $order('2026-11-26', $allowed, '20'), $order('2026-11-27', $outside, '1')],
+            'rates' => [], 'pools' => [['project' => '单包服装', 'currency' => 'USD', 'teams' => ['深圳团队'], 'basis' => '500', 'amount' => '10']]];
+        $dec = ['from' => '2026-12-01', 'to' => '2026-12-02', 'revision' => str_repeat('c', 64),
+            'orders' => [$order('2026-12-02', $allowed, '10')], 'pools' => []] + $nov;
+        $this->postJson($ordersUrl, $nov, ['Authorization' => ''])->assertUnauthorized();
+        $this->withToken($token)->postJson($ordersUrl, ['orders' => $dec['orders']] + $nov)->assertUnprocessable();
+        $env = $this->app['env'];
+        $this->app['env'] = 'production';
+        try {
+            $this->withToken($token)->postJson('http://uppay.erp.test'.$ordersUrl, $nov)->assertForbidden();
+            $this->withToken($token)->getJson('https://uppay.erp.test/api/v1/uppay/ye-risk/display')
+                ->assertOk()->assertJsonPath('order_gzip', true)->assertJsonCount(0, 'order_months');
+            $this->call('POST', 'https://uppay.erp.test'.$ordersUrl, [], [], [], [
+                'CONTENT_TYPE' => 'application/gzip', 'HTTP_AUTHORIZATION' => 'Bearer '.$token,
+            ], gzencode(json_encode($nov, JSON_THROW_ON_ERROR)))->assertOk()->assertJsonPath('status', 'published');
+        } finally {
+            $this->app['env'] = $env;
+        }
+        $this->withToken($token)->postJson($ordersUrl, $nov)->assertOk()->assertJsonPath('status', 'duplicate');
+        $this->withToken($token)->postJson($ordersUrl, ['revision' => str_repeat('d', 64)] + $nov)->assertOk()->assertJsonPath('status', 'superseded');
+        $this->get($datesUrl, $refreshHeaders)->assertOk()->assertSeeText('订单数据尚未同步完整');
+        $this->withToken($token)->postJson($ordersUrl, $dec)->assertOk()->assertJsonPath('status', 'published');
+        $this->get($datesUrl, $refreshHeaders)->assertOk()->assertSeeText('16.00%')
+            ->assertSeeText('最近订单同步')->assertSeeText('ERP 按所选日期计算');
+        $job = DB::table('uppay_risk_date_queries')->sole()->id;
+        $this->call('HEAD', $datesUrl)->assertHeader('X-Uppay-Risk-Source-Id', $job);
+        $this->get($datesUrl, $refreshHeaders)->assertOk()->assertSeeText('2026-11-26 至 2026-12-02')
+            ->assertViewHas('alerts', fn ($alerts) => $alerts->pluck('orders')->all() === [42])
+            ->assertDontSeeText('outside.example')->assertDontSeeText('订单数据尚未同步完整');
+        $this->get($riskUrl.'/checks/'.$job.'/alerts/1')->assertOk()->assertSeeText('2026-11-26 至 2026-12-02');
+        $this->get($riskUrl.'/checks/'.$job.'/alerts/0')->assertNotFound();
+        $this->get($datesUrl.'&export=xlsx')->assertOk()->assertDownload();
+        $this->get($riskPage, $refreshHeaders)->assertOk()->assertViewHas('alerts', fn ($alerts) => $alerts->pluck('orders')->all() === [208]);
         $ledger = $riskBase.'/risk/remediation';
         $cases = DB::table('uppay_risk_remediation_cases as cases')
             ->join('uppay_risk_remediation_groups as groups', 'groups.id', '=', 'cases.group_id');
@@ -393,6 +472,13 @@ class UppayRiskExchangeTest extends TestCase
         };
         // Keep the published status even if the supplied numbers would classify it differently.
         $version = $publishDomain(10, 3268, '2026-12-02', 'red', '0.010000000000000001');
+        $this->get($riskUrl.'/checks/'.$job.'/alerts/1')->assertNotFound();
+        $this->get($datesUrl, $refreshHeaders)->assertOk()->assertSeeText('16.00%');
+        $this->withToken($token)->postJson($ordersUrl, [
+            'revision' => str_repeat('e', 64), 'previous' => $dec['revision'],
+            'orders' => [$order('2026-12-02', $allowed, '12')],
+        ] + $dec)->assertOk()->assertJsonPath('status', 'published');
+        $this->get($datesUrl, $refreshHeaders)->assertOk()->assertSeeText('17.00%');
         $this->get($caseUrl)->assertOk()->assertSeeText('预估合计占比 1.00%')->assertSeeText('红色异常');
         $this->withToken($token)->postJson($displayUrl, $displayPayload)->assertOk()->assertJsonPath('status', 'duplicate');
         $this->call('HEAD', $riskPage)->assertOk()->assertHeader('X-Uppay-Risk-Source-Id', $version);

@@ -2,6 +2,7 @@
     use App\Portals\Uppay\RiskDisplay;
     $rangeLabel = $batch->range_label ?? '下单后第 0–'.$period.' 天';
     $baseDate = $batch->covered_through ?? $batch->orders_to ?? '—';
+    $pending = $batch->range_pending ?? false;
     $latestUrl = route('uppay.risk.index', ['period' => $period] + \Illuminate\Support\Arr::except($filters, 'page'));
 @endphp
 <section class="risk-panel" data-risk-source-id="{{ $batch->source_id ?? 0 }}" data-risk-page-number="{{ $alerts->currentPage() }}" data-risk-scope-id="{{ $scopeId }}">
@@ -20,7 +21,14 @@
         </form>
         <dl class="risk-meta">
             <div><dt>最新账单交易日</dt><dd>{{ $baseDate }}</dd></div>
-            <div><dt>最近检查</dt><dd>{{ isset($batch->checked_at) ? \Carbon\CarbonImmutable::parse($batch->checked_at, 'UTC')->setTimezone('Asia/Shanghai')->format('Y-m-d H:i') : '—' }}</dd></div>
+            @if(!empty($batch->order_sync))
+                @php
+                    $syncTimes = collect($batch->order_sync)->map(fn ($time) => \Carbon\CarbonImmutable::parse($time, 'UTC')->setTimezone('Asia/Shanghai')->format('Y-m-d H:i'));
+                @endphp
+                <div title="{{ $syncTimes->map(fn ($time, $month) => $month.' 订单同步于 '.$time)->implode('，') }}"><dt>最近订单同步</dt><dd>{{ $syncTimes->max() }}</dd></div>
+            @else
+                <div><dt>最近检查</dt><dd>{{ isset($batch->checked_at) ? \Carbon\CarbonImmutable::parse($batch->checked_at, 'UTC')->setTimezone('Asia/Shanghai')->format('Y-m-d H:i') : '—' }}</dd></div>
+            @endif
         </dl>
     </div>
     <nav class="risk-tabs" aria-label="域名风控">
@@ -36,7 +44,11 @@
             <input type="hidden" name="check_sort_direction" value="{{ $filters['check_sort_direction'] ?? 'desc' }}">
         @endif
         <div class="risk-form">
-            <div class="form-group risk-range"><label for="risk-range">检查范围</label><input class="form-control" id="risk-range" value="{{ $rangeLabel }}" readonly></div>
+            @if(isset($batch->revision, $batch->orders_from, $batch->orders_to))
+                @include('portals.uppay.risk-period-dates')
+            @else
+                <div class="form-group risk-range"><label for="risk-range">检查范围</label><input class="form-control" id="risk-range" value="{{ $rangeLabel }}" readonly></div>
+            @endif
             <a class="btn btn-default" href="{{ $latestUrl }}">查看最新结果</a>
             <div class="form-group risk-dimension-filter"><label for="risk-dimension">结果维度</label>
                 <select class="form-control" id="risk-dimension" name="dimension" data-risk-dimension>
@@ -60,7 +72,7 @@
             <div class="risk-filter-actions">
                 <button class="btn btn-primary" id="risk-query" type="submit"><i class="fa fa-search" aria-hidden="true"></i> 查询</button>
                 <a class="btn btn-default" href="{{ route('uppay.risk.index', ['period' => $period, 'account' => $filters['account'] ?? '', 'dimension' => $dimension, 'per_page' => $alerts->perPage()]) }}">重置</a>
-                @if($dataAuthorized)
+                @if($dataAuthorized && !$pending)
                     <a class="btn btn-success" href="{{ route('uppay.risk.index', ['period' => $period, 'export' => 'xlsx'] + \Illuminate\Support\Arr::except($filters, ['page', 'per_page'])) }}" download data-loading="off" title="导出全部查询结果"><i class="fa fa-download" aria-hidden="true"></i> 导出</a>
                 @endif
             </div>
@@ -78,10 +90,13 @@
                 </div>
             @endforeach
             @if(!empty($batch->received_at))
-                <span class="risk-muted risk-check-meta">{{ $batch->orders_from }} 至 {{ $batch->orders_to }} · 基准日 {{ $baseDate }} · 检查 #{{ $batch->check_id ?? $batch->source_id }}</span>
+                <span class="risk-muted risk-check-meta">{{ $batch->orders_from }} 至 {{ $batch->orders_to }} · 基准日 {{ $baseDate }} · {{ $pending ? '等待订单同步' : (isset($batch->period_from) ? 'ERP 按所选日期计算' : '检查 #'.($batch->check_id ?? $batch->source_id)) }}</span>
             @endif
         </div>
     </form>
+    @if($pending)
+        <p role="status" data-risk-date-pending>{{ $batch->source_id === 'unavailable-pending' ? '自定义日期计算尚未启用，请联系管理员检查 ERP 部署。' : '所选日期的订单数据尚未同步完整，ERP 收齐后会自动计算并显示。' }}</p>
+    @else
     @if($references->isNotEmpty())
         <details class="risk-section" open>
             <summary>检查参考线 · {{ $rangeLabel }} · {{ $batch->orders_from }} 至 {{ $batch->orders_to }}</summary>
@@ -149,6 +164,7 @@
     </div>
     @if($alerts->total() > 0)
         @include('portals.uppay.risk-pagination')
+    @endif
     @endif
     </div>
 </section>

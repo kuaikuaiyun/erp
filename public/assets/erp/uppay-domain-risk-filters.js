@@ -6,7 +6,36 @@
     const viewRevision = (section) => section.dataset.riskScopeId
         ? section.dataset.riskSourceId + ':' + section.dataset.riskScopeId : section.dataset.riskSourceId;
 
+    function initializeDates(panel) {
+        const container = panel.querySelector('[data-risk-period]');
+        if (!container) return;
+        const preset = container.querySelector('select');
+        const from = container.querySelector('[name="order_from"]');
+        const to = container.querySelector('[name="order_to"]');
+        const validate = () => {
+            to.setCustomValidity(from.value && to.value && from.value > to.value ? '结束日期不能早于开始日期。' : '');
+        };
+        preset.addEventListener('change', () => {
+            if (!preset.value) return;
+            from.value = preset.value;
+            to.value = to.max;
+            validate();
+        });
+        container.addEventListener('input', (event) => {
+            if (event.target === preset) return;
+            preset.value = '';
+            validate();
+        });
+        from.form.addEventListener('formdata', ({formData}) => {
+            if (from.value === from.min && to.value === to.max) {
+                formData.delete(from.name);
+                formData.delete(to.name);
+            }
+        });
+    }
+
     function initializeFacets(panel) {
+        initializeDates(panel);
         const links = JSON.parse(panel.querySelector('[data-risk-facet-data]').textContent);
         const container = panel.querySelector('[data-risk-facets]');
         const selects = Array.from(container.querySelectorAll('[data-risk-facet]'));
@@ -109,6 +138,14 @@
             const update = await fetch(url, {
                 headers: {'X-Uppay-Risk-Refresh': '1'}, cache: 'no-store', signal: AbortSignal.timeout(8000),
             });
+            if (update.status === 422 && url.searchParams.has('order_from')) {
+                // The bill date advanced and moved the selected dates outside this menu.
+                url.searchParams.delete('order_from');
+                url.searchParams.delete('order_to');
+                url.searchParams.delete('page');
+                if (canRefresh()) window.location.replace(url.href);
+                return;
+            }
             if (!update.ok || update.redirected) return;
 
             const template = document.createElement('template');
@@ -132,6 +169,9 @@
     }
 
     window.setInterval(checkForNewResults, 30000);
+    window.setInterval(() => {
+        if (panel.querySelector('[data-risk-date-pending]')) checkForNewResults();
+    }, 5000);
     document.addEventListener('visibilitychange', checkForNewResults);
     window.addEventListener('pageshow', checkForNewResults);
 

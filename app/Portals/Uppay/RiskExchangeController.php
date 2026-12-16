@@ -16,11 +16,36 @@ final class RiskExchangeController
         return response()->json(['batches' => $store->batches()->pluck('source_id', 'period')]);
     }
 
-    public function displayHead(Request $request, RiskStore $store): JsonResponse
+    public function displayHead(Request $request, RiskStore $store, RiskOrderMonths $orders): JsonResponse
     {
         $this->authorizePush($request);
 
-        return response()->json(['revisions' => $store->displaySnapshots()->pluck('revision', 'period')]);
+        $head = ['revisions' => $store->displaySnapshots()->pluck('revision', 'period')];
+        if ($error = $orders->setupError()) {
+            $head['order_error'] = $error;
+        } else {
+            $head['order_months'] = $orders->table()->pluck('revision', 'month');
+            $head['order_gzip'] = function_exists('gzdecode');
+        }
+
+        return response()->json($head)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function publishOrders(Request $request, RiskOrderMonths $orders): JsonResponse
+    {
+        $this->authorizePush($request);
+        abort_if(strlen($request->getContent()) > 12000000, 413);
+        // Preserve empty account and dimension strings, which the normal request middleware converts to null.
+        $body = $request->getContent();
+        if ($request->header('Content-Type') === 'application/gzip') {
+            abort_unless(function_exists('gzdecode'), 415);
+            $body = @gzdecode($body, 12000000);
+            abort_unless(is_string($body), 422);
+        }
+        $data = json_decode($body, true);
+        abort_unless(is_array($data), 422);
+
+        return response()->json(['status' => $orders->publish($data)]);
     }
 
     public function publishDisplay(Request $request, RiskStore $store, string $period): JsonResponse

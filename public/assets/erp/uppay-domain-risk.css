@@ -25,6 +25,12 @@
 .domain-risk .risk-facet-row { margin-top:10px; }
 .domain-risk .risk-facet-row .form-group { flex:0 1 148px; min-width:115px; max-width:100%; margin:0; }
 .domain-risk .risk-range { width:171px; max-width:100%; }
+.domain-risk .risk-period-field { max-width:100%; min-width:0; }
+.domain-risk .risk-period-inputs { display:flex; flex-wrap:wrap; gap:8px; }
+.domain-risk .risk-period-inputs select { width:auto; }
+.domain-risk .risk-period-dates { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:6px; width:310px; max-width:100%; }
+.domain-risk .risk-period-dates input { min-width:0; }
+.domain-risk [data-risk-date-pending] { padding:18px; border-radius:8px; background:var(--risk-soft); color:var(--risk-muted); }
 .domain-risk .risk-dimension-filter { width:148px; max-width:100%; }
 .domain-risk .risk-check-search { width:clamp(150px,14vw,230px); }
 .domain-risk .risk-filter-actions { display:flex; flex:none; align-items:center; gap:8px; white-space:nowrap; }

@@ -16,6 +16,7 @@ final class RiskPortalController
         private readonly PortalEntryController $entry,
         private readonly RiskStore $store,
         private readonly RiskDisplay $display,
+        private readonly RiskDateQueries $dates,
         private readonly RiskRemediation $remediation,
     ) {}
 
@@ -30,6 +31,14 @@ final class RiskPortalController
         $dataAuthorized = $administrator || (bool) array_filter($grant);
         $scopeId = $administrator ? 'administrator' : hash('sha256', json_encode($grant, JSON_THROW_ON_ERROR));
         $period = (int) $period;
+        $dateFilters = $request->validate([
+            'account' => 'nullable|string|max:191',
+            'order_from' => 'nullable|required_with:order_to|date_format:Y-m-d',
+            'order_to' => 'nullable|required_with:order_from|date_format:Y-m-d|after_or_equal:order_from',
+        ], [
+            'order_from.*' => '请选择有效的开始日期。',
+            'order_to.*' => '请选择有效的结束日期，不能早于开始日期。',
+        ]);
 
         if ($request->isMethod('HEAD')) {
             $sourceId = $dataAuthorized
@@ -37,6 +46,9 @@ final class RiskPortalController
                     ?? $this->store->batches()->useWritePdo()->where('period', $period)->value('source_id') ?? 0)
                 : 0;
 
+            if ($sourceId && isset($dateFilters['order_from'])) {
+                $sourceId = $this->dates->sourceId($period, (string) $sourceId, $dateFilters);
+            }
             return response('', 200, [
                 'Cache-Control' => 'private, no-store',
                 'X-Uppay-Risk-Source-Id' => (string) $sourceId,
@@ -45,12 +57,12 @@ final class RiskPortalController
         }
 
         $dimensions = ['domain' => '项目 - 域名', 'owner' => '项目 - 运营', 'department' => '项目 - 团队', 'region' => '项目 - 地区'];
-        $filters = $request->validate([
+        $filters = $dateFilters + $request->validate([
             'export' => 'sometimes|in:xlsx',
             'dimension' => ['nullable', Rule::in(array_keys($dimensions))], 'q' => 'nullable|string|max:120',
             'status' => 'nullable|in:red,yellow', 'currency' => 'nullable|string|max:16', 'project' => 'nullable|string|max:191',
             'domain' => 'nullable|string|max:253', 'owner' => 'nullable|string|max:253',
-            'team' => 'nullable|integer|min:1', 'region' => 'nullable|integer|min:1', 'account' => 'nullable|string|max:191',
+            'team' => 'nullable|integer|min:1', 'region' => 'nullable|integer|min:1',
             'per_page' => ['nullable', 'integer', Rule::in([5, 10, 20, 50, 100])], 'page' => 'nullable|integer|min:1',
             'check_sort' => 'nullable|in:orders,ratio', 'check_sort_direction' => 'nullable|in:asc,desc',
         ]);
@@ -59,6 +71,7 @@ final class RiskPortalController
 
         if ($dataAuthorized) {
             $snapshot = $this->store->displaySnapshots()->useWritePdo()->where('period', $period)->whereNotNull('revision')->first();
+            abort_if(! $snapshot && isset($filters['order_from']), 422, '请等待财务端同步完整检查结果。');
             [$batch, $alerts, $facets, $references, $accountOptions, $facetLinks, $checkSummary] = $snapshot !== null
                 ? $this->display->page($snapshot, $user, $filters, $dimension, $grant)
                 : $this->legacyPage($user, $period, $filters, $dimension, $grant);
@@ -172,10 +185,14 @@ final class RiskPortalController
         if ($context instanceof Response) return $context;
         $filters = $request->validate(['account' => 'nullable|string|max:191',
             'owner_group' => ['nullable', 'regex:/^[a-f0-9]{64}$/D']]);
-        $snapshot = $this->store->displaySnapshots()->useWritePdo()->where(['period' => (int) $period, 'revision' => $revision])->first();
+        $snapshot = $this->store->displaySnapshots()->useWritePdo()->where(['period' => (int) $period, 'revision' => $revision])->first()
+            ?? $this->dates->detail((int) $period, $revision);
         abort_unless($snapshot, 404);
         $detail = $this->display->detail($snapshot, $context['user'], $filters['account'] ?? '', (int) $alert, $filters['owner_group'] ?? null);
         abort_unless($detail, 404);
+        if (isset($snapshot->orders_from)) {
+            $detail['dateQuery'] = ['order_from' => $snapshot->orders_from, 'order_to' => $snapshot->orders_to];
+        }
         $remediationCases = $this->remediation->forAlerts($context['user'], [$detail['row']], $detail['batch']->covered_through);
 
         return response()->view('portals.uppay.detail', $context + $detail + compact('period', 'remediationCases'))
