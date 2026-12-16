@@ -16,6 +16,146 @@
     let totalsScope;
     let totalsLoadedAt = 0;
 
+
+    const year = filter.querySelector('[data-shortcut-year]');
+    const months = filter.querySelectorAll('[data-month]');
+    const metrics = root.querySelectorAll('[data-metric]');
+    const views = root.querySelectorAll('[data-report-view]');
+    const pickers = [];
+
+    function buildPicker(select) {
+        const picker = document.createElement('details');
+        picker.className = 'flt-picker';
+        picker.innerHTML = '<summary></summary><div class="flt-picker-panel"><input type="search"><div class="flt-picker-options"></div></div>';
+        const summary = picker.querySelector('summary');
+        const input = picker.querySelector('input');
+        const options = picker.querySelector('.flt-picker-options');
+        input.placeholder = root.dataset.search;
+        input.setAttribute('aria-label', root.dataset.search);
+        select.hidden = true;
+        select.after(picker);
+        const refresh = () => {
+            summary.textContent = select.selectedOptions[0]?.textContent ?? select.options[0].textContent;
+            summary.setAttribute('aria-disabled', String(select.disabled));
+            picker.open = false;
+        };
+        function render() {
+            const keyword = input.value.toLocaleLowerCase().trim();
+            const nodes = [];
+            for (const option of select.options) {
+                if (!option.textContent.toLocaleLowerCase().includes(keyword)) continue;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = option.textContent;
+                button.dataset.value = option.value;
+                button.setAttribute('aria-pressed', String(option.selected));
+                nodes.push(button);
+            }
+            options.replaceChildren(...nodes);
+            if (!nodes.length) options.textContent = root.dataset.noResults;
+        }
+        picker.addEventListener('toggle', () => {
+            if (!picker.open) return;
+            if (select.disabled) {
+                picker.open = false;
+                return;
+            }
+            pickers.forEach(other => { if (other.picker !== picker) other.picker.open = false; });
+            input.value = '';
+            render();
+            input.focus();
+        });
+        input.addEventListener('input', render);
+        picker.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                picker.open = false;
+                summary.focus();
+            }
+            if (event.key === 'Enter' && event.target === input) {
+                event.preventDefault();
+                options.querySelector('button')?.click();
+            }
+        });
+        options.addEventListener('click', event => {
+            const option = event.target.closest('button');
+            if (!option) return;
+            select.value = option.dataset.value;
+            refresh();
+            summary.focus();
+        });
+        return {picker, refresh};
+    }
+    filter.querySelectorAll('[data-search-filter]').forEach(select => pickers.push(buildPicker(select)));
+    document.addEventListener('click', event => {
+        pickers.forEach(({picker}) => { if (!picker.contains(event.target)) picker.open = false; });
+    });
+
+    function monthRange(month) {
+        const prefix = year.value + '-' + String(month).padStart(2, '0');
+        return [prefix + '-01', prefix + '-' + new Date(Date.UTC(Number(year.value), month, 0)).getUTCDate()];
+    }
+
+    function highlightMonths() {
+        months.forEach(button => {
+            const [start, end] = monthRange(Number(button.dataset.month));
+            button.setAttribute('aria-pressed', String(filter.elements.from.value === start && filter.elements.to.value === end));
+        });
+    }
+
+    function applyMonth(month) {
+        const [from, to] = monthRange(month);
+        filter.elements.from.value = from;
+        filter.elements.to.value = to;
+        highlightMonths();
+        filter.requestSubmit();
+    }
+    months.forEach(button => button.addEventListener('click', () => applyMonth(Number(button.dataset.month))));
+    year.addEventListener('change', () => {
+        const current = filter.querySelector('[data-month][aria-pressed="true"]');
+        if (current) applyMonth(Number(current.dataset.month));
+    });
+    filter.addEventListener('input', event => {
+        if (event.target.type === 'date') highlightMonths();
+    });
+    views.forEach(button => button.addEventListener('click', () => {
+        const target = new URL(appliedUrl);
+        target.searchParams.set('view', button.dataset.reportView);
+        target.searchParams.delete('page');
+        if (button.dataset.reportView !== 'products') target.searchParams.delete('tag');
+        navigate(target, true);
+    }));
+
+    async function download(scope, ids = []) {
+        const url = new URL(root.dataset.exportUrl);
+        if (scope === 'report') url.search = appliedUrl.search;
+        const response = await fetch(url, {
+            method: 'POST', headers: {'X-CSRF-TOKEN': root.dataset.token, 'Content-Type': 'application/json', Accept: 'application/json'},
+            body: JSON.stringify({scope, ids}),
+        });
+        if (!response.ok || !response.headers.get('content-type')?.includes('spreadsheetml')) {
+            throw new Error(root.dataset.exportFailed);
+        }
+        const filename = response.headers.get('content-disposition') || '';
+        const link = document.createElement('a');
+        link.download = decodeURIComponent(filename.match(/filename\*=utf-8''([^;]+)/i)?.[1]
+            || filename.match(/filename="?([^";]+)/i)?.[1] || 'uppay.xlsx');
+        link.href = URL.createObjectURL(await response.blob());
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    }
+    root.downloadProducts = download;
+    root.querySelector('[data-export-report]').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            await download('report');
+        } catch {
+            window.alert(root.dataset.exportFailed);
+        } finally {
+            button.disabled = false;
+        }
+    });
+
     async function fetchData(endpoint, params, signal, failure) {
         const url = new URL(endpoint, window.location.origin);
         url.search = params.toString();
@@ -36,7 +176,7 @@
 
     function scopeFor(params) {
         const scope = new URLSearchParams();
-        ['q', 'from', 'to'].forEach(key => {
+        ['q', 'from', 'to', 'tag', 'shop', 'owner', 'minimum', 'state', 'view'].forEach(key => {
             const value = params.get(key)?.trim();
             if (value) scope.set(key, value);
         });
@@ -52,6 +192,7 @@
         try {
             const result = await fetchData(root.dataset.totalsUrl, new URLSearchParams(totalsScope), request.signal, root.dataset.totalsFailed);
             if (totalsRequest !== request) return;
+            metrics.forEach(metric => { metric.textContent = result[metric.dataset.metric]; });
             rate.textContent = result.rate;
             note.textContent = result.note;
             totalsLoadedAt = Date.now();
@@ -69,6 +210,7 @@
         const request = new AbortController();
         listRequest = request;
         content.hidden = true;
+        root.dispatchEvent(new CustomEvent('products-loading'));
         content.setAttribute('aria-busy', 'true');
         loading.hidden = false;
         error.hidden = true;
@@ -79,18 +221,18 @@
             totalsRequest = null;
             totalsScope = scope;
             totalsLoadedAt = 0;
+            metrics.forEach(metric => { metric.textContent = '—'; });
             rate.textContent = '—';
             note.textContent = root.dataset.totalsLoading;
             retryTotals.hidden = true;
         }
-        const total = root.querySelector('[data-product-list-total]');
         const label = root.querySelector('[data-product-list-label]');
-        total.textContent = label.textContent = '—';
+        label.textContent = '—';
         try {
             const result = await fetchData(root.dataset.listUrl, params, request.signal, root.dataset.listFailed);
             if (listRequest !== request) return;
             content.innerHTML = result.html;
-            total.textContent = result.total;
+            root.dispatchEvent(new CustomEvent('products-loaded', {detail: {scope}}));
             label.textContent = result.label;
             content.hidden = false;
             if (restoreFocus) content.focus();
@@ -113,10 +255,22 @@
     function navigate(url, push, restoreFocus = false) {
         appliedUrl = new URL(url, window.location.origin);
         if (push && appliedUrl.href !== window.location.href) history.pushState(null, '', appliedUrl);
-        const defaults = {sort: 'order_count', direction: 'desc', per_page: '50'};
+        if (!appliedUrl.searchParams.get('view')) appliedUrl.searchParams.set('view', 'tags');
+        const defaults = {view: 'tags', sort: 'order_count', direction: 'desc', per_page: '50'};
         Array.from(filter.elements).forEach(field => {
             if (field.name) field.value = appliedUrl.searchParams.get(field.name) || defaults[field.name] || '';
         });
+        const view = filter.elements.view.value;
+        const reset = new URL(filter.action);
+        reset.searchParams.set('view', view);
+        root.querySelector('[data-product-list-reset]').href = reset.href;
+        views.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.reportView === view)));
+        filter.elements.tag.disabled = view === 'pending';
+        if (view === 'pending') filter.elements.tag.value = '0';
+        pickers.forEach(({refresh}) => refresh());
+        year.value = filter.elements.from.value.slice(0, 4) || root.dataset.year;
+        if (!year.value) year.value = root.dataset.year;
+        highlightMonths();
         loadList(restoreFocus);
     }
 

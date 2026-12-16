@@ -44,6 +44,7 @@ return [
         'product' => 'Platform product ID',
         'sku' => 'Store SKU',
         'variation' => 'Platform variant ID',
+        'line' => 'External order and line IDs (unidentified product)',
         'unidentified' => 'Order line ID (unidentified product)',
     ],
     'detail_validation' => [

@@ -7,8 +7,11 @@ use App\Models\AssistantDomainStore;
 use App\Models\FashionLogisticsOrder;
 use App\Models\FashionLogisticsOrderItem;
 use App\Portals\Fashion\OperationProjectCatalog;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -17,11 +20,9 @@ final class ProductAnalysisStore
 {
     public const DISPUTES = 'uppay_product_disputes';
     private const CACHE_SECONDS = 45;
-    private const MAX_CACHED_PRODUCTS = 4000;
+    private const MAX_CACHED_PRODUCTS = 30000;
     private const IDENTITY_TYPE = "CASE WHEN items.product_id > 0 THEN 'product' WHEN TRIM(COALESCE(items.sku, '')) <> '' THEN 'sku'
-        WHEN items.variation_id > 0 THEN 'variation' ELSE 'unidentified' END";
-    private const IDENTITY_VALUE = "CASE WHEN items.product_id > 0 THEN CAST(items.product_id AS CHAR) WHEN TRIM(COALESCE(items.sku, '')) <> '' THEN TRIM(items.sku)
-        WHEN items.variation_id > 0 THEN CAST(items.variation_id AS CHAR) ELSE CAST(items.id AS CHAR) END";
+        WHEN items.variation_id > 0 THEN 'variation' WHEN TRIM(COALESCE(items.external_item_id, '')) <> '' THEN 'line' ELSE 'unidentified' END";
 
     private function orders(): Builder
     {
@@ -46,85 +47,67 @@ final class ProductAnalysisStore
                 ->on('disputes.external_order_id', '=', 'orders.external_order_id'));
     }
 
-    public function products(array $filters): LengthAwarePaginator
-    {
-        $sort = $filters['sort'] ?? 'order_count';
-        $direction = $filters['direction'] ?? 'desc';
-        $perPage = (int) ($filters['per_page'] ?? 50);
-        $page = (int) ($filters['page'] ?? 1);
-        $query = $this->filteredProducts($filters);
-        $key = $this->cacheKey('products', $filters);
-        $candidates = Cache::remember($key, self::CACHE_SECONDS, function () use ($query) {
-            $rows = (clone $query)->limit(self::MAX_CACHED_PRODUCTS + 1)->get();
 
-            return $rows->count() <= self::MAX_CACHED_PRODUCTS ? $rows->all() : false;
+    public function options(): array
+    {
+        $projects = OperationProjectCatalog::storeProjectNames(OperationProjectCatalog::get('danbao-general'));
+        $stores = AssistantDomainStore::query()->whereIn($this->db()->raw('TRIM(project)'), $projects)
+            ->orderBy('shop_name')->get(['id', 'shop_name', 'domain', 'owner_user_id']);
+        $owners = AdminUser::query()->whereIn('id', $stores->pluck('owner_user_id')->filter()->unique())
+            ->orderBy('name')->get(['id', 'name', 'username']);
+
+        return [
+            'shops' => $stores->mapWithKeys(fn ($store) => [$store->id => $store->shop_name ?: $store->domain]),
+            'owners' => $owners->mapWithKeys(fn ($owner) => [$owner->id => $owner->name ?: $owner->username]),
+            'tags' => $this->db()->table('uppay_product_tags')->orderBy('name')->pluck('name', 'id'),
+        ];
+    }
+
+    public function db(): Connection
+    {
+        return (new FashionLogisticsOrder())->getConnection();
+    }
+
+    public static function code(int $id): string
+    {
+        return sprintf('UP%06d', $id);
+    }
+
+    private function identityValue(): string
+    {
+        // A resync replaces local line IDs. Scope external line IDs to their order.
+        $line = $this->db()->getDriverName() === 'sqlite'
+            ? "length(orders.external_order_id) || ':' || orders.external_order_id || ':' || items.external_item_id"
+            : "CONCAT(CHAR_LENGTH(orders.external_order_id), ':', orders.external_order_id, ':', items.external_item_id)";
+
+        return "CASE WHEN items.product_id > 0 THEN CAST(items.product_id AS CHAR)
+            WHEN TRIM(COALESCE(items.sku, '')) <> '' THEN TRIM(items.sku)
+            WHEN items.variation_id > 0 THEN CAST(items.variation_id AS CHAR)
+            WHEN TRIM(COALESCE(items.external_item_id, '')) <> '' THEN $line ELSE CAST(items.id AS CHAR) END";
+    }
+
+    private function joinSources(Builder $items, string $type = 'inner'): Builder
+    {
+        return $items->join('uppay_products as src', fn ($join) => $join
+            ->on('src.store_id', '=', 'orders.assistant_domain_store_id')
+            ->on('src.platform', '=', 'orders.source_platform')
+            ->whereRaw('src.identity_type = '.self::IDENTITY_TYPE)
+            ->whereRaw('src.identity_value = '.$this->identityValue()), null, null, $type);
+    }
+
+    private function synchronize(): void
+    {
+        $key = $this->cachePrefix().':sources';
+        Cache::remember($key, self::CACHE_SECONDS, function () {
+            // One set-based insert for all missing source keys, including late paid orders.
+            $missing = $this->joinSources($this->items([]), 'left')->whereNull('src.id')
+                ->select('orders.assistant_domain_store_id', 'orders.source_platform')
+                ->selectRaw(self::IDENTITY_TYPE.' AS source_type, '.$this->identityValue().' AS source_value')
+                ->distinct();
+            return $this->db()->table('uppay_products')->insertOrIgnoreUsing(
+                ['store_id', 'platform', 'identity_type', 'identity_value'], $missing
+            );
         });
-        if ($candidates === false) {
-            $total = Cache::remember($key.':count', self::CACHE_SECONDS, fn () => (clone $query)->count());
-
-            return $query->orderBy($sort, $direction)->orderByDesc('products.representative_id')
-                ->paginate($perPage, page: $page, total: $total)->appends($filters);
-        }
-
-        $sorted = collect($candidates)->sortBy([
-            [$sort, $direction],
-            ['representative_id', 'desc'],
-        ]);
-
-        return (new LengthAwarePaginator($sorted->forPage($page, $perPage)->values(), $sorted->count(), $perPage, $page))
-            ->withPath(LengthAwarePaginator::resolveCurrentPath())->appends($filters);
-    }
-
-    private function filteredProducts(array $filters): Builder
-    {
-        $query = $this->summaries($this->items($filters));
-        $keyword = trim($filters['q'] ?? '');
-        if ($keyword !== '') {
-            $query->whereRaw("item.product_name LIKE ? ESCAPE '!'", ['%'.strtr($keyword, ['!' => '!!', '%' => '!%', '_' => '!_']).'%']);
-        }
-
-        return $query;
-    }
-
-    public function orderTotals(array $filters): object
-    {
-        return Cache::remember($this->cacheKey('totals', $filters), self::CACHE_SECONDS,
-            fn () => $this->calculateOrderTotals($filters));
-    }
-
-    private function cacheKey(string $segment, array $filters): string
-    {
-        $prefix = $this->cachePrefix();
-        return $prefix.':'.$segment.':'.hash('sha256', json_encode([
-            Cache::get($prefix.':revision', ''),
-            trim($filters['q'] ?? ''),
-            $filters['from'] ?? '',
-            $filters['to'] ?? '',
-        ], JSON_THROW_ON_ERROR));
-    }
-
-    private function cachePrefix(): string
-    {
-        $connection = (new FashionLogisticsOrder())->getConnection();
-
-        return 'uppay:product-analysis:v1:'.hash('sha256', $connection->getName().'|'.$connection->getDatabaseName().'|'.$connection->getTablePrefix());
-    }
-
-    private function calculateOrderTotals(array $filters): object
-    {
-        $items = $this->items($filters);
-        if (trim($filters['q'] ?? '') !== '') {
-            $matches = $this->filteredProducts($filters)->select('products.assistant_domain_store_id',
-                'products.source_platform', 'products.identity_type', 'products.identity_value');
-            $items->joinSub($matches, 'matched', fn ($join) => $join
-                ->on('matched.assistant_domain_store_id', '=', 'orders.assistant_domain_store_id')
-                ->on('matched.source_platform', '=', 'orders.source_platform')
-                ->whereRaw('matched.identity_type = '.self::IDENTITY_TYPE)
-                ->whereRaw('matched.identity_value = '.self::IDENTITY_VALUE));
-        }
-
-        return $items->selectRaw('COUNT(DISTINCT orders.id) AS order_count,
-            COUNT(DISTINCT CASE WHEN disputes.id IS NOT NULL THEN orders.id END) AS dispute_count')->first();
     }
 
     private function items(array $filters): Builder
@@ -132,40 +115,301 @@ final class ProductAnalysisStore
         return $this->orders()
             ->join((new FashionLogisticsOrderItem())->getTable().' as items', 'items.fashion_logistics_order_id', '=', 'orders.id')
             ->where('items.quantity', '>', 0)
-            ->when($filters['from'] ?? null, fn ($query, $from) => $query->where('orders.paid_at_utc', '>=', $from.' 00:00:00'))
-            ->when($filters['to'] ?? null, fn ($query, $to) => $query->where('orders.paid_at_utc', '<=', $to.' 23:59:59'));
+            ->when($filters['shop'] ?? null, fn ($q, $id) => $q->where('stores.id', $id))
+            ->when($filters['owner'] ?? null, fn ($q, $id) => $q->where('stores.owner_user_id', $id))
+            ->when($filters['from'] ?? null, fn ($q, $date) => $q->where('orders.paid_at_utc', '>=', $date.' 00:00:00'))
+            ->when($filters['to'] ?? null, fn ($q, $date) => $q->where('orders.paid_at_utc', '<=', $date.' 23:59:59'));
     }
 
-    private function summaries(Builder $items): Builder
+    private function scoped(array $filters): Builder
     {
-        $groups = $items->select('orders.assistant_domain_store_id', 'orders.source_platform')
-            ->selectRaw(self::IDENTITY_TYPE.' AS identity_type')
-            ->selectRaw(self::IDENTITY_VALUE.' AS identity_value')
-            ->selectRaw('MAX(items.id) AS representative_id, COUNT(DISTINCT orders.id) AS order_count,
-                COUNT(DISTINCT CASE WHEN disputes.id IS NOT NULL THEN orders.id END) AS dispute_count')
-            ->groupBy('orders.assistant_domain_store_id', 'orders.source_platform', 'identity_type', 'identity_value');
+        $this->synchronize();
+        $items = $this->joinSources($this->items($filters))
+            ->join('uppay_products as root', 'root.id', '=', $this->db()->raw('COALESCE(src.merged_into, src.id)'));
+        $tag = ($filters['view'] ?? '') === 'pending' ? 0 : ($filters['tag'] ?? null);
+        if ($tag !== null) {
+            (int) $tag === 0 ? $items->whereNull('root.tag_id') : $items->where('root.tag_id', $tag);
+        }
+        if (!empty($filters['product'])) {
+            $items->where('root.id', $filters['product']);
+        }
+        if (($filters['state'] ?? '') === 'merged') {
+            $items->whereNotNull('root.last_merge_id');
+        } elseif (($filters['state'] ?? '') === 'single') {
+            $items->whereNull('root.last_merge_id');
+        }
 
-        return $groups->getConnection()->query()->fromSub($groups, 'products')
-            ->join((new FashionLogisticsOrderItem())->getTable().' as item', 'item.id', '=', 'products.representative_id')
-            ->join((new AssistantDomainStore())->getTable().' as store', 'store.id', '=', 'products.assistant_domain_store_id')
-            ->select('products.*', 'item.product_name', 'item.image_url', 'store.shop_name', 'store.domain')
-            ->selectRaw('100.0 * products.dispute_count / products.order_count AS dispute_rate');
+        // Search selects complete virtual products, including their other titles and SKUs.
+        $keyword = trim($filters['q'] ?? '');
+        if (preg_match('/^UP(\d{6,18})$/i', $keyword, $match)) {
+            // An alias still resolves even when its own store has no sales in the period.
+            $items->whereIn('root.id', $this->db()->table('uppay_products')
+                ->selectRaw('COALESCE(merged_into, id)')->where('id', (int) $match[1]));
+        } elseif ($keyword !== '') {
+            $like = '%'.strtr($keyword, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $matches = $this->joinSources($this->items($filters))
+                ->join('uppay_products as matched', 'matched.id', '=', $this->db()->raw('COALESCE(src.merged_into, src.id)'))
+                ->leftJoin('uppay_product_tags as tag', 'tag.id', '=', 'matched.tag_id')
+                ->where(function (Builder $q) use ($like) {
+                    foreach (['items.product_name', 'items.sku', 'matched.title', 'src.title', 'tag.name'] as $field) {
+                        $q->orWhereRaw("$field LIKE ? ESCAPE '!'", [$like]);
+                    }
+                })->select('matched.id');
+            $items->whereIn('root.id', $matches);
+        }
+        if (($filters['minimum'] ?? 0) > 1) {
+            $eligible = (clone $items)->select('root.id')->groupBy('root.id')
+                ->havingRaw('COUNT(DISTINCT orders.id) >= ?', [(int) $filters['minimum']]);
+            $items->whereIn('root.id', $eligible);
+        }
+
+        return $items;
+    }
+
+    private const COUNTS = 'COUNT(DISTINCT orders.id) AS order_count,
+        COUNT(DISTINCT CASE WHEN disputes.id IS NOT NULL THEN orders.id END) AS dispute_count';
+
+    private function summaries(Builder $items, string $level, bool $compact = false): Builder
+    {
+        $group = match ($level) {
+            'tags' => 'root.tag_id',
+            'sources' => 'src.id',
+            default => 'root.id',
+        };
+        $groups = $items->selectRaw("$group AS group_id, MAX(items.id) AS representative_id,
+            COUNT(DISTINCT orders.assistant_domain_store_id) AS store_count, ".self::COUNTS)->groupBy($group);
+        if ($level === 'tags') {
+            $groups->selectRaw('COUNT(DISTINCT root.id) AS product_count');
+        }
+        $rows = $this->db()->query()->fromSub($groups, 'products')
+            ->select('products.*')->selectRaw('100.0 * products.dispute_count / products.order_count AS dispute_rate');
+        if ($level === 'tags') {
+            return $rows->leftJoin('uppay_product_tags as tag', 'tag.id', '=', 'products.group_id')
+                ->addSelect('tag.name as tag_name');
+        }
+        if ($compact) {
+            return $rows;
+        }
+        $rows->join('uppay_products as p', 'p.id', '=', 'products.group_id')
+            ->join((new FashionLogisticsOrderItem())->getTable().' as item', 'item.id', '=', 'products.representative_id');
+
+        return $this->withProductFields($rows, $level === 'sources');
+    }
+
+    private function withProductFields(Builder $rows, bool $original): Builder
+    {
+        return $rows->join((new AssistantDomainStore())->getTable().' as store', 'store.id', '=', 'p.store_id')
+            ->leftJoin('uppay_product_tags as tag', 'tag.id', '=', 'p.tag_id')
+            ->addSelect('p.tag_id', 'p.identity_type', 'p.identity_value', 'p.platform as source_platform',
+                'p.store_id as assistant_domain_store_id', 'p.last_merge_id', 'p.revision', 'tag.name as tag_name',
+                'store.shop_name', 'store.domain', 'store.owner_user_id', 'item.sku', 'item.product_name as original_name')
+            ->selectRaw($original ? 'item.product_name, item.image_url'
+                : 'COALESCE(p.title, item.product_name) AS product_name, COALESCE(p.image_url, item.image_url) AS image_url');
+    }
+
+    private function pageFields(array $rows, string $key): ?array
+    {
+        // Resolve only this page's product text and images using indexed line IDs.
+        $ids = array_column($rows, 'representative_id');
+        sort($ids, SORT_NUMERIC);
+        $pageKey = $key.':fields:'.hash('sha256', implode(',', $ids));
+        $details = Cache::remember($pageKey, self::CACHE_SECONDS, function () use ($ids) {
+            $query = $this->joinSources($this->items([]))
+                ->join('uppay_products as p', 'p.id', '=', $this->db()->raw('COALESCE(src.merged_into, src.id)'))
+                ->join((new FashionLogisticsOrderItem())->getTable().' as item', 'item.id', '=', 'items.id')
+                ->whereIntegerInRaw('items.id', $ids)
+                ->select('items.id as representative_id', 'p.id as group_id');
+
+            return $this->withProductFields($query, false)->get()->keyBy('representative_id');
+        });
+        $page = [];
+        foreach ($rows as $row) {
+            $fields = $details->get($row->representative_id);
+            if (!$fields || $fields->group_id !== $row->group_id) {
+                Cache::forget($pageKey);
+                return null;
+            }
+            $page[] = (object) ((array) $row + (array) $fields);
+        }
+
+        return $page;
+    }
+
+    public function report(array $filters): Builder
+    {
+        return $this->summaries($this->scoped($filters), $filters['view'] ?? 'products');
+    }
+
+    public function selected(array $ids): Collection
+    {
+        return $this->summaries($this->scoped([])->whereIn('root.id', $ids), 'products')->get()->keyBy('group_id');
+    }
+
+    public function combined(array $ids): object
+    {
+        return $this->scoped([])->whereIn('root.id', $ids)->selectRaw(self::COUNTS)->first();
+    }
+
+    public function products(array $filters): LengthAwarePaginator
+    {
+        $sort = $filters['sort'] ?? 'order_count';
+        $direction = $filters['direction'] ?? 'desc';
+        $perPage = (int) ($filters['per_page'] ?? 50);
+        $page = (int) ($filters['page'] ?? 1);
+        $key = $this->cacheKey('products', $filters);
+        $candidates = Cache::remember($key, self::CACHE_SECONDS, function () use ($filters) {
+            $rows = $this->summaries($this->scoped($filters), $filters['view'] ?? 'products', true)
+                ->limit(self::MAX_CACHED_PRODUCTS + 1)->get();
+
+            return $rows->count() <= self::MAX_CACHED_PRODUCTS ? $rows->all() : false;
+        });
+        if ($candidates === false) {
+            $query = $this->report($filters);
+            $total = Cache::remember($key.':count', self::CACHE_SECONDS, fn () => (clone $query)->count());
+            $page = min($page, max(1, (int) ceil($total / $perPage)));
+
+            return $query->orderBy($sort, $direction)->orderByDesc('products.representative_id')
+                ->paginate($perPage, page: $page, total: $total)->appends($filters);
+        }
+        $factor = $direction === 'desc' ? -1 : 1;
+        usort($candidates, static fn ($a, $b) => ($a->{$sort} <=> $b->{$sort}) * $factor
+            ?: $b->representative_id <=> $a->representative_id);
+        $page = min($page, max(1, (int) ceil(count($candidates) / $perPage)));
+        $rows = array_slice($candidates, ($page - 1) * $perPage, $perPage);
+
+        if ($rows && ($filters['view'] ?? '') !== 'tags') {
+            $rows = $this->pageFields($rows, $key);
+            if ($rows === null) {
+                // The source platform may have replaced lines between the two reads.
+                Cache::forget($key);
+                Cache::forget($this->cachePrefix().':sources');
+
+                return $this->report($filters)->orderBy($sort, $direction)->orderByDesc('products.representative_id')
+                    ->paginate($perPage, page: $page)->appends($filters);
+            }
+        }
+
+        return (new LengthAwarePaginator($rows, count($candidates), $perPage, $page))
+            ->withPath(LengthAwarePaginator::resolveCurrentPath())->appends($filters);
+    }
+
+    public function metrics(array $filters): object
+    {
+        return Cache::remember($this->cacheKey('totals', $filters), self::CACHE_SECONDS, function () use ($filters) {
+            return $this->scoped($filters)->selectRaw(self::COUNTS.',
+                COUNT(DISTINCT root.id) AS product_count, COUNT(DISTINCT root.tag_id) AS tag_count,
+                COUNT(DISTINCT CASE WHEN root.tag_id IS NULL THEN root.id END) AS pending_count')->first();
+        });
+    }
+
+    public function orderTotals(array $filters): object
+    {
+        $totals = $this->metrics($filters);
+
+        return (object) ['order_count' => $totals->order_count, 'dispute_count' => $totals->dispute_count];
+    }
+
+    private function cacheKey(string $segment, array $filters): string
+    {
+        $prefix = $this->cachePrefix();
+        $scope = Arr::except($filters, ['page', 'per_page', 'sort', 'direction']);
+        if ($segment === 'totals' && ($scope['view'] ?? '') !== 'pending') {
+            unset($scope['view']);
+        }
+        $scope['q'] = trim($filters['q'] ?? '');
+        ksort($scope);
+
+        return $prefix.':'.$segment.':'.hash('sha256', json_encode([
+            Cache::get($prefix.':revision', ''), $scope,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    private function cachePrefix(): string
+    {
+        $connection = $this->db();
+
+        return 'uppay:product-analysis:v3:'.hash('sha256', $connection->getName().'|'.$connection->getDatabaseName().'|'.$connection->getTablePrefix());
+    }
+
+    public function invalidate(): void
+    {
+        $invalidate = fn () => Cache::put($this->cachePrefix().':revision', (string) Str::uuid(), 300);
+        if ($this->db()->transactionLevel() > 0) {
+            $this->db()->afterCommit($invalidate);
+        } else {
+            $invalidate();
+        }
+    }
+
+    private function trend(Builder $items, array $filters): array
+    {
+        $days = Cache::remember($this->cacheKey('days', Arr::except($filters, ['unit'])), self::CACHE_SECONDS,
+            fn () => $items->selectRaw('DATE(orders.paid_at_utc) AS paid_day, '.self::COUNTS)
+                ->groupByRaw('DATE(orders.paid_at_utc)')->orderByDesc('paid_day')->get());
+        $unit = $filters['unit'] ?? 'month';
+        $periods = [];
+        foreach ($days as $row) {
+            $day = $row->paid_day ? CarbonImmutable::parse($row->paid_day) : null;
+            $start = match ($unit) {
+                'month' => $day?->startOfMonth(),
+                'week' => $day?->startOfWeek(CarbonImmutable::MONDAY),
+                default => $day,
+            };
+            $end = match ($unit) {
+                'month' => $day?->endOfMonth(),
+                'week' => $day?->endOfWeek(CarbonImmutable::SUNDAY),
+                default => $day,
+            };
+            $key = $start?->toDateString() ?? '';
+            $periods[$key] ??= (object) ['start' => $key, 'end' => $end?->toDateString(), 'order_count' => 0, 'dispute_count' => 0];
+            $periods[$key]->order_count += $row->order_count;
+            $periods[$key]->dispute_count += $row->dispute_count;
+        }
+        $perPage = $filters['per_page'] ?? 10;
+        $page = min($filters['page'] ?? 1, max(1, (int) ceil(count($periods) / $perPage)));
+
+        return ['rows' => new LengthAwarePaginator(collect($periods)->values()->forPage($page, $perPage), count($periods), $perPage, $page)];
     }
 
     public function detail(array $filters): ?array
     {
-        $items = $this->items($filters)
-            ->where('orders.assistant_domain_store_id', $filters['store_id'])
-            ->where('orders.source_platform', $filters['platform'])
-            ->whereRaw(self::IDENTITY_TYPE.' = ?', [$filters['identity_type']])
-            ->whereRaw(self::IDENTITY_VALUE.' = ?', [$filters['identity_value']]);
-
-        if ($filters['tab'] === 'overview') {
-            $product = $this->summaries($items)->first();
+        $items = $this->scoped($filters);
+        if (isset($filters['store_id'])) {
+            $items->where('src.store_id', $filters['store_id'])->where('src.platform', $filters['platform'])
+                ->where('src.identity_type', $filters['identity_type'])->where('src.identity_value', $filters['identity_value']);
+        }
+        $tab = $filters['tab'];
+        if ($tab === 'trend') {
+            return $this->trend($items, $filters);
+        }
+        if ($tab === 'overview') {
+            $level = isset($filters['store_id']) ? 'sources' : (isset($filters['product']) ? 'products' : 'tags');
+            $product = $this->summaries($items, $level)->first();
 
             return $product ? ['product' => $product] : null;
         }
+        if ($tab === 'sources') {
+            $rows = $this->summaries($items, 'sources')->orderByDesc('order_count')->orderBy('group_id')
+                ->paginate($filters['per_page'] ?? 10, page: $filters['page'] ?? 1);
+            $owners = AdminUser::query()->whereKey($rows->pluck('owner_user_id')->filter()->unique()->all())->pluck('name', 'id');
 
+            return compact('rows', 'owners');
+        }
+        if ($tab === 'history') {
+            $ids = $this->db()->table('uppay_products')->where('id', $filters['product'])
+                ->orWhere('merged_into', $filters['product'])->select('id');
+            $rows = $this->db()->table('uppay_product_changes')->whereIn('product_id', $ids)
+                ->orderByDesc('id')->paginate($filters['per_page'] ?? 10, page: $filters['page'] ?? 1);
+            $actors = AdminUser::query()->whereKey($rows->pluck('actor_id')->unique()->all())->pluck('name', 'id');
+
+            return compact('rows', 'actors');
+        }
+        if (!empty($filters['undated'])) {
+            $items->whereNull('orders.paid_at_utc');
+        }
+        if (!empty($filters['period_from'])) {
+            $items->whereBetween('orders.paid_at_utc', [$filters['period_from'].' 00:00:00', $filters['period_to'].' 23:59:59']);
+        }
         $disputes = $filters['tab'] === 'disputes';
         $keyword = $filters['keyword'] ?? '';
         $rows = (clone $items)
@@ -174,11 +418,11 @@ final class ProductAnalysisStore
                 "COALESCE(NULLIF(orders.order_number, ''), orders.external_order_id) LIKE ? ESCAPE '!'",
                 ['%'.strtr($keyword, ['!' => '!!', '%' => '!%', '_' => '!_']).'%'],
             ))
-            ->select('orders.id', 'orders.order_number', 'orders.external_order_id', 'orders.paid_at_utc',
+            ->select('orders.id', 'orders.assistant_domain_store_id', 'orders.order_number', 'orders.external_order_id', 'orders.paid_at_utc',
                 'orders.payment_method_title', 'orders.payment_method', 'orders.total_amount', 'orders.currency',
                 'disputes.id as dispute_id', 'disputes.created_at as registered_at', 'disputes.imported_by')
             ->selectRaw('SUM(items.quantity) AS quantity')
-            ->groupBy('orders.id', 'orders.order_number', 'orders.external_order_id', 'orders.paid_at_utc',
+            ->groupBy('orders.id', 'orders.assistant_domain_store_id', 'orders.order_number', 'orders.external_order_id', 'orders.paid_at_utc',
                 'orders.payment_method_title', 'orders.payment_method', 'orders.total_amount', 'orders.currency',
                 'disputes.id', 'disputes.created_at', 'disputes.imported_by')
             ->orderByDesc($disputes ? 'registered_at' : 'orders.paid_at_utc')
@@ -195,11 +439,11 @@ final class ProductAnalysisStore
         $importers = $disputes && $page->isNotEmpty()
             ? AdminUser::query()->whereKey($page->pluck('imported_by')->unique()->all())->pluck('name', 'id')
             : collect();
-        $store = $page->isEmpty() ? null : AssistantDomainStore::query()
-            ->with('ownerUser:id,name,username')
-            ->find($filters['store_id'], ['id', 'shop_name', 'domain', 'owner_user_id', 'team']);
+        $stores = AssistantDomainStore::query()->with('ownerUser:id,name,username')
+            ->whereKey($page->pluck('assistant_domain_store_id')->unique()->all())
+            ->get(['id', 'shop_name', 'domain', 'owner_user_id', 'team'])->keyBy('id');
 
-        return ['rows' => $page, 'skus' => $skus, 'importers' => $importers, 'store' => $store];
+        return ['rows' => $page, 'skus' => $skus, 'importers' => $importers, 'stores' => $stores];
     }
 
     public function matches(array $numbers): Collection
@@ -240,12 +484,8 @@ final class ProductAnalysisStore
         $connection = (new FashionLogisticsOrder())->getConnection();
         $added = $connection->table(self::DISPUTES)->insertOrIgnore($rows);
         if ($added > 0) {
-            $invalidate = fn () => Cache::put($this->cachePrefix().':revision', (string) Str::uuid(), 300);
-            if ($connection->transactionLevel() > 0) {
-                $connection->afterCommit($invalidate);
-            } else {
-                $invalidate();
-            }
+            Cache::forget($this->cachePrefix().':sources');
+            $this->invalidate();
         }
 
         return $added;

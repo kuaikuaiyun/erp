@@ -96,6 +96,8 @@ Route::get('/fashion/payment-dashboard', [PortalDashboardController::class, 'ind
     ->defaults('operation_project', 'fuzhuang')->name('fashion.payment-dashboard.index');
 Route::get('/danbao-general/payment-dashboard', [PortalDashboardController::class, 'index'])
     ->defaults('operation_project', 'danbao-general')->name('danbao-general.payment-dashboard.index');
+Route::get('/operation/payment-dashboard', [PortalDashboardController::class, 'index'])
+    ->defaults('operation_project', 'yunying')->name('operation.payment-dashboard.index');
 Route::post('/fashion/stores/{store}/order-sync', [FashionStoreController::class, 'startOrderSync'])->whereNumber('store')->name('fashion.stores.order-sync.start');
 Route::get('/fashion/stores/{store}/order-sync', [FashionStoreController::class, 'orderSyncStatus'])->whereNumber('store')->name('fashion.stores.order-sync.status');
 Route::patch('/fashion/stores/{store}/xshoppy-credentials', [FashionStoreController::class, 'updateCredentials'])->whereNumber('store')->name('fashion.stores.credentials.update');
@@ -722,6 +724,12 @@ Route::prefix('uppay/product-analysis')->name('uppay.product-analysis.')
         Route::get('list', 'listData')->name('list');
         Route::get('totals', 'totals')->name('totals');
         Route::get('detail', 'detail')->name('detail');
+        Route::post('catalog/export', 'export')->name('export');
+        Route::post('catalog/import', 'reviewTags')->name('catalog.import');
+        Route::post('catalog/tag', 'saveTag')->name('catalog.tag');
+        Route::post('catalog/assign', 'assign')->name('catalog.assign');
+        Route::post('catalog/merge', 'merge')->name('catalog.merge');
+        Route::post('catalog/undo', 'undo')->name('catalog.undo');
         Route::post('preview', 'preview')->name('preview');
         Route::post('import', 'import')->name('import');
     });

@@ -10,7 +10,8 @@
     const find = selector => root.querySelector(selector);
     const projects = JSON.parse(find('[data-payment-projects]').textContent);
     const companies = new Map(JSON.parse(find('[data-payment-companies]')?.textContent ?? '[]').map(company => [
-        company.id, { ...company, projectKeys: new Set(company.project_keys) },
+        company.id, { ...company, projects: new Map(Object.entries(company.portal_codes_by_project)
+            .map(([key, codes]) => [key, new Set(codes)])) },
     ]));
     const copy = JSON.parse(find('[data-payment-copy]').textContent);
     const table = find('[data-payment-rows]');
@@ -153,7 +154,7 @@
             const name = element('td', undefined, 'flt-name');
             name.append(element('strong', record.name), element('small', record.channel));
             const names = Array.from(companies.values())
-                .filter(company => company.projectKeys.has(record.key)).map(company => company.name);
+                .filter(company => company.projects.get(record.key)?.size).map(company => company.name);
             if (names.length) {
                 const companyList = element('div', undefined, 'payment-project-companies');
                 companyList.setAttribute('aria-label', copy.company_binding.companies);
@@ -300,9 +301,11 @@
 
         const bindingForm = binding.querySelector('form');
         const companySelect = bindingForm.elements.company_id;
+        const projectSelect = bindingForm.elements.project_key;
         const search = bindingForm.elements.project_search;
         const fields = binding.querySelector('fieldset');
-        const list = binding.querySelector('[data-payment-bind-projects]');
+        const systems = binding.querySelector('[data-payment-bind-systems]');
+        const checkboxes = systems.querySelectorAll('input[type="checkbox"]');
         const summary = binding.querySelector('[data-payment-bind-summary]');
         const status = binding.querySelector('[data-payment-bind-status]');
         const submit = binding.querySelector('[type="submit"]');
@@ -311,44 +314,48 @@
         const drafts = new Map();
         let saving = false;
 
-        function changes(company, draft) {
+        const scopeKey = () => companySelect.value + '/' + projectSelect.value;
+        const savedSystems = () => companies.get(companySelect.value)?.projects.get(projectSelect.value) ?? new Set();
+
+        function changes(saved, draft) {
             return {
-                add: [...draft].filter(key => !company.projectKeys.has(key)),
-                remove: [...company.projectKeys].filter(key => !draft.has(key)),
+                add: [...draft].filter(key => !saved.has(key)),
+                remove: [...saved].filter(key => !draft.has(key)),
             };
         }
 
         function refreshControls() {
-            const company = companies.get(companySelect.value);
-            const draft = drafts.get(companySelect.value);
-            const pending = draft ? changes(company, draft) : {add: [], remove: []};
+            const draft = drafts.get(scopeKey());
+            const pending = draft ? changes(savedSystems(), draft) : {add: [], remove: []};
             summary.textContent = draft ? messages.count.replace('{count}', draft.size) : '';
             submit.disabled = saving || !draft || !(pending.add.length || pending.remove.length);
         }
 
-        function showProjects() {
-            const company = companies.get(companySelect.value);
-            list.hidden = !company;
-            search.disabled = !company;
-            list.replaceChildren();
-            if (company) {
-                if (!drafts.has(company.id)) drafts.set(company.id, new Set(company.projectKeys));
-                const draft = drafts.get(company.id);
-                const term = search.value.trim().toLocaleLowerCase();
-                const matching = projects.filter(project =>
-                    project.name.toLocaleLowerCase().includes(term) || project.channel.toLocaleLowerCase().includes(term));
-                if (!matching.length) list.append(element('p', copy.empty, 'payment-binding-empty'));
-                for (const project of matching) {
-                    const row = element('label', undefined, 'payment-binding-project');
-                    const checkbox = element('input');
-                    checkbox.type = 'checkbox';
-                    checkbox.value = project.key;
-                    checkbox.checked = draft.has(project.key);
-                    row.append(checkbox, element('span', project.name), element('small', project.channel));
-                    list.append(row);
-                }
+        function showSystems() {
+            const configured = Boolean(companySelect.value && projectSelect.value);
+            systems.hidden = !configured;
+            systems.disabled = !configured;
+            if (configured) {
+                if (!drafts.has(scopeKey())) drafts.set(scopeKey(), new Set(savedSystems()));
+                const draft = drafts.get(scopeKey());
+                checkboxes.forEach(checkbox => { checkbox.checked = draft.has(checkbox.value); });
             }
             refreshControls();
+        }
+
+        function showProjects() {
+            const companySelected = Boolean(companySelect.value);
+            const previousProject = projectSelect.value;
+            const term = search.value.trim().toLocaleLowerCase();
+            const matching = companySelected ? projects.filter(project =>
+                project.name.toLocaleLowerCase().includes(term) || project.channel.toLocaleLowerCase().includes(term)) : [];
+            const placeholder = companySelected && !matching.length ? messages.no_projects : messages.choose_project;
+            projectSelect.replaceChildren(new Option(placeholder, ''), ...matching.map(project =>
+                new Option(project.name + ' · ' + project.channel, project.key)));
+            projectSelect.value = matching.some(project => project.key === previousProject) ? previousProject : '';
+            projectSelect.disabled = !matching.length;
+            search.disabled = !companySelected;
+            showSystems();
         }
 
         function setStatus(message, error = false) {
@@ -366,14 +373,22 @@
         closeButtons.forEach(button => { button.onclick = () => binding.close(); });
         binding.oncancel = event => { if (saving) event.preventDefault(); };
         companySelect.onchange = () => {
+            projectSelect.value = '';
             search.value = '';
             setStatus('');
             showProjects();
         };
-        search.oninput = showProjects;
+        projectSelect.onchange = () => {
+            setStatus('');
+            showSystems();
+        };
+        search.oninput = () => {
+            setStatus('');
+            showProjects();
+        };
         search.onkeydown = event => { if (event.key === 'Enter') event.preventDefault(); };
-        list.onchange = event => {
-            const draft = drafts.get(companySelect.value);
+        systems.onchange = event => {
+            const draft = drafts.get(scopeKey());
             if (event.target.checked) draft.add(event.target.value);
             else draft.delete(event.target.value);
             setStatus('');
@@ -384,7 +399,9 @@
             event.preventDefault();
             if (submit.disabled) return;
             const company = companies.get(companySelect.value);
-            const pending = changes(company, drafts.get(company.id));
+            const project = projectSelect.value;
+            const key = scopeKey();
+            const pending = changes(savedSystems(), drafts.get(key));
             saving = true;
             fields.disabled = true;
             closeButtons.forEach(button => { button.disabled = true; });
@@ -398,20 +415,20 @@
                         'Content-Type': 'application/json',
                         'X-CSRF-TOKEN': bindingForm.elements._token.value,
                     },
-                    body: JSON.stringify({company_id: company.id, ...pending}),
+                    body: JSON.stringify({company_id: company.id, project_key: project, ...pending}),
                 });
                 const result = await response.json();
                 if (!response.ok) {
                     setStatus(response.status === 422 ? Object.values(result.errors || {}).flat()[0] || messages.save_failed : messages.save_failed, true);
                     return;
                 }
-                company.projectKeys = new Set(result.project_keys);
-                drafts.delete(company.id);
+                company.projects.set(project, new Set(result.portal_codes));
+                drafts.delete(key);
                 const scroll = find('.flt-table-scroll');
                 const top = scroll.scrollTop;
                 render();
                 scroll.scrollTop = top;
-                showProjects();
+                showSystems();
                 setStatus(messages.saved);
             } catch {
                 setStatus(messages.save_failed, true);

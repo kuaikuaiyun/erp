@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\DB;
 
 final class DashboardData
 {
+    public const PORTAL_CODES = ['fuzhuang', 'danbao-general', 'yunying'];
+
     public function overview(?Builder $projectKeys = null): array
     {
         $now = CarbonImmutable::now('Asia/Shanghai');

@@ -34,8 +34,9 @@ final class PortalDashboardController
         $input = $request->validate(['detail' => 'nullable|integer|min:1']);
         $companyId = $context['user']->company_id;
         $company = DingTalkCompany::query()->assignable()->whereKey($companyId);
-        $projectKeys = DB::table('payment_collection_company_bindings')
+        $projectKeys = DB::table('payment_collection_portal_bindings')
             ->whereIn('company_id', $company->toBase()->select('id'))
+            ->where('portal_code', $portal->code)
             ->select('project_key');
 
         if (isset($input['detail'])) {

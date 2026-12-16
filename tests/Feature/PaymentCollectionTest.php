@@ -44,6 +44,7 @@ final class PaymentCollectionTest extends TestCase
             $table->softDeletes();
         });
         (require database_path('migrations/2026_12_08_230000_create_payment_collection_company_bindings.php'))->up();
+        $this->portalBindingsMigration()->up();
         CarbonImmutable::setTestNow('2026-12-07 10:00:00 UTC');
     }
 
@@ -165,9 +166,11 @@ final class PaymentCollectionTest extends TestCase
         $this->assertStringContainsString('data-payment-summary="today"', $view);
         $this->assertStringContainsString('data-payment-summary="yesterday"', $view);
         $this->assertStringContainsString('data-payment-bind-open', $view);
+        $this->assertStringContainsString('name="project_key"', $view);
+        $this->assertStringContainsString('name="portal_codes[]"', $view);
     }
 
-    public function test_company_bindings_are_many_to_many_and_saves_only_change_the_selected_company(): void
+    public function test_company_bindings_are_many_to_many_and_saves_only_change_the_selected_company_and_project(): void
     {
         $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot())->assertOk();
         $this->postJson(self::URL, $this->snapshot(['project_key' => 'other-project']))->assertOk();
@@ -178,17 +181,27 @@ final class PaymentCollectionTest extends TestCase
         $url = route($route);
         $this->withoutMiddleware();
 
-        $firstBatch = ['company_id' => $first, 'add' => ['sample-project', 'other-project'], 'remove' => []];
-        $this->putJson($url, $firstBatch)->assertOk()->assertJsonPath('project_keys', ['other-project', 'sample-project']);
+        $firstBatch = ['company_id' => $first, 'project_key' => 'sample-project', 'add' => ['fuzhuang', 'yunying'], 'remove' => []];
+        $this->putJson($url, $firstBatch)->assertOk()->assertJsonPath('portal_codes', ['fuzhuang', 'yunying']);
         $this->putJson($url, $firstBatch)->assertOk();
-        $this->putJson($url, ['company_id' => $second, 'add' => ['sample-project'], 'remove' => []])->assertOk();
-        $this->assertDatabaseCount('payment_collection_company_bindings', 3);
-        $this->assertSame(['sample-project'], $this->dashboardData()['companies']->firstWhere('id', (string) $second)['project_keys']);
+        $secondBatch = ['company_id' => $second, 'project_key' => 'sample-project', 'add' => ['fuzhuang'], 'remove' => []];
+        $this->putJson($url, $secondBatch)->assertOk();
+        $this->putJson($url, array_replace($secondBatch, ['company_id' => $first, 'project_key' => 'other-project']))->assertOk();
+        $this->assertDatabaseCount('payment_collection_portal_bindings', 4);
+        $this->assertSame(['fuzhuang'], $this->dashboardData()['companies']->firstWhere('id', (string) $second)['portal_codes_by_project']['sample-project']);
 
-        $this->putJson($url, ['company_id' => $first, 'add' => [], 'remove' => ['sample-project']])
-            ->assertOk()->assertJsonPath('project_keys', ['other-project']);
-        $this->assertDatabaseHas('payment_collection_company_bindings', ['company_id' => $second, 'project_key' => 'sample-project']);
-        $this->assertDatabaseCount('payment_collection_company_bindings', 2);
+        $this->putJson($url, array_replace($firstBatch, ['add' => [], 'remove' => ['fuzhuang']]))
+            ->assertOk()->assertJsonPath('portal_codes', ['yunying']);
+        $this->assertDatabaseHas('payment_collection_portal_bindings', ['company_id' => $second, 'project_key' => 'sample-project']);
+        $this->assertDatabaseHas('payment_collection_portal_bindings', [
+            'company_id' => $first, 'portal_code' => 'yunying', 'project_key' => 'sample-project',
+        ]);
+        $this->putJson($url, array_replace($firstBatch, ['add' => [], 'remove' => ['yunying']]))
+            ->assertOk()->assertJsonPath('portal_codes', []);
+        $this->assertDatabaseHas('payment_collection_portal_bindings', [
+            'company_id' => $first, 'portal_code' => 'fuzhuang', 'project_key' => 'other-project',
+        ]);
+        $this->assertDatabaseCount('payment_collection_portal_bindings', 2);
         $this->assertDatabaseCount('payment_collection_daily', 2);
     }
 
@@ -199,16 +212,18 @@ final class PaymentCollectionTest extends TestCase
         $disabled = DB::table('dingtalk_companies')->insertGetId(['name' => 'Disabled', 'corp_id' => 'disabled', 'enabled' => false]);
         $url = route(config('admin.route.prefix').'.configuration.payment-collection.company-bindings');
         $this->withoutMiddleware();
-        $binding = ['company_id' => $company, 'add' => ['sample-project'], 'remove' => []];
+        $binding = ['company_id' => $company, 'project_key' => 'sample-project', 'add' => ['fuzhuang'], 'remove' => []];
         $this->putJson($url, $binding)->assertOk();
         $this->putJson($url, array_replace($binding, ['company_id' => $disabled]))
             ->assertUnprocessable()->assertJsonValidationErrors('company_id');
-        $this->putJson($url, array_replace($binding, ['add' => ['unknown-project'], 'remove' => ['sample-project']]))
+        $this->putJson($url, array_replace($binding, ['project_key' => 'unknown-project']))
+            ->assertUnprocessable()->assertJsonValidationErrors('project_key');
+        $this->putJson($url, array_replace($binding, ['remove' => ['fuzhuang']]))
             ->assertUnprocessable()->assertJsonValidationErrors('add');
-        $this->putJson($url, array_replace($binding, ['remove' => ['sample-project']]))
-            ->assertUnprocessable()->assertJsonValidationErrors('add');
-        $this->assertDatabaseCount('payment_collection_company_bindings', 1);
-        $this->assertDatabaseHas('payment_collection_company_bindings', ['company_id' => $company, 'project_key' => 'sample-project']);
+        $this->putJson($url, array_replace($binding, ['add' => ['baokuan-general']]))
+            ->assertUnprocessable()->assertJsonValidationErrors('add.0');
+        $this->assertDatabaseCount('payment_collection_portal_bindings', 1);
+        $this->assertDatabaseHas('payment_collection_portal_bindings', ['company_id' => $company, 'project_key' => 'sample-project']);
     }
 
     public function test_operation_portals_use_the_signed_in_company_for_dashboard_and_details(): void
@@ -232,6 +247,8 @@ final class PaymentCollectionTest extends TestCase
             ['company_id' => $companyA, 'project_key' => 'sample-project'],
             ['company_id' => $companyB, 'project_key' => 'other-project'],
         ]);
+        $this->portalBindingsMigration()->down();
+        $this->portalBindingsMigration()->up();
 
         $operator->company_id = $companyA;
         $operator->save();
@@ -239,6 +256,16 @@ final class PaymentCollectionTest extends TestCase
 
         $fashion = 'http://fuzhuang.erp.test/fashion/payment-dashboard';
         $general = 'http://danbao-general.erp.test/danbao-general/payment-dashboard';
+        $shopify = 'http://yunying.erp.test/operation/payment-dashboard';
+        $this->get($shopify)->assertOk()->assertSee(__('payment_collection.portal.no_projects'))->assertDontSee('Company A project');
+        $this->getJson($shopify.'?detail='.$projectA)->assertNotFound();
+        DB::table('payment_collection_portal_bindings')->insert([
+            'company_id' => $companyA, 'portal_code' => 'yunying', 'project_key' => 'other-project',
+        ]);
+        $this->get($shopify)->assertOk()->assertSee('Company B project')->assertDontSee('Company A project');
+        $this->getJson($shopify.'?detail='.$projectB)->assertOk()->assertJsonPath('0.site', 'private.example.test');
+        $this->getJson($shopify.'?detail='.$projectA)->assertNotFound();
+        $this->getJson('http://fuzhuang.erp.test/operation/payment-dashboard?detail='.$projectB)->assertNotFound();
         foreach ([$fashion, $general] as $url) {
             $this->get($url.'?company_id='.$companyB)->assertOk()
                 ->assertSee(__('payment_collection.portal.title'))
@@ -266,7 +293,7 @@ final class PaymentCollectionTest extends TestCase
         $this->getJson($general.'?detail='.$projectA)->assertNotFound();
         $this->getJson($general.'?detail='.$projectB)->assertOk()->assertJsonPath('0.site', 'private.example.test');
 
-        DB::table('payment_collection_company_bindings')->where('company_id', $companyB)->delete();
+        DB::table('payment_collection_portal_bindings')->where('company_id', $companyB)->delete();
         $this->get($general)->assertOk()->assertSee(__('payment_collection.portal.no_projects'));
         $this->getJson($general.'?detail='.$projectB)->assertNotFound();
 
@@ -282,10 +309,10 @@ final class PaymentCollectionTest extends TestCase
         $this->getJson($general.'?detail='.$projectA)->assertNotFound();
     }
 
-    public function test_payment_dashboard_menu_grants_are_required_and_limited_to_the_two_portals(): void
+    public function test_payment_dashboard_menu_grants_are_required_and_limited_to_the_three_portals(): void
     {
         $operator = $this->installOperationDashboard();
-        $this->assertDatabaseCount('portal_menus', 2);
+        $this->assertDatabaseCount('portal_menus', 3);
         $generalPermission = DB::table('admin_permissions')->where('slug', 'portal.danbao-general.payment_dashboard')->value('id');
         DB::table('admin_role_permissions')->where('permission_id', $generalPermission)->delete();
         $this->actingAs($operator, config('admin.auth.guard'));
@@ -300,6 +327,9 @@ final class PaymentCollectionTest extends TestCase
         $this->get($fashion)->assertForbidden();
         $this->getJson($fashion.'?detail=1')->assertForbidden();
 
+        $this->shopifyDashboardMigration()->down();
+        $this->assertDatabaseCount('portal_menus', 2);
+        $this->assertDatabaseMissing('admin_permissions', ['slug' => 'portal.yunying.payment_dashboard']);
         $this->operationDashboardMigration()->down();
         $this->assertDatabaseCount('portal_menus', 0);
         $this->assertDatabaseMissing('admin_permissions', ['slug' => 'portal.fuzhuang.payment_dashboard']);
@@ -324,12 +354,14 @@ final class PaymentCollectionTest extends TestCase
         Schema::table('admin_users', fn (Blueprint $table) => $table->unsignedBigInteger('company_id')->nullable());
 
         $department = Department::create(['name' => 'Test ops', 'slug' => 'test-ops']);
-        foreach (['fuzhuang', 'danbao-general', 'baokuan-general'] as $code) {
+        foreach (['fuzhuang', 'danbao-general', 'yunying', 'baokuan-general'] as $code) {
             $portal = Portal::create(['code' => $code, 'name' => $code, 'status' => Portal::STATUS_ENABLED]);
             $portal->departmentGrants()->create(['department_id' => $department->id, 'includes_descendants' => true]);
         }
         $this->operationDashboardMigration()->up();
         $this->operationDashboardMigration()->up();
+        $this->shopifyDashboardMigration()->up();
+        $this->shopifyDashboardMigration()->up();
         foreach (DB::table('admin_permissions')->where('slug', 'like', 'portal.%.payment_dashboard')->pluck('id') as $id) {
             DB::table('admin_role_permissions')->insert(['role_id' => $department->id, 'permission_id' => $id]);
         }
@@ -346,6 +378,16 @@ final class PaymentCollectionTest extends TestCase
     private function operationDashboardMigration(): Migration
     {
         return require database_path('migrations/2026_12_08_230001_add_operation_payment_dashboard_menus.php');
+    }
+
+    private function portalBindingsMigration(): Migration
+    {
+        return require database_path('migrations/2026_12_16_230004_create_payment_collection_portal_bindings.php');
+    }
+
+    private function shopifyDashboardMigration(): Migration
+    {
+        return require database_path('migrations/2026_12_16_230005_add_shopify_operation_payment_dashboard_menu.php');
     }
 
     public function test_amounts_keep_currency_and_precision_in_the_dashboard_and_details(): void

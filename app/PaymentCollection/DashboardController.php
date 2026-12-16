@@ -7,6 +7,7 @@ use Encore\Admin\Layout\Content;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 final class DashboardController
@@ -24,13 +25,14 @@ final class DashboardController
             return response()->json($this->data->details($input['detail']));
         }
 
-        $bindings = DB::table('payment_collection_company_bindings')->get()->groupBy('company_id');
+        $bindings = DB::table('payment_collection_portal_bindings')->get()->groupBy('company_id');
         $companies = DingTalkCompany::query()->orderBy('name')->orderBy('id')
             ->get(['id', 'name', 'corp_id', 'enabled', 'deleted_at'])->map(fn (DingTalkCompany $company): array => [
                 'id' => (string) $company->id,
                 'name' => $company->name,
                 'assignable' => $company->isAssignable(),
-                'project_keys' => $bindings->get($company->id, collect())->pluck('project_key')->all(),
+                'portal_codes_by_project' => $bindings->get($company->id, collect())->groupBy('project_key')
+                    ->map(fn ($portals) => $portals->pluck('portal_code')->sort()->values()->all())->all(),
             ]);
 
         return $content->title(__('payment_collection.title'))
@@ -42,13 +44,14 @@ final class DashboardController
 
     public function saveCompanyBindings(Request $request): JsonResponse
     {
-        $projectKey = ['required', 'string', 'distinct', 'regex:/^[a-z0-9_-]{8,64}$/D'];
+        $portalCode = ['required', 'string', 'distinct', Rule::in(DashboardData::PORTAL_CODES)];
         $input = $request->validate([
             'company_id' => ['required', 'integer', 'min:1'],
-            'add' => ['present', 'array', 'list', 'max:1000'],
-            'add.*' => $projectKey,
-            'remove' => ['present', 'array', 'list', 'max:1000'],
-            'remove.*' => $projectKey,
+            'project_key' => ['required', 'string', 'regex:/^[a-z0-9_-]{8,64}$/D'],
+            'add' => ['present', 'array', 'list', 'max:'.count(DashboardData::PORTAL_CODES)],
+            'add.*' => $portalCode,
+            'remove' => ['present', 'array', 'list', 'max:'.count(DashboardData::PORTAL_CODES)],
+            'remove.*' => $portalCode,
         ]);
         $add = $input['add'];
         $remove = $input['remove'];
@@ -56,28 +59,28 @@ final class DashboardController
             throw ValidationException::withMessages(['add' => __('payment_collection.company_binding.conflicting_changes')]);
         }
 
-        $projectKeys = DB::transaction(function () use ($input, $add, $remove): array {
+        $portalCodes = DB::transaction(function () use ($input, $add, $remove): array {
             $company = DingTalkCompany::query()->assignable()->lockForUpdate()->find($input['company_id']);
             if (!$company) {
                 throw ValidationException::withMessages(['company_id' => __('payment_collection.company_binding.invalid_company')]);
             }
-            if ($add && DB::table('payment_collection_daily')->whereIn('project_key', $add)->distinct()->count('project_key') !== count($add)) {
-                throw ValidationException::withMessages(['add' => __('payment_collection.company_binding.invalid_project')]);
+            if ($add && !DB::table('payment_collection_daily')->where('project_key', $input['project_key'])->exists()) {
+                throw ValidationException::withMessages(['project_key' => __('payment_collection.company_binding.invalid_project')]);
             }
 
-            $bindings = DB::table('payment_collection_company_bindings');
+            $scope = ['company_id' => $company->id, 'project_key' => $input['project_key']];
+            $bindings = DB::table('payment_collection_portal_bindings')->where($scope);
             if ($remove) {
-                $bindings->where('company_id', $company->id)->whereIn('project_key', $remove)->delete();
+                (clone $bindings)->whereIn('portal_code', $remove)->delete();
             }
             if ($add) {
-                $rows = array_map(fn (string $key): array => ['company_id' => $company->id, 'project_key' => $key], $add);
-                DB::table('payment_collection_company_bindings')->upsert($rows, ['company_id', 'project_key'], ['project_key']);
+                $rows = array_map(fn (string $code): array => $scope + ['portal_code' => $code], $add);
+                DB::table('payment_collection_portal_bindings')->upsert($rows, ['company_id', 'portal_code', 'project_key'], ['portal_code']);
             }
 
-            return DB::table('payment_collection_company_bindings')->where('company_id', $company->id)
-                ->orderBy('project_key')->pluck('project_key')->all();
+            return $bindings->orderBy('portal_code')->pluck('portal_code')->all();
         }, 3);
 
-        return response()->json(['project_keys' => $projectKeys]);
+        return response()->json(['portal_codes' => $portalCodes]);
     }
 }

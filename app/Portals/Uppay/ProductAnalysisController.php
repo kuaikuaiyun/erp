@@ -30,6 +30,7 @@ final class ProductAnalysisController
 
         return response()->view('portals.uppay.product-analysis', $context + [
             'filters' => $this->listFilters($request),
+            ...$this->store->options(),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -47,9 +48,10 @@ final class ProductAnalysisController
             'html' => view('portals.uppay.product-analysis-records', [
                 'filters' => Arr::except($filters, 'page'),
                 'products' => $products,
+                'canEdit' => $context['user']->isAdministrator(),
             ])->render(),
             'total' => number_format($products->total()),
-            'label' => __('uppay_products.total', ['count' => $products->total()]),
+            'label' => __(($filters['view'] ?? '') === 'tags' ? 'uppay_catalog.tag_total' : 'uppay_products.total', ['count' => $products->total()]),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -60,10 +62,13 @@ final class ProductAnalysisController
             return $context;
         }
 
-        $totals = $this->store->orderTotals($this->listFilters($request));
+        $totals = $this->store->metrics($this->listFilters($request));
         $rate = $totals->order_count > 0 ? 100 * $totals->dispute_count / $totals->order_count : 0;
 
         return response()->json([
+            'product_count' => number_format($totals->product_count),
+            'pending_count' => number_format($totals->pending_count),
+            'tag_count' => number_format($totals->tag_count),
             'rate' => number_format($rate, 2).'%',
             'note' => __('uppay_products.overall_dispute_counts', [
                 'disputed' => number_format($totals->dispute_count),
@@ -75,14 +80,128 @@ final class ProductAnalysisController
     private function listFilters(Request $request): array
     {
         return Validator::make($request->query(), [
-            'q' => 'nullable|string|max:120',
-            'from' => 'nullable|date_format:Y-m-d',
-            'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
+            ...$this->scopeRules($request),
             'sort' => ['nullable', Rule::in(['order_count', 'dispute_count', 'dispute_rate'])],
             'direction' => ['nullable', Rule::in(['asc', 'desc'])],
             'per_page' => ['nullable', 'integer', Rule::in([20, 50, 100])],
             'page' => 'nullable|integer|min:1|max:1000000',
         ], __('uppay_products.validation'))->validate();
+    }
+
+    private function scopeRules(Request $request): array
+    {
+        return [
+            'view' => ['nullable', Rule::in(['tags', 'products', 'pending'])],
+            'shop' => 'nullable|integer|min:1',
+            'owner' => 'nullable|integer|min:1',
+            'tag' => 'nullable|integer|min:0',
+            'state' => ['nullable', Rule::in(['single', 'merged'])],
+            'minimum' => 'nullable|integer|min:1|max:1000000000',
+            'q' => 'nullable|string|max:120',
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
+        ];
+    }
+
+    public function export(Request $request, ProductCatalogExcel $excel): Response
+    {
+        $data = $request->validate([
+            'scope' => ['required', Rule::in(['report', 'all', 'pending', 'selected'])],
+            'ids' => 'required_if:scope,selected|array|max:20000',
+            'ids.*' => 'integer|min:1|distinct',
+        ]);
+        if ($data['scope'] === 'report') {
+            $context = $this->viewer($request);
+            if ($context instanceof Response) {
+                return $context;
+            }
+        } else {
+            $this->importer($request);
+        }
+
+        return $excel->export($data['scope'], $data['ids'] ?? [], $this->listFilters($request));
+    }
+
+    public function reviewTags(Request $request, ProductCatalogExcel $excel, ProductCatalog $catalog): Response
+    {
+        $user = $this->importer($request);
+        $data = $request->validate([
+            'file' => 'required|file|max:10240',
+            'overwrite' => 'nullable|boolean',
+            'version' => 'sometimes|required|string|size:64',
+        ]);
+        $review = $excel->review($data['file'], $request->boolean('overwrite'));
+        if (!isset($data['version'])) {
+            return response()->json([
+                'html' => view('portals.uppay.product-tag-preview', $review)->render(),
+                'rows' => $review['rows'], 'labels' => __('uppay_catalog.status'),
+                'version' => $review['version'], 'ready' => count($review['names']),
+            ])->header('Cache-Control', 'private, no-store');
+        }
+        if (!hash_equals($review['version'], $data['version']) || !$review['names']) {
+            throw ValidationException::withMessages(['file' => __('uppay_catalog.changed')]);
+        }
+        $added = $catalog->assign($review['names'], $user, $review['expected']);
+
+        return response()->json(['message' => __('uppay_catalog.import_summary', [
+            'updated' => $added, 'skipped' => count($review['rows']) - $review['failed'] - $added, 'failed' => $review['failed'],
+        ])]);
+    }
+
+    public function saveTag(Request $request, ProductCatalog $catalog): Response
+    {
+        $user = $this->importer($request);
+        $data = $request->validate(['tag_id' => 'nullable|integer|min:1', 'tag_name' => 'required|string|max:80']);
+        $catalog->saveTag($data['tag_id'] ?? null, trim($data['tag_name']), $user);
+
+        return response()->json(['message' => __('uppay_catalog.saved')]);
+    }
+
+    public function assign(Request $request, ProductCatalog $catalog): Response
+    {
+        $user = $this->importer($request);
+        $data = $request->validate([
+            'ids' => 'required|array|min:1|max:20000', 'ids.*' => 'integer|min:1|distinct',
+            'clear' => 'sometimes|boolean',
+            'tag_name' => 'required_unless:clear,1|nullable|string|max:80',
+        ]);
+        $name = $request->boolean('clear') ? '' : trim($data['tag_name']);
+        $updated = $catalog->assign(array_fill_keys($data['ids'], $name), $user);
+
+        return response()->json(['message' => __('uppay_catalog.assigned', ['count' => $updated])]);
+    }
+
+    public function merge(Request $request, ProductCatalog $catalog): Response
+    {
+        $user = $this->importer($request);
+        $data = $request->validate([
+            'ids' => 'required|array|min:2|max:200', 'ids.*' => 'integer|min:1|distinct',
+            'version' => 'sometimes|required|string|size:64',
+            'main' => 'required_with:version|integer|min:1',
+            'image' => 'required_with:version|integer|min:1',
+            'title' => 'required_with:version|string|max:500',
+            'tag_name' => 'present_with:version|nullable|string|max:80',
+        ]);
+        if (!isset($data['version'])) {
+            $preview = $catalog->preview($data['ids']);
+
+            return response()->json(['html' => view('portals.uppay.product-merge', $preview)->render()])
+                ->header('Cache-Control', 'private, no-store');
+        }
+        $catalog->merge($data, $user);
+
+        return response()->json(['message' => __('uppay_catalog.merged_done')]);
+    }
+
+    public function undo(Request $request, ProductCatalog $catalog): Response
+    {
+        $user = $this->importer($request);
+        $data = $request->validate([
+            'product' => 'required|integer|min:1', 'event' => 'required|integer|min:1', 'revision' => 'required|integer|min:0',
+        ]);
+        $catalog->undo($data['product'], $data['event'], $data['revision'], $user);
+
+        return response()->json(['message' => __('uppay_catalog.undone')]);
     }
 
     public function detail(Request $request): Response
@@ -92,14 +211,23 @@ final class ProductAnalysisController
             return $context;
         }
 
+        $legacy = $request->filled('store_id');
+        $product = $request->filled('product');
         $filters = $request->validate([
-            'store_id' => 'required|integer|min:1',
-            'platform' => 'required|string|max:30',
-            'identity_type' => ['required', Rule::in(['product', 'sku', 'variation', 'unidentified'])],
-            'identity_value' => 'required|string|max:255',
-            'from' => 'nullable|date_format:Y-m-d',
-            'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
-            'tab' => ['required', Rule::in(['overview', 'orders', 'disputes'])],
+            ...$this->scopeRules($request),
+            'tag' => [Rule::requiredIf(!$product && !$legacy), 'nullable', 'integer', 'min:0'],
+            'product' => 'nullable|integer|min:1',
+            'store_id' => 'nullable|integer|min:1',
+            'platform' => 'required_with:store_id|string|max:30',
+            'identity_type' => ['required_with:store_id', Rule::in(['product', 'sku', 'variation', 'line', 'unidentified'])],
+            'identity_value' => 'required_with:store_id|string|max:255',
+            'tab' => ['required', Rule::in($product
+                ? ['overview', 'orders', 'disputes', 'trend', 'sources', 'history']
+                : ['overview', 'orders', 'disputes', 'trend'])],
+            'unit' => ['nullable', Rule::in(['day', 'week', 'month'])],
+            'period_from' => 'required_with:period_to|date_format:Y-m-d',
+            'period_to' => 'required_with:period_from|date_format:Y-m-d|after_or_equal:period_from',
+            'undated' => 'nullable|boolean',
             'page' => 'nullable|integer|min:1|max:1000000',
             'per_page' => ['nullable', 'integer', Rule::in([5, 10, 20])],
             'keyword' => 'nullable|string|max:100',

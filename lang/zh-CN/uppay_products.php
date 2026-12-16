@@ -44,6 +44,7 @@ return [
         'product' => '平台商品 ID',
         'sku' => '店内 SKU',
         'variation' => '平台规格 ID',
+        'line' => '平台订单及明细编号（商品待识别）',
         'unidentified' => '订单商品明细 ID（商品待识别）',
     ],
     'detail_validation' => [

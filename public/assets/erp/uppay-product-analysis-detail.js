@@ -22,6 +22,58 @@
         region.setAttribute('aria-busy', 'false');
     }
 
+    function drawTrend(panel) {
+        const canvas = panel.querySelector('[data-dispute-chart]');
+        if (!canvas) return;
+        const points = [...panel.querySelectorAll('[data-period-from]')].filter(p => p.dataset.periodFrom).reverse();
+        if (!points.length) return;
+        canvas.hidden = false;
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
+        const scale = window.devicePixelRatio || 1;
+        canvas.width = width * scale;
+        canvas.height = height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(scale, scale);
+        ctx.font = '12px sans-serif';
+        const max = Math.max(1, Math.ceil(Math.max(...points.map(p => Number(p.dataset.rate)))));
+        const plotHeight = height - 46;
+        ctx.textAlign = 'right';
+        for (let i = 0; i <= 4; i++) {
+            const y = 16 + i * plotHeight / 4;
+            ctx.fillStyle = '#607a8f';
+            ctx.fillText((max * (4 - i) / 4) + '%', 51, y + 4);
+            ctx.fillStyle = '#e1eaf1';
+            ctx.fillRect(60, y, width - 100, 1);
+        }
+        const markers = points.map((point, index) => ({
+            x: 60 + (width - 104) * (points.length === 1 ? 0.5 : index / (points.length - 1)),
+            y: 16 + (1 - Number(point.dataset.rate) / max) * plotHeight,
+            label: point.dataset.periodLabel.split(' ')[0],
+        }));
+        ctx.strokeStyle = '#1884bf';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        markers.forEach(point => ctx.lineTo(point.x, point.y));
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        let lastLabel = -100;
+        markers.forEach(({x, y, label}) => {
+            ctx.fillStyle = '#1884bf';
+            ctx.beginPath();
+            ctx.arc(x, y, 3.5, 0, 2 * Math.PI);
+            ctx.fill();
+            if (x - lastLabel >= 85) {
+                ctx.fillStyle = '#607a8f';
+                ctx.fillText(label, x, height - 8);
+                lastLabel = x;
+            }
+        });
+    }
+    window.addEventListener('resize', () => {
+        if (dialog.open && activeTab === 'trend') drawTrend(dialog);
+    });
+
     function selectTab(tab) {
         activeTab = tab;
         dialog.dataset.activeTab = tab;
@@ -43,6 +95,7 @@
         panels.forEach(element => { element.hidden = true; });
         if (current.loaded) {
             panel.hidden = false;
+            drawTrend(panel);
             return;
         }
 
@@ -55,6 +108,15 @@
         if (activeTab !== 'overview') {
             url.searchParams.set('page', current.page);
             url.searchParams.set('per_page', current.perPage);
+            if (current.unit) url.searchParams.set('unit', current.unit);
+            if (current.period) {
+                if (current.period.from) {
+                    url.searchParams.set('period_from', current.period.from);
+                    url.searchParams.set('period_to', current.period.to);
+                } else {
+                    url.searchParams.set('undated', '1');
+                }
+            }
             if (current.keyword) url.searchParams.set('keyword', current.keyword);
         }
 
@@ -73,6 +135,7 @@
             panel.innerHTML = payload.html;
             panel.hidden = false;
             current.loaded = true;
+            drawTrend(panel);
             if (restoreFocus) panel.focus();
         } catch (failure) {
             if (request !== pending || !dialog.open) return;
@@ -108,6 +171,9 @@
         image.alt = button.dataset.productTitle;
         if (imageUrl) image.src = imageUrl;
         else image.removeAttribute('src');
+        tabs.forEach(tab => {
+            tab.hidden = button.dataset.kind === 'tag' && ['sources', 'history'].includes(tab.dataset.productDetailTab);
+        });
         dialog.showModal();
         selectTab('overview');
         tabs[0].focus();
@@ -116,18 +182,28 @@
     dialog.addEventListener('click', event => {
         const tab = event.target.closest('[data-product-detail-tab]');
         const page = event.target.closest('[data-product-detail-page]');
-        if (tab) selectTab(tab.dataset.productDetailTab);
+        const period = event.target.closest('[data-period-from]');
+        const unit = event.target.closest('[data-period-unit]');
+        if (period) {
+            state.orders = {page: 1, perPage: 10, period: {from: period.dataset.periodFrom, to: period.dataset.periodTo}};
+            selectTab('orders');
+            return;
+        }
+        if (unit) update({unit: unit.dataset.periodUnit, page: 1});
+        else if (event.target.closest('[data-period-clear]')) update({period: null, page: 1});
+        else if (tab) selectTab(tab.dataset.productDetailTab);
         else if (page && !page.disabled) update({page: Number(page.dataset.productDetailPage)});
         else if (event.target.closest('[data-product-detail-retry]')) load(state[activeTab]);
         else if (event.target.closest('[data-product-detail-close]')) dialog.close();
     });
     dialog.addEventListener('keydown', event => {
-        const index = tabs.indexOf(event.target);
+        const visible = tabs.filter(tab => !tab.hidden);
+        const index = visible.indexOf(event.target);
         if (index === -1 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const positions = {ArrowLeft: (index + tabs.length - 1) % tabs.length,
-            ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1};
-        tabs[positions[event.key]].focus();
+        const positions = {ArrowLeft: (index + visible.length - 1) % visible.length,
+            ArrowRight: (index + 1) % visible.length, Home: 0, End: visible.length - 1};
+        visible[positions[event.key]].focus();
     });
     dialog.addEventListener('change', event => {
         if (event.target.matches('[data-product-detail-size]')) update({page: 1, perPage: Number(event.target.value)});

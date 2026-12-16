@@ -8,32 +8,64 @@
 
 @push('scripts')
     <script defer src="{{ asset('assets/erp/uppay-product-analysis-list.js') }}?v={{ substr(hash_file('sha256', public_path('assets/erp/uppay-product-analysis-list.js')), 0, 12) }}"></script>
+    @if($user->isAdministrator())
+        <script defer src="{{ asset('assets/erp/uppay-product-catalog.js') }}?v={{ substr(hash_file('sha256', public_path('assets/erp/uppay-product-catalog.js')), 0, 12) }}"></script>
+    @endif
     <script defer src="{{ asset('assets/erp/uppay-product-analysis.js') }}?v={{ substr(hash_file('sha256', public_path('assets/erp/uppay-product-analysis.js')), 0, 12) }}"></script>
     <script defer src="{{ asset('assets/erp/uppay-product-analysis-detail.js') }}?v={{ substr(hash_file('sha256', public_path('assets/erp/uppay-product-analysis-detail.js')), 0, 12) }}"></script>
 @endpush
 
 @section('content')
     @php
+        $year = now('Asia/Shanghai')->year;
+        $views = ['tags', 'products', 'pending'];
+        $tabs = ['overview', 'trend', 'sources', 'orders', 'disputes', 'history'];
         $sortColumns = ['order_count', 'dispute_count', 'dispute_rate'];
         $activeSort = $filters['sort'] ?? 'order_count';
         $activeDirection = $filters['direction'] ?? 'desc';
     @endphp
     <section class="content-header"><h1>{{ __('uppay_products.title') }}</h1></section>
     <section class="content flt uppay-products" data-uppay-products
+        data-year="{{ $year }}" data-search="{{ __('uppay_catalog.filter_search') }}" data-no-results="{{ __('uppay_catalog.no_options') }}" data-export-url="{{ route('uppay.product-analysis.export') }}"
+        data-export-failed="{{ __('uppay_catalog.export_failed') }}" data-token="{{ csrf_token() }}"
         data-list-url="{{ route('uppay.product-analysis.list') }}" data-totals-url="{{ route('uppay.product-analysis.totals') }}"
         data-list-failed="{{ __('uppay_products.list_failed') }}" data-totals-failed="{{ __('uppay_products.totals_failed') }}"
         data-totals-loading="{{ __('uppay_products.totals_loading') }}">
+        <nav class="uppay-product-detail-tabs uppay-views" aria-label="{{ __('uppay_products.title') }}">
+            @foreach($views as $view)
+                <button type="button" data-report-view="{{ $view }}" aria-pressed="false">{{ __('uppay_catalog.views.'.$view) }}</button>
+            @endforeach
+        </nav>
         <form class="flt-card flt-filters" method="get" action="{{ route('uppay.product-analysis.index') }}" data-product-list-filter data-loading="off">
+            <input type="hidden" name="view" value="{{ $filters['view'] ?? 'tags' }}">
             <input type="hidden" name="per_page" value="{{ $filters['per_page'] ?? 50 }}">
             <input type="hidden" name="direction" value="{{ $activeDirection }}">
             <div class="flt-filter-grid">
-                <label>{{ __('uppay_products.keyword') }}
-                    <input type="search" name="q" maxlength="120" placeholder="{{ __('uppay_products.keyword_hint') }}" value="{{ $filters['q'] ?? '' }}">
+                <label>{{ __('uppay_catalog.search') }}
+                    <input type="search" name="q" maxlength="120" placeholder="{{ __('uppay_catalog.search_hint') }}">
                 </label>
+                @foreach(['tag' => $tags, 'shop' => $shops, 'owner' => $owners] as $name => $options)
+                    <div>
+                        <label for="uppay-{{ $name }}" class="flt-field-label">{{ __('uppay_catalog.'.$name) }}</label>
+                        <select name="{{ $name }}" id="uppay-{{ $name }}" data-search-filter>
+                            <option value="">{{ __('uppay_catalog.all') }}</option>
+                            @if($name === 'tag')<option value="0">{{ __('uppay_catalog.untagged') }}</option>@endif
+                            @foreach($options as $id => $option)<option value="{{ $id }}">{{ $option }}</option>@endforeach
+                        </select>
+                    </div>
+                @endforeach
                 <div class="flt-time-range">
-                    <label>{{ __('uppay_products.from') }}<input type="date" name="from" value="{{ $filters['from'] ?? '' }}"></label>
-                    <label>{{ __('uppay_products.to') }}<input type="date" name="to" value="{{ $filters['to'] ?? '' }}"></label>
+                    <label>{{ __('uppay_products.from') }}<input type="date" name="from"></label>
+                    <label>{{ __('uppay_products.to') }}<input type="date" name="to"></label>
                 </div>
+                <label>{{ __('uppay_catalog.state') }}
+                    <select name="state">
+                        <option value="">{{ __('uppay_catalog.all') }}</option>
+                        <option value="single">{{ __('uppay_catalog.single') }}</option>
+                        <option value="merged">{{ __('uppay_catalog.merged') }}</option>
+                    </select>
+                </label>
+                <label>{{ __('uppay_catalog.minimum') }}<input type="number" min="1" max="1000000000" name="minimum"></label>
                 <label>{{ __('uppay_products.sort') }}
                     <select name="sort">
                         @foreach($sortColumns as $sort)
@@ -42,21 +74,34 @@
                     </select>
                 </label>
             </div>
-            <div class="flt-filter-actions">
-                <button class="flt-btn flt-primary" type="submit"><i class="fa fa-search" aria-hidden="true"></i> {{ __('uppay_products.query') }}</button>
-                <a class="flt-btn" href="{{ route('uppay.product-analysis.index') }}" data-product-list-reset>{{ __('uppay_products.reset') }}</a>
+            <div class="flt-filter-actions uppay-date-actions">
+                <div class="uppay-months" role="group" aria-label="{{ __('uppay_catalog.quick_dates') }}">
+                    <select data-shortcut-year aria-label="{{ __('uppay_catalog.year') }}">
+                        @for($y = $year; $y >= $year - 10; $y--)<option>{{ $y }}</option>@endfor
+                    </select>
+                    @foreach(__('uppay_catalog.months') as $index => $label)
+                        <button type="button" class="flt-btn" data-month="{{ $index + 1 }}" aria-pressed="false">{{ $label }}</button>
+                    @endforeach
+                </div>
+                <div class="uppay-tools">
+                    <button class="flt-btn flt-primary" type="submit"><i class="fa fa-search" aria-hidden="true"></i> {{ __('uppay_products.query') }}</button>
+                    <a class="flt-btn" href="{{ route('uppay.product-analysis.index') }}" data-product-list-reset data-loading="off">{{ __('uppay_products.reset') }}</a>
+                    <button type="button" class="flt-btn" data-export-report><i class="fa fa-download"></i>{{ __('uppay_catalog.report_export') }}</button>
+                </div>
             </div>
         </form>
         @if($errors->any())<p class="alert alert-danger" role="alert">{{ $errors->first() }}</p>@endif
         <div class="flt-stat-grid uppay-product-summary">
-            <article class="flt-stat">
-                <span class="flt-stat-icon" aria-hidden="true"><i class="fa fa-cube"></i></span>
-                <div>
-                    <h3>{{ __('uppay_products.product_count') }}</h3>
-                    <p><strong data-product-list-total>—</strong></p>
-                    <small>{{ __('uppay_products.filtered_scope') }}</small>
-                </div>
-            </article>
+            @foreach(['tag_count' => 'tags', 'product_count' => 'cube', 'pending_count' => 'inbox'] as $key => $icon)
+                <article class="flt-stat">
+                    <span class="flt-stat-icon" aria-hidden="true"><i class="fa fa-{{ $icon }}"></i></span>
+                    <div>
+                        <h3>{{ __('uppay_catalog.'.$key) }}</h3>
+                        <p><strong data-metric="{{ $key }}">—</strong></p>
+                        <small>{{ __('uppay_products.filtered_scope') }}</small>
+                    </div>
+                </article>
+            @endforeach
             <article class="flt-stat" data-stat-tone="orange">
                 <span class="flt-stat-icon" aria-hidden="true"><i class="fa fa-exclamation-circle"></i></span>
                 <div>
@@ -67,13 +112,21 @@
                 </div>
             </article>
         </div>
-        <p class="alert alert-info">{{ __('uppay_products.dispute_formula') }}</p>
+        <p class="alert alert-info">{{ __('uppay_catalog.formula') }}</p>
         <p class="alert alert-success" role="status" data-product-import-result hidden></p>
         <section class="flt-card flt-records" id="uppay-product-records">
             <div class="flt-toolbar">
                 <span class="flt-selection" data-product-list-label>—</span>
                 @if($user->isAdministrator())
-                    <div class="flt-toolbar-actions">
+                    <div class="flt-toolbar-actions uppay-tools">
+                        <span data-product-batch hidden>
+                            <button type="button" class="flt-btn" data-clear-products data-label="{{ __('uppay_catalog.selected') }}" hidden></button>
+                            <button type="button" class="flt-btn" data-catalog-open="assign" disabled>{{ __('uppay_catalog.assign') }}</button>
+                            <button type="button" class="flt-btn" data-catalog-open="merge" disabled>{{ __('uppay_catalog.merge') }}</button>
+                        </span>
+                        @foreach(['tag', 'export', 'import'] as $action)
+                            <button type="button" class="flt-btn" data-catalog-open="{{ $action }}">{{ __('uppay_catalog.actions.'.$action) }}</button>
+                        @endforeach
                         <button class="flt-btn flt-primary" type="button" data-product-import-open><i class="fa fa-upload" aria-hidden="true"></i> {{ __('uppay_products.import') }}</button>
                     </div>
                 @endif
@@ -105,9 +158,9 @@
                 <button type="button" class="flt-icon-close" data-product-detail-close aria-label="{{ __('uppay_products.close') }}"><span aria-hidden="true">×</span></button>
             </header>
             <div class="uppay-product-detail-tabs" role="tablist" aria-label="{{ __('uppay_products.view_detail') }}">
-                @foreach(['overview', 'orders', 'disputes'] as $tab)
+                @foreach($tabs as $tab)
                     <button type="button" role="tab" id="uppay-product-tab-{{ $tab }}"
-                        aria-controls="uppay-product-panel-{{ $tab }}" aria-selected="false" tabindex="-1" data-product-detail-tab="{{ $tab }}">{{ __('uppay_products.tabs.'.$tab) }}</button>
+                        aria-controls="uppay-product-panel-{{ $tab }}" aria-selected="false" tabindex="-1" data-product-detail-tab="{{ $tab }}">{{ __('uppay_catalog.tabs.'.$tab) }}</button>
                 @endforeach
             </div>
             <div class="uppay-detail-body" data-product-detail-scroll>
@@ -116,8 +169,8 @@
                     <p role="alert" data-product-detail-error-message data-fallback="{{ __('uppay_products.detail_failed') }}"></p>
                     <button type="button" class="flt-btn" data-product-detail-retry>{{ __('uppay_products.detail_retry') }}</button>
                 </div>
-                @foreach(['overview', 'orders', 'disputes'] as $tab)
-                    <div class="{{ $tab === 'overview' ? 'uppay-detail-overview' : 'uppay-detail-orders' }}" role="tabpanel" id="uppay-product-panel-{{ $tab }}" aria-labelledby="uppay-product-tab-{{ $tab }}"
+                @foreach($tabs as $tab)
+                    <div class="{{ in_array($tab, ['orders', 'disputes'], true) ? 'uppay-detail-orders' : 'uppay-detail-overview' }}" role="tabpanel" id="uppay-product-panel-{{ $tab }}" aria-labelledby="uppay-product-tab-{{ $tab }}"
                         tabindex="0" data-product-detail-panel="{{ $tab }}" hidden></div>
                 @endforeach
             </div>
@@ -132,6 +185,7 @@
         </dialog>
 
         @if($user->isAdministrator())
+            @include('portals.uppay.product-catalog')
             <dialog class="flt-dialog uppay-product-import" data-product-import-dialog aria-labelledby="uppay-product-import-title"
                 data-preview-url="{{ route('uppay.product-analysis.preview') }}" data-import-url="{{ route('uppay.product-analysis.import') }}"
                 data-ready="{{ __('uppay_products.ready') }}" data-not-found="{{ __('uppay_products.not_found') }}"

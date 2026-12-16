@@ -1,4 +1,8 @@
 @php
+    $tagsView = ($filters['view'] ?? '') === 'tags';
+    $selectable = !$tagsView && $canEdit;
+    $columns = $tagsView ? ['tag', 'product_count', 'store_count'] : ['product', 'code', 'tag', 'store_count'];
+    $context = Illuminate\Support\Arr::except($filters, ['sort', 'direction', 'per_page', 'page']);
     $sortColumns = ['order_count', 'dispute_count', 'dispute_rate'];
     $activeSort = $filters['sort'] ?? 'order_count';
     $activeDirection = $filters['direction'] ?? 'desc';
@@ -6,7 +10,10 @@
 <div class="flt-table-scroll">
     <table>
         <thead><tr>
-            @foreach(['product', 'store', 'order_count', 'dispute_count', 'dispute_rate', 'operation'] as $heading)
+            @if($selectable)
+                <th class="uppay-check"><input type="checkbox" data-pick-page aria-label="{{ __('uppay_catalog.check_page') }}"></th>
+            @endif
+            @foreach([...$columns, ...$sortColumns, 'operation'] as $heading)
                 @if(in_array($heading, $sortColumns, true))
                     @php
                         $sorted = $activeSort === $heading;
@@ -21,40 +28,60 @@
                         </a>
                     </th>
                 @else
-                    <th scope="col">{{ __('uppay_products.'.$heading) }}</th>
+                    <th scope="col">{{ __(in_array($heading, ['code','tag','product_count','store_count']) ? 'uppay_catalog.'.$heading : 'uppay_products.'.$heading) }}</th>
                 @endif
             @endforeach
         </tr></thead>
         <tbody>
             @forelse($products as $product)
+                @php
+                    $id = $product->group_id ?? 0;
+                    $tag = $product->tag_name ?? __('uppay_catalog.untagged');
+                    $title = $tagsView ? $tag : ($product->product_name ?: __('uppay_products.unnamed'));
+                    $detail = array_replace($context, $tagsView ? ['tag' => $id] : ['product' => $id]);
+                @endphp
                 <tr>
-                    <td class="flt-name"><div class="uppay-product-label">
-                        @if(preg_match('~^https?://~i', $product->image_url ?? ''))
-                            <button type="button" class="uppay-product-thumb" data-product-image-preview aria-label="{{ __('uppay_products.preview_image') }}">
-                                <img src="{{ $product->image_url }}" alt="{{ $product->product_name ?? '' }}" width="42" height="42" loading="lazy" referrerpolicy="no-referrer">
-                            </button>
-                        @endif
-                        <div>
-                            <strong>{{ $product->product_name ?: __('uppay_products.unnamed') }}</strong>
-                            @if($product->identity_type === 'unidentified')<small>{{ __('uppay_products.unidentified') }}</small>@endif
-                        </div>
-                    </div></td>
-                    <td>{{ $product->shop_name ?: $product->domain }}<br><small>{{ $product->source_platform }}</small></td>
+                    @if($selectable)
+                        <td class="uppay-check"><input type="checkbox" value="{{ $id }}" data-pick-product aria-label="{{ $title }}"></td>
+                    @endif
+                    @if($tagsView)
+                        <td class="flt-name"><strong>{{ $tag }}</strong></td>
+                        <td>{{ number_format($product->product_count) }}</td>
+                    @else
+                        <td class="flt-name"><div class="uppay-product-label">
+                            @include('portals.uppay.product-thumb', ['image' => $product->image_url])
+                            <div>
+                                <strong>{{ $title }}</strong>
+                                @if($product->last_merge_id)
+                                    <small>{{ __('uppay_catalog.merged') }}</small>
+                                @else
+                                    <small>{{ $product->shop_name ?: $product->domain }} · {{ $product->source_platform }}</small>
+                                @endif
+                                @if(in_array($product->identity_type, ['line','unidentified']))<small>{{ __('uppay_products.unidentified') }}</small>@endif
+                            </div>
+                        </div></td>
+                        <td><code>{{ \App\Portals\Uppay\ProductAnalysisStore::code($id) }}</code></td>
+                        <td>{{ $tag }}</td>
+                    @endif
+                    <td>{{ number_format($product->store_count) }}</td>
                     <td>{{ number_format($product->order_count) }}</td>
                     <td>{{ number_format($product->dispute_count) }}</td>
                     <td>{{ number_format($product->dispute_rate, 2) }}%</td>
-                    <td><button type="button" class="flt-btn" data-product-detail-url="{{ route('uppay.product-analysis.detail', [
-                        'store_id' => $product->assistant_domain_store_id,
-                        'platform' => $product->source_platform,
-                        'identity_type' => $product->identity_type,
-                        'identity_value' => $product->identity_value,
-                        'from' => $filters['from'] ?? null,
-                        'to' => $filters['to'] ?? null,
-                    ]) }}" data-product-title="{{ $product->product_name ?: __('uppay_products.unnamed') }}"
-                        data-product-store="{{ $product->shop_name ?: $product->domain }}" data-product-platform="{{ $product->source_platform }}">{{ __('uppay_products.view_detail') }}</button></td>
+                    <td>
+                        @if($tagsView)
+                            <a class="flt-row-action" data-loading="off" href="{{ route('uppay.product-analysis.index', array_replace($filters, ['view' => 'products', 'tag' => $id])) }}">{{ __('uppay_catalog.view_products') }}</a>
+                        @endif
+                        <button type="button" class="flt-row-action" data-product-detail-url="{{ route('uppay.product-analysis.detail', $detail) }}"
+                            data-product-title="{{ $title }}" data-kind="{{ $tagsView ? 'tag' : 'product' }}"
+                            data-product-store="{{ $tagsView ? __('uppay_catalog.views.tags') : \App\Portals\Uppay\ProductAnalysisStore::code($id) }}"
+                            data-product-platform="{{ $tagsView ? '' : $tag }}">{{ __('uppay_products.view_detail') }}</button>
+                        @if($selectable && $product->last_merge_id)
+                            <button type="button" class="flt-row-action" data-catalog-open="undo" data-id="{{ $id }}" data-event="{{ $product->last_merge_id }}" data-revision="{{ $product->revision }}">{{ __('uppay_catalog.undo') }}</button>
+                        @endif
+                    </td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="flt-empty">{{ __('uppay_products.empty') }}</td></tr>
+                <tr><td colspan="{{ count($columns) + 4 + (int) $selectable }}" class="flt-empty">{{ __('uppay_products.empty') }}</td></tr>
             @endforelse
         </tbody>
     </table>

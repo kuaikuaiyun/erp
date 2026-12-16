@@ -122,11 +122,24 @@
                                 @endforeach
                             </select>
                         </label>
-                        <label>{{ $copy['company_binding']['projects'] }}
+                        <label>{{ $copy['company_binding']['project_search'] }}
                             <input type="search" name="project_search" maxlength="100" placeholder="{{ $copy['company_binding']['search'] }}" disabled>
                         </label>
+                        <label>{{ $copy['company_binding']['project'] }}
+                            <select name="project_key" required disabled>
+                                <option value="">{{ $copy['company_binding']['choose_project'] }}</option>
+                            </select>
+                        </label>
                     </div>
-                    <div class="payment-binding-projects" data-payment-bind-projects hidden></div>
+                    <fieldset class="payment-binding-systems" data-payment-bind-systems hidden disabled>
+                        <legend>{{ $copy['company_binding']['system'] }}</legend>
+                        @foreach (\App\PaymentCollection\DashboardData::PORTAL_CODES as $portalCode)
+                            <label class="payment-binding-system">
+                                <input type="checkbox" name="portal_codes[]" value="{{ $portalCode }}">
+                                <span>{{ $copy['portal']['systems'][$portalCode] }}</span>
+                            </label>
+                        @endforeach
+                    </fieldset>
                 </fieldset>
                 <div class="payment-binding-meta">
                     <span data-payment-bind-summary></span>
@@ -135,11 +148,11 @@
             </div>
             <footer>
                 <button type="button" class="flt-btn" data-payment-bind-close>{{ $list['cancel'] }}</button>
-                <button type="submit" class="flt-btn flt-primary" disabled>{{ $list['save'] }}</button>
+                <button type="submit" class="flt-btn flt-primary" disabled>{{ $copy['company_binding']['save_current'] }}</button>
             </footer>
         </form>
     </dialog>
     @endisset
 </div>
-<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261208-7">
-<script src="{{ asset('js/payment-collection.js') }}?v=20261208-10"></script>
+<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261216-8">
+<script src="{{ asset('js/payment-collection.js') }}?v=20261216-12"></script>
