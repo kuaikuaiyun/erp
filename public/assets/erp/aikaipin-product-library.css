@@ -1750,55 +1750,23 @@
 .aikaipin-shopify-page-card{margin-top:12px;padding:13px;border:1px solid #d8e6ef;border-radius:8px;background:#fff}.aikaipin-shopify-page-card:first-child{margin-top:0}.aikaipin-shopify-page-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.aikaipin-shopify-page-heading h5{min-width:0;margin:0;color:#285d7d;font-weight:700}.aikaipin-shopify-page-heading h5 .label{margin-left:5px;font-size:10px}.aikaipin-shopify-page-link,.aikaipin-shopify-page-missing{flex:0 0 auto;padding:4px 9px;border-radius:10px;font-size:11px}.aikaipin-shopify-page-link{border:1px solid #b9dced;background:#eef8fd;color:#287eaf}.aikaipin-shopify-page-link:hover{background:#e1f2fb;text-decoration:none}.aikaipin-shopify-page-missing{background:#f4f5f6;color:#8b98a4}
 .aikaipin-shopify-page-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;padding:11px 13px;border:1px dashed #9fc7df;border-radius:8px;background:#f3faff}.aikaipin-shopify-page-toolbar strong,.aikaipin-shopify-page-toolbar span{display:block}.aikaipin-shopify-page-toolbar strong{color:#285d7d}.aikaipin-shopify-page-toolbar span{margin-top:2px;color:#7b8f9e;font-size:12px}.aikaipin-shopify-page-actions{display:flex;align-items:center;gap:6px}.aikaipin-shopify-page-landing{margin-bottom:11px;padding:10px 11px;border-radius:7px;background:#f6fafc}.aikaipin-shopify-page-landing label{margin-bottom:5px;color:#4d687a;font-size:12px}
 @media(max-width:767px){.aikaipin-shopify-summary-grid,.aikaipin-shopify-edit-meta{grid-template-columns:1fr 1fr}.aikaipin-csv-pair-heading{align-items:flex-start;flex-direction:column}.aikaipin-csv-link-row{grid-template-columns:30px minmax(0,1fr) 34px}.aikaipin-csv-link-file-input,.aikaipin-csv-link-input{grid-column:1/-1}.aikaipin-csv-pair-remove{grid-column:3;grid-row:1}}
-
-/* Product library desktop column balance: keep product name/SKU compact. */
-@media (min-width: 992px) {
-    .aikaipin-product-library-page .aikaipin-product-table {
-        min-width: 1120px;
-        width: 100%;
-    }
-
-    .aikaipin-product-library-page .aikaipin-select-column,
-    .aikaipin-product-library-page .aikaipin-select-cell { width: 3%; }
-    .aikaipin-product-library-page .aikaipin-image-column { width: 5%; }
-    .aikaipin-product-library-page .aikaipin-product-code-column,
-    .aikaipin-product-library-page .aikaipin-product-code-cell { width: 8%; }
-    .aikaipin-product-library-page .aikaipin-name-column,
-    .aikaipin-product-library-page .aikaipin-name-cell { width: 30%; }
-    .aikaipin-product-library-page .aikaipin-category-column,
-    .aikaipin-product-library-page .aikaipin-category-cell { width: 13%; }
-    .aikaipin-product-library-page .aikaipin-source-column,
-    .aikaipin-product-library-page .aikaipin-source-cell { width: 10%; }
-    .aikaipin-product-library-page .aikaipin-updated-column,
-    .aikaipin-product-library-page .aikaipin-updated-cell { width: 12%; }
-    .aikaipin-product-library-page .aikaipin-operation-column,
-    .aikaipin-product-library-page .aikaipin-operation-cell { width: 19%; }
-
-    .aikaipin-product-library-page .aikaipin-name-cell strong {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .aikaipin-product-library-page .aikaipin-sku-line {
-        max-width: 100%;
-    }
-}
-
 /* Frontend-list-template alignment for the product library index. */
 .aikaipin-product-library-page.flt {
-    padding: 15px;
+    padding: 14px;
+    container: library / inline-size;
 }
 
 .aikaipin-product-library-page .aikaipin-filter-form {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
+    padding: 14px 18px;
+    border: 1px solid #dde7f0;
 }
 
 .aikaipin-product-library-page .aikaipin-stat-grid {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 14px;
-    margin: 0 0 16px;
+    gap: 10px;
+    margin: 0 0 12px;
 }
 
 .aikaipin-product-library-page .aikaipin-stat-card {
@@ -1809,18 +1777,21 @@
     cursor: pointer;
     background: #fff;
     border: 1px solid #e2eaf1;
-    border-left: 4px solid #3c8dbc;
+    border-top: 3px solid var(--accent, #285579);
     border-radius: 8px;
     box-shadow: 0 3px 12px rgba(42, 69, 91, .06);
     min-width: 0;
-    padding: 15px 17px 14px;
+    padding: 10px 12px;
     text-decoration: none;
     transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
 }
 
+.aikaipin-stat-card[data-period="day"] { --accent: #1389ba; }
+.aikaipin-stat-card[data-period="month"] { --accent: #159787; }
+
 .aikaipin-product-library-page .aikaipin-stat-platforms {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
     margin: 8px 0 9px;
 }
@@ -1829,8 +1800,9 @@
     display: inline-flex;
     min-width: 0;
     align-items: center;
-    gap: 4px;
-    padding: 4px 7px;
+    flex-direction: column;
+    gap: 1px;
+    padding: 4px 0;
     border-radius: 5px;
     font-size: 10px;
     white-space: nowrap;
@@ -1839,7 +1811,7 @@
 }
 
 .aikaipin-product-library-page .aikaipin-stat-platforms span.is-shopify { color: #326fae; background: #eaf4ff; }
-.aikaipin-product-library-page .aikaipin-stat-platforms span.is-xshoppy { color: #087561; background: #e1f7f1; grid-column: 1 / -1; }
+.aikaipin-product-library-page .aikaipin-stat-platforms span.is-xshoppy { color: #087561; background: #e1f7f1; }
 .aikaipin-product-library-page .aikaipin-stat-platforms span.is-shopline { color: #ad680b; background: #fff3df; }
 .aikaipin-product-library-page .aikaipin-stat-platforms span:hover,
 .aikaipin-product-library-page .aikaipin-stat-platforms span:focus {
@@ -1852,7 +1824,8 @@
     box-shadow: inset 0 0 0 1px currentColor, 0 2px 6px rgba(31, 72, 96, .12);
     font-weight: 700;
 }
-.aikaipin-product-library-page .aikaipin-stat-platforms b { margin-left: auto; font-size: 12px; }
+.aikaipin-product-library-page .aikaipin-stat-platforms b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.aikaipin-product-library-page .aikaipin-stat-platforms .fa { display: none; }
 
 .aikaipin-stat-detail-dialog {
     width: min(1180px, calc(100vw - 40px));
@@ -2154,7 +2127,7 @@
 }
 
 .aikaipin-product-library-page .aikaipin-stat-heading small {
-    color: #98a6b3;
+    color: #637e93;
     font-size: 11px;
     font-weight: 400;
 }
@@ -2164,9 +2137,9 @@
 }
 
 .aikaipin-product-library-page .aikaipin-stat-value {
-    color: #183b56;
+    color: var(--accent, #183b56);
     display: block;
-    font-size: 27px;
+    font-size: 24px;
     line-height: 1.15;
     margin-bottom: 10px;
 }
@@ -2208,13 +2181,15 @@
 
 .aikaipin-product-library-page .aikaipin-filter-grid {
     display: grid;
-    grid-template-columns: minmax(280px, 1.6fr) repeat(3, minmax(180px, 1fr));
-    gap: 16px 18px;
+    grid-template-columns: 1.35fr repeat(3, 1fr);
+    gap: 10px 16px;
 }
 
 .aikaipin-product-library-page .aikaipin-filter-field,
 .aikaipin-product-library-page .aikaipin-filter-keyword {
+    grid-column: auto;
     min-width: 0;
+    margin: 0;
     width: auto;
 }
 
@@ -2225,14 +2200,17 @@
 }
 
 .aikaipin-product-library-page .aikaipin-filter-actions {
-    grid-column: 1 / -1;
+    grid-column: auto;
+    align-self: end;
     justify-content: flex-end;
     margin: 0;
 }
 
 .aikaipin-product-library-page .aikaipin-list-toolbar {
-    min-height: 64px;
-    padding: 14px 18px;
+    justify-content: space-between;
+    min-height: 54px;
+    padding: 10px 16px;
+    background: #fff;
 }
 
 .aikaipin-product-library-page .aikaipin-list-toolbar-summary,
@@ -2253,32 +2231,49 @@
 
 .aikaipin-product-library-page .aikaipin-product-table {
     margin: 0;
-    min-width: 1480px;
+    min-width: 1130px;
     table-layout: fixed;
 }
 
-.aikaipin-product-library-page .aikaipin-select-column,
-.aikaipin-product-library-page .aikaipin-select-cell { width: 44px; }
-.aikaipin-product-library-page .aikaipin-image-column { width: 78px; }
-.aikaipin-product-library-page .aikaipin-product-code-column,
-.aikaipin-product-library-page .aikaipin-product-code-cell { width: 110px; }
-.aikaipin-product-library-page .aikaipin-name-column,
-.aikaipin-product-library-page .aikaipin-name-cell { width: 350px; }
-.aikaipin-product-library-page .aikaipin-category-column,
-.aikaipin-product-library-page .aikaipin-category-cell { width: 150px; }
-.aikaipin-product-library-page .aikaipin-source-column,
-.aikaipin-product-library-page .aikaipin-source-cell { width: 120px; }
-.aikaipin-product-library-page .aikaipin-updated-column,
-.aikaipin-product-library-page .aikaipin-updated-cell { width: 130px; }
-.aikaipin-product-library-page .aikaipin-operation-column,
-.aikaipin-product-library-page .aikaipin-operation-cell { width: 390px; }
+.aikaipin-product-table th.aikaipin-select-column { width: 38px; }
+.aikaipin-product-table th.aikaipin-image-column { width: 82px; }
+.aikaipin-product-table th.aikaipin-product-code-column { width: 98px; }
+.aikaipin-product-table th.aikaipin-name-column { width: auto; text-align: left; }
+.aikaipin-product-table th.aikaipin-category-column { width: 100px; }
+.aikaipin-product-table th.aikaipin-source-column { width: 106px; }
+.aikaipin-product-table th.aikaipin-creator-column { width: 84px; }
+.aikaipin-product-table th.aikaipin-updated-column { width: 100px; }
+.aikaipin-product-table th.aikaipin-operation-column { width: 306px; }
+
+.aikaipin-product-table .aikaipin-name-cell { text-align: left; }
+.aikaipin-product-table .aikaipin-name-cell strong {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.aikaipin-product-table .aikaipin-product-code {
+    font-size: 12px;
+    font-weight: 600;
+    color: #20577e;
+}
+.aikaipin-product-table .aikaipin-updated-cell time {
+    white-space: normal;
+    font-size: 12px;
+    color: #64798c;
+    font-variant-numeric: tabular-nums;
+}
+.aikaipin-product-table .aikaipin-sku-line { max-width: 100%; }
+.aikaipin-product-table .aikaipin-sku-line > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.aikaipin-product-table .aikaipin-category-cell .label { white-space: normal; }
 
 .aikaipin-product-library-page .aikaipin-product-table > thead > tr > th {
-    background: #f8fafc;
+    background: #edf5fb;
     border-bottom: 1px solid #dfe9f1;
     color: #577184;
     font-size: 12px;
-    padding: 13px 9px;
+    padding: 11px 6px;
 }
 
 .aikaipin-product-library-page .aikaipin-product-table > tbody > tr:nth-child(odd) {
@@ -2286,16 +2281,23 @@
 }
 
 .aikaipin-product-library-page .aikaipin-product-table > tbody > tr:nth-child(even) {
-    background: #f5faff;
+    background: #fbfdff;
 }
 
 .aikaipin-product-library-page .aikaipin-product-table > tbody > tr:hover {
     background: #edf7fd;
 }
 
+.aikaipin-product-library-page .aikaipin-product-table > tbody > tr:has(.aikaipin-select-cell input:checked) {
+    --flt-row-bg: #e6f5ff;
+    background: var(--flt-row-bg);
+}
+
 .aikaipin-product-library-page .aikaipin-product-table > tbody > tr > td {
     border-bottom: 1px solid #e8f0f5;
-    padding: 12px 9px;
+    border-top: 0;
+    padding: 10px 6px;
+    vertical-align: middle;
 }
 
 .aikaipin-product-library-page .aikaipin-publication-cell {
@@ -2304,10 +2306,10 @@
 
 .aikaipin-product-library-page .aikaipin-row-actions {
     align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 0;
-    justify-content: flex-start;
+    display: grid;
+    grid-template-columns: 58px 82px 80px 58px;
+    gap: 5px;
+    justify-content: center;
     min-width: 0;
 }
 
@@ -2319,22 +2321,35 @@
 .aikaipin-product-library-page .aikaipin-row-actions .flt-row-action {
     align-items: center;
     border: 0;
-    border-right: 1px solid #e4ebf1;
-    border-radius: 0;
+    border-radius: 5px;
+    background: #edf6ff;
+    color: #176598;
+    width: 100%;
+    justify-content: center;
     display: inline-flex;
     gap: 4px;
     line-height: 1.5;
     min-height: 27px;
-    padding: 4px 8px;
+    padding: 4px 2px;
     text-decoration: none;
     white-space: nowrap;
 }
 
 .aikaipin-product-library-page .aikaipin-row-actions .flt-row-action:hover,
 .aikaipin-product-library-page .aikaipin-row-actions .flt-row-action:focus {
-    background: #eff7fc;
-    color: #1677ad;
+    background: #d9edff;
+    color: #104d7e;
     text-decoration: none;
+}
+
+.aikaipin-product-library-page .aikaipin-row-actions [data-action="delete"] {
+    color: #b53d44;
+    background: #fff0ef;
+}
+
+.aikaipin-product-library-page .aikaipin-row-actions [data-aikaipin-action="shopify-import"] {
+    color: #087661;
+    background: #e4f7f2;
 }
 
 .aikaipin-product-library-page .aikaipin-row-actions .flt-row-action[disabled] {
@@ -2361,13 +2376,31 @@
     display: none;
 }
 
-@media (max-width: 1280px) {
+@container library (max-width: 1050px) {
+    .aikaipin-product-library-page .aikaipin-stat-card { padding: 10px 8px; }
+    .aikaipin-product-library-page .aikaipin-stat-platforms { gap: 3px; }
+}
+
+@container library (max-width: 950px) {
     .aikaipin-product-library-page .aikaipin-stat-grid {
+        grid-template-columns: repeat(5, minmax(202px, 1fr));
+        overflow-x: auto;
+        padding: 3px 0 6px;
+        scroll-snap-type: x proximity;
+    }
+    .aikaipin-stat-card { scroll-snap-align: start; }
+}
+
+@container library (max-width: 800px) {
+    .aikaipin-product-library-page .aikaipin-filter-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .aikaipin-product-library-page .aikaipin-filter-grid {
-        grid-template-columns: repeat(2, minmax(220px, 1fr));
+    /* Leave room for the product when the table scrolls on narrow screens. */
+    .aikaipin-product-table thead th.aikaipin-operation-column,
+    .aikaipin-product-table tbody td.aikaipin-operation-cell {
+        right: auto;
+        box-shadow: none;
     }
 }
 
@@ -2376,13 +2409,10 @@
         padding: 10px;
     }
 
-    .aikaipin-product-library-page .aikaipin-filter-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .aikaipin-product-library-page .aikaipin-stat-grid {
-        grid-template-columns: 1fr;
-    }
+    .aikaipin-product-library-page .aikaipin-filter-form { padding: 12px; }
+    .aikaipin-product-library-page .aikaipin-filter-grid { gap: 10px; }
+    .aikaipin-product-library-page .aikaipin-filter-keyword,
+    .aikaipin-product-library-page .aikaipin-filter-actions { grid-column: 1 / -1; }
 
     .aikaipin-product-library-page .aikaipin-filter-actions {
         justify-content: flex-start;
