@@ -121,14 +121,22 @@ CSV);
         $this->assertStringNotContainsString('test-key', $html);
     }
 
-    public function test_store_choices_are_limited_to_active_owned_danbao_stores(): void
+    public function test_xshoppy_crosses_projects_but_keeps_store_access_and_status_checks(): void
     {
         config(['admin.database.connection' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
         $db = DB::connection('sqlite');
         $db->statement('CREATE TABLE assistant_domain_stores (id INTEGER, shop_name TEXT, project TEXT, site_builder TEXT, shop_status TEXT, owner_user_id INTEGER, user_name TEXT)');
         $db->statement('CREATE TABLE admin_users (id INTEGER, name TEXT, username TEXT)');
         $base = ['project' => '单包百货项目', 'site_builder' => 'XShoppy', 'shop_status' => 'in_use', 'owner_user_id' => 7];
-        foreach ([[], ['site_builder' => 'shopline'], ['project' => '单包服装项目'], ['owner_user_id' => 8], ['shop_status' => 'disabled']] as $id => $changes) {
+        foreach ([
+            [],
+            ['site_builder' => 'shopline'],
+            ['project' => '单包服装项目', 'shop_name' => 'sharontay'],
+            ['owner_user_id' => 8],
+            ['shop_status' => 'disabled'],
+            ['project' => null, 'owner_user_id' => 8, 'user_name' => 'Test'],
+            ['site_builder' => 'shopline', 'project' => '单包服装项目'],
+        ] as $id => $changes) {
             $db->table('assistant_domain_stores')->insert(['id' => $id + 1] + $changes + $base);
         }
         $user = new class extends AdminUser {
@@ -137,7 +145,10 @@ CSV);
         $user->id = 7;
         $user->name = 'Test';
         $class = new ReflectionClass(OperationAiProductLibraryController::class);
-        $stores = $class->getMethod('publishableStores')->invoke($class->newInstanceWithoutConstructor(), $user, 'xshoppy');
-        $this->assertSame([1], $stores->modelKeys());
+        $controller = $class->newInstanceWithoutConstructor();
+        $method = $class->getMethod('publishableStores');
+        $stores = $method->invoke($controller, $user, 'xshoppy');
+        $this->assertEqualsCanonicalizing([1, 3, 6], $stores->modelKeys());
+        $this->assertSame([2], $method->invoke($controller, $user, 'shopline')->modelKeys());
     }
 }

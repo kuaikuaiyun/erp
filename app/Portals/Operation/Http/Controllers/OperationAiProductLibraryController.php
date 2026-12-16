@@ -1415,7 +1415,7 @@ class OperationAiProductLibraryController extends Controller
             ->with('ownerUser:id,name,username')
             ->when($platform === 'shopify', fn (Builder $query) => $query->with('shopifyConnection'))
             ->whereIn(DB::raw('LOWER(TRIM(site_builder))'), $platform === 'xshoppy' ? ['xshoppy', 'xshopy'] : [$platform])
-            ->when($platform !== 'shopify', fn (Builder $query) => $query->whereIn(
+            ->when($platform === 'shopline', fn (Builder $query) => $query->whereIn(
                 DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames(OperationProjectCatalog::get('danbao-general')),
             ))
             ->where('shop_status', AssistantDomainStore::SHOP_STATUS_IN_USE);
