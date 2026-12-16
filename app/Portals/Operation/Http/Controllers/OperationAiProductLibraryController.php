@@ -15,7 +15,7 @@ use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Aikaipin\AikaipinProductLibraryStorageService;
 use App\Portals\Fashion\OperationProjectCatalog;
-use App\Portals\Operation\AiProductXShoppyPublisher;
+use App\Portals\Operation\XShoppyProductCsv;
 use App\Portals\Operation\AiProductShoplinePublisher;
 use App\Portals\Operation\AiProductShopifyPublisher;
 use App\Portals\ProductRequests\ProductRequestAccessService;
@@ -47,7 +47,6 @@ class OperationAiProductLibraryController extends Controller
         private readonly PortalEntryController $portalEntries,
         private readonly ProductRequestAccessService $access,
         private readonly AiProductShopifyPublisher $shopifyPublisher,
-        private readonly AiProductXShoppyPublisher $xshoppyPublisher,
         private readonly AiProductShoplinePublisher $shoplinePublisher,
         private readonly AiProductListingPushService $listingPush,
         private readonly AiProductPlacementTrackingService $placementTracking,
@@ -834,6 +833,18 @@ class OperationAiProductLibraryController extends Controller
             : $product->skuValues();
         abort_unless(in_array($data['sku'], $pageSkus, true), 422, '请选择当前产品页中已有的 SKU。');
 
+        // A CSV download must never create publication records or dispatch product writes.
+        if ($platform === 'xshoppy' || $request->boolean('download_csv')) {
+            abort_unless($platform === 'xshoppy' && $request->boolean('download_csv'), 422,
+                '上架方式已变更，请刷新页面后重新操作。');
+            $csv = app(XShoppyProductCsv::class)->generate($productPage?->shopifyData() ?? $product->shopifyData(), $data);
+            return response($csv, 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="xshoppy-'.$product->getKey().'.csv"',
+                'Cache-Control' => 'private, no-store',
+            ]);
+        }
+
         $successes = [];
         $failures = [];
         foreach ($requestedStoreIds as $storeId) {
@@ -856,7 +867,6 @@ class OperationAiProductLibraryController extends Controller
 
             try {
                 $publisher = match ($platform) {
-                    'xshoppy' => $this->xshoppyPublisher,
                     'shopline' => $this->shoplinePublisher,
                     'shopify' => $this->shopifyPublisher,
                 };

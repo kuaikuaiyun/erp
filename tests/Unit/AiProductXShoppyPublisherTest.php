@@ -8,6 +8,7 @@ use App\Models\AssistantDomainStore;
 use App\Portals\Operation\AiProductXShoppyPublisher;
 use App\Portals\Operation\Http\Controllers\OperationAiProductLibraryController;
 use App\Portals\Operation\ShopifyProductCsvImporter;
+use App\Portals\Operation\XShoppyProductCsv;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -117,8 +118,52 @@ CSV);
         ])->render();
         $this->assertStringContainsString(route('danbao-general.ai-product-reference.publish', $product), $html);
         $this->assertStringContainsString('data-publish-platform-label="XShoppy"', $html);
+        $this->assertStringContainsString('name="download_csv" value="1"', $html);
+        $this->assertStringContainsString('生成并下载 CSV', $html);
+        $this->assertStringNotContainsString('确认上架', $html);
         $this->assertStringNotContainsString('secret-value', $html);
         $this->assertStringNotContainsString('test-key', $html);
+    }
+
+    public function test_uisksa_csv_round_trip_keeps_options_and_extra_gallery_rows(): void
+    {
+        $page = [
+            'handle' => 'heater', 'description_html' => "<p>Demo, \"test\"</p>\n<p>详情</p>",
+            'oss_bucket' => 'uisksa', 'tags' => 'home,heater', 'sub_title' => 'Winter',
+            'variants' => array_map(fn ($plug) => [
+                'sku' => 'BL03-'.$plug, 'price' => 49.99, 'inventory_quantity' => 5,
+                'inventory_tracker' => 'xshoppy', 'inventory_policy' => 'continue',
+                'options' => [['name' => 'Plug', 'value' => $plug]],
+                'image_url' => "https://example.test/$plug.jpg",
+            ], ['US', 'EU', 'UK']),
+            'images' => array_map(fn ($n) => ['url' => "https://example.test/$n.jpg"], range(1, 7)),
+        ];
+        $file = tmpfile();
+        fwrite($file, (new XShoppyProductCsv)->generate($page, ['title' => 'Heater', 'status' => 'ACTIVE']));
+        $data = (new ShopifyProductCsvImporter)->parse(stream_get_meta_data($file)['uri'], 'xshoppy');
+        fclose($file);
+        $this->assertSame('ACTIVE', $data['status']);
+        $this->assertSame('Heater', $data['title']);
+        foreach (['description_html', 'oss_bucket', 'tags', 'sub_title'] as $key) {
+            $this->assertSame($page[$key], $data[$key]);
+        }
+        $this->assertCount(3, $data['variants']);
+        foreach ($page['variants'] as $index => $expected) {
+            foreach ($expected as $field => $value) {
+                $this->assertSame($value, $data['variants'][$index][$field]);
+            }
+        }
+        $this->assertSame(array_column($page['images'], 'url'), array_column($data['images'], 'url'));
+    }
+
+    public function test_csv_import_url_is_limited_to_uisksa_shop_hosts(): void
+    {
+        $store = new AssistantDomainStore(['shop_login_url' => 'https://sharontay.uisksa.com/admin/']);
+        $this->assertSame('https://sharontay.uisksa.com/admin/productList', XShoppyProductCsv::importUrl($store));
+        $store->shop_login_url = 'demo.ojtlnsa.com/admin/';
+        $this->assertSame('https://demo.ojtlnsa.com/admin/', XShoppyProductCsv::importUrl($store));
+        $store->shop_login_url = 'https://shop.uisksa.com.example.org/admin/';
+        $this->assertNull(XShoppyProductCsv::importUrl($store));
     }
 
     public function test_xshoppy_crosses_projects_but_keeps_store_access_and_status_checks(): void
