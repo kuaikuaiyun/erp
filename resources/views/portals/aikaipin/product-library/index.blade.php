@@ -98,7 +98,7 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261125-1">
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.css?v=20261214-1">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.css?v=20261216-1">
 @endpush
 
 @push('scripts')
@@ -197,7 +197,7 @@
                 ], static fn ($value) => $value !== null && $value !== ''));
             @endphp
             <button class="aikaipin-stat-card is-{{ $metric['direction'] }}" type="button"
-                data-aikaipin-stat-detail data-stat-detail-url="{{ $detailUrl }}"
+                data-aikaipin-stat-detail data-period="{{ explode('_', $card['type'])[0] }}" data-stat-detail-url="{{ $detailUrl }}"
                 title="点击查看{{ $card['label'] }}明细">
                 <div class="aikaipin-stat-heading">
                     <span>{{ $card['label'] }}</span>
@@ -343,7 +343,7 @@
                             </td>
                             <td class="aikaipin-product-code-cell"><span class="aikaipin-product-code">{{ $product->product_code }}</span></td>
                             <td class="aikaipin-name-cell">
-                                <strong>{{ $productName }}</strong>
+                                <strong title="{{ $productName }}">{{ $productName }}</strong>
                                 @if ($skuCount > 0)
                                     <span class="aikaipin-sku-line" title="{{ $allSkus }}">
                                         <span>{{ $skus[0] }}</span>
