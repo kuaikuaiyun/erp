@@ -98,7 +98,7 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261125-1">
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.css?v=20261216-1">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.css?v=20261216-3">
 @endpush
 
 @push('scripts')
@@ -200,7 +200,7 @@
                 data-aikaipin-stat-detail data-period="{{ explode('_', $card['type'])[0] }}" data-stat-detail-url="{{ $detailUrl }}"
                 title="点击查看{{ $card['label'] }}明细">
                 <div class="aikaipin-stat-heading">
-                    <span>{{ $card['label'] }}</span>
+                    <span><i class="fa {{ $card['type'] === 'total_products' ? 'fa-cubes' : (str_starts_with($card['type'], 'day_') ? 'fa-calendar-o' : 'fa-calendar') }}" aria-hidden="true"></i> {{ $card['label'] }}</span>
                     <small>{{ $card['period'] }} <i class="fa fa-angle-right" aria-hidden="true"></i></small>
                 </div>
                 <strong class="aikaipin-stat-value">{{ number_format($metric['value']) }}</strong>
@@ -262,18 +262,18 @@
                             <th class="aikaipin-select-column">
                                 <label class="aikaipin-check-label">
                                     <input type="checkbox" aria-label="{{ $t('actions.select_all') }}" data-aikaipin-select-all>
+                                    <span class="aikaipin-select-caption" aria-hidden="true">全选本页</span>
                                     <span class="sr-only">{{ $t('actions.select_all') }}</span>
                                 </label>
                             </th>
                         @endif
                         <th class="aikaipin-image-column">{{ $t('table.image') }}</th>
-                        <th class="aikaipin-product-code-column">{{ $t('table.product_code') }}</th>
-                        <th class="aikaipin-name-column">{{ $t('table.product_name_sku') }}</th>
+                        <th class="aikaipin-name-column">产品信息 / SKU</th>
+                        <th class="aikaipin-pages-column">产品页资料</th>
                         <th class="aikaipin-category-column">{{ $t('table.category') }}</th>
                         <th class="aikaipin-source-column">{{ $t('table.source_type') }}</th>
-                        <th class="aikaipin-creator-column">{{ $t('table.creator') }}</th>
-                        <th class="aikaipin-updated-column">{{ $t('table.updated_at') }}</th>
-                        <th style="width:82px;text-align:center;">上架状态</th>
+                        <th class="aikaipin-creator-column">{{ $t('table.creator') }} / {{ $t('table.updated_at') }}</th>
+                        <th class="aikaipin-publication-column">上架状态</th>
                         <th class="aikaipin-operation-column">{{ $t('table.operation') }}</th>
                     </tr>
                     </thead>
@@ -341,8 +341,8 @@
                                     <span class="sr-only">{{ $t('image_preview.open', ['name' => $productName]) }}</span>
                                 </button>
                             </td>
-                            <td class="aikaipin-product-code-cell"><span class="aikaipin-product-code">{{ $product->product_code }}</span></td>
                             <td class="aikaipin-name-cell">
+                                <span class="aikaipin-product-code"><span class="sr-only">{{ $t('table.product_code') }}</span>{{ $product->product_code }}</span>
                                 <strong title="{{ $productName }}">{{ $productName }}</strong>
                                 @if ($skuCount > 0)
                                     <span class="aikaipin-sku-line" title="{{ $allSkus }}">
@@ -352,19 +352,23 @@
                                         @endif
                                     </span>
                                 @endif
+                            </td>
+                            <td class="aikaipin-pages-cell">
                                 @if($product->hasShopifyData())
-                                    <span class="label label-success aikaipin-shopify-data-badge"><i class="fa fa-check-circle"></i> 产品页资料 {{ max(1, (int) ($product->product_pages_count ?? 0)) }} 份</span>
+                                    <span class="aikaipin-shopify-data-badge"><i class="fa fa-files-o" aria-hidden="true"></i> {{ max(1, (int) ($product->product_pages_count ?? 0)) }} 份资料</span>
+                                @else
+                                    <span class="text-muted">暂无资料</span>
                                 @endif
                                 @if($product->productPages->isNotEmpty())
                                     <div class="aikaipin-product-page-links">
                                         @foreach($product->productPages->take(3) as $page)
                                             @if($page->landing_page_url)
                                                 <a href="{{ $page->landing_page_url }}" target="_blank" rel="noopener noreferrer" title="{{ $page->name }}：{{ $page->landing_page_url }}">
-                                                    <i class="fa fa-external-link"></i> {{ \Illuminate\Support\Str::limit($page->name, 18) }}
+                                                    <i class="fa fa-external-link"></i> <span class="aikaipin-page-title">{{ $page->name }}</span>
                                                     @if($page->is_default)<small>默认</small>@endif
                                                 </a>
                                             @else
-                                                <span title="{{ $page->name }}（未设置落地页）"><i class="fa fa-file-text-o"></i> {{ \Illuminate\Support\Str::limit($page->name, 18) }}</span>
+                                                <span title="{{ $page->name }}（未设置落地页）"><i class="fa fa-file-text-o"></i> <span class="aikaipin-page-title">{{ $page->name }}</span></span>
                                             @endif
                                         @endforeach
                                         @if($product->productPages->count() > 3)<em>+{{ $product->productPages->count() - 3 }}</em>@endif
@@ -377,7 +381,7 @@
                                 @endforeach
                             </td>
                             <td class="aikaipin-source-cell">
-                                <span class="aikaipin-source">{{ trans('aikaipin.upload.source_options.'.$product->source_platform) }}</span>
+                                <span class="aikaipin-source is-{{ $product->source_platform }}">{{ trans('aikaipin.upload.source_options.'.$product->source_platform) }}</span>
                                 <span class="aikaipin-type">{{ trans('aikaipin.upload.type_options.'.$product->product_type) }}</span>
                             </td>
                             <td class="aikaipin-creator-cell">
@@ -386,8 +390,8 @@
                                 @else
                                     <span class="text-muted">—</span>
                                 @endif
+                                <time datetime="{{ $updatedAt?->toAtomString() }}" title="更新时间（北京时间）">{{ $updatedAt?->format('Y-m-d H:i') }}</time>
                             </td>
-                            <td class="aikaipin-updated-cell"><time datetime="{{ $updatedAt?->toAtomString() }}" title="北京时间">{{ $updatedAt?->format('Y-m-d H:i') }}</time></td>
                             <td class="aikaipin-publication-cell">
                                 @if($product->is_published)
                                     <span class="flt-status" data-status="active">已上架</span>
