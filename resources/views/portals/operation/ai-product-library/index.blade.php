@@ -782,6 +782,10 @@
                 var publishForm = platformForm;
                 var publishSubmit = publishForm ? publishForm.querySelector('button[type="submit"]') : null;
                 var publishSubmitUnavailable = publishSubmit ? publishSubmit.disabled : false;
+                var importHint = content.querySelector('[data-import-hint]');
+                var importLinks = content.querySelector('[data-import-links]');
+                var csvMessage = content.querySelector('[data-csv-message]');
+                var downloading = false;
                 var maxSelectedStores = 6;
                 var showStoreSelectionWarning = function () {
                     var message = '一次最多只能选择 ' + maxSelectedStores + ' 家店铺。';
@@ -795,6 +799,22 @@
                     var selected = storeCheckboxes.filter(function (checkbox) { return checkbox.checked; }).length;
                     if (selectedStoreCount) selectedStoreCount.textContent = selected;
                     if (publishSubmit) publishSubmit.disabled = publishSubmitUnavailable || selected === 0;
+                    if (!importHint) return;
+                    var targets = storeCheckboxes.filter(function (box) { return box.checked; });
+                    importLinks.textContent = '';
+                    targets.forEach(function (box) {
+                        if (!box.dataset.importUrl) {
+                            importLinks.append(box.dataset.importShop + '（请手动打开店铺后台）　');
+                            return;
+                        }
+                        var link = document.createElement('a');
+                        link.href = box.dataset.importUrl;
+                        link.target = '_blank';
+                        link.rel = 'noopener noreferrer';
+                        link.textContent = '打开 ' + box.dataset.importShop + ' 后台 ↗';
+                        importLinks.append(link, '　');
+                    });
+                    publishSubmit.disabled = publishSubmit.disabled || downloading;
                 };
                 storeCheckboxes.forEach(function (checkbox) {
                     checkbox.addEventListener('change', function () {
@@ -837,6 +857,42 @@
                                 return;
                             }
                             window.alert('请至少选择一个需要上架的 ' + platformLabel + ' 店铺。');
+                            return;
+                        }
+                        if (importHint) {
+                            event.preventDefault();
+                            if (downloading) return;
+                            downloading = true;
+                            publishSubmit.disabled = true;
+                            var csvButtonLabel = publishSubmit.innerHTML;
+                            publishSubmit.innerHTML = '<i class="fa fa-spinner fa-spin"></i> 正在生成 CSV…';
+                            var csvData = new FormData(publishForm);
+                            csvMessage.textContent = '正在生成 CSV…';
+                            fetch(publishForm.action, {method:'POST', body:csvData, headers:{Accept:'application/json'}})
+                                .then(function (response) {
+                                    if (response.ok && (response.headers.get('Content-Type') || '').startsWith('text/csv')) {
+                                        return response.blob();
+                                    }
+                                    return response.json().catch(function () { return {}; }).then(function (error) {
+                                        throw new Error(error.message || '下载失败，请刷新后重试。');
+                                    });
+                                })
+                                .then(function (file) {
+                                    var link = document.createElement('a');
+                                    link.href = URL.createObjectURL(file);
+                                    link.download = 'XShoppy-' + csvData.get('sku').replace(/[^a-z0-9_-]/gi, '_') + '.csv';
+                                    document.body.appendChild(link);
+                                    link.click();
+                                    link.remove();
+                                    csvMessage.textContent = '已生成 ' + link.download + '，请到店铺导入并核对商品状态。';
+                                    setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
+                                })
+                                .catch(function (error) { csvMessage.textContent = error.message || '下载失败，请刷新后重试。'; })
+                                .finally(function () {
+                                    downloading = false;
+                                    publishSubmit.innerHTML = csvButtonLabel;
+                                    refreshSelectedStoreCount();
+                                });
                             return;
                         }
                         if (publishForm.getAttribute('data-publishing') === '1') {

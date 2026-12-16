@@ -130,6 +130,7 @@ class ShopifyProductCsvImporter
         return [
             'schema_version' => 1,
             'source' => $platform === 'xshoppy' ? 'xshoppy_csv' : 'shopify_csv',
+            ...($nativeXShoppy ? array_intersect_key($primary, array_flip(['sub_title', 'tags', 'oss_bucket'])) : []),
             'handle' => $handles->first(),
             'title' => trim((string) ($primary['Title'] ?? '')),
             'description_html' => (string) ($primary['Body (HTML)'] ?? ''),

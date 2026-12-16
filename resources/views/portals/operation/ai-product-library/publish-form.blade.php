@@ -1,5 +1,9 @@
-<form method="post" action="{{ route($libraryRoutePrefix.'.publish', $product) }}" class="operation-ai-publish-form" data-publish-platform-label="{{ $platformLabel }}">
+<form method="post" action="{{ route($libraryRoutePrefix.'.publish', $product) }}" class="operation-ai-publish-form" data-publish-platform-label="{{ $platformLabel }}"
+    @if($platform === 'xshoppy') data-loading="off" @endif>
     @csrf
+    @if($platform === 'xshoppy')
+        <input type="hidden" name="download_csv" value="1">
+    @endif
     <div class="operation-ai-publish-scroll">
     @if($platform === 'shopline')
         <div class="alert alert-info" style="margin-bottom:12px">
@@ -30,19 +34,23 @@
         @endif
         <div class="operation-ai-store-options" data-publish-store-options>
         @forelse($stores as $store)
+            @php($importUrl = $platform === 'xshoppy' ? \App\Portals\Operation\XShoppyProductCsv::importUrl($store) : null)
             <label class="operation-ai-store-card" data-publish-store-card data-search-text="{{ mb_strtolower(implode(' ', array_filter([$store->shop_name, $store->domain, $store->site_builder, $store->ownerUser?->name, $store->ownerUser?->username, $store->user_name]))) }}">
-                <input type="checkbox" name="store_ids[]" value="{{ $store->id }}" @checked($loop->first) data-publish-store-checkbox>
+                <input type="checkbox" name="store_ids[]" value="{{ $store->id }}" @checked($loop->first) data-publish-store-checkbox
+                    @if($platform === 'xshoppy') data-import-url="{{ $importUrl }}" data-import-shop="{{ $store->shop_name ?: $store->domain }}" @endif>
                 <span>
                     <strong>{{ $store->shop_name }} <em class="label label-{{ $platform === 'shopline' ? 'warning' : 'success' }}">{{ $platformLabel }}</em></strong>
                     <small>域名：{{ $store->domain ?: '未填写' }}</small>
                     <small>归属人：{{ $store->ownerUser?->name ?: $store->ownerUser?->username ?: '未设置' }}</small>
                     <small>使用人：{{ $store->user_name ?: '未设置' }}</small>
                     <small>建站系统：{{ $platformLabel }}</small>
-                    <small>接口状态：@if($platform === 'xshoppy')
-                        {{ filled($store->xshoppy_api_key) && filled($store->xshoppy_password) && filled($store->shop_login_url) ? __('aikaipin.xshoppy.ready') : __('aikaipin.xshoppy.missing') }}
+                    @if($platform === 'xshoppy')
+                    <small>上架方式：本平台商品 CSV 导入</small>
                     @else
+                    <small>接口状态：
                         {{ $platform === 'shopline' ? (filled($store->shopline_app_token) ? '已配置' : '未配置 Shopline Token') : (filled($store->shopify_client_id) && filled($store->shopify_client_secret) ? '已配置' : '未配置 Shopify 凭证') }}
-                    @endif</small>
+                    </small>
+                    @endif
                 </span>
             </label>
         @empty
@@ -71,7 +79,7 @@
         </select>
         <a class="operation-ai-product-page-link" href="{{ $productPages->first()?->landing_page_url ?: '#' }}" target="_blank" rel="noopener noreferrer"
             data-product-page-landing-link @if(!$productPages->first()?->landing_page_url) hidden @endif><i class="fa fa-external-link"></i> 查看该 CSV 对应落地页</a>
-        <p class="help-block">该商品共有 {{ $productPages->count() }} 份产品页资料，上架时只同步当前选择的这一份。</p>
+        <p class="help-block">该商品共有 {{ $productPages->count() }} 份产品页资料，{{ $platform === 'xshoppy' ? 'CSV 仅包含当前选择的这一份。' : '上架时只同步当前选择的这一份。' }}</p>
     </div>
     @endif
 
@@ -97,7 +105,7 @@
             <div data-product-page-panel="{{ $page->id }}" @if(!$loop->first) hidden @endif>
                 <div class="alert alert-success operation-ai-product-page-summary">
                     <i class="fa fa-check-circle"></i>
-                    将同步 <strong>{{ count($pageData['variants'] ?? []) }} 个规格</strong>、
+                    {{ $platform === 'xshoppy' ? 'CSV 将包含' : '将同步' }} <strong>{{ count($pageData['variants'] ?? []) }} 个规格</strong>、
                     <strong>{{ count($pageData['images'] ?? []) }} 张商品图</strong>、{{ $platform === 'xshoppy' ? __('aikaipin.xshoppy.fields') : '英文图文详情、品牌、商品类型、售价和库存' }}。
                 </div>
                 <div class="table-responsive operation-ai-variant-preview">
@@ -121,7 +129,9 @@
         @php($firstVariant = $shopifyData['variants'][0])
         <input type="hidden" name="sku" value="{{ $firstVariant['sku'] }}">
         <input type="hidden" name="price" value="{{ $firstVariant['price'] }}">
-        <div class="alert alert-success"><i class="fa fa-check-circle"></i> 已补充完整商品数据：将同步 <strong>{{ count($shopifyData['variants']) }} 个规格</strong>、<strong>{{ count($shopifyData['images'] ?? []) }} 张商品图</strong>、{{ $platform === 'xshoppy' ? __('aikaipin.xshoppy.fields') : '英文图文详情、品牌、商品类型、售价和库存' }}到 {{ $platformLabel }}。</div>
+        <div class="alert alert-success"><i class="fa fa-check-circle"></i> {{ $platform === 'xshoppy' ? 'CSV 将包含' : '将同步' }} <strong>{{ count($shopifyData['variants']) }} 个规格</strong>、<strong>{{ count($shopifyData['images'] ?? []) }} 张商品图</strong>、{{ $platform === 'xshoppy' ? __('aikaipin.xshoppy.fields') : '英文图文详情、品牌、商品类型、售价和库存' }}。</div>
+    @elseif($platform === 'xshoppy')
+    <div class="alert alert-warning">请先在 AI 产品库导入完整的 XShoppy 商品 CSV。</div>
     @else
     <div class="row">
         <div class="col-sm-8 form-group">
@@ -152,11 +162,23 @@
         @endif
     </div>
     <div class="operation-ai-publish-actions">
-        <span><i class="fa fa-info-circle"></i> 一次最多选择 6 家店铺，系统将逐个上架并汇总处理结果</span>
+        @if($platform === 'xshoppy')
+            <div data-import-hint>
+                <strong data-csv-message aria-live="polite">生成一份 CSV，需在所选店铺分别导入。</strong>
+                <div>商品列表 → 导入 → 本平台商品 → 不导入重复的商品</div>
+                <div data-import-links></div>
+            </div>
+        @else
+            <span><i class="fa fa-info-circle"></i> 一次最多选择 6 家店铺，系统将逐个上架并汇总处理结果</span>
+        @endif
         <div>
         <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
-        <button type="submit" class="btn btn-success" @disabled($stores->isEmpty() || $skus === [])>
-            <i class="fa fa-cloud-upload"></i> 确认上架
+        <button type="submit" class="btn btn-success" @disabled($stores->isEmpty() || $skus === [] || ($platform === 'xshoppy' && $productPages->isEmpty() && empty($shopifyData['variants'])))>
+            @if($platform === 'xshoppy')
+                <i class="fa fa-download"></i> 生成并下载 CSV
+            @else
+                <i class="fa fa-cloud-upload"></i> 确认上架
+            @endif
         </button>
         </div>
     </div>
