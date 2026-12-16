@@ -108,6 +108,9 @@
             <span id="operation-pending-badge" class="badge bg-yellow" style="margin-left:6px;">0</span>
             @elseif($menu->code === 'procurement_inspections')
             <span id="procurement-pending-badge" class="badge bg-yellow" style="margin-left:6px;">0</span>
+            @elseif($menu->code === 'aliexpress_procurement')
+            <span id="ae-procurement-pending-badge" class="badge pull-right" style="display:none" title="待采购商品行数"
+                  data-count-url="{{ route('aliexpress.procurement.pending-count', absolute: false) }}"></span>
             @elseif($menu->code === 'placement_reviews')
             <span id="placement-review-pending-badge" class="badge bg-yellow" style="margin-left:6px;">0</span>
             @elseif($menu->code === 'warehouse_acceptances')

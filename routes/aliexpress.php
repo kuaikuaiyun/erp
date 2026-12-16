@@ -28,6 +28,7 @@ Route::prefix('aliexpress')->name('aliexpress.')->group(function (): void {
     Route::put('selection/manage/{product}', [SelectionPoolController::class, 'update'])->whereNumber('product')->name('selection.update');
     Route::delete('selection/manage/{product}', [SelectionPoolController::class, 'destroy'])->whereNumber('product')->name('selection.destroy');
     Route::get('procurement', [ProcurementQueueController::class, 'index'])->name('procurement.index');
+    Route::get('procurement/pending-count', [ProcurementQueueController::class, 'pendingCount'])->name('procurement.pending-count');
     Route::get('procurement/statuses', [ProcurementQueueController::class, 'statuses'])->name('procurement.statuses');
     Route::post('procurement/{item}/preview', [PurchaseController::class, 'preview'])->whereNumber('item')->name('procurement.preview');
     Route::post('procurement/{item}/purchase', [PurchaseController::class, 'store'])->whereNumber('item')->name('procurement.purchase');

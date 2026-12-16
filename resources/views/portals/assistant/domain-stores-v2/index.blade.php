@@ -3,14 +3,15 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
-    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-v2.css') }}?v=20261216-2">
+    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-v2.css') }}?v=20261216-7">
 @endpush
 
 @section('content')
 @php
     $text = __('assistant.domain_stores_v2');
     $options = $text['options'];
-    $options['email_bound'] = $options['email_purchased'] = $options['boolean'];
+    $options['email_bound'] = $options['boolean'];
+    $options['email_purchased'] = $options['boolean'] + array_intersect_key($text['records'], array_flip(['missing','unsynced']));
     $display = static fn ($key, $value) => $options[$key][$value] ?? $value;
     $basic = [
         'shop_name' => 'text',
@@ -40,14 +41,16 @@
     $columns = [];
     foreach ($basic as $key => $type) {
         $columns[$key] = $type;
-        if ($key === 'department') {
+        if ($key === 'domain') {
+            $columns['domain_expires_at'] = 'display';
+        } elseif ($key === 'department') {
             $columns += array_fill_keys(['access','dept','owner','since'], 'display');
         } elseif ($key === 'team') {
             $columns['region'] = 'display';
         }
     }
     $columns += \Illuminate\Support\Arr::except($more, ['remark']);
-    $allLabels = $text['fields'] + $text['assignment'];
+    $allLabels = $text['fields'] + $text['assignment'] + __('assistant.domain_stores.fields');
     $listLabels = [];
     foreach (array_keys($columns + ['remark' => 'text']) as $key) {
         $listLabels[$key] = $allLabels[$key];
@@ -69,6 +72,12 @@
     <h1>{{ $text['title'] }} <small>{{ $text['preview'] }}</small></h1>
 </section>
 <section class="content flt store-v2" data-text='@json($text["js"])' aria-label="{{ $text['title'] }}">
+    <aside class="v2-view-as" hidden>
+        <div><strong></strong><small>{{ $text['settings']['simHelp'] }}</small></div>
+        <button type="button" class="flt-btn" data-view-permissions>{{ $text['settings']['permissionsList'] }}</button>
+        <button type="button" class="flt-btn flt-primary" data-exit-view>{{ $text['settings']['exit'] }}</button>
+        <div data-view-details hidden></div>
+    </aside>
     <form class="flt-card flt-filters" autocomplete="off" data-loading="off" role="search">
         @foreach (['basic' => $basic, 'more' => $more] as $group => $fields)
             <div class="flt-filter-grid" id="store-v2-{{ $group }}" @if($group === 'more') hidden @endif>
@@ -122,7 +131,8 @@
                             <button type="button" class="flt-btn store-v2-button" data-tone="{{ $key }}"
                                     @if (in_array($key, ['create','import','export'], true)) data-open-store-dialog="{{ $key }}" aria-haspopup="dialog"
                                     @elseif (in_array($key, ['batch','check','assign','authorize'], true)) data-operation="{{ $key }}" aria-haspopup="dialog" @disabled($key !== 'check')
-                                    @else disabled @endif>
+                                    @elseif (in_array($key, ['departments','permissions','companies'], true)) data-settings-open="{{ $key }}" aria-haspopup="dialog"
+                                    @elseif ($key === 'sync') aria-haspopup="dialog" @else disabled @endif>
                                 {{ $text['buttons'][$key] }}
                             </button>
                         @endforeach
@@ -170,7 +180,7 @@
                             <td>
                                 <div class="store-v2-actions">
                                     @foreach ($rowActions as $key)
-                                        <button type="button" class="flt-btn store-v2-button" data-tone="{{ $key }}" disabled>
+                                        <button type="button" class="flt-btn store-v2-button" data-tone="{{ $key }}" aria-haspopup="dialog">
                                             {{ $text['buttons'][$key] }}
                                         </button>
                                     @endforeach
@@ -200,13 +210,30 @@
     @include('portals.assistant.domain-stores-v2.dialogs')
     @include('portals.assistant.domain-stores-v2.operations')
     @include('portals.assistant.domain-stores-v2.assignment')
+    @php($settingsText = $text['settings'] + ['actions' => $text['buttons']])
+    <dialog class="flt-dialog store-v2-dialog v2-op v2-settings" data-copy='@json($settingsText)' aria-labelledby="v2-settings-title">
+        <header><h3 id="v2-settings-title"></h3>
+            <button type="button" class="flt-icon-close" aria-label="{{ $text['settings']['close'] }}">×</button>
+        </header>
+        <div class="flt-dialog-content"></div>
+        <footer></footer>
+    </dialog>
+    <dialog class="flt-dialog store-v2-dialog v2-remove-dialog" data-discard-settings>
+        <p class="flt-dialog-content">{{ $text['settings']['discard'] }}</p>
+        <footer>
+            <button type="button" class="flt-btn" data-stay autofocus>{{ $text['settings']['stay'] }}</button>
+            <button type="button" class="flt-btn" data-confirm-remove>{{ $text['settings']['drop'] }}</button>
+        </footer>
+    </dialog>
 </section>
 @endsection
 
 @push('scripts')
     <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261215-3"></script>
     <script src="{{ asset('js/assistant-domain-stores-v2-xlsx.js') }}?v=20261216-1"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-operations.js') }}?v=20261216-1"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-assignment.js') }}?v=20261216-1"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2.js') }}?v=20261216-2"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-operations.js') }}?v=20261216-5"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-assignment.js') }}?v=20261216-5"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-settings.js') }}?v=20261216-5"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-records.js') }}?v=20261216-1"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2.js') }}?v=20261216-5"></script>
 @endpush

@@ -154,6 +154,17 @@
             badges.text(count).show().toggleClass('bg-yellow',count>0).toggleClass('bg-gray',count===0);
         });
     }
+    var aeBadge = $('#ae-procurement-pending-badge');
+    if (aeBadge.length) {
+        var updateAeBadge = function () {
+            $.getJSON(aeBadge.data('count-url')).done(function (response) {
+                var count = response.count;
+                aeBadge.text(count).toggleClass('bg-yellow', count > 0).toggleClass('bg-gray', count === 0).show();
+            });
+        };
+        updateAeBadge();
+        setInterval(updateAeBadge, 60000);
+    }
     updateAbnormalOrderBadge();updateAppLovinGiftBadge();
     setInterval(function(){updateAbnormalOrderBadge();updateAppLovinGiftBadge();},60000);
 })(jQuery);

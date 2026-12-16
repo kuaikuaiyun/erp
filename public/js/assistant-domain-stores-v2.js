@@ -55,6 +55,7 @@
         root.querySelectorAll('[data-operation]:not([data-operation="check"])').forEach(button => {
             button.disabled = !count;
         });
+        settings.updateButtons();
         selectPage.disabled = visible.length === 0;
         selectPage.checked = count > 0 && count === visible.length;
         selectPage.indeterminate = count > 0 && count < visible.length;
@@ -97,14 +98,16 @@
     }
 
     let activeTests = [];
-    function refresh() {
+    let records;
+    function refresh(action) {
+        if (action) records.audit(action);
         for (const field of fields.filter(field => ['team','erp','project','site_builder','credit_card','wallet','paypal','other_payment'].includes(field.name))) {
             const known = new Set([...field.options].map(option => option.value));
             for (const value of new Set(rows.flatMap(item => item.store[field.name]))) {
                 if (value && !known.has(value)) field.add(new Option(value, value));
             }
         }
-        matches = rows.filter(item => activeTests.every(test => test(item.store)));
+        matches = rows.filter(item => settings.visible(item) && activeTests.every(test => test(item.store)));
         renderPage();
     }
 
@@ -118,7 +121,7 @@
             return store => (store[field.name] ?? '').toLowerCase().includes(keyword);
         });
         activeTests = tests;
-        matches = rows.filter(item => activeTests.every(test => test(item.store)));
+        matches = rows.filter(item => settings.visible(item) && activeTests.every(test => test(item.store)));
         page = 1;
         renderPage();
     }
@@ -161,10 +164,14 @@
     // The shared picker snapshots options at initialization. Keep all sample owners
     // mounted and disable those outside the current department.
     const accounts = JSON.parse(create.dataset.accounts);
-    [...accounts, ...groups.map(group => group[2])].forEach((name, index) => {
-        const option = new Option(name, name);
-        option.dataset.department = index < accounts.length ? 'brush' : String(index - accounts.length);
-        owner.add(option);
+    const settings = window.initializeStoreSettings({
+        root, rows, create, groups, refresh,
+        restart() {
+            page = 1;
+            activeTests = [];
+            form.reset();
+            refresh();
+        },
     });
     const selects = [...create.querySelectorAll('[data-entry-picker]')];
     selects.forEach(select => { select.dataset.filterMultiselect = ''; });
@@ -188,6 +195,7 @@
             button.click();
         });
         button.addEventListener('click', () => {
+            if (!settings.can('quick')) return;
             validate();
             if (button.disabled) return;
             add(input.value.trim());
@@ -209,6 +217,7 @@
         button.setAttribute('aria-label', format('quick_remove', {value}));
         button.addEventListener('click', event => {
             event.stopPropagation();
+            if (!settings.can('quick')) return;
             removeDialog.querySelector('p').textContent = format('quick_confirm', {value});
             removeDialog.querySelector('[data-confirm-remove]').onclick = () => {
                 removeDialog.close();
@@ -374,9 +383,9 @@
     }
 
     function updateTeam() {
-        const group = groups[department.value];
-        entry.team.value = owner.value ? (group?.[1] ?? create.dataset.brush) : '';
-        if (entry.region.disabled) entry.region.selectedIndex = owner.value ? Number(department.value) + 1 : 0;
+        const account = settings.account(owner.value);
+        entry.team.value = account?.team || '';
+        if (entry.region.disabled) entry.region.value = account?.region || '';
         syncPicker(entry.region);
     }
 
@@ -452,6 +461,7 @@
         const result = dialog.querySelector('.v2-result');
         button.addEventListener('click', () => {
             if (dialog === create) {
+                records.prepareCreate();
                 selects.forEach(syncPicker);
                 const now = new Date(Date.now() + 8 * 3600000);
                 entry.owner_effective_at.max = now.toISOString().slice(0, 16);
@@ -478,6 +488,7 @@
         editor.addEventListener('submit', event => {
             event.preventDefault();
             if (dialog === create && !validateCreate()) return;
+            if (dialog === create && records.submitEdit()) return;
             if (dialog === exportDialog) {
                 const items = editor.elements.scope.value === 'selected' ? selectedRows() : matches;
                 if (items.length) downloadSamples(dialog, items, dialog.dataset.exportName);
@@ -489,7 +500,8 @@
         });
     });
 
-    window.initializeStoreOperations({
+    const operations = window.initializeStoreOperations({
+        purchase: email => records.purchase(email),
         root, create, rows, selectedRows, filtered: () => matches, refresh,
         total: count => format('total', {count}),
         resetEditor() {
@@ -498,9 +510,12 @@
             selects.forEach(syncPicker);
         },
     });
-    window.StoreAssignmentPreview.initialize({
-        root, rows, selectedRows, create, groups, accounts, refresh, positionPanel, reposition, syncPicker,
+    const assignment = window.StoreAssignmentPreview.initialize({
+        root, rows, selectedRows, create, groups, accounts, settings, refresh, positionPanel, reposition, syncPicker,
         formatCount: count => root.querySelector('[data-assignment]').dataset.count.replace(':count', count),
+    });
+    records = window.initializeStoreRecords({
+        root, rows, create, settings, refresh, operations, assignment, syncPicker, selects,
     });
     more.hidden = true;
     updateToggle();

@@ -255,6 +255,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->get(self::HOST.'/aliexpress/procurement?status=ready')->assertOk()
             ->assertSee('<section class="content-header"><h1>待采购 <small>', false)
             ->assertViewHas('summary', ['ready' => 2, 'exception' => 2])
+            ->assertSee('data-count-url="/aliexpress/procurement/pending-count"', false)
             ->assertSee('store-a.myshopify.com')->assertSee('store-b.myshopify.com')->assertDontSee('SMT-NOT-RECORDED')
             ->assertSee('订单信息')->assertSee('出单产品明细')->assertSee('采购状态与操作')
             ->assertSee('测试归属人')->assertSee('原始 SKU')->assertSee('商品行 ID')
@@ -266,6 +267,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
             ->assertSee($black)->assertDontSee('CORRECTED-IN-ERP')->assertSee('data-ae-purchase', false)
             ->assertSee('一键采购')->assertSee('data-preview-url', false)
             ->assertSee('data-ae-procurement-check-all', false)->assertSee('data-ae-procurement-check value=', false);
+        $this->getJson(self::HOST.'/aliexpress/procurement/pending-count')->assertOk()->assertExactJson(['count' => 2]);
         $this->get(self::HOST.'/aliexpress/procurement?status=exception')->assertOk()
             ->assertSee('选品规格已停用')->assertSee('未找到对应的有效 SKU 映射')
             ->assertSee('速卖通规格原sku：</b><span>—</span>', false);
@@ -285,6 +287,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
             ->assertViewHas('summary', ['ready' => 0, 'exception' => 3])
             ->assertSee('store-b.myshopify.com')->assertDontSee('store-a.myshopify.com')
             ->assertSee('data-ae-purchase disabled', false)->assertSee('已采购')->assertDontSee('一键采购');
+        $this->getJson(self::HOST.'/aliexpress/procurement/pending-count')->assertOk()->assertExactJson(['count' => 0]);
         $this->get(self::HOST.'/aliexpress/procurement?status=ready')->assertOk()
             ->assertDontSee('store-b.myshopify.com');
     }
@@ -692,6 +695,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->assertStringContainsString('17.00 USD', $fees);
         $this->signIn('webhook-selection-only', ['aliexpress_selection_manage']);
         $this->getJson($statusesUrl)->assertForbidden();
+        $this->getJson($url.'/pending-count')->assertForbidden();
     }
 
     public function test_payment_timeout_corrects_paid_order_and_saves_fees_without_shipping(): void

@@ -129,7 +129,7 @@
     justify-content: center;
     gap: 5px;
 }
-.store-v2-actions .store-v2-button:disabled {
+.store-v2-actions .store-v2-button {
     min-height: 26px;
     padding: 3px 7px;
     border-radius: 4px;
@@ -306,15 +306,36 @@ body:has(.store-v2-dialog[open]) { overflow: hidden; }
     font-size: 13px;
     overscroll-behavior: contain;
 }
-.store-v2-dialog[data-store-dialog="create"] { width: min(960px, 94vw); }
-.store-v2-dialog header, .store-v2-dialog footer {
-    position: sticky;
-    z-index: 1;
-    padding: 12px 20px;
+.store-v2 .store-v2-dialog[data-store-dialog="create"] {
+    width: min(1280px, 94vw);
+    max-height: 92vh;
+    max-height: 92dvh;
 }
-.store-v2-dialog header { top: 0; }
-.store-v2-dialog footer { bottom: 0; }
-.store-v2-dialog h3 { margin: 0; font-size: 17px; }
+.store-v2 .store-v2-dialog :is(header, footer) {
+    position: sticky;
+    z-index: 2;
+    align-items: center;
+}
+.store-v2 .store-v2-dialog header {
+    top: 0;
+    min-height: 46px;
+    padding: 6px 16px;
+    gap: 12px;
+}
+.store-v2 .store-v2-dialog header h3 {
+    margin: 0;
+    font-size: 16px;
+    line-height: 22px;
+    overflow-wrap: anywhere;
+}
+.store-v2 .store-v2-dialog header .flt-icon-close {
+    flex: 0 0 32px;
+    height: 32px;
+    padding: 0;
+    font-size: 22px;
+    line-height: 1;
+}
+.store-v2 .store-v2-dialog footer { bottom: 0; padding: 8px 16px; }
 .store-v2-dialog .flt-dialog-content { padding: 16px 20px 20px; }
 .store-v2-dialog .v2-notice, .store-v2-dialog .v2-result {
     color: #315c79;
@@ -337,6 +358,13 @@ body:has(.store-v2-dialog[open]) { overflow: hidden; }
 }
 .v2-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px 18px; padding: 15px 16px; }
 .v2-fields > div { min-width: 0; }
+/* Create and edit share this form. Keep batch and assignment grids independent. */
+[data-store-dialog="create"] .v2-section + .v2-section { margin-top: 12px; }
+[data-store-dialog="create"] .v2-section h4 { padding: 7px 16px 6px; line-height: 20px; }
+[data-store-dialog="create"] .v2-fields { row-gap: 12px; padding-block: 12px; }
+@media (min-width: 1024px) {
+    [data-store-dialog="create"] .v2-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .v2-fields [data-entry] > :is(label,span) {
     display: block;
     margin: 0 0 5px;
@@ -436,6 +464,22 @@ body:has(.store-v2-dialog[open]) { overflow: hidden; }
 .v2-checks .v2-quick-item span { border-radius: 5px 0 0 5px; }
 .v2-checks .v2-quick-remove { border: 1px solid #ccdce8; border-left: 0; border-radius: 0 5px 5px 0; }
 .v2-checks [data-add-erp] { min-height: 36px; border-style: dashed; color: #156f9e; }
+/* Keep the common dialog label spacing out of the inline ERP controls. */
+.store-v2 [data-store-dialog="create"] [data-entry="erp"] .v2-checks {
+    align-items: flex-start;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.store-v2 [data-store-dialog="create"] [data-entry="erp"] .v2-checks :is(label, [data-add-erp]) {
+    margin: 0;
+    min-height: 36px;
+    box-sizing: border-box;
+    align-self: flex-start;
+}
+.store-v2 [data-store-dialog="create"] [data-entry="erp"] .v2-checks label > span {
+    min-height: 36px;
+    box-sizing: border-box;
+}
 .store-v2 .v2-remove-dialog { width: min(420px, 92vw); }
 .v2-remove-dialog [data-confirm-remove] { background: #bb3742; border-color: #bb3742; color: white; }
 
@@ -529,4 +573,113 @@ body:has(.store-v2-dialog[open]) { overflow: hidden; }
 @media (max-width: 550px) {
     .v2-assignment .v2-quick-row { flex-wrap: wrap; }
     .v2-assignment .v2-quick-row input { flex-basis: 100%; }
+}
+
+/* Local settings and department preview */
+.store-v2 .v2-settings {width:min(1140px,96vw)}
+.store-v2 .v2-view-as,.v2-settings .cfg-row,.v2-settings .cfg-tabs,.v2-settings .cfg-tags,.v2-view-as [data-view-details] {
+    display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+}
+.store-v2 .v2-view-as {padding:10px 15px; background:#fff6dd; border:1px solid #f1deaa; border-radius:8px; margin-bottom:12px}
+.v2-view-as [data-view-details] {width:100%}
+.v2-view-as strong,.v2-settings .cfg-count {margin-right:auto}
+.cfg-no-quick :is(.v2-quick-row button,[data-add-erp],.v2-quick-remove) {display:none!important}
+.store-v2 .v2-settings .flt-dialog-content > * + *,.v2-settings :is(.cfg-pane,.cfg-sidebar,.cfg-field) > * + * {margin-top:12px}
+.v2-settings .cfg-tab,.v2-settings .cfg-assistant {
+    padding:7px 12px; color:#385875; background:white; border:1px solid #d5e2ef; border-radius:6px; cursor:pointer;
+}
+.v2-settings :is(.cfg-tab,.cfg-assistant):is(:hover,[aria-pressed=true]) {color:#126ba1; background:#eaf6ff; border-color:#63b1e6}
+.store-v2 .v2-settings input[type=search],.store-v2 .v2-settings input[type=text] {
+    display:block; width:100%; max-width:420px; padding:7px 10px; border:1px solid #c9dbec; border-radius:6px; height:35px;
+}
+.v2-settings .cfg-scope {display:grid; grid-template-columns:225px minmax(0,1fr); gap:16px}
+.v2-settings .cfg-dept-list {display:grid; gap:6px}
+.v2-settings .cfg-assistant,.v2-settings .cfg-stats .cfg-row {display:flex; align-items:center; justify-content:space-between}
+.v2-settings .cfg-edited {box-shadow:inset 3px 0 #eca021}
+.v2-settings .cfg-warn {padding:12px; background:#fff6e9; color:#97560c; border-radius:6px}
+.v2-settings :is(.cfg-scope-results,.cfg-company-options,.cfg-dept-list) {max-height:38vh; overflow:auto}
+.v2-settings :is(.cfg-scope-results,.cfg-company-options) :is(summary,.cfg-row) {padding:9px 12px; border-bottom:1px solid #e7eef5}
+.v2-settings .cfg-scope-results summary {cursor:pointer; background:#f2f7fc; font-weight:600}
+.v2-settings summary button {float:right}
+.store-v2 .v2-settings :is(.cfg-switch,.cfg-checkbox) {
+    display:inline-flex; align-items:center; gap:7px; position:relative; margin:0; padding:3px; font-weight:400; cursor:pointer;
+}
+.store-v2 .v2-settings .cfg-checkbox {margin-right:auto}
+.store-v2 .v2-settings input[type=checkbox] {margin:0; width:15px; height:15px; accent-color:#1186bd; cursor:pointer}
+.store-v2 .v2-settings .cfg-switch input {position:absolute; inset:0; width:100%; height:100%; opacity:0}
+.v2-settings .cfg-switch span {display:flex; align-items:center; gap:5px}
+.v2-settings .cfg-switch span:before {
+    content:''; width:28px; height:16px; border-radius:10px; background:radial-gradient(circle at 8px center,white 5px,transparent 6px) #9aafc1;
+}
+.v2-settings .cfg-switch :checked + span:before {background:radial-gradient(circle at 20px center,white 5px,transparent 6px) #159872}
+.v2-settings .cfg-switch :focus-visible + span {outline:2px solid #117abc}
+.v2-settings .cfg-switch :disabled {cursor:not-allowed}
+.v2-settings .cfg-changed {background:#fff0c8; border-radius:5px}
+.v2-settings .cfg-stats {display:grid; grid-template-columns:repeat(4,1fr); gap:10px}
+.v2-settings .cfg-stats .cfg-row {padding:12px; background:#eff7ff; border-radius:6px}
+.v2-settings .cfg-stats strong {font-size:18px; color:#116ea6}
+.store-v2 .v2-settings .cfg-grid {overflow:auto; max-height:48vh}
+.store-v2 .v2-settings .cfg-grid table {width:100%; table-layout:auto}
+.store-v2 .v2-settings .cfg-grid :is(th,td) {white-space:nowrap; width:auto; padding:9px; text-align:left}
+.v2-settings .cfg-matrix thead {position:sticky; top:0; z-index:3}
+.store-v2 .v2-settings .cfg-matrix :is(th,td):first-child {position:sticky; left:0; background:#f3f8fd; z-index:2}
+.v2-settings .cfg-grid .cfg-row {flex-wrap:nowrap}
+@media(max-width:640px) {
+    .v2-settings .cfg-scope {grid-template-columns:minmax(0,1fr)}
+    .v2-settings .cfg-dept-list {max-height:110px}
+    .v2-settings .cfg-stats {grid-template-columns:repeat(2,1fr)}
+    .store-v2 .v2-settings footer {flex-wrap:wrap}
+}
+
+.v2-settings .cfg-pane:only-child {grid-column:1 / -1}
+@media(min-width:800px) {
+    .store-v2 .v2-settings .cfg-matrix :is(th,td):last-child {
+        position:sticky; right:0; background:#f3f8fd; z-index:2; box-shadow:-2px 0 4px #244c6e12;
+    }
+}
+
+/* Single-store actions and the local email reconciliation preview */
+.store-v2 .v2-record {width:min(940px,96vw)}
+.store-v2 .v2-record.rec-small {width:min(560px,96vw)}
+.v2-record .flt-dialog-content > * + * {margin-top:14px}
+.v2-record .rec-tabs,.v2-record .rec-filters {
+    display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;
+}
+.v2-record .rec-tabs [aria-pressed=true] {
+    color:#106897; background:#e8f5ff; border-color:#58a9df; font-weight:600;
+}
+.store-v2 .v2-record .rec-field {
+    display:block; margin-bottom:0; font-weight:500; min-width:0; color:#335672;
+}
+.v2-record .rec-filters .rec-field {flex:1 1 145px}
+.store-v2 .v2-record :is(input,textarea) {
+    display:block; width:100%; min-width:0; height:35px; border:1px solid #c9dbec;
+    border-radius:5px; padding:6px 9px; margin-top:6px; font:inherit; color:#173b55;
+}
+.store-v2 .v2-record textarea {height:84px; resize:vertical}
+.v2-record .rec-field + small {display:block; margin-top:3px; text-align:right; color:#60778d}
+.v2-record .rec-facts {
+    display:grid; grid-template-columns:minmax(100px,28%) 1fr; gap:10px; padding:14px;
+    border:1px solid #dce8f3; border-radius:6px;
+}
+.v2-record dt {font-weight:500; color:#60778d}
+.v2-record dd {margin:0; overflow-wrap:anywhere; white-space:pre-wrap}
+.v2-record .cfg-warn,.store-v2 .rec-error {padding:10px 12px; background:#fff6e9; color:#925311; border-radius:5px}
+.store-v2 .rec-error {background:#fff1ef; color:#ae322b; margin:8px}
+.v2-record .rec-history details {margin-top:10px; border:1px solid #dce8f3; border-radius:6px}
+.v2-record .rec-history summary {padding:12px; background:#f4f9fd; cursor:pointer; font-weight:600; border-radius:6px}
+.v2-record .rec-history .v2-grid {margin:0; border:none}
+.store-v2 .v2-record .rec-diff table {min-width:360px; table-layout:fixed}
+.store-v2 .v2-record .rec-diff td:nth-child(2) {color:#a6550d}
+.store-v2 .v2-record .rec-diff td:nth-child(3) {color:#087356}
+.store-v2 .v2-record .rec-danger {background:#bd4044; border-color:#bd4044; color:white}
+.store-v2 .rec-count {margin-right:auto; color:#326991}
+.store-v2 .rec-badge {display:block; color:#617487; background:#edf2f7; border-radius:4px; margin-top:4px; font-size:12px}
+.v2-record progress {width:100%; accent-color:#1d89bd}
+.v2-record .rec-stats {display:grid; grid-template-columns:repeat(4,1fr); gap:10px}
+.v2-record .rec-stats div {background:#f0f7fc; border-radius:6px; padding:12px}
+.v2-record .rec-stats strong {display:block; color:#106897; font-size:21px}
+@media(max-width:640px) {
+    .v2-record .rec-stats {grid-template-columns:repeat(2,1fr)}
+    .store-v2 [data-store-dialog="create"] footer {flex-wrap:wrap}
 }

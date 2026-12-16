@@ -1,5 +1,5 @@
 'use strict';
-window.initializeStoreOperations = function ({root, create, rows, selectedRows, filtered, refresh, total, resetEditor}) {
+window.initializeStoreOperations = function ({root, create, rows, selectedRows, filtered, refresh, purchase, total, resetEditor}) {
     const batch = root.querySelector('[data-batch]');
     const check = root.querySelector('[data-domain-check]');
     const {copy:t, labels, options, tones} = JSON.parse(batch.dataset.config);
@@ -172,12 +172,17 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
                 if (key === 'remark' && next.length > 2000) return fail(t.long);
                 if (JSON.stringify(old) !== JSON.stringify(next)) changes.push({item, key, old, next});
             }
+            const email = changes.slice(count).find(change => change.key === 'email');
+            if (email) {
+                const old = item.store.email_purchased, next = purchase(email.next);
+                if (old !== next) changes.push({item,key:'email_purchased',old,next});
+            }
             if (count === changes.length) same.push(item.store.shop_name);
         }
         const count = targets.length - same.length;
         compare.querySelector('.v2-summary').textContent = fmt('summary', {total:targets.length, count, same:same.length});
         table(b('.v2-grid'), [fields.shop_name,t.field,t.before,t.after], changes.map(({item,key,old,next}) =>
-            [item.store.shop_name,labels[key],display(key,old),display(key,next)]));
+            [item.store.shop_name,labels[key] || fields[key],display(key,old),display(key,next)]));
         b('.v2-same').hidden = !same.length;
         b('.v2-same').open = false;
         b('.v2-same p').textContent = same.join(' / ');
@@ -195,7 +200,7 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
         message.textContent = fmt('done', {count});
         message.hidden = false;
         batch.close();
-        refresh();
+        refresh('batch');
     };
     const c = selector => check.querySelector(selector);
     const step = key => c('[data-step="' + key + '"]');
@@ -287,7 +292,7 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
         c('[data-current]').textContent = stopped ? t.stopped : '';
         phase('results');
         drawResults();
-        if (completed) refresh();
+        if (completed) refresh('check');
     }
     // Simulated outcomes only. One timer tick per unique hostname, no network requests.
     function advance() {
@@ -336,4 +341,5 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
     step('retry').onclick = () => run([...results.values()].filter(row => row.code === 'failed').map(row => row.item));
     step('download').onclick = () => window.StorePreviewWorkbook.download(t.file, headers, [...results.values()].map(cells));
     step('finish').onclick = () => check.close();
+    return {writeValue, display};
 };

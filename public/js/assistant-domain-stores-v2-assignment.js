@@ -36,7 +36,7 @@ window.StoreAssignmentPreview = (() => {
         return {item, original, delta, remaining, lost:original.length > 0 && !remaining.length};
     }
 
-    function initialize({root, rows, selectedRows, create, groups, accounts, refresh, positionPanel, reposition, syncPicker, formatCount}) {
+    function initialize({root, rows, selectedRows, create, groups, accounts, settings, refresh, positionPanel, reposition, syncPicker, formatCount}) {
         const ownership = root.querySelector('[data-assignment="assign"]');
         const timeline = root.querySelector('[data-owner-timeline]');
         const {labels:t, fields, states, reserve, inactive, choose, empty} = JSON.parse(ownership.dataset.settings);
@@ -78,23 +78,29 @@ window.StoreAssignmentPreview = (() => {
         const regions = [...create.querySelector('#entry-region').options].slice(1).map(option => option.text);
         const assistants = unique(groups.map(group => group[0]));
         const deptName = code => departments.find(option => option.value === code)?.text || empty;
-        const teamRegions = new Map(groups.map((group, i) => [group[1], regions[i]]));
+        const teamRegions = settings.teamRegions;
         const staff = groups.map(([, team, name], i) => ({
-            id:'staff-' + i, department:String(i), name, team, region:regions[i], state:'assigned',
+            id:'staff-' + i, company:i, department:String(i), name, team, region:regions[i], state:'assigned',
         }));
         // Separate mock identities for descendant, disabled and unmapped company cases.
         const candidates = staff.flatMap((account, i) => [
             account,
-            {...account, id:'child-' + i, name:msg('sub', {name:t.sub_name + ' ' + (i+1)})},
+            {...account, id:'child-' + i, company:i === 0 ? 9 : i, name:msg('sub', {name:t.sub_name + ' ' + (i+1)})},
             {...account, id:'disabled-' + i, name:msg('disabled', {name:t.disabled_name + ' ' + (i+1)})},
         ]);
-        candidates.push({id:'unmapped', department:'0', name:t.unmapped, state:'assigned'});
+        candidates.push({id:'unmapped', department:'0', name:settings.freeName, company:7, state:'assigned'});
         const reserveOwner = {id:'reserve', department:'reserve', name:reserve, state:'reserve', manual:true};
         const special = accounts.map((name, i) => ({
-            id:'special-' + i, department:'brush', name, state:['brush','reserve','left'][i],
+            id:'special-' + i, company:6, department:'brush', name, state:['brush','reserve','left'][i],
             manual:true, team:create.dataset.brush,
         }));
         candidates.push(...special);
+        settings.register(candidates, paintOwner);
+        candidates.forEach(account => {
+            const option = new Option(account.name, account.id);
+            option.dataset.department = account.department;
+            create.querySelector('#entry-owner_user').add(option);
+        });
         const ownerLabel = entry => entry.name || states.unset;
         const status = (kind, label) => element('span', label, 'v2-outcome is-' + kind);
         const cell = (item, key) => item.group.querySelector('[data-column="' + key + '"]');
@@ -121,13 +127,13 @@ window.StoreAssignmentPreview = (() => {
             const index = i % groups.length;
             const store = item.store;
             const active = {
-                assigned:staff[index], left:special[2], brush:special[0], reserve:special[1],
+                assigned:i === 12 ? candidates.find(a => a.id === 'unmapped') : staff[index], left:special[2], brush:special[0], reserve:special[1],
                 unset:{id:'unset', department:null, state:'unset'},
             }[store.owner_assignment];
             const previous = staff[(index + 1) % staff.length];
             item.history = [
                 {...previous, at:'2026-01-01T00:00'},
-                {...active, team:active.team || store.team, region:regions[index],
+                {...active, team:i === 14 ? groups[0][1] : active.team || store.team, region:regions[index],
                     at:'2026-11-' + String(1 + i % 28).padStart(2, '0') + 'T09:00'},
             ];
             item.access = [store.department];
@@ -163,7 +169,7 @@ window.StoreAssignmentPreview = (() => {
         const when = ownership.querySelector('#assign-time');
         const hint = ownership.querySelector('[data-hint]');
         const inputs = [dept, person, area];
-        const target = () => dept.value === 'reserve' ? reserveOwner : candidates.find(entry => entry.id === person.value);
+        const target = () => dept.value === 'reserve' ? reserveOwner : settings.account(person.value);
         departments.forEach(option => dept.add(option.cloneNode(true)));
         person.add(new Option(choose, ''));
         candidates.forEach(account => person.add(new Option(account.name, account.id)));
@@ -206,8 +212,8 @@ window.StoreAssignmentPreview = (() => {
             area.disabled = !manual;
             team.value = account ? account.team || t.keep_team : '';
             const defaults = unique(targets.map(item => teamRegions.get(item.store.team) || ''));
-            area.options[0].text = manual ? t.keep : (account && defaults.length > 1 ? t.by_team : t.no_region);
-            area.value = manual || !account ? '' : account.region || (defaults.length === 1 ? defaults[0] : '');
+            area.options[0].text = manual ? t.keep : (account && !account.team && defaults.length > 1 ? t.by_team : t.no_region);
+            area.value = manual || !account ? '' : account.team ? account.region : (defaults.length === 1 ? defaults[0] : '');
             syncPicker(area);
         }
         function updateDepartment() {
@@ -394,9 +400,10 @@ window.StoreAssignmentPreview = (() => {
                 message.hidden = false;
                 guard = null;
                 dialog.close();
-                refresh();
+                refresh(ownerMode ? 'assign' : 'authorize');
             };
         });
+        return {paintOwner, paintAccess, reserveOwner, ownerLabel, deptName};
     }
     return {initialize, assign, access};
 })();

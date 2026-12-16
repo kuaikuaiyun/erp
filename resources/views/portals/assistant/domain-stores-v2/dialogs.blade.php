@@ -7,12 +7,12 @@
     ];
     $regions = array_map(fn ($code) => $legacy['regions'][$code], ['xiamen','shenzhen','zhengzhou','xian','yuguo','jiang']);
     $sections = [
-        'shop_domain' => ['shop_name','domain','shop_login_url','email','domain_expires_at','domain_check_status','email_bound','email_purchased'],
+        'shop_domain' => ['shop_name','domain','shop_login_url','email','email_bound','email_purchased','domain_expires_at','domain_check_status'],
         'team_usage' => ['team','project','user_name'],
         'system_payment' => ['site_builder','erp','credit_card','wallet','paypal','other_payment'],
         'account' => ['store_prefix','tongtu_prefix','shopify_client_id','shopify_client_secret','api_key','password','token'],
         'status_expiry' => ['shop_status','plan_expires_at','payment_card','remark'],
-        'operation_owner' => ['owner_operation_department','owner_user','owner_effective_at','region'],
+        'operation_owner' => ['owner_operation_department','owner_user','region','owner_effective_at'],
         'department_access' => ['authorized_departments'],
     ];
     $choices = $options;
@@ -147,3 +147,18 @@
         <button type="button" class="flt-btn" data-confirm-remove>{{ $text['js']['quick_delete'] }}</button>
     </footer>
 </dialog>
+
+    @php
+        $recordData = [
+            'copy'=>$text['records'], 'actions'=>$text['buttons'], 'timeline'=>$text['assignment'],
+            'labels'=>$listLabels + array_intersect_key($labels, array_flip(array_merge(...array_values($sections)))),
+            'cancel'=>$d['cancel'], 'close'=>$d['close'], 'none'=>$text['operations']['empty'],
+        ];
+    @endphp
+    <dialog class="flt-dialog store-v2-dialog v2-op v2-record" data-records='@json($recordData)' aria-labelledby="v2-record-title">
+        <header><h3 id="v2-record-title"></h3>
+            <button type="button" class="flt-icon-close" aria-label="{{ $d['close'] }}">×</button>
+        </header>
+        <div class="flt-dialog-content"></div>
+        <footer></footer>
+    </dialog>

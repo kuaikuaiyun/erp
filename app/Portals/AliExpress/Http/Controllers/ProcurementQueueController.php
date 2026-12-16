@@ -49,8 +49,7 @@ class ProcurementQueueController extends Controller
                     ->orWhere('aliexpress_procurement_items.product_title', 'like', $like));
             });
 
-        $ready = fn (Builder $query) => $query->whereNull('aliexpress_procurement_items.purchased_at')->whereNull('aliexpress_procurement_items.purchase_started_at')
-            ->whereNull('aliexpress_procurement_items.source_issue')->where('selections.is_enabled', true);
+        $ready = $this->ready(...);
         $exception = fn (Builder $query) => $query->whereNull('aliexpress_procurement_items.purchased_at')->whereNull('aliexpress_procurement_items.purchase_started_at')
             ->where(fn (Builder $query) => $query->whereNotNull('aliexpress_procurement_items.source_issue')
                 ->orWhereNull('selections.id')->orWhere('selections.is_enabled', false));
@@ -109,6 +108,25 @@ class ProcurementQueueController extends Controller
         }
 
         return $products;
+    }
+
+    public function pendingCount(Request $request, ProcurementQueueQuery $queue): Response
+    {
+        $context = $this->procurementContext($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+
+        return response()->json(['count' => $this->ready($queue->query())->count()])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function ready(Builder $query): Builder
+    {
+        return $query->whereNull('aliexpress_procurement_items.purchased_at')
+            ->whereNull('aliexpress_procurement_items.purchase_started_at')
+            ->whereNull('aliexpress_procurement_items.source_issue')
+            ->where('selections.is_enabled', true);
     }
 
     public function statuses(Request $request): Response
