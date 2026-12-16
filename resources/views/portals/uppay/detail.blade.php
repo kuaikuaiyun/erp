@@ -16,6 +16,6 @@
     <section class="risk-panel" aria-labelledby="uppay-risk-detail-title">
         @include('portals.uppay.risk-detail-content')
     </section>
-    <a class="btn btn-default" href="{{ route('uppay.risk.index', ['period' => $period, 'account' => $row->account, 'dimension' => $row->dimension]) }}">返回检查结果</a>
+    <a class="btn btn-default" href="{{ route('uppay.risk.index', ['period' => $period, 'account' => $row->account, 'dimension' => $row->dimension] + ($dateQuery ?? [])) }}">返回检查结果</a>
 </section>
 @endsection

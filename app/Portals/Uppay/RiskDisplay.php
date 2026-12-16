@@ -15,7 +15,7 @@ final class RiskDisplay
     private const ALERTS = ['red', 'yellow'];
     private const FACETS = ['project', 'domain', 'owner', 'team', 'region'];
 
-    public function __construct(private readonly RiskStore $store) {}
+    public function __construct(private readonly RiskStore $store, private readonly RiskDateQueries $dates) {}
 
     public static function percent(?string $number): string
     {
@@ -133,6 +133,31 @@ final class RiskDisplay
         [$bindings, $available] = $this->visibleAccounts($snapshot, $user, $grant);
         $account = $filters['account'] ?? '';
         $check = $available[$account]['check'] ?? null;
+        if (isset($filters['order_from'])) {
+            abort_unless($check, 404);
+            $from = $filters['order_from'];
+            $to = $filters['order_to'];
+            abort_if($from < $check['orders_from'] || $to > $check['orders_to'], 422,
+                "请选择 {$check['orders_from']} 至 {$check['orders_to']} 内的日期。");
+            if ($from !== $check['orders_from'] || $to !== $check['orders_to']) {
+                $query = $this->dates->result($snapshot, $filters);
+                $pending = $query->received_at === null;
+                abort_if($pending && isset($filters['export']), 409, '请在订单数据同步完整后导出。');
+                $snapshot = (object) ['revision' => $query->id.($pending ? '-pending' : ''), 'accounts' => $query->accounts];
+                $result = null;
+                if (! $pending) {
+                    // Reapply the current user's grants to the returned aggregates, including detail links.
+                    [, $scopes] = $this->visibleAccounts($snapshot, $user, $grant);
+                    $result = $scopes[$account]['check'] ?? null;
+                }
+                $check = [
+                    'period_from' => $check['orders_from'], 'period_to' => $check['orders_to'],
+                    'orders_from' => $from, 'orders_to' => $to, 'range_label' => '所选日期',
+                    'order_sync' => $result['order_sync'] ?? [],
+                    'range_pending' => $pending, 'rows' => $result['rows'] ?? [], 'references' => $result['references'] ?? [],
+                ] + $check;
+            }
+        }
         $rows = collect($check['rows'] ?? [])->where('dimension', $dimension);
         $accountOptions = collect($available)->except([''])->map(fn (array $item) => $item['label']);
 
