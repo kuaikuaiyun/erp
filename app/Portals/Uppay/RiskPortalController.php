@@ -46,6 +46,7 @@ final class RiskPortalController
 
         $dimensions = ['domain' => '项目 - 域名', 'owner' => '项目 - 运营', 'department' => '项目 - 团队', 'region' => '项目 - 地区'];
         $filters = $request->validate([
+            'export' => 'sometimes|in:xlsx',
             'dimension' => ['nullable', Rule::in(array_keys($dimensions))], 'q' => 'nullable|string|max:120',
             'status' => 'nullable|in:red,yellow', 'currency' => 'nullable|string|max:16', 'project' => 'nullable|string|max:191',
             'domain' => 'nullable|string|max:253', 'owner' => 'nullable|string|max:253',
@@ -61,7 +62,11 @@ final class RiskPortalController
             [$batch, $alerts, $facets, $references, $accountOptions, $facetLinks, $checkSummary] = $snapshot !== null
                 ? $this->display->page($snapshot, $user, $filters, $dimension, $grant)
                 : $this->legacyPage($user, $period, $filters, $dimension, $grant);
+            if (isset($filters['export'])) {
+                return RiskResultExport::download($period, $dimensions[$dimension], $batch, $alerts, $accountOptions);
+            }
         } else {
+            abort_if(isset($filters['export']), 403);
             $batch = null;
             $alerts = new LengthAwarePaginator([], 0, (int) ($filters['per_page'] ?? 20), 1);
             $facets = array_fill_keys(['currency', 'project', 'domain', 'owner', 'team', 'region'], collect());
@@ -130,6 +135,9 @@ final class RiskPortalController
                 $query->orderBy('alerts.status');
             }
             $query->orderBy('alerts.domain')->orderBy('alerts.id');
+            if (isset($filters['export'])) {
+                return [$batch, $query->get(), $facets, $references, $accountOptions, $facetLinks, null];
+            }
             $perPage = (int) ($filters['per_page'] ?? 20);
             $alerts = $query->paginate($perPage);
             if ($alerts->currentPage() > $alerts->lastPage()) {

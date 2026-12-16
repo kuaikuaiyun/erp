@@ -8,6 +8,7 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ $portalOrigin }}/vendor/laravel-admin/nestable/nestable.css">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/menu-configuration.css?v=20261215-1">
 @endpush
 
 @section('content')

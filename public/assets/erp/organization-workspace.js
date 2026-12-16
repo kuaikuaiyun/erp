@@ -357,37 +357,93 @@
             Array.prototype.forEach.call(node.querySelectorAll('[data-permission-checkbox]:not(:disabled)'), function (checkbox) {
                 setCheckbox(checkbox, checked);
             });
-        });
-
-        tree.addEventListener('change', function (event) {
-            if (event.target.matches('[data-permission-checkbox]:not(:disabled)')) {
-                var scopeSelect = event.target.closest('[data-permission-row]').parentElement.querySelector('[data-scope-select]');
-                if (scopeSelect) {
-                    scopeSelect.disabled = !event.target.checked;
-                }
-            }
+            refreshPermissions();
         });
 
         var search = section.querySelector('[data-permission-search]');
-        if (search) {
-            search.addEventListener('input', function () {
-                var keyword = search.value.trim().toLowerCase();
+        var activeFilter = 'all';
+        var tabs = section.querySelectorAll('[data-permission-filter]');
+        var roots = tree.querySelectorAll(':scope > [data-tree-node]');
+        var rows = Array.from(tree.querySelectorAll('[data-permission-checkbox]'), function (checkbox) {
+            var row = checkbox.closest('.organization-native-tree-row');
+            var scope = row.querySelector('[data-scope-select]');
+            return {
+                checkbox: checkbox, scope: scope, initialScope: scope.value,
+                state: row.querySelector('[data-permission-state]'),
+                note: row.querySelector('[data-scope-note]'),
+                node: row.closest('[data-tree-node]')
+            };
+        });
 
-                function filterNode(node) {
-                    var ownMatch = node.getAttribute('data-search-name').indexOf(keyword) !== -1;
-                    var childMatch = false;
-                    Array.prototype.forEach.call(node.querySelectorAll(':scope > [data-tree-children] > [data-tree-node]'), function (child) {
-                        childMatch = filterNode(child) || childMatch;
-                    });
-                    var visible = keyword === '' || ownMatch || childMatch;
-                    node.hidden = !visible;
-                    if (keyword !== '' && childMatch) { toggleNode(node, true); }
-                    return visible;
-                }
-
-                Array.prototype.forEach.call(tree.querySelectorAll(':scope > [data-tree-node]'), filterNode);
-            });
+        function filterTree() {
+            var keyword = search.value.trim().toLowerCase();
+            var filtering = keyword !== '' || activeFilter !== 'all';
+            function visit(node, parentMatches) {
+                var matches = parentMatches || node.dataset.searchName.includes(keyword);
+                var visible = matches && (activeFilter === 'all' || node.dataset.state === activeFilter);
+                var childMatch = false;
+                node.querySelectorAll(':scope > [data-tree-children] > [data-tree-node]').forEach(function (child) {
+                    if (visit(child, matches)) childMatch = true;
+                });
+                node.hidden = !visible && !childMatch;
+                if (filtering && childMatch) toggleNode(node, true);
+                return !node.hidden;
+            }
+            roots.forEach(function (node) { visit(node, false); });
+            section.querySelector('[data-filter-note]').hidden = !filtering;
+            section.querySelector('[data-permission-empty]').hidden = !roots.length || Array.from(roots).some(function (node) { return !node.hidden; });
         }
+
+        function refreshPermissions() {
+            var counts = { all: rows.length, direct: 0, inherited: 0, none: 0 };
+            var dirty = false;
+            rows.forEach(function (item) {
+                var box = item.checkbox;
+                var direct = box.checked && !box.disabled;
+                var inherited = item.state.dataset.inherited === '1';
+                var state = direct ? 'direct' : (inherited ? 'inherited' : 'none');
+                counts[state]++;
+                item.node.dataset.state = state;
+                item.state.textContent = direct ? (inherited ? '直接 + 继承' : '直接授权') : (inherited ? '继承上级' : '未授权');
+                item.note.textContent = inherited ? '由上级管理' : '—';
+                item.scope.disabled = !direct;
+                if (box.checked !== box.defaultChecked || (direct && item.scope.value !== item.initialScope)) dirty = true;
+            });
+            tree.querySelectorAll('[data-group-count]').forEach(function (badge) {
+                var node = badge.closest('[data-tree-node]');
+                var total = node.querySelectorAll('[data-permission-checkbox]').length;
+                var granted = node.querySelectorAll('[data-state="direct"], [data-state="inherited"]').length;
+                if (node.dataset.state && node.dataset.state !== 'none') granted++;
+                badge.textContent = '已授权 ' + granted + '/' + total;
+            });
+            tabs.forEach(function (tab) { tab.querySelector('b').textContent = counts[tab.dataset.permissionFilter]; });
+            section.querySelector('[data-permission-total]').textContent = '已授权 ' + (counts.direct + counts.inherited) + ' / ' + counts.all + ' 页';
+            section.querySelector('[data-permission-pending]').hidden = !dirty;
+            filterTree();
+        }
+
+        tabs.forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                activeFilter = tab.dataset.permissionFilter;
+                tabs.forEach(function (button) { button.setAttribute('aria-pressed', String(button === tab)); });
+                filterTree();
+            });
+        });
+        search.addEventListener('input', filterTree);
+        tree.addEventListener('change', refreshPermissions);
+        section.addEventListener('click', function (event) {
+            if (event.target.closest('[data-select-all],[data-clear-all],[data-invert-all]')) {
+                refreshPermissions();
+            }
+        }, false);
+        if (form) form.addEventListener('reset', function () {
+            setTimeout(function () {
+                activeFilter = 'all';
+                tabs.forEach(function (tab) { tab.setAttribute('aria-pressed', String(tab.dataset.permissionFilter === 'all')); });
+                refreshPermissions();
+            }, 0);
+        });
+        refreshPermissions();
     }
 
     function initialiseOrganizationWorkspace() {

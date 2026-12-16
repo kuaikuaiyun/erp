@@ -375,15 +375,6 @@
                         @foreach ($domainRenewalReminderStores as $reminderStore)
                             @php
                                 $remainingDays = (int) now('Asia/Shanghai')->startOfDay()->diffInDays($reminderStore->domain_expires_at->copy()->startOfDay(), false);
-                                $ownerHistoryName = trim((string) ($reminderStore->ownerHistories->first()?->owner_name_snapshot ?? ''));
-                                $ownerAccountName = trim((string) ($reminderStore->ownerUser?->name ?? ''));
-                                $legacyOwnerName = trim((string) ($reminderStore->user_name ?? ''));
-                                $isResignedOwner = $reminderStore->ownerUser?->employment_status === 'resigned'
-                                    || in_array($ownerAccountName, ['离职', '已离职'], true)
-                                    || in_array($legacyOwnerName, ['离职', '已离职'], true);
-                                $displayOwnerName = collect([$ownerAccountName, $ownerHistoryName, $legacyOwnerName, $reminderStore->ownerUser?->username])
-                                    ->map(fn ($name) => trim((string) $name))
-                                    ->first(fn ($name) => $name !== '' && !in_array($name, ['离职', '已离职'], true)) ?: '—';
                             @endphp
                             <tr>
                                 <td>{{ $reminderStore->shop_name ?: '—' }}</td>
@@ -391,8 +382,7 @@
                                 <td>{{ $reminderStore->domain_expires_at?->format('Y-m-d') ?: '—' }}</td>
                                 <td><span class="assistant-domain-renewal-days">{{ $remainingDays }} 天</span></td>
                                 <td>
-                                    {{ $displayOwnerName }}
-                                    @if ($isResignedOwner)<span class="label label-default">已离职</span>@endif
+                                    @include('portals.assistant.domain-stores.renewal-owner', ['store' => $reminderStore])
                                 </td>
                                 @if ($storeActions['edit'])
                                     <td>

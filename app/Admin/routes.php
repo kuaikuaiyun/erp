@@ -13,7 +13,7 @@ use App\Admin\Controllers\Portal\PortalController;
 use App\Http\Middleware\RequireSystemAdministrator;
 use Illuminate\Routing\Router;
 use Ladmin\Controllers\HandleController;
-use Ladmin\Controllers\LogController;
+use App\Admin\Controllers\OperationLogController;
 use Ladmin\Controllers\MenuController;
 
 Route::group([
@@ -58,7 +58,7 @@ Route::group([
     $router->redirect('organization/department-permissions', 'organization/departments')->middleware(RequireSystemAdministrator::class);
 
     $router->resource('auth/menu', MenuController::class, ['except' => ['create']])->middleware(RequireSystemAdministrator::class)->names('auth.menu');
-    $router->resource('auth/logs', LogController::class, ['only' => ['index', 'destroy']])->middleware(RequireSystemAdministrator::class)->names('auth.logs');
+    $router->resource('auth/logs', OperationLogController::class, ['only' => ['index', 'destroy']])->middleware(RequireSystemAdministrator::class)->names('auth.logs');
     $router->post('_handle_form_', [HandleController::class, 'handleForm'])->name('handle-form');
     $router->post('_handle_action_', [HandleController::class, 'handleAction'])->name('handle-action');
     $router->get('_handle_selectable_', [HandleController::class, 'handleSelectable'])->name('handle-selectable');

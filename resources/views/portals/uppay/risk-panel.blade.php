@@ -60,6 +60,9 @@
             <div class="risk-filter-actions">
                 <button class="btn btn-primary" id="risk-query" type="submit"><i class="fa fa-search" aria-hidden="true"></i> 查询</button>
                 <a class="btn btn-default" href="{{ route('uppay.risk.index', ['period' => $period, 'account' => $filters['account'] ?? '', 'dimension' => $dimension, 'per_page' => $alerts->perPage()]) }}">重置</a>
+                @if($dataAuthorized)
+                    <a class="btn btn-success" href="{{ route('uppay.risk.index', ['period' => $period, 'export' => 'xlsx'] + \Illuminate\Support\Arr::except($filters, ['page', 'per_page'])) }}" download data-loading="off" title="导出全部查询结果"><i class="fa fa-download" aria-hidden="true"></i> 导出</a>
+                @endif
             </div>
         </div>
         <div class="risk-facet-row" data-risk-facets>

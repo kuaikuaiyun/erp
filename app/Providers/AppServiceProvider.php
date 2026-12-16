@@ -13,6 +13,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         LegacyAdminAliases::register();
+        $this->app->bind(\Ladmin\Middleware\LogOperation::class, \App\Http\Middleware\RecordAdminOperation::class);
     }
 
     /**
