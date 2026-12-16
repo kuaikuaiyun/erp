@@ -1,5 +1,6 @@
 @php
     $productTitle = $item->product_title ?: ($line?->product_title ?: ($item->selection_name ?: $blank));
+    $productTitle = \App\Portals\Operation\AliExpressProductDetailService::catalogText($productTitle) ?: $blank;
 @endphp
 <div class="logistics-sale-product-detail-item">
     <div class="logistics-sale-product-detail-skus">
@@ -32,7 +33,8 @@
         <div class="logistics-sale-product-detail-item">
             <div class="logistics-sale-product-detail-name">
                 <b>{{ __('logistics.orders.sale_product_detail_labels.shopify_product') }}</b>
-                <span title="{{ $otherProduct['title'] }}">{{ $otherProduct['title'] ?: $blank }}</span>
+                @php($otherTitle = \App\Portals\Operation\AliExpressProductDetailService::catalogText((string) $otherProduct['title']) ?: $blank)
+                <span title="{{ $otherTitle }}">{{ $otherTitle }}</span>
             </div>
             <div class="logistics-sale-product-detail-skus">
                 <span class="logistics-sale-product-detail-sku is-original">

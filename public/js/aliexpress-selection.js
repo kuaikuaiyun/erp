@@ -262,11 +262,11 @@
         }
         form.querySelector('[data-ae-link-error]').textContent = error;
         if (error) {
-            supplier.setAttribute('aria-invalid', 'true');
-            supplier.focus();
+            form.querySelector('#ae-supplier-url').setAttribute('aria-invalid', 'true');
+            form.querySelector('#ae-supplier-url').focus();
             return false;
         }
-        supplier.removeAttribute('aria-invalid');
+        form.querySelector('#ae-supplier-url').removeAttribute('aria-invalid');
         return true;
     }
 
@@ -294,6 +294,17 @@
     }
 
     function initializeEditor(form) {
+        const link = form.querySelector('#ae-supplier-url');
+        const source = form.elements.supplier_url;
+        link.addEventListener('input', function () {
+            const value = link.value.trim();
+            const match = value.match(/^https?:\/\/(?:[a-z0-9-]+\.)*aliexpress\.(?:com|us|ru)\/item\/([0-9]{1,32})\.html\/?(?=[?#]|$)/i);
+            if (match) link.value = match[1];
+            source.value = /^\d{1,32}$/.test(value)
+                ? 'https://www.aliexpress.com/item/' + value + '.html'
+                : value;
+            source.dispatchEvent(new Event('input'));
+        });
         const rows = form.querySelector('[data-ae-rows]');
         const template = form.querySelector('[data-ae-template]');
         const rowMessage = form.querySelector('[data-ae-row-status]');
@@ -364,7 +375,7 @@
 
         supplier.addEventListener('input', function () {
             activeLookup?.abort();
-            supplier.removeAttribute('aria-invalid');
+            link.removeAttribute('aria-invalid');
             form.querySelector('[data-ae-link-error]').textContent = '';
             delete existing.dataset.aeFormUrl;
             existing.hidden = true;

@@ -32,7 +32,7 @@
         .ae-procurement .ae-order-table thead th { white-space: normal; overflow-wrap: anywhere; }
         .ae-procurement .ae-order-table td.orders-row-actions { white-space: normal; }
         .ae-procurement .ae-order-table :is(th, td).ae-purchase-information { max-width: none; white-space: normal; text-align: left; }
-        .ae-procurement .ae-purchase-information dl { display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 3px 4px; margin: 0; font-size: 11px; }
+        .ae-procurement .ae-purchase-information dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 4px; margin: 0; font-size: 11px; }
         .ae-procurement .ae-purchase-information dt { color: #45617c; font-weight: 800; }
         .ae-procurement .ae-purchase-information dd { margin: 0; color: #58738d; overflow-wrap: anywhere; }
         .ae-procurement .ae-purchase-order-status { margin-top: 3px; }
@@ -202,7 +202,7 @@
                                 @if ($purchased)
                                     <dl>
                                         <dt>{{ __('aliexpress.purchase.information.account') }}</dt>
-                                        <dd>{{ $item->purchase_account_name ?? $blank }}</dd>
+                                        <dd>{{ \App\Portals\Operation\AliExpressProductDetailService::catalogText((string) $item->purchase_account_name) ?: $blank }}</dd>
                                     </dl>
                                     <div class="ae-purchase-order-status" data-order-status-id="{{ $item->id }}">
                                         @include('portals.aliexpress.procurement.order-status')

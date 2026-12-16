@@ -152,7 +152,8 @@ class ProcurementConfigurationController extends Controller
             return $context;
         }
         abort_unless($context['portal']->code === 'caigou', 404);
-        abort_unless($context['user']->isAdministrator() && $context['portal']->menus->contains(
+        abort_unless((int) $context['user']->getKey() === 1 && $context['user']->isAdministrator(), 403);
+        abort_unless($context['portal']->menus->contains(
             fn ($menu) => $menu->code === 'aliexpress_procurement_configuration' && $menu->is_enabled,
         ), 403);
         app()->setLocale('zh-CN');

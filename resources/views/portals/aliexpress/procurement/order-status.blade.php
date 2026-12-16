@@ -57,7 +57,7 @@
         @if ($shopifyStatus === 'sent') title="{{ $item->shopify_fulfillment_id }}" @endif>
         {{ __('aliexpress.shopify_tracking.status.'.$shopifyStatus) }}
         @if (in_array($shopifyStatus, ['failed', 'review'], true))
-            <span class="ae-shopify-push-reason">{{ $item->shopify_fulfillment_error ?: __('aliexpress.shopify_tracking.uncertain') }}</span>
+            <span class="ae-shopify-push-reason">{{ \App\Portals\Operation\AliExpressProductDetailService::catalogText((string) $item->shopify_fulfillment_error) ?: __('aliexpress.shopify_tracking.uncertain') }}</span>
         @endif
     </dd>
 </dl>

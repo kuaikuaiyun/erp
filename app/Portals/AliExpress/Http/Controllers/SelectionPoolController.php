@@ -8,6 +8,7 @@ use App\Models\AliExpressSelectionProduct;
 use App\Models\AliExpressSelectionSku;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\AliExpress\ProductVariantLookup;
+use App\Portals\Operation\AliExpressProductDetailService;
 use App\Portals\ProductRequests\ProductRequestAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -50,7 +51,7 @@ class SelectionPoolController extends Controller
             'product_id' => $supplier['supplier_product_id'],
             'existing' => $product ? [
                 'id' => $product->id,
-                'name' => $product->name,
+                'name' => AliExpressProductDetailService::catalogText($product->name),
                 'edit_url' => route('aliexpress.selection.edit', $product),
             ] : null,
         ]);
@@ -66,7 +67,16 @@ class SelectionPoolController extends Controller
         $data = $request->validate(['supplier_url' => ['required', 'string', 'max:2048']]);
         $productId = $this->supplier($data['supplier_url'])['supplier_product_id'];
 
-        return response()->json(['product_id' => $productId] + $lookup->fetch($productId, includeFreight: true));
+        $result = $lookup->fetch($productId, includeFreight: true);
+        foreach ($result['variants'] as $index => $variant) {
+            foreach (['label', 'shipping_error'] as $field) {
+                if (filled($variant[$field] ?? null)) {
+                    $result['variants'][$index][$field] = AliExpressProductDetailService::catalogText($variant[$field]);
+                }
+            }
+        }
+
+        return response()->json(['product_id' => $productId] + $result);
     }
 
     public function create(Request $request): Response|View
@@ -184,7 +194,10 @@ class SelectionPoolController extends Controller
         $product->loadMissing('skus');
         $prefix = $this->prefix($context['user'], $product->sku_prefix);
 
-        return view('portals.aliexpress.selection.form', compact('product', 'prefix'));
+        $displayName = AliExpressProductDetailService::catalogText((string) $product->name);
+        $displayRemark = AliExpressProductDetailService::catalogText((string) $product->remark);
+
+        return view('portals.aliexpress.selection.form', compact('product', 'prefix', 'displayName', 'displayRemark'));
     }
 
     private function save(Request $request, AliExpressSelectionProduct $product): Response
@@ -268,6 +281,12 @@ class SelectionPoolController extends Controller
                     throw ValidationException::withMessages(['rows' => __('aliexpress.messages.refresh_before_rebind')]);
                 }
 
+                // Keep the original content when only the displayed brand was replaced.
+                foreach (['name', 'remark'] as $field) {
+                    if ($record->exists && ($data[$field] ?? '') === AliExpressProductDetailService::catalogText((string) $record->$field)) {
+                        $data[$field] = $record->$field;
+                    }
+                }
                 $record->fill($supplier + [
                     'name' => $data['name'],
                     'remark' => $data['remark'] ?? null,

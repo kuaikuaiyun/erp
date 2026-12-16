@@ -20,7 +20,7 @@ class PortalMenuAuthorizationService
 
     public function canAccess(AdminUser $user, PortalMenu $menu, ?Portal $portal = null): bool
     {
-        if ($this->catalogRestricted($user, $menu, $portal)) {
+        if ($this->procurementConfigurationRestricted($user, $menu) || $this->catalogRestricted($user, $menu, $portal)) {
             return false;
         }
 
@@ -49,7 +49,7 @@ class PortalMenuAuthorizationService
 
     public function visibleMenus(Portal $portal, AdminUser $user): Collection
     {
-        $menus = $portal->menus;
+        $menus = $portal->menus->reject(fn (PortalMenu $menu) => $this->procurementConfigurationRestricted($user, $menu))->values();
         if ($portal->code === 'yunying') {
             $menus = $menus->reject(fn (PortalMenu $menu) => $this->catalogRestricted($user, $menu, $portal))->values();
         }
@@ -107,6 +107,12 @@ class PortalMenuAuthorizationService
     private function isStorePreview(PortalMenu $menu): bool
     {
         return $menu->code === 'assistant_domain_stores_v2' || $menu->path === '/domain-stores-v2';
+    }
+
+    private function procurementConfigurationRestricted(AdminUser $user, PortalMenu $menu): bool
+    {
+        return (int) $user->getKey() !== 1
+            && ($menu->code === 'aliexpress_procurement_configuration' || $menu->path === '/aliexpress/configuration');
     }
 
     private function isAdministratorOnlyMenu(PortalMenu $menu): bool

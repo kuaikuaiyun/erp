@@ -47,7 +47,7 @@ class PurchaseService
             return $preview + ['notice' => $exception->getMessage()];
         }
 
-        $preview['account'] = $account->name;
+        $preview['account'] = \App\Portals\Operation\AliExpressProductDetailService::catalogText((string) $account->name);
         $preview['confirmation'] = Crypt::encryptString($this->encode([
             'source_key' => $item->source_key, 'account' => $account->id, 'expires' => now()->addMinutes(15)->timestamp,
             'fingerprint' => $this->fingerprint($item, $product),

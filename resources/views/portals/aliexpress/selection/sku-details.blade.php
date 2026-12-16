@@ -32,7 +32,7 @@
                                 @include('portals.aliexpress.selection.sku-costs')
                             @endif
                         </td>
-                        <td>{{ $sku->attribute }}@if (filled($sku->package_label)) · {{ $sku->package_label }}@endif</td>
+                        <td>{{ \App\Portals\Operation\AliExpressProductDetailService::catalogText($sku->attribute.(filled($sku->package_label) ? ' · '.$sku->package_label : '')) }}</td>
                         @if ($manage)
                             <td>{{ $sku->supplier_sku }}</td>
                             <td><span class="flt-status" data-status="{{ $sku->is_enabled ? 'active' : 'disabled' }}">{{ __('aliexpress.status.'.($sku->is_enabled ? 'enabled' : 'disabled')) }}</span></td>

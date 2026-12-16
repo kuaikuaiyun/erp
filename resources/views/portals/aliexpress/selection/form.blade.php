@@ -20,11 +20,12 @@
     <div class="flt-dialog-content">
         <div class="alert alert-danger" role="alert" tabindex="-1" data-ae-form-errors hidden></div>
         <div class="flt-filter-grid ae-product-fields">
-            <label>{{ __('aliexpress.fields.name') }}<input type="text" name="name" value="{{ $product->name }}" required maxlength="191"></label>
+            <label>{{ __('aliexpress.fields.name') }}<input type="text" name="name" value="{{ $displayName }}" required maxlength="191"></label>
             <div class="ae-product-link">
                 <label for="ae-supplier-url">{{ __('aliexpress.fields.supplier_url') }}</label>
                 <div class="ae-link-actions ae-product-link-controls">
-                    <input type="url" id="ae-supplier-url" name="supplier_url" value="{{ $product->supplier_url }}" required maxlength="2048"
+                    <input type="hidden" name="supplier_url" value="{{ $product->supplier_url }}">
+                    <input type="text" id="ae-supplier-url" value="{{ $product->supplier_product_id }}" required maxlength="2048" autocomplete="off"
                         aria-describedby="ae-supplier-link-error" placeholder="{{ __('aliexpress.hints.link') }}">
                     <button type="button" class="flt-btn" data-ae-lookup><i class="fa fa-search" aria-hidden="true"></i> {{ __('aliexpress.actions.lookup') }}</button>
                     <button type="button" class="flt-btn" data-ae-fetch-variants><i class="fa fa-download" aria-hidden="true"></i> {{ __('aliexpress.variant_import.fetch') }}</button>
@@ -36,7 +37,7 @@
                 </div>
                 @if ($product->exists)<small class="ae-field-note">{{ __('aliexpress.hints.change_source') }}</small>@endif
             </div>
-            <label class="ae-product-remark">{{ __('aliexpress.fields.remark') }}<textarea name="remark" rows="3" maxlength="2000">{{ $product->remark }}</textarea></label>
+            <label class="ae-product-remark">{{ __('aliexpress.fields.remark') }}<textarea name="remark" rows="3" maxlength="2000">{{ $displayRemark }}</textarea></label>
         </div>
         <p class="ae-field-note" role="status" data-ae-variant-status></p>
         <section class="ae-specification ae-variant-picker" data-ae-variant-picker hidden aria-label="{{ __('aliexpress.variant_import.title') }}">

@@ -53,6 +53,9 @@
         && in_array($menu->code, ['assistant_advertising_expenses', 'assistant_daily_submissions'], true);
     $isExpanded = $hasActiveChild || $isDefaultExpanded;
     $label = $menu->title ?: __($menu->title_key);
+    if ($menu->code === 'aliexpress_procurement_group') {
+        $label = __('aliexpress.menus.aliexpress_procurement_group');
+    }
     $canAccessProductRequestMenu = match ($menu->code) {
         'procurement_inspections' => app(\App\Portals\ProductRequests\ProductRequestAccessService::class)->canInspectProcurement($user),
         'placement_reviews' => app(\App\Portals\ProductRequests\ProductRequestAccessService::class)->canReviewPlacement($user),

@@ -122,12 +122,15 @@ class AliExpressSelectionAndMatchingTest extends TestCase
     public function test_selection_creates_stable_skus_and_resolves_duplicate_product_links(): void
     {
         $this->signIn('entry', ['aliexpress_selection_manage']);
+        DB::table('portal_menus')->where('code', 'aliexpress_procurement_group')->update(['title' => '速卖通采购']);
         $this->get(self::HOST.self::MANAGE)->assertOk()
+            ->assertDontSee('速卖通')->assertDontSee('AliExpress')
             ->assertSee('<section class="content-header"><h1>选品维护 <small>', false)
-            ->assertSee('速卖通采购')->assertDontSee('采购配置')
+            ->assertSee('海外货盘')->assertDontSee('采购配置')
             ->assertSee('data-ae-form-url=', false)->assertSee('data-ae-dialog', false);
         $this->get(self::HOST.self::MANAGE.'/create')->assertRedirect(self::HOST.self::MANAGE);
         $this->get(self::HOST.self::MANAGE.'/create', self::AJAX)->assertOk()
+            ->assertDontSee('速卖通')->assertDontSee('aliexpress.com')->assertSee('获取海外货盘规格')
             ->assertSee('HP-TEAM-20261126-')->assertSee('data-ae-editor', false)
             ->assertSee('<tbody data-ae-rows>', false)->assertSee('<tr data-ae-row>', false)
             ->assertDontSee('盒量')->assertDontSee('[package_label]', false)->assertDontSee('<html', false);
@@ -137,7 +140,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         ]];
         $this->postJson(self::HOST.self::MANAGE, $data, self::AJAX)->assertOk()->assertExactJson(['saved' => true]);
         $this->get(self::HOST.self::MANAGE.'?keyword=保温水杯&per_page=20&page=1')->assertOk()
-            ->assertSee('已保存速卖通商品资料。')->assertSee('保温水杯');
+            ->assertSee('已保存海外货盘商品资料。')->assertSee('保温水杯');
         $product = AliExpressSelectionProduct::query()->sole();
         $black = $product->skus->first();
         $white = $product->skus->last();
@@ -169,8 +172,12 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->assertDatabaseHas('aliexpress_selection_skus', ['id' => $black->id, 'sku' => $legacySku, 'package_label' => '1pc', 'supplier_sku' => 'sku-100']);
         $this->assertDatabaseHas('aliexpress_selection_skus', ['sku' => 'HP-TEAM-20261126-baowenbei-lanse', 'package_label' => '']);
 
+        $product->update(['name' => 'AliExpress 保温水杯', 'remark' => '全球速卖通 备注']);
+        $this->get(self::HOST.self::MANAGE.'/'.$product->id.'/edit', self::AJAX)->assertOk()
+            ->assertSee('海外货盘 保温水杯')->assertSee('海外货盘 备注')->assertDontSee('速卖通')->assertDontSee('AliExpress');
         $this->signIn('browse', ['aliexpress_selection_browse']);
         $this->get(self::HOST.'/aliexpress/selection')->assertOk()->assertSee($black->sku)->assertDontSee($white->sku)
+            ->assertSee('海外货盘 保温水杯')->assertSee('海外货盘 备注')->assertDontSee('速卖通')->assertDontSee('AliExpress')
             ->assertSee('<section class="content-header"><h1>选品查看 <small>', false)
             ->assertSee('data-ae-details-template', false)->assertSee('复制 SKU')->assertDontSee('录入商品');
         $this->postJson(self::HOST.self::MANAGE, $data)->assertForbidden();
@@ -256,12 +263,13 @@ class AliExpressSelectionAndMatchingTest extends TestCase
 
         $this->get(self::HOST.'/aliexpress/procurement?status=ready')->assertOk()
             ->assertSee('<section class="content-header"><h1>待采购 <small>', false)
+            ->assertSee('海外货盘')->assertDontSee('速卖通')->assertDontSee('AliExpress')
             ->assertViewHas('summary', ['ready' => 2, 'exception' => 2])
             ->assertSee('data-count-url="/aliexpress/procurement/pending-count"', false)
             ->assertSee('store-a.myshopify.com')->assertSee('store-b.myshopify.com')->assertDontSee('SMT-NOT-RECORDED')
             ->assertSee('订单信息')->assertSee('出单产品明细')->assertSee('采购状态与操作')
             ->assertSee('测试归属人')->assertSee('原始 SKU')->assertSee('商品行 ID')
-            ->assertSeeInOrder(['速卖通规格主sku：', 'supplier-heise', '速卖通规格原sku：', '14:771#A;200:3'])
+            ->assertSeeInOrder(['海外货盘规格 SKU：', 'supplier-heise', '海外货盘原始规格：', '14:771#A;200:3'])
             ->assertDontSee('订阅信息')->assertDontSee('订阅复购原订单ID')->assertDontSee('98765432101234560')
             ->assertDontSee('通途：')->assertDontSee('store-a-1001')->assertDontSee('PCL：')->assertDontSee('PCL-TEST')
             ->assertDontSee('通途 SKU')->assertDontSee('TONGTU-TEST')->assertDontSee('商品重量')->assertDontSee('包裹重量')
@@ -272,7 +280,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->getJson(self::HOST.'/aliexpress/procurement/pending-count')->assertOk()->assertExactJson(['count' => 2]);
         $this->get(self::HOST.'/aliexpress/procurement?status=exception')->assertOk()
             ->assertSee('选品规格已停用')->assertSee('未找到对应的有效 SKU 映射')
-            ->assertSee('速卖通规格原sku：</b><span>—</span>', false);
+            ->assertSee('海外货盘原始规格：</b><span>—</span>', false);
 
         $payload = json_decode(DB::table('logistics_orders')->where('id', $order)->value('shopify_payload'), true);
         $payload['displayFinancialStatus'] = 'PARTIALLY_REFUNDED';
@@ -436,7 +444,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->get(self::HOST.'/aliexpress/procurement?status=pending_review')->assertOk()
             ->assertSee('待核对')->assertSee('采购信息')->assertDontSee('测试账号')->assertDontSee('物流单号：');
         $this->get(self::HOST.'/aliexpress/procurement?status=purchased')->assertOk()
-            ->assertSeeInOrder(['采购信息', '采购账号：', '测试账号', '速卖通单号：', '12345678901234567890', '付款状态：', '待付款', '物流单号：', '待回传', '已采购']);
+            ->assertSeeInOrder(['采购信息', '采购账号：', '测试账号', '海外货盘单号：', '12345678901234567890', '付款状态：', '待付款', '物流单号：', '待回传', '已采购']);
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '.myshopify.com')
             || ($request['method'] ?? null) === 'aliexpress.logistics.buyer.freight.calculate');
     }
@@ -746,8 +754,11 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->actingAs($admin, config('admin.auth.guard'));
 
         $url = self::HOST.self::CONFIGURATION;
-        $this->get($url)->assertOk()->assertSeeInOrder(['速卖通采购', '选品维护', '选品查看', '待采购', '采购配置']);
-        $this->get($url.'/application/edit', self::AJAX)->assertOk()->assertSee('data-ae-editor', false)->assertSee('value="7.00"', false);
+        $this->assertSame(1, $admin->getKey());
+        $this->get($url)->assertOk()->assertSeeInOrder(['海外货盘', '选品维护', '选品查看', '待采购', '采购配置'])
+            ->assertSee('参考税率（%）')->assertDontSee('美国参考税率');
+        $this->get($url.'/application/edit', self::AJAX)->assertOk()->assertSee('data-ae-editor', false)->assertSee('value="7.00"', false)
+            ->assertSee('参考税率（%）')->assertDontSee('美国参考税率');
         $this->putJson($url.'/application', ['app_key' => 'test-key', 'app_secret' => 'plain-secret'])->assertOk();
         $this->assertSame('7.00', AliExpressProcurementApp::query()->sole()->reference_tax_rate);
         $this->putJson($url.'/application', ['app_key' => 'test-key', 'app_secret' => 'plain-secret', 'reference_tax_rate' => '100.01'])
@@ -775,12 +786,30 @@ class AliExpressSelectionAndMatchingTest extends TestCase
             ->assertSee('plain-refresh')->assertSee('2026-12-11 16:20')->assertDontSee('Buyer Two');
     }
 
+    public function test_other_administrators_cannot_view_or_change_procurement_configuration(): void
+    {
+        $admin = new AdminUser();
+        $admin->forceFill(['id' => 2, 'username' => 'other-admin', 'name' => 'Admin', 'password' => 'unused', 'status' => 1])->save();
+        $admin->roles()->attach(DB::table('admin_roles')->where('slug', 'administrator')->value('id'));
+        $this->actingAs($admin, config('admin.auth.guard'));
+        $this->assertTrue($admin->isAdministrator());
+        $url = self::HOST.self::CONFIGURATION;
+        $this->get(self::HOST.'/aliexpress/procurement')->assertOk()->assertDontSee('采购配置');
+        $this->get($url)->assertForbidden();
+        $this->get($url.'/application/edit', self::AJAX)->assertForbidden();
+        $this->putJson($url.'/application', [])->assertForbidden();
+        $this->get($url.'/accounts/create', self::AJAX)->assertForbidden();
+        $this->postJson($url.'/accounts', [])->assertForbidden();
+        $this->get($url.'/accounts/1/edit', self::AJAX)->assertForbidden();
+        $this->putJson($url.'/accounts/1', [])->assertForbidden();
+    }
+
     public function test_procurement_configuration_is_unavailable_to_delegated_procurement_users(): void
     {
         $this->signIn('buyer', ['aliexpress_procurement']);
         $url = self::HOST.self::CONFIGURATION;
 
-        $this->get(self::HOST.'/aliexpress/procurement')->assertOk()->assertSee('速卖通采购')->assertDontSee('采购配置');
+        $this->get(self::HOST.'/aliexpress/procurement')->assertOk()->assertSee('海外货盘')->assertDontSee('采购配置');
         $this->get($url)->assertForbidden();
         $this->get($url.'/application/edit', self::AJAX)->assertForbidden();
         $this->putJson($url.'/application', ['app_key' => 'test-key', 'app_secret' => 'plain-secret'])->assertForbidden();
@@ -797,7 +826,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $lookup = $manage.'/variants?'.http_build_query(['supplier_url' => self::LINK.'?spm=source']);
         Http::preventStrayRequests();
 
-        $this->get($manage.'/create', self::AJAX)->assertOk()->assertSee('获取速卖通规格')
+        $this->get($manage.'/create', self::AJAX)->assertOk()->assertSee('获取海外货盘规格')
             ->assertSee('data-ae-select-all-variants', false)->assertSee('价格')->assertSee('币种')
             ->assertSee('成本价（原价）')->assertSee('参考地区：美国')
             ->assertDontSee('查询配送');

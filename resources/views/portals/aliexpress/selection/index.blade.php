@@ -253,13 +253,15 @@
                     @foreach ($products as $product)
                         @php
                             $active = $product->skus->where('is_enabled', true);
+                            $displayName = \App\Portals\Operation\AliExpressProductDetailService::catalogText((string) $product->name);
+                            $displayRemark = \App\Portals\Operation\AliExpressProductDetailService::catalogText((string) $product->remark);
                             $remaining = max(0, $product->skus->count() - 5);
                             $mainImage = $manage ? $product->skus->lazy()
                                 ->map(fn ($sku) => \App\Models\AliExpressSelectionSku::supplierImageUrl($sku->supplier_product_image_url))
                                 ->first(fn ($url) => $url !== null) : null;
                             $copy = implode("\n", array_filter([
-                                $product->name, $product->supplier_url, $product->remark,
-                                ...$active->map(fn ($sku) => $sku->sku.' · '.$sku->attribute.(filled($sku->package_label) ? ' · '.$sku->package_label : ''))->all(),
+                                $displayName, __('aliexpress.fields.supplier_product_id').' '.$product->supplier_product_id, $displayRemark,
+                                ...$active->map(fn ($sku) => $sku->sku.' · '.\App\Portals\Operation\AliExpressProductDetailService::catalogText($sku->attribute.(filled($sku->package_label) ? ' · '.$sku->package_label : '')))->all(),
                             ], fn ($value) => $value !== '' && $value !== null));
                         @endphp
                         <tr>
@@ -267,13 +269,13 @@
                                 <div class="ae-selection-image-row">
                                     @if ($mainImage)
                                         <a class="ae-selection-image" href="{{ $mainImage }}" target="_blank" rel="noopener noreferrer"
-                                            aria-label="{{ __('aliexpress.variant_import.product_image') }} · {{ $product->name }}">
+                                            aria-label="{{ __('aliexpress.variant_import.product_image') }} · {{ $displayName }}">
                                             <img src="{{ $mainImage }}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer">
                                         </a>
                                     @endif
                                     <div>
-                                        <strong class="ae-product-name" title="{{ $product->name }}">{{ $product->name }}</strong>
-                                        @if ($product->remark)<small class="ae-remark">{{ $product->remark }}</small>@endif
+                                        <strong class="ae-product-name" title="{{ $displayName }}">{{ $displayName }}</strong>
+                                        @if ($displayRemark)<small class="ae-remark">{{ $displayRemark }}</small>@endif
                                     </div>
                                 </div>
                             </td>
@@ -311,7 +313,7 @@
                                         @csrf
                                         @method('DELETE')
                                         <button type="button" class="flt-row-action" data-action="delete"
-                                            data-ae-delete="{{ __('aliexpress.messages.confirm_delete', ['name' => $product->name, 'count' => $product->skus->count()]) }}">{{ __('frontend_list_template.delete') }}</button>
+                                            data-ae-delete="{{ __('aliexpress.messages.confirm_delete', ['name' => $displayName, 'count' => $product->skus->count()]) }}">{{ __('frontend_list_template.delete') }}</button>
                                     </form>
                                 @endif
                             </td>
@@ -362,5 +364,5 @@
 
 @push('scripts')
     <script src="{{ request()->getSchemeAndHttpHost() }}/assets/erp/shopify-orders-filters.js?v=20261123-19"></script>
-    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=16"></script>
+    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=17"></script>
 @endpush
