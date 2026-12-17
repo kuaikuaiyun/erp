@@ -1,6 +1,7 @@
 @php
     $a = $text['assignment'];
     $assignmentConfig = [
+        'actor' => $text['records']['actor'],
         'labels' => $a, 'fields' => $text['fields'], 'states' => $options['owner_assignment'],
         'reserve' => __('assistant.domain_stores.form.owner_reserve'),
         'inactive' => $text['no_alert'],
@@ -100,4 +101,32 @@
         <div data-history-body></div>
     </div>
     <footer><button type="button" class="flt-btn" data-dismiss>{{ $text['dialogs']['close'] }}</button></footer>
+</dialog>
+
+<dialog class="flt-dialog store-v2-dialog v2-op" data-owner-time aria-labelledby="title-owner-time">
+    <header>
+        <h3 id="title-owner-time"></h3>
+        <button type="button" class="flt-icon-close" data-dismiss aria-label="{{ $text['dialogs']['close'] }}">×</button>
+    </header>
+    <div class="flt-dialog-content">
+        <p class="v2-notice">{{ $a['demoTime'] }}</p>
+        <div class="owner-time-fields">
+            <div>{{ $a['owner'] }}<strong data-time-owner></strong></div>
+            <div>{{ $a['oldTime'] }}<strong data-original-time></strong></div>
+            <label>{{ $a['newTime'] }}<input type="datetime-local" required step="60" aria-describedby="owner-time-message"></label>
+        </div>
+        <p id="owner-time-message" role="status"></p>
+        <div data-time-preview hidden>
+            <p class="cfg-warn" data-owner-change hidden></p>
+            <h4>{{ $a['affectedIntervals'] }}</h4>
+            <div class="v2-grid" data-time-impact></div>
+            <h4>{{ $a['compare'] }}</h4>
+            <div class="v2-grid" data-time-comparison></div>
+        </div>
+    </div>
+    <footer>
+        <label><input type="checkbox" disabled> {{ $a['acknowledge'] }}</label>
+        <button type="button" class="flt-btn" data-dismiss>{{ $text['dialogs']['cancel'] }}</button>
+        <button type="button" class="flt-btn flt-primary" data-save-time disabled>{{ $a['confirmTime'] }}</button>
+    </footer>
 </dialog>

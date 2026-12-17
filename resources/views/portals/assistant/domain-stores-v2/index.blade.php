@@ -3,7 +3,7 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
-    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-v2.css') }}?v=20261217-2">
+    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-v2.css') }}?v=20261217-9">
 @endpush
 
 @section('content')
@@ -13,51 +13,44 @@
     $options['email_bound'] = $options['boolean'];
     $options['email_purchased'] = $options['boolean'] + array_intersect_key($text['records'], array_flip(['missing','unsynced']));
     $display = static fn ($key, $value) => $options[$key][$value] ?? $value;
+    $filterText = $text['list_filters'];
+    $allLabels = $filterText + $text['fields'] + $text['assignment'] + __('assistant.domain_stores.fields');
     $basic = [
-        'shop_name' => 'text',
-        'domain' => 'text',
-        'email' => 'text',
-        'shop_status' => 'select',
-        'domain_check_status' => 'select',
-        'department' => 'search',
-        'team' => 'multi',
-        'project' => 'multi',
-        'owner_assignment' => 'select',
-        'order_alert' => 'select',
+        'keyword' => 'text', 'shop_name' => 'text', 'domain' => 'text', 'email' => 'text', 'shop_status' => 'select',
+        'department' => 'search', 'access' => 'search', 'team' => 'multi', 'region' => 'select', 'project' => 'multi',
+        'domain_check_status' => 'select', 'domain_renewal_status' => 'select', 'site_builder' => 'search',
+        'owner_assignment' => 'select', 'order_alert' => 'select',
     ];
     $more = [
-        'site_builder' => 'search',
-        'erp' => 'multi',
-        'email_bound' => 'select',
-        'email_purchased' => 'select',
-        'last_operator' => 'text',
-        'credit_card' => 'multi',
-        'wallet' => 'multi',
-        'paypal' => 'multi',
-        'other_payment' => 'multi',
-        'payment_card' => 'text',
-        'remark' => 'text',
+        'shop_login_url' => 'text', 'last_operator' => 'text', 'email_bound' => 'select',
+        'email_purchased' => 'select', 'erp' => 'multi', 'credit_card' => 'multi',
+        'wallet' => 'multi', 'paypal' => 'multi', 'other_payment' => 'multi',
+        'payment_card' => 'text', 'remark' => 'text',
     ];
-    $columns = [];
-    foreach ($basic as $key => $type) {
-        $columns[$key] = $type;
-        if ($key === 'domain') {
-            $columns['domain_expires_at'] = 'display';
-        } elseif ($key === 'department') {
-            $columns += array_fill_keys(['access','dept','owner','since'], 'display');
-        } elseif ($key === 'team') {
-            $columns['region'] = 'display';
-        }
+    $dateFields = ['created_at','domain_expires_at','plan_expires_at','updated_at'];
+    $filterChoices = [
+        'access' => array_unique(array_column($stores, 'department')),
+        'domain_renewal_status' => ['expiring','exempt'],
+        'region' => array_map(fn ($code) => __('assistant.domain_stores.regions.'.$code),
+            ['xiamen','shenzhen','zhengzhou','xian','yuguo','jiang']),
+    ];
+    $columns = array_fill_keys([
+        'shop_name','domain','domain_expires_at','email','shop_status','domain_check_status',
+        'department','access','dept','owner','since','team','region','project','user_name',
+        'owner_assignment','order_alert','site_builder','shop_login_url','erp','email_bound','email_purchased',
+        'credit_card','wallet','paypal','other_payment','plan_expires_at','payment_card',
+        'created_at','last_operator','updated_at',
+    ], 'value');
+    foreach (['access','dept','owner','since','region'] as $dynamicColumn) {
+        $columns[$dynamicColumn] = 'display';
     }
-    $columns += \Illuminate\Support\Arr::except($more, ['remark']);
-    $allLabels = $text['fields'] + $text['assignment'] + __('assistant.domain_stores.fields');
     $listLabels = [];
     foreach (array_keys($columns + ['remark' => 'text']) as $key) {
         $listLabels[$key] = $allLabels[$key];
     }
     $toolbar = [
         ['create', 'import', 'export'],
-        ['batch', 'check'],
+        ['batch', 'batch_delete', 'check'],
         ['assign', 'authorize'],
         ['departments', 'permissions', 'companies'],
         ['sync'],
@@ -78,16 +71,16 @@
         <button type="button" class="flt-btn flt-primary" data-exit-view>{{ $text['settings']['exit'] }}</button>
         <div data-view-details hidden></div>
     </aside>
-    <form class="flt-card flt-filters" autocomplete="off" data-loading="off" role="search">
+    <form class="flt-card flt-filters" autocomplete="off" data-loading="off" role="search" data-invalid-range="{{ $filterText['invalid_range'] }}">
         @foreach (['basic' => $basic, 'more' => $more] as $group => $fields)
             <div class="flt-filter-grid" id="store-v2-{{ $group }}" @if($group === 'more') hidden @endif>
                 @foreach ($fields as $key => $type)
-                    @php($label = $text['fields'][$key])
+                    @php($label = $allLabels[$key])
                     <div class="form-group store-v2-field @if($key === 'remark') store-v2-remark @endif">
                         <label id="label-v2-{{ $key }}" for="v2-{{ $key }}">{{ $label }}</label>
                         @if ($type === 'text')
                             <input type="search" id="v2-{{ $key }}" name="{{ $key }}" data-filter
-                                   placeholder="{{ __('assistant.domain_stores_v2.enter', ['field' => $label]) }}" maxlength="150">
+                                   placeholder="{{ $key === 'keyword' ? $filterText['keyword_hint'] : __('assistant.domain_stores_v2.enter', ['field' => $label]) }}" maxlength="{{ $key === 'keyword' ? 2000 : 150 }}">
                         @else
                             <select id="v2-{{ $key }}" name="{{ $key }}" data-filter
                                     data-filter-multiselect data-placeholder="{{ $text['all'] }}"
@@ -100,13 +93,32 @@
                                 @if ($type !== 'multi')
                                     <option value="">{{ $text['all'] }}</option>
                                 @endif
-                                @foreach (isset($options[$key]) ? array_keys($options[$key]) : array_unique(array_column($stores, $key)) as $option)
-                                    <option value="{{ $option }}">{{ $display($key, $option) }}</option>
+                                @if (in_array($key, ['team','project','site_builder','erp','region'], true))
+                                    <option value="__unmatched__">{{ $key === 'region' ? $text['assignment']['no_region'] : __('assistant.domain_stores.filters.unmatched_value') }}</option>
+                                @endif
+                                @foreach ($filterChoices[$key] ?? (isset($options[$key]) ? array_keys($options[$key]) : array_unique(array_filter(array_column($stores, $key), 'filled'))) as $option)
+                                    <option value="{{ $option }}">{{ $key === 'domain_renewal_status' ? $filterText[$option] : $display($key, $option) }}</option>
                                 @endforeach
                             </select>
                         @endif
                     </div>
                 @endforeach
+                @if ($group === 'more')
+                    <div class="store-v2-dates">
+                        @foreach ($dateFields as $key)
+                            <div class="store-v2-field">
+                                <label for="v2-{{ $key }}-from">{{ $allLabels[$key] }}</label>
+                                <div class="store-v2-range" data-range-key="{{ $key }}">
+                                    @foreach (['from'=>'range_start','to'=>'range_end'] as $side=>$caption)
+                                        @if (!$loop->first)<span>{{ $filterText['to'] }}</span>@endif
+                                        <input type="date" id="v2-{{ $key }}-{{ $side }}" name="{{ $key }}_{{ $side }}"
+                                               aria-label="{{ __('assistant.domain_stores.filters.'.$caption, ['field'=>$allLabels[$key]]) }}">
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
             </div>
         @endforeach
         <div class="flt-filter-actions">
@@ -118,6 +130,32 @@
         </div>
     </form>
 
+    <details class="v2-renewal" data-renewal='@json($text["renewal"])' hidden>
+        <summary>
+            <i class="fa fa-bell-o" aria-hidden="true"></i>
+            <strong data-renewal-count aria-live="polite"></strong>
+            <span class="renewal-expand">{{ $text['renewal']['expand'] }}</span>
+            <span class="renewal-collapse">{{ $text['renewal']['collapse'] }}</span>
+            <i class="fa fa-angle-down" aria-hidden="true"></i>
+        </summary>
+        <p>{{ $text['renewal']['scope'] }}</p>
+        <div class="renewal-scroll" tabindex="0" role="region" aria-label="{{ $text['renewal']['title'] }}">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">{{ $listLabels['shop_name'] }}</th>
+                        <th scope="col">{{ $listLabels['domain'] }}</th>
+                        <th scope="col">{{ $listLabels['domain_expires_at'] }}</th>
+                        <th scope="col">{{ $text['renewal']['remaining'] }}</th>
+                        <th scope="col">{{ $listLabels['owner'] }}</th>
+                        <th scope="col" data-renewal-action>{{ $text['action'] }}</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </details>
+
     <section class="flt-card flt-records" aria-label="{{ $text['list'] }}">
         <div class="flt-toolbar">
             <h3>{{ $text['list'] }}</h3>
@@ -128,9 +166,9 @@
                 @foreach ($toolbar as $group)
                     <div class="store-v2-tool-group">
                         @foreach ($group as $key)
-                            <button type="button" class="flt-btn store-v2-button" data-tone="{{ $key }}"
+                            <button type="button" class="flt-btn store-v2-button" data-tone="{{ $key === 'batch_delete' ? 'delete' : $key }}"
                                     @if (in_array($key, ['create','import','export'], true)) data-open-store-dialog="{{ $key }}" aria-haspopup="dialog"
-                                    @elseif (in_array($key, ['batch','check','assign','authorize'], true)) data-operation="{{ $key }}" aria-haspopup="dialog" @disabled($key !== 'check')
+                                    @elseif (in_array($key, ['batch','batch_delete','check','assign','authorize'], true)) data-operation="{{ $key }}" aria-haspopup="dialog" @disabled($key !== 'check')
                                     @elseif (in_array($key, ['departments','permissions','companies'], true)) data-settings-open="{{ $key }}" aria-haspopup="dialog"
                                     @elseif ($key === 'sync') aria-haspopup="dialog" @else disabled @endif>
                                 {{ $text['buttons'][$key] }}
@@ -148,7 +186,7 @@
                             <label><input type="checkbox" data-select-page aria-label="{{ $text['select_page'] }}"></label>
                         </th>
                         @foreach ($columns as $key => $type)
-                            <th scope="col">{{ $listLabels[$key] }}</th>
+                            <th scope="col" data-resize-label="{{ __('assistant.domain_stores_v2.records.resizeColumn', ['field' => $listLabels[$key]]) }}">{{ $listLabels[$key] }}</th>
                         @endforeach
                         <th scope="col">{{ $text['action'] }}</th>
                     </tr>
@@ -164,7 +202,7 @@
                                     @if ($type === 'display')
                                         {{ $text['operations']['empty'] }}
                                     @elseif (in_array($key, ['shop_status', 'domain_check_status'], true))
-                                        <span class="flt-status" data-status="{{ $tones[$store[$key]] }}">{{ $display($key, $store[$key]) }}</span>
+                                        <span class="flt-status" data-status="{{ $tones[$store[$key]] }}">{{ filled($store[$key]) ? $display($key, $store[$key]) : $text['operations']['empty'] }}</span>
                                     @elseif ($key === 'order_alert')
                                         @if ($store[$key] === 'pending')
                                             <span class="store-v2-alert"><i class="fa fa-bell-o" aria-hidden="true"></i> {{ $text['options']['order_alert']['pending'] }}</span>
@@ -229,10 +267,12 @@
 
 @push('scripts')
     <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261215-3"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-xlsx.js') }}?v=20261216-1"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-operations.js') }}?v=20261217-1"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-assignment.js') }}?v=20261217-1"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-settings.js') }}?v=20261217-1"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-records.js') }}?v=20261217-1"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2.js') }}?v=20261217-2"></script>
+    <script src="{{ asset('vendor/sheetjs-0.20.3/xlsx.full.min.js') }}"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-import.js') }}?v=20261217-10"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-xlsx.js') }}?v=20261217-9"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-operations.js') }}?v=20261217-10"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-assignment.js') }}?v=20261217-10"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-settings.js') }}?v=20261217-10"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-records.js') }}?v=20261217-10"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2.js') }}?v=20261217-10"></script>
 @endpush

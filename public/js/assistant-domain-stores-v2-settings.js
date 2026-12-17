@@ -1,3 +1,15 @@
+// Only explicit V2 overrides replace the legacy defaults. A missing grant is never truthy.
+window.storePreviewPermissions = function (legacy = {}, overrides = {}) {
+    const granted = value=>value === true || value === 1 || value === '1';
+    const read = (key,fallback)=>Object.hasOwn(overrides,key) ? granted(overrides[key]) : granted(fallback);
+    const edit = read('edit',legacy.edit);
+    return {
+        create:read('create',legacy.create), import:read('import',legacy.import), export:read('export',legacy.export),
+        edit, batch:read('batch',legacy.edit), check:read('check',legacy.edit), no_renewal:read('no_renewal',legacy.edit),
+        assign:edit || read('assign',legacy.assign_owner), quick:read('quick',false), delete:read('delete',legacy.delete),
+    };
+};
+
 // In-memory configuration for the V2 preview. Never submit this state to the legacy endpoints.
 window.initializeStoreSettings = function (context) {
     'use strict';
@@ -21,12 +33,16 @@ window.initializeStoreSettings = function (context) {
     const scopes = new Map(assistants.map(name => [name, new Set(operations.filter(op =>
         op.id === 'brush' || groups[op.id][0] === name).map(op => op.id))]));
     const actions = ['create','import','export','edit','batch','check','no_renewal','assign','quick','delete'];
-    const permissions = new Map(assistants.map((name, i) => [name, {
-        create:true, import:i < 2, export:i !== 1, edit:i < 2, batch:i === 0, check:true,
-        no_renewal:i === 0, assign:i !== 3, quick:i === 0, delete:false,
+    const legacy = new Map(assistants.map((name,i)=>[name,{
+        create:true, import:i < 2, export:i !== 1, edit:i < 2, assign_owner:i !== 3, delete:false,
     }]));
+    const permissions = new Map(assistants.map((name,i)=>[name,window.storePreviewPermissions(legacy.get(name),{
+        batch:i === 0, check:true, no_renewal:i === 0, quick:i === 0,
+    })]));
+    // Preserve the independent grant across saves while Edit temporarily forces assignment on.
+    const assignmentGrants = new Map(assistants.map(name=>[name,legacy.get(name).assign_owner]));
     let viewer = null, people = [], repaint, revision = 0;
-    const can = key => !viewer || !!permissions.get(viewer)[key];
+    const can = key => viewer === null || permissions.get(viewer)?.[key] === true;
     const visible = item => !viewer || item.access.includes(viewer);
     const selectable = id => !id || id === 'reserve' || (viewer ? scopes.get(viewer).has(id) :
         [...scopes.values()].some(scope => scope.has(id)));
@@ -154,9 +170,13 @@ window.initializeStoreSettings = function (context) {
         tools.querySelectorAll('[data-tone]').forEach(button => {
             const key = button.dataset.tone;
             const managed = key === 'authorize' || button.hasAttribute('data-settings-open') || key === 'sync';
-            button.hidden = !!viewer && managed;
-            if (managed) return;
-            if (['batch','assign'].includes(key)) button.disabled = !can(key) || !rows.some(r => r.checkbox.checked && visible(r));
+            button.disabled = !!viewer && managed;
+            button.hidden = (!!viewer && managed) || (key === 'delete' && !can(key));
+            if (managed) {
+                if (key === 'authorize') button.disabled = !!viewer || !rows.some(r=>r.checkbox.checked && visible(r));
+                return;
+            }
+            if (['batch','assign','delete'].includes(key)) button.disabled = !can(key) || !rows.some(r => r.checkbox.checked && visible(r));
             else button.disabled = !can(key);
             button.title = can(key) ? '' : t.disabled;
         });
@@ -307,8 +327,30 @@ window.initializeStoreSettings = function (context) {
     }
 
     function permissionPage() {
+        const independent = new Map(assignmentGrants);
         const draft = new Map([...permissions].map(([k,v]) => [k,{...v}]));
         let term = '';
+        function compareLegacy() {
+            page(t.legacyCompare,t.legacyNote);
+            const host = div('cfg-comparison');
+            function show(name) {
+                const old = window.storePreviewPermissions(legacy.get(name)), next = draft.get(name);
+                const mark = value=>pill(value ? t.on : t.off,value ? 'is-normal':'is-same');
+                const data = actions.map(key=>{
+                    const rule = key === 'assign' ? t.assignRule : key === 'quick' ? t.quickRule :
+                        ['batch','check','no_renewal'].includes(key) ? t.editRule : t.directRule;
+                    return [actionName(key),rule,mark(old[key]),mark(next[key])];
+                });
+                const table = grid([t.permission,t.ruleLabel,t.legacyValue,t.draftValue],data);
+                actions.forEach((key,i)=>{
+                    if (old[key] !== next[key]) table.querySelector('tbody').rows[i].lastElementChild.classList.add('cfg-changed');
+                });
+                host.replaceChildren(table);
+            }
+            body.append(tabs(assistants.map(name=>[name,name]),assistants[0],show),host,el('small',t.checkDownload));
+            show(assistants[0]);
+            footer.append(btn(t.return,render));
+        }
         const changes = () => assistants.flatMap(name => actions.filter(key => permissions.get(name)[key] !== draft.get(name)[key])
             .map(key => ({name,key,on:draft.get(name)[key]})));
         dirty = () => changes().length > 0;
@@ -321,7 +363,10 @@ window.initializeStoreSettings = function (context) {
                 e.name,actionName(e.key),e.on?t.off:t.on,pill(e.on?t.on:t.off,e.on?'is-normal':'is-conflict'),
             ])));
             footer.append(btn(t.return,render),primary(t.save,() => {
-                for (const name of new Set(edits.map(e => e.name))) permissions.set(name,{...draft.get(name)});
+                for (const name of new Set(edits.map(e => e.name))) {
+                    permissions.set(name,{...draft.get(name)});
+                    assignmentGrants.set(name,independent.get(name));
+                }
                 saved();
             }));
         }
@@ -333,7 +378,7 @@ window.initializeStoreSettings = function (context) {
             find.value = term;
             const note = el('small',t.saveFirst);
             body.append(find,host,note);
-            footer.append(count,cancel(),btn(t.reset,() => guard(permissionPage)),preview);
+            footer.append(count,cancel(),btn(t.reset,() => guard(permissionPage)),btn(t.legacyCompare,compareLegacy),preview);
             function draw() {
                 const x = host.firstChild?.scrollLeft || 0;
                 count.textContent = summary();
@@ -344,7 +389,8 @@ window.initializeStoreSettings = function (context) {
                         const linked = key === 'assign' && values.edit;
                         const item = toggle(name + ' · ' + actionName(key),values[key],on => {
                             values[key] = on;
-                            if (key === 'edit' && on) values.assign = true;
+                            if (key === 'assign') independent.set(name,on);
+                            if (key === 'edit') values.assign = on || independent.get(name);
                             draw();
                         },true);
                         item.querySelector('input').disabled = linked;
@@ -355,7 +401,7 @@ window.initializeStoreSettings = function (context) {
                     });
                     const simulateBtn = link(t.simulate,() => simulate(name));
                     simulateBtn.disabled = dirty();
-                    return [name,...cells,row(link(t.restore,() => {draft.set(name,{...permissions.get(name)});draw();}),simulateBtn)];
+                    return [name,...cells,row(link(t.restore,() => {draft.set(name,{...permissions.get(name)});independent.set(name,assignmentGrants.get(name));draw();}),simulateBtn)];
                 });
                 const table = grid([t.assistant,...actions.map(actionName),t.more],data);
                 const head = table.querySelector('thead');
@@ -583,5 +629,6 @@ window.initializeStoreSettings = function (context) {
         repaint=paintOwner;
     }
     return {can,visible,selectable,updateButtons,teamRegions,register,
+        viewerDepartment:()=>viewer,
         account:id=>resolve(people.find(account=>account.id===id)),freeName:t.freeAccount};
 };

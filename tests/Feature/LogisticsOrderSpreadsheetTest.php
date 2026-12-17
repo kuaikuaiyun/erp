@@ -32,6 +32,31 @@ class LogisticsOrderSpreadsheetTest extends TestCase
         return (new \ReflectionMethod(LogisticsOrderSpreadsheetService::class, 'exportValue'))->invoke(app(LogisticsOrderSpreadsheetService::class), $order, $field);
     }
 
+    public function test_refund_import_template_includes_apple_pay_fraud_notification(): void
+    {
+        $response = app(LogisticsOrderSpreadsheetService::class)->refundImportTemplateResponse();
+        ob_start();
+        try {
+            $response->sendContent();
+            $bytes = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'logistics-refund-template-');
+        try {
+            file_put_contents($path, $bytes);
+            $workbook = IOFactory::load($path);
+            $formula = $workbook->getActiveSheet()->getCell('D2')->getDataValidation()->getFormula1();
+            self::assertContains('欺诈通知', explode(',', trim($formula, '"')));
+            $instructions = $workbook->getSheetByName('填写说明')->getCell('B5')->getValue();
+            self::assertStringContainsString('「欺诈通知」是 ap_pay 专用的预警原因', $instructions);
+            $workbook->disconnectWorksheets();
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function test_collection_account_priority_and_exact_plural_attribute_key(): void
     {
         $order = new LogisticsOrder(['collection_account' => '已有账号', 'collection_account_email' => 'separate@example.com', 'shopify_payload' => json_encode(['customAttributes' => [['key' => 'yx_payments_alias', 'value' => '原始账号']]])]);

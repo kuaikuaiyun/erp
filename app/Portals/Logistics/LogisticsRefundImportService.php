@@ -270,6 +270,9 @@ class LogisticsRefundImportService
             if ($refundReason === null) {
                 throw new RefundImportRowException('refund_reason', $paymentMethod.'_reason_invalid');
             }
+            if ($paymentMethod === 'credit_card' && $refundReason === LogisticsCreditCardRefundReason::APPLE_PAY_FRAUD_NOTIFICATION) {
+                throw new RefundImportRowException('refund_reason', 'fraud_notification_requires_apple_pay');
+            }
         }
         if ($paymentMethod === 'credit_card' && $occurredAt === null) {
             throw new RefundImportRowException('occurred_at', 'credit_card_occurred_at_required');

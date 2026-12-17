@@ -22,10 +22,42 @@ window.StoreAssignmentPreview = (() => {
         const previous = active || current;
         const team = target.team || previous.team;
         const region = target.manual ? manualRegion || previous.region : (target.region ?? previous.region);
-        const entry = {...target, at, team, region};
+        const entry = {...target, at, team, region, event:eventType(target,!active)};
         const next = history.slice();
         next.splice(index < 0 ? next.length : index, 0, entry);
         return {...plan, history:next, result:next.at(-1), kind:index < 0 ? 'normal' : 'history'};
+    }
+
+    const eventType = (entry,first) => entry.state === 'unset' || entry.id === 'reserve'
+        ? 'clearEvent' : first ? 'initialEvent' : 'transferEvent';
+
+    // Move one boundary, preserving the original event and actor even across other entries.
+    function reschedule(history,entry,at,latest) {
+        if (!history.includes(entry)) return {error:'stale'};
+        if (!at || at > latest) return {error:'time_error'};
+        if (entry.at === at) return {error:'unchanged'};
+        if (history.some(other=>other.at === at)) return {error:'occupied'};
+        const moved = {...entry,at};
+        const next = history.map(old=>old === entry ? moved : old).sort((a,b)=>a.at.localeCompare(b.at));
+        const changes = [];
+        const ends = new Map(next.map((record,i)=>[record,next[i+1]?.at]));
+        for (const [index,old] of history.entries()) {
+            const updated = old === entry ? moved : old;
+            const beforeEnd = history[index+1]?.at, afterEnd = ends.get(updated);
+            if (old !== updated || beforeEnd !== afterEnd) changes.push({old,updated,beforeEnd,afterEnd});
+        }
+        // Compare both timelines over their combined boundaries, including an uncovered first interval.
+        const boundaries = [...history.map(record=>record.at),at].sort();
+        const impact = [];
+        let left = -1, right = -1;
+        for (const [i,start] of boundaries.entries()) {
+            if (history[left+1]?.at === start) left++;
+            if (next[right+1]?.at === start) right++;
+            const before = history[left], after = next[right];
+            if (before !== after && !(before === entry && after === moved))
+                impact.push({start,end:boundaries[i+1],before,after});
+        }
+        return {next,changes,impact};
     }
 
     function access(item, mode, departments) {
@@ -39,7 +71,7 @@ window.StoreAssignmentPreview = (() => {
     function initialize({root, rows, selectedRows, create, groups, accounts, settings, refresh, notify, positionPanel, reposition, syncPicker, formatCount}) {
         const ownership = root.querySelector('[data-assignment="assign"]');
         const timeline = root.querySelector('[data-owner-timeline]');
-        const {labels:t, fields, states, reserve, inactive, choose, empty} = JSON.parse(ownership.dataset.settings);
+        const {actor, labels:t, fields, states, reserve, inactive, choose, empty} = JSON.parse(ownership.dataset.settings);
         const msg = (key, values) => t[key].replace(/:(\w+)/g, (_, name) => values[name]);
         const now = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0,16);
         const time = value => value.replace('T',' ');
@@ -109,13 +141,17 @@ window.StoreAssignmentPreview = (() => {
             cell(item,'access').replaceChildren(badges(item.access));
         }
         function paintOwner(item) {
+            item.history.forEach((entry,i)=>{
+                entry.actor ??= actor;
+                entry.event ??= eventType(entry,i === 0);
+            });
             const current = item.history.at(-1);
             const store = item.store;
             Object.assign(store, {
                 dept:deptName(current.department), owner:ownerLabel(current), since:time(current.at),
                 team:current.team, region:current.region || t.no_region, owner_assignment:current.state,
             });
-            for (const key of ['dept','team','since','region']) cell(item,key).textContent = store[key];
+            for (const key of ['dept','team','since','region']) cell(item,key).textContent = store[key] || empty;
             cell(item,'owner_assignment').textContent = states[current.state];
             cell(item,'owner').replaceChildren(button(store.owner, () => openHistory(item)));
             if (store.order_alert === 'pending' && !['reserve','brush','unset'].includes(current.state)) {
@@ -132,8 +168,8 @@ window.StoreAssignmentPreview = (() => {
             }[store.owner_assignment];
             const previous = staff[(index + 1) % staff.length];
             item.history = [
-                {...previous, at:'2026-01-01T00:00'},
-                {...active, team:i === 14 ? groups[0][1] : active.team || store.team, region:regions[index],
+                {...previous, actor:store.last_operator, at:'2026-01-01T00:00'},
+                {...active, actor:store.last_operator, team:i === 14 ? groups[0][1] : active.team || store.team, region:store.team ? regions[index] : '',
                     at:'2026-11-' + String(1 + i % 28).padStart(2, '0') + 'T09:00'},
             ];
             item.access = [store.department];
@@ -142,6 +178,95 @@ window.StoreAssignmentPreview = (() => {
             paintAccess(item);
         });
 
+        const editor = root.querySelector('[data-owner-time]');
+        const getTime = selector=>editor.querySelector(selector);
+        const input = getTime('[type="datetime-local"]'), ackTime = getTime('[type="checkbox"]');
+        const saveTime = getTime('[data-save-time]');
+        const canMove = item=>settings.can('assign') && settings.visible(item) && rows.includes(item);
+        const period = (start,end)=>time(start)+' → '+(end ? time(end) : t.present);
+        const describe = entry=>entry ? ownerLabel(entry)+' · '+deptName(entry.department) : t.uncovered;
+        editor.querySelectorAll('[data-dismiss]').forEach(el=>el.onclick=()=>editor.close());
+        function changeTime(item,entry,redraw) {
+            if (!canMove(item)) return;
+            const original = item.history.slice();
+            const message = getTime('#owner-time-message');
+            const preview = getTime('[data-time-preview]');
+            getTime('h3').textContent = t.timeTitle+' · '+item.store.shop_name;
+            getTime('[data-time-owner]').textContent = ownerLabel(entry);
+            getTime('[data-original-time]').textContent = time(entry.at);
+            input.value = entry.at;
+            let reviewed;
+            function calculate() {
+                input.max = now();
+                if (!canMove(item) || original.length !== item.history.length ||
+                    original.some((record,i)=>record !== item.history[i])) return {error:'stale'};
+                if (!input.validity.valid || input.value.length !== 16) return {error:'time_error'};
+                return reschedule(original,entry,input.value,input.max);
+            }
+            function render() {
+                const plan = calculate();
+                reviewed = plan.error ? null : input.value;
+                saveTime.disabled = true;
+                ackTime.checked = false;
+                ackTime.disabled = preview.hidden = !!plan.error;
+                message.className = plan.error && plan.error !== 'unchanged' ? 'rec-error' : 'time-note';
+                message.textContent = plan.error ? t[plan.error] : t.clearTime;
+                if (plan.error) return;
+                const warning = getTime('[data-owner-change]');
+                const before = original.at(-1), after = plan.next.at(-1);
+                warning.hidden = sameOwner(before,after);
+                warning.textContent = msg('ownerChanged',{before:ownerLabel(before),after:ownerLabel(after)});
+                grid(getTime('[data-time-impact]'),[t.impact,t.before,t.after],
+                    plan.impact.map(({start,end,before,after})=>[period(start,end),describe(before),describe(after)]));
+                grid(getTime('[data-time-comparison]'),[t.owner,t.before,t.after],
+                    plan.changes.map(({old,updated,beforeEnd,afterEnd})=>[
+                        old === entry ? status('history',ownerLabel(old)) : ownerLabel(old),
+                        period(old.at,beforeEnd),period(updated.at,afterEnd)]));
+            }
+            input.oninput = render;
+            input.onchange = ()=>{ if (reviewed !== input.value) render(); };
+            ackTime.onchange = ()=>{ saveTime.disabled = !ackTime.checked || reviewed !== input.value; };
+            saveTime.onclick = ()=>{
+                if (!editor.open || !ackTime.checked || saveTime.disabled) return;
+                const plan = calculate();
+                if (plan.error || reviewed !== input.value) return render();
+                saveTime.disabled = true;
+                item.extra = [
+                    [t.since+' · '+describe(entry),time(entry.at),time(input.value)],
+                    ...plan.changes.map(({old,updated,beforeEnd,afterEnd})=>[
+                        t.interval+' · '+describe(old),period(old.at,beforeEnd),period(updated.at,afterEnd)]),
+                    ...plan.impact.map(({start,end,before,after})=>[
+                        t.impact+' · '+period(start,end),describe(before),describe(after)]),
+                ];
+                item.history = plan.next;
+                paintOwner(item);
+                refresh('reschedule');
+                editor.close();
+                redraw();
+                notify(msg('timeSaved',{name:item.store.shop_name}));
+            };
+            render();
+            editor.showModal();
+            editor.scrollTop = 0;
+            input.focus();
+        }
+
+        function historyTable(item,host,history,redraw,highlight,logLabels) {
+            const editable = redraw && canMove(item);
+            const headers = [t.event,t.owner,t.dept,t.since,t.end,t.operator];
+            if (logLabels) headers.push(logLabels.status);
+            if (editable) headers.push(t.action);
+            grid(host,headers,history.map((entry,i)=> {
+                const values = [t[entry.event || eventType(entry,i === 0)],
+                    highlight === entry.at ? status('history',ownerLabel(entry)) : ownerLabel(entry),
+                    deptName(entry.department),time(entry.at),history[i+1] ? time(history[i+1].at) : t.present,
+                    entry.actor || actor];
+                if (logLabels) values.push(history[i+1] ? logLabels.past : logLabels.current);
+                if (editable) values.push(button(t.changeTime,()=>changeTime(item,entry,redraw)));
+                return values;
+            }).reverse());
+        }
+
         function openHistory(item, plan) {
             timeline.querySelector('h3').textContent = t.timeline + ' · ' + item.store.shop_name;
             const host = timeline.querySelector('[data-history-body]');
@@ -149,15 +274,12 @@ window.StoreAssignmentPreview = (() => {
             function section(history, title) {
                 if (title) host.append(element('h4', title));
                 const table = element('div', undefined, 'v2-grid');
-                grid(table, [t.owner, t.dept, t.since, t.end], history.map((entry, i) => [
-                    plan?.at === entry.at ? status('history', ownerLabel(entry)) : ownerLabel(entry),
-                    deptName(entry.department), time(entry.at), history[i+1] ? time(history[i+1].at) : t.present,
-                ]));
+                historyTable(item,table,history,plan ? null : ()=>openHistory(item),plan?.at);
                 host.append(table);
             }
             section(item.history, plan ? t.before : '');
             if (plan) section(plan.history, t.after);
-            timeline.showModal();
+            if (!timeline.open) timeline.showModal();
             timeline.scrollTop = 0;
         }
         timeline.querySelectorAll('[data-dismiss]').forEach(node => node.onclick = () => timeline.close());
@@ -323,8 +445,14 @@ window.StoreAssignmentPreview = (() => {
                 dialog.querySelectorAll('details[open]').forEach(picker => { picker.open = false; });
                 dialog.scrollTop = 0;
             }
+            const allowed = ()=>ownerMode ? settings.can('assign') : !settings.viewerDepartment();
+            function currentSelection() {
+                const selected = selectedRows();
+                return targets.length === selected.length && targets.every((item,i)=>
+                    selected[i] === item && settings.visible(item) && rows.includes(item));
+            }
             function ready() {
-                return guard && guard.count > 0 && !guard.blocked && (!guard.ack || ack.checked);
+                return allowed() && currentSelection() && (!ownerMode || settings.selectable(dept.value)) && guard && guard.count > 0 && !guard.blocked && (!guard.ack || ack.checked);
             }
             function warn(value) {
                 notify(value, true);
@@ -333,6 +461,7 @@ window.StoreAssignmentPreview = (() => {
                 error.scrollIntoView({block:'center'});
             }
             opener.onclick = () => {
+                if (!allowed()) return;
                 targets = selectedRows();
                 if (!targets.length) return;
                 changeStep(false);
@@ -363,10 +492,11 @@ window.StoreAssignmentPreview = (() => {
             back.onclick = () => { guard = null; changeStep(false); };
             ack.onchange = () => { commit.disabled = !ready(); };
             preview.onclick = () => {
+                if (!allowed() || !currentSelection()) return;
                 if (!targets.length || targets.length > 100) return warn(t.limit);
                 if (ownerMode) {
                     const account = target();
-                    if (!account) return warn(t.choose_error);
+                    if (!account || !settings.selectable(dept.value) || account.department !== dept.value) return warn(t.choose_error);
                     when.max = now();
                     if (!when.disabled && (!when.value || !when.validity.valid || when.value > when.max)) return warn(t.time_error);
                     plans = targets.map(item => {
@@ -403,7 +533,7 @@ window.StoreAssignmentPreview = (() => {
                 refresh(ownerMode ? 'assign' : 'authorize');
             };
         });
-        return {paintOwner, paintAccess, reserveOwner, ownerLabel, deptName};
+        return {historyTable, paintOwner, paintAccess, reserveOwner, ownerLabel, deptName};
     }
-    return {initialize, assign, access};
+    return {initialize, assign, access, reschedule};
 })();

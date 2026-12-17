@@ -4,8 +4,10 @@ namespace App\Portals\Logistics;
 
 final class LogisticsCreditCardRefundReason
 {
+    public const APPLE_PAY_FRAUD_NOTIFICATION = '欺诈通知';
+
     /** @var list<string> */
-    public const ALERT = ['Ethoca', 'CDRN', 'RDR'];
+    public const ALERT = ['Ethoca', 'CDRN', 'RDR', self::APPLE_PAY_FRAUD_NOTIFICATION];
 
     /** @var list<string> */
     public const CUSTOMER_SERVICE = [

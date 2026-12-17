@@ -219,13 +219,14 @@ class CreditCardAnalysisTest extends TestCase
         $csv = implode("\n", [
             '支付方式,对应编号,退款流水号,原因,金额,发生时间',
             'ap_pay,MAIN-APPLE,REF-MAIN,取消订单,,',
-            'ap_pay,ADD-APPLE,REF-ADD,取消加购,999,2026-12-08 11:00:00',
+            'ap_pay,ADD-APPLE,REF-ADD,欺诈通知,999,2026-12-08 11:00:00',
             'ap_pay,BILL-UPSELL,REF-ADD,取消订单,,',
             'ap_pay,SHARED-APPLE,REF-MAIN,取消订单,,',
             'ap_pay,MAIN-APPLE,REF-ELSEWHERE,取消订单,,',
             'ap_pay,MAIN-APPLE,REF-DUPLICATE,取消订单,,',
             'ap_pay,MAIN-APPLE,,取消订单,,',
             'ap_pay,MAIN-APPLE,REF-MAIN,无效原因,,',
+            'credit_card,BILL-MAIN,REF-MAIN,欺诈通知,5.25,2026-12-08 11:00:00',
         ]);
         $summary = app(LogisticsRefundImportService::class)->import(
             UploadedFile::fake()->createWithContent('apple-pay.csv', $csv),
@@ -235,13 +236,16 @@ class CreditCardAnalysisTest extends TestCase
         self::assertSame(2, $summary['ap_pay_updated']);
         self::assertSame(0, $summary['credit_card_added']);
         self::assertSame(0, $summary['credit_card_updated']);
-        self::assertSame(6, $summary['invalid']);
-        self::assertSame(['对应编号', '对应编号', '退款流水号', '退款流水号', '退款流水号', '原因'], array_column($summary['errors'], 'field'));
-        self::assertSame([4, 5, 6, 7, 8, 9], array_column($summary['errors'], 'row'));
+        self::assertSame(7, $summary['invalid']);
+        self::assertSame(['对应编号', '对应编号', '退款流水号', '退款流水号', '退款流水号', '原因', '原因'], array_column($summary['errors'], 'field'));
+        self::assertSame([4, 5, 6, 7, 8, 9, 10], array_column($summary['errors'], 'row'));
+        self::assertSame('「欺诈通知」仅适用于苹果支付（ap_pay）。', $summary['errors'][6]['reason']);
         self::assertSame(5, LogisticsCreditCardRefund::query()->count());
         self::assertSame('取消订单', $main->fresh()->refund_reason);
         $updated = $upsell->fresh();
-        self::assertSame('取消加购', $updated->refund_reason);
+        self::assertSame('欺诈通知', $updated->refund_reason);
+        self::assertSame('alert', app(CreditCardAnalysisService::class)->category($updated->refund_reason));
+        self::assertSame([$upsell->id], $this->ids(['category' => 'alert']));
         self::assertSame($upsell->refund_amount_usd, $updated->refund_amount_usd);
         self::assertSame($upsell->getRawOriginal('occurred_at'), $updated->getRawOriginal('occurred_at'));
         self::assertSame('BILL-UPSELL', $updated->bill_number);

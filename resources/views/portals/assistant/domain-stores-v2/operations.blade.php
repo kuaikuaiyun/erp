@@ -3,7 +3,7 @@
     $old = __('assistant.domain_stores');
     $opLabels = $text['fields'] + $old['fields'];
     $groups = [
-        'shop_domain' => ['email','email_bound','domain_expires_at'],
+        'shop_domain' => ['shop_login_url','email','email_bound','domain_expires_at','domain_check_status'],
         'team_usage' => ['project','user_name'],
         'system_payment' => ['site_builder','erp','credit_card','wallet','paypal','other_payment','payment_card'],
         'status_expiry' => ['shop_status','plan_expires_at','remark'],
@@ -81,6 +81,7 @@
             </div>
             <div class="v2-grid"></div>
             <small>{{ $op['retry_hint'] }}</small>
+            <p class="v2-notice" data-download-restricted hidden>{{ $text['settings']['checkDownload'] }}</p>
         </div>
     </div>
     <footer>

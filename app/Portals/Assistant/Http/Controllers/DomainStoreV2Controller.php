@@ -37,6 +37,7 @@ class DomainStoreV2Controller extends Controller
         $prefixes = ['XM', 'SZ', 'ZZ', 'XA', 'YG', 'JZ'];
         $brands = ['northbay', 'fernleaf', 'seablue', 'oaklane', 'lilac', 'pinehill'];
         $stores = [];
+        $today = now('Asia/Shanghai')->toImmutable()->startOfDay();
         for ($i = 0; $i < 30; $i++) {
             $group = $i % count($prefixes);
             $prefix = $prefixes[$group];
@@ -52,18 +53,24 @@ class DomainStoreV2Controller extends Controller
             $pending = $status === 'in_use' && in_array($owner, ['reserve', 'brush', 'unset'], true)
                 && $i % 2 === 1;
             $stores[] = [
+                'created_at' => $today->subDays(2 * $i + 1)->toDateString(),
+                'updated_at' => $today->subDays($i + 1)->setTime(9, $i)->toDateTimeString(),
+                'domain_expires_at' => $today->addDays([0, 30, 31, -1][$i] ?? ($i * 3))->toDateString(),
+                'plan_expires_at' => $i % 5 === 4 ? '' : $today->addDays(2 * $i + 7)->toDateString(),
+                'shop_login_url' => 'https://'.$handle.'.example.com/admin',
+                'user_name' => $samples['groups'][($group + 1) % count($prefixes)][2],
                 'shop_name' => $prefix.'-'.$number,
                 'domain' => $handle.'.example.com',
                 'email' => 'shop'.$number.'@example.com',
                 'shop_status' => $status,
                 'domain_check_status' => ['normal', 'normal', 'review', 'normal', 'not_checked', 'abnormal', 'failed', 'normal'][$i % 8],
                 'department' => $department,
-                'team' => $team,
-                'project' => $samples['project'][$i % 5],
+                'team' => $i === 18 ? '' : $team,
+                'project' => $i === 18 ? '' : $samples['project'][$i % 5],
                 'owner_assignment' => $owner,
                 'order_alert' => $pending ? 'pending' : 'inactive',
-                'site_builder' => ['Shopify', 'Shopline', 'Shopyy', 'XShoppy'][$i % 4],
-                'erp' => $samples['erp'][$i % 3],
+                'site_builder' => $i === 18 ? '' : ['Shopify', 'Shopline', 'Shopyy', 'XShoppy'][$i % 4],
+                'erp' => $i === 18 ? '' : $samples['erp'][$i % 3],
                 'email_bound' => $i % 5 === 4 ? 'no' : 'yes',
                 'email_purchased' => $i % 4 === 3 ? 'no' : 'yes',
                 'last_operator' => $operator,

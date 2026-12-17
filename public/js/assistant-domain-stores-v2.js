@@ -25,6 +25,9 @@
     const more = form.querySelector('#store-v2-more');
     const toggle = form.querySelector('.store-v2-toggle');
     const fields = Array.from(form.querySelectorAll('[data-filter]'));
+    const ranges = [...form.querySelectorAll('[data-range-key]')].map(box => ({
+        key: box.dataset.rangeKey, from: box.firstElementChild, to: box.lastElementChild,
+    }));
     const pageSize = root.querySelector('[data-size]');
     const previous = root.querySelector('[data-prev]');
     const next = root.querySelector('[data-next]');
@@ -37,6 +40,22 @@
         checkbox: group.querySelector('[data-select-store]'),
         store: JSON.parse(group.dataset.store),
     }));
+    // Keep an unbound row even when every simulation record is deleted.
+    const rowTemplate = rows[0].group.cloneNode(true);
+    const listTable = rows[0].group.parentElement;
+    function insertStores(items) {
+        const fragment = document.createDocumentFragment();
+        for (const item of items) {
+            item.checkbox.addEventListener('change',updateSelection);
+            fragment.append(item.group);
+        }
+        rows.unshift(...items);
+        listTable.tHead.after(fragment);
+        page = 1;
+        refresh();
+        const matched = new Set(matches);
+        return items.filter(item=>matched.has(item)).length;
+    }
     let visible = [];
     let matches = rows;
     let page = 1;
@@ -58,7 +77,8 @@
     }
 
     function updateToggle() {
-        const count = fields.filter(field => more.contains(field) && hasValue(field)).length;
+        const count = fields.filter(field => more.contains(field) && hasValue(field)).length +
+            ranges.filter(({from,to}) => from.value || to.value).length;
         const label = more.hidden ? text.more : text.less;
         toggle.querySelector('span').textContent = count ? label + format('active', {count}) : label;
         toggle.setAttribute('aria-expanded', String(!more.hidden));
@@ -101,6 +121,11 @@
         visible.forEach((item, index) => {
             item.group.hidden = false;
             item.group.classList.toggle('is-striped', index % 2 === 1);
+            // Include clipped values after a column resize without replacing copy/history tooltips.
+            for (const cell of item.group.querySelectorAll('[data-column],.store-v2-note-content span:last-child')) {
+                if (cell.querySelector('.v2-cell-tools')) continue;
+                cell.title = cell.textContent.trim();
+            }
         });
         root.querySelector('.store-v2-total').textContent = format('total', {count: matches.length});
         root.querySelector('.store-v2-empty').hidden = matches.length > 0;
@@ -114,6 +139,40 @@
 
     let activeTests = [];
     let records;
+    const keywordFields = ['shop_name','domain','email','team','project','user_name','owner','erp',
+        'credit_card','wallet','paypal','other_payment','shop_login_url','payment_card','last_operator','remark'];
+    function filterTest(field) {
+        const key = field.name;
+        const value = field.value.trim().toLowerCase();
+        if (key === 'keyword') {
+            const terms = [...new Set(value.split(/[,，]/).map(term => term.trim()).filter(Boolean))];
+            return item => {
+                const values = keywordFields.map(name => item.store[name]).flat().concat(records.historicalValues(item));
+                return !terms.length || values.some(v => {
+                    const normalized = String(v ?? '').toLowerCase();
+                    return terms.some(term => normalized.includes(term));
+                });
+            };
+        }
+        if (key === 'domain_renewal_status') {
+            return item => value === 'exempt' ? !!item.exemption : item.due;
+        }
+        if (field.tagName !== 'SELECT') {
+            return item => (item.store[key] ?? '').toLowerCase().includes(value);
+        }
+        const selected = new Set([...field.selectedOptions].map(option => option.value));
+        return item => {
+            if (key === 'access') return item.access.some(name => selected.has(name));
+            const raw = key === 'region' ? item.history.at(-1).region : item.store[key];
+            const values = [raw].flat().filter(Boolean);
+            return values.length ? values.some(v => selected.has(v)) : selected.has('__unmatched__');
+        };
+    }
+    function applyFilters() {
+        records.renderRenewals();
+        matches = rows.filter(item => settings.visible(item) && activeTests.every(test => test(item)));
+        renderPage();
+    }
     function refresh(action) {
         if (action) records.audit(action);
         for (const field of fields.filter(field => ['team','erp','project','site_builder','credit_card','wallet','paypal','other_payment'].includes(field.name))) {
@@ -122,23 +181,29 @@
                 if (value && !known.has(value)) field.add(new Option(value, value));
             }
         }
-        matches = rows.filter(item => settings.visible(item) && activeTests.every(test => test(item.store)));
-        renderPage();
+        applyFilters();
     }
 
     function query() {
-        const tests = fields.filter(hasValue).map(field => {
-            if (field.tagName === 'SELECT') {
-                const selected = new Set(Array.from(field.selectedOptions, option => option.value));
-                return store => [store[field.name]].flat().some(value => selected.has(value));
+        const tests = fields.filter(hasValue).map(filterTest);
+        for (const range of ranges) {
+            const {key} = range, from = range.from.value, to = range.to.value;
+            if (!from && !to) continue;
+            if (from && to && from > to) {
+                more.hidden = false;
+                updateToggle();
+                range.to.focus();
+                notify(form.dataset.invalidRange, true);
+                return;
             }
-            const keyword = field.value.trim().toLowerCase();
-            return store => (store[field.name] ?? '').toLowerCase().includes(keyword);
-        });
+            tests.push(({store}) => {
+                const date = store[key]?.slice(0,10);
+                return date && (!from || date >= from) && (!to || date <= to);
+            });
+        }
         activeTests = tests;
-        matches = rows.filter(item => settings.visible(item) && activeTests.every(test => test(item.store)));
         page = 1;
-        renderPage();
+        applyFilters();
     }
 
     toggle.addEventListener('click', () => {
@@ -170,9 +235,8 @@
     const entry = create.querySelector('form').elements;
     const groups = JSON.parse(create.dataset.groups);
     const importDialog = root.querySelector('[data-store-dialog="import"]');
-    const file = importDialog.querySelector('[type="file"]');
     const exportDialog = root.querySelector('[data-store-dialog="export"]');
-    const selectedRows = () => visible.filter(item => item.checkbox.checked);
+    const selectedRows = () => visible.filter(item => item.checkbox.checked && settings.visible(item));
     const owner = entry.owner_user;
     const department = entry.owner_operation_department;
 
@@ -235,7 +299,7 @@
             removeDialog.querySelector('p').textContent = format('quick_confirm', {value});
             removeDialog.querySelector('[data-confirm-remove]').onclick = () => {
                 removeDialog.close();
-                remove();
+                if (settings.can('quick')) remove();
             };
             removeDialog.showModal();
         });
@@ -250,6 +314,7 @@
         addErp.hidden = false;
     }
     addErp.addEventListener('click', () => {
+        if (!settings.can('quick')) return;
         erpEditor.hidden = false;
         addErp.hidden = true;
         erpName.focus();
@@ -367,18 +432,6 @@
     // Hidden selects cannot receive native validation focus.
     const createForm = create.querySelector('form');
     createForm.noValidate = true;
-    function validateCreate() {
-        const invalid = createForm.querySelector(':invalid');
-        if (!invalid) return true;
-        if (!invalid.matches('[data-entry-picker]')) return invalid.reportValidity();
-        const summary = invalid.nextElementSibling.querySelector('summary');
-        document.getElementById('error-' + invalid.id).hidden = false;
-        summary.setAttribute('aria-invalid', 'true');
-        summary.scrollIntoView({block: 'center'});
-        summary.focus({preventScroll: true});
-        return false;
-    }
-
     function updateOwner() {
         const code = department.value;
         const manual = code === 'reserve' || code === 'brush';
@@ -421,40 +474,76 @@
     department.addEventListener('change', updateOwner);
     owner.addEventListener('change', updateTeam);
     entry.site_builder.addEventListener('change', updateApp);
-    file.addEventListener('change', () => {
-        const picked = file.files[0];
-        const valid = picked && /\.(csv|xlsx?)$/i.test(picked.name) && picked.size > 0 && picked.size <= 10 * 1024 * 1024;
-        file.setCustomValidity(picked && !valid ? importDialog.dataset.invalid : '');
-        importDialog.querySelector('[data-sample]').hidden = !valid;
-        if (picked && !valid) file.reportValidity();
-    });
+    function enableColumnResize() {
+        const table = root.querySelector('.flt-table-scroll table');
+        const headers = [...table.tHead.rows[0].cells];
+        let defaults, widths;
+        function freeze() {
+            if (widths) return;
+            defaults = headers.map(th=>th.getBoundingClientRect().width);
+            widths = defaults.slice();
+            headers.forEach((th,i)=>th.style.width = widths[i]+'px');
+            table.classList.add('v2-sized');
+        }
+        function resize(th,width) {
+            const min = Math.max(90,th.firstElementChild.offsetWidth + 30);
+            const next = Math.max(min,Math.min(960,width));
+            widths[th.cellIndex] = next;
+            th.style.width = next+'px';
+            table.style.width = widths.reduce((sum,w)=>sum+w,0)+'px';
+            th.lastElementChild.setAttribute('aria-valuenow',Math.round(next));
+        }
+        for (const th of headers.filter(cell=>cell.dataset.resizeLabel)) {
+            const name = document.createElement('span');
+            name.textContent = th.textContent;
+            const grip = document.createElement('span');
+            grip.className = 'v2-resize';
+            grip.title = th.dataset.resizeLabel;
+            grip.tabIndex = 0;
+            grip.setAttribute('role','separator');
+            grip.setAttribute('aria-orientation','vertical');
+            grip.setAttribute('aria-label',grip.title);
+            grip.setAttribute('aria-valuemax','960');
+            th.replaceChildren(name,grip);
+            grip.onfocus = ()=>grip.setAttribute('aria-valuenow',th.offsetWidth);
+            grip.onpointerdown = event=>{
+                if (event.button !== 0 || !event.isPrimary) return;
+                event.preventDefault();
+                grip.setPointerCapture(event.pointerId);
+                const start = event.clientX, width = th.getBoundingClientRect().width;
+                grip.onpointermove = move=>{
+                    if (move.pointerId !== event.pointerId) return;
+                    freeze();
+                    resize(th,width+move.clientX-start);
+                };
+                grip.onlostpointercapture = ()=>{ grip.onpointermove = null; };
+            };
+            grip.ondblclick = ()=>{ if (defaults) resize(th,defaults[th.cellIndex]); };
+            grip.onkeydown = event=>{
+                if (!['ArrowLeft','ArrowRight','Home'].includes(event.key)) return;
+                event.preventDefault();
+                freeze();
+                resize(th,event.key === 'Home' ? defaults[th.cellIndex]
+                    : widths[th.cellIndex]+(event.key === 'ArrowLeft' ? -12 : 12));
+            };
+        }
+    }
+    enableColumnResize();
 
-    // Exports use the current preview, including changes made during this session.
     function downloadSamples(dialog, items, name) {
         const labels = JSON.parse(dialog.dataset.fields);
         const keys = Object.keys(labels);
         const data = items.map(({group, store}) => {
             const values = Object.fromEntries(Array.from(group.querySelectorAll('[data-column]'),
                 cell => [cell.dataset.column, cell.textContent.trim()]));
-            return keys.map(key => ['remark','access'].includes(key) ? store[key] : values[key] ?? '');
+            return keys.map(key => {
+                if (['remark','access','domain_expires_at','shop_login_url','user_name','plan_expires_at','store_prefix','tongtu_prefix'].includes(key)) return store[key];
+                if (store[key] === '' || (Array.isArray(store[key]) && !store[key].length)) return '';
+                return values[key] ?? '';
+            });
         });
-        if (dialog === exportDialog) {
-            window.StorePreviewWorkbook.download(name, Object.values(labels), data);
-            return;
-        }
-        const csv = [Object.values(labels)].map(row =>
-            row.map(value => '"' + String(value).replaceAll('"', '""') + '"').join(',')
-        ).join('\r\n');
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], {type: 'text/csv;charset=utf-8'}));
-        link.download = name + '.csv';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        window.StorePreviewWorkbook.download(name, Object.values(labels), data);
     }
-
-    importDialog.querySelector('[data-template]').addEventListener('click', () => {
-        downloadSamples(importDialog, [], importDialog.dataset.templateName);
-    });
 
     function prepareExport() {
         const selected = selectedRows().length;
@@ -472,11 +561,13 @@
         const dialog = root.querySelector('[data-store-dialog="' + button.dataset.openStoreDialog + '"]');
         const editor = dialog.querySelector('form');
         button.addEventListener('click', () => {
+            if (!settings.can(button.dataset.openStoreDialog)) return;
             if (dialog === create) {
                 records.prepareCreate();
                 selects.forEach(syncPicker);
                 const now = new Date(Date.now() + 8 * 3600000);
                 entry.owner_effective_at.max = now.toISOString().slice(0, 16);
+                records.startEntry();
             } else if (dialog === exportDialog) {
                 prepareExport();
             }
@@ -484,34 +575,33 @@
             dialog.scrollTop = 0;
         });
         dialog.querySelectorAll('[data-dismiss-preview]').forEach(close => {
-            close.addEventListener('click', () => dialog.close());
+            close.addEventListener('click', () => dialog === create ? records.requestClose() : dialog.close());
         });
         dialog.addEventListener('close', () => {
             editor.querySelectorAll('details[open]').forEach(picker => { picker.open = false; });
             editor.reset();
             if (dialog === create) closeErpEditor();
-            if (dialog === importDialog) {
-                file.setCustomValidity('');
-                dialog.querySelector('[data-sample]').hidden = true;
-            }
         });
         editor.addEventListener('submit', event => {
             event.preventDefault();
-            if (dialog === create && !validateCreate()) return;
-            if (dialog === create && records.submitEdit()) return;
+            if (dialog === create) {
+                records.submitEntry();
+                return;
+            }
             if (dialog === exportDialog) {
-                const items = editor.elements.scope.value === 'selected' ? selectedRows() : matches;
+                if (!dialog.open || !settings.can('export')) return;
+                const items = editor.elements.scope.value === 'selected' ? selectedRows() : matches.filter(settings.visible);
                 if (items.length) downloadSamples(dialog, items, dialog.dataset.exportName);
                 dialog.close();
             } else {
-                notify(dialog.dataset.completed);
+                importer.commit();
             }
         });
     });
 
     const operations = window.initializeStoreOperations({
         notify, purchase: email => records.purchase(email),
-        root, create, rows, selectedRows, filtered: () => matches, refresh,
+        root, create, rows, settings, selectedRows, filtered: () => matches, refresh,
         total: count => format('total', {count}),
         resetEditor() {
             create.querySelector('form').reset();
@@ -524,8 +614,9 @@
         formatCount: count => root.querySelector('[data-assignment]').dataset.count.replace(':count', count),
     });
     records = window.initializeStoreRecords({
-        root, rows, create, settings, refresh, notify, operations, assignment, syncPicker, selects,
+        root, rows, create, settings, selectedRows, refresh, notify, operations, assignment, syncPicker, selects, rowTemplate, insertStores, groups,
     });
+    const importer = window.initializeStoreImport({dialog:importDialog,create,rows,settings,records,assignment,notify});
     more.hidden = true;
     updateToggle();
     refresh();

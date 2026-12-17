@@ -1,5 +1,5 @@
 'use strict';
-window.initializeStoreOperations = function ({root, create, rows, selectedRows, filtered, refresh, notify, purchase, total, resetEditor}) {
+window.initializeStoreOperations = function ({root, create, rows, settings, selectedRows, filtered, refresh, notify, purchase, total, resetEditor}) {
     const batch = root.querySelector('[data-batch]');
     const check = root.querySelector('[data-domain-check]');
     const {copy:t, labels, options, tones} = JSON.parse(batch.dataset.config);
@@ -38,12 +38,9 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
         (status || target).textContent = display(key, value) || t.empty;
     }
 
-    // Extra editable fields belong to this page's sample rows only.
-    rows.forEach(({store}, i) => {
-        store.erp = [store.erp];
-        store.user_name = '';
-        store.domain_expires_at = '2027-06-' + String(i % 28 + 1).padStart(2, '0');
-        store.plan_expires_at = '';
+    // ERP is a multi-select in the editor; empty legacy values must stay empty.
+    rows.forEach(({store}) => {
+        store.erp = store.erp ? [store.erp] : [];
     });
     for (const dialog of [batch, check]) {
         dialog.querySelectorAll('[data-close]').forEach(button => button.onclick = () => dialog.close());
@@ -67,9 +64,15 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
         host.className = 'v2-batch-entry';
         host.dataset.key = key;
         host.append(field);
+        if (key === 'domain_check_status') {
+            // Bulk changes must be explicit, regardless of the new-store default.
+            const select = field.querySelector('select');
+            select.selectedIndex = -1;
+            select.dispatchEvent(new Event('change'));
+        }
         const modes = key === 'erp' ? ['add','remove','replace','clear'] :
             key === 'remark' ? ['add','replace','clear'] :
-            ['shop_status','email_bound','project','site_builder'].includes(key) ? [] : ['clear'];
+            ['shop_status','domain_check_status','email_bound','project','site_builder'].includes(key) ? [] : ['clear'];
         if (modes.length) {
             const actions = el('div');
             actions.className = 'v2-modes';
@@ -114,6 +117,7 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
         batch.scrollTop = 0;
     }
     root.querySelector('[data-operation="batch"]').onclick = () => {
+        if (!settings.can('batch')) return;
         targets = selectedRows();
         if (!targets.length) return;
         resetEditor();
@@ -195,8 +199,13 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
     b('[data-back]').onclick = () => { warning.hidden = true; showPreview(false); };
     b('[data-apply]').onclick = () => {
         const count = new Set(changes.map(change => change.item)).size;
-        if (!count || count > 20) return;
-        changes.forEach(({item,key,next}) => writeValue(item, key, next));
+        if (!batch.open || compare.hidden || !settings.can('batch') || !count || targets.length > 20) return;
+        if (targets.some(item=>!rows.includes(item) || !settings.visible(item) || !item.checkbox.checked)) return;
+        b('[data-apply]').disabled = true;
+        changes.forEach(({item,key,next}) => {
+            writeValue(item, key, next);
+            if (key === 'domain_check_status' && next === 'not_checked') item.checkedAt = null;
+        });
         batch.close();
         notify(fmt('done', {count}));
         refresh('batch');
@@ -237,9 +246,12 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
         c('header button').hidden = running;
         step('start').hidden = !setup;
         step('stop').hidden = !running;
-        for (const name of ['finish','retry','download']) step(name).hidden = state !== 'results';
+        for (const name of ['finish','retry']) step(name).hidden = state !== 'results';
+        step('download').hidden = state !== 'results' || !settings.can('export');
+        c('[data-download-restricted]').hidden = state !== 'results' || settings.can('export');
     }
     root.querySelector('[data-operation="check"]').onclick = () => {
+        if (!settings.can('check')) return;
         const selected = selectedRows().length;
         scopes.forEach((input, i) => {
             const count = i ? filtered().length : selected;
@@ -280,7 +292,7 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
         c('progress').value = completed;
         c('[data-progress]').textContent = fmt('progress', {count:completed, total:totalCount});
         step('retry').disabled = !all.some(row => row.code === 'failed');
-        step('download').disabled = !all.length;
+        step('download').disabled = !all.length || !settings.can('export');
     }
     c('[data-result-filters]').addEventListener('change', drawResults);
 
@@ -316,7 +328,8 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
         }, 320);
     }
     function run(items) {
-        if (!items.length || timer !== null) return;
+        if (!check.open || !settings.can('check') || !items.length || timer !== null ||
+            items.some(item=>!settings.visible(item) || !rows.includes(item))) return;
         const grouped = new Map();
         for (const item of items) {
             const domain = domainOf(item);
@@ -338,7 +351,11 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
     step('start').onclick = () => run(estimate());
     step('stop').onclick = () => finish(true);
     step('retry').onclick = () => run([...results.values()].filter(row => row.code === 'failed').map(row => row.item));
-    step('download').onclick = () => window.StorePreviewWorkbook.download(t.file, headers, [...results.values()].map(cells));
+    step('download').onclick = () => {
+        if (!check.open || !settings.can('check') || !settings.can('export') || timer !== null) return;
+        const visible = [...results.values()].filter(({item})=>settings.visible(item) && rows.includes(item));
+        if (visible.length) window.StorePreviewWorkbook.download(t.file, headers, visible.map(cells));
+    };
     step('finish').onclick = () => check.close();
     return {writeValue, display};
 };
