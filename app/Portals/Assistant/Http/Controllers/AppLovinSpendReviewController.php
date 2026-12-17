@@ -105,7 +105,13 @@ class AppLovinSpendReviewController extends Controller
             ->whereIn('project_code', array_keys($operationProjects))
             ->where('status', FashionAdvertisingReport::STATUS_APPROVED)
             ->whereHas('adSpendEntries', $fashionEntryFilter)
-            ->with(['adSpendEntries' => $fashionEntryFilter, 'submitter.departments'])
+            ->with([
+                'adSpendEntries' => function ($query) use ($fashionEntryFilter): void {
+                    $fashionEntryFilter($query);
+                    $query->select(['id', 'fashion_advertising_report_id', 'agency', 'media', 'account_name', 'account_number', 'assistant_domain_store_id', 'store_domain', 'actual_spend_usd']);
+                },
+                'submitter.departments',
+            ])
             ->select(['id', 'project_code', 'report_date', 'submitter_id', 'submitter_name']);
         if ($isDashboard || ! $context['user']->isAdministrator()) {
             $visibleIds === []
@@ -284,28 +290,6 @@ class AppLovinSpendReviewController extends Controller
         $riskNotes = AppLovinAccountRiskNote::query()
             ->whereIn('account_number', $accountNumbers)
             ->get()->keyBy('account_number');
-        $eligibleOperatorIds = $accounts->pluck('operator_user_id')->map(fn ($id) => (int) $id)->filter()->unique()->values();
-        $stores = $eligibleOperatorIds->isEmpty()
-            ? collect()
-            : AssistantDomainStore::query()
-                ->whereNotNull('domain')->where('domain', '!=', '')
-                ->where(function ($query) use ($eligibleOperatorIds): void {
-                    $query->whereIn('owner_user_id', $eligibleOperatorIds)
-                        ->orWhereHas('ownerHistories', fn ($history) => $history->whereIn('owner_user_id', $eligibleOperatorIds));
-                })
-                ->orderBy('domain')->get(['id', 'owner_user_id', 'shop_name', 'domain']);
-        $historicalOwners = $stores->isEmpty()
-            ? collect()
-            : AssistantDomainStoreOwnerHistory::query()->whereIn('assistant_domain_store_id', $stores->pluck('id'))
-                ->whereIn('owner_user_id', $eligibleOperatorIds)
-                ->get(['assistant_domain_store_id', 'owner_user_id'])
-                ->groupBy('assistant_domain_store_id');
-        $stores->each(function (AssistantDomainStore $store) use ($historicalOwners): void {
-            $ownerIds = collect([(int) $store->owner_user_id])
-                ->merge($historicalOwners->get($store->getKey(), collect())->pluck('owner_user_id'))
-                ->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
-            $store->setAttribute('eligible_owner_ids', $ownerIds);
-        });
         $accounts = $accounts->map(function (array $account) use ($screenshots, $bindingsByKey, $bindingsByNumber, $riskNotes, $isDashboard): array {
             $screenshot = $account['account_keys']->map(fn ($key) => $screenshots->get($key))->filter()
                 ->sortByDesc(fn (AppLovinSpendScreenshot $item) => $item->updated_at?->getTimestamp() ?? 0)->first();
@@ -364,6 +348,27 @@ class AppLovinSpendReviewController extends Controller
         $page = max(1, (int) $request->query('page', 1));
         $perPage = (int) ($filters['per_page'] ?? 20);
         $accounts = new LengthAwarePaginator($accounts->forPage($page, $perPage)->values(), $accounts->count(), $perPage, $page, ['path' => $request->url(), 'query' => $request->query()]);
+        $eligibleOperatorIds = $accounts->getCollection()->pluck('operator_user_id')->map(fn ($id) => (int) $id)->filter()->unique()->values();
+        $stores = $eligibleOperatorIds->isEmpty()
+            ? collect()
+            : AssistantDomainStore::query()
+                ->whereNotNull('domain')->where('domain', '!=', '')
+                ->where(function ($query) use ($eligibleOperatorIds): void {
+                    $query->whereIn('owner_user_id', $eligibleOperatorIds)
+                        ->orWhereHas('ownerHistories', fn ($history) => $history->whereIn('owner_user_id', $eligibleOperatorIds));
+                })
+                ->orderBy('domain')->get(['id', 'owner_user_id', 'shop_name', 'domain']);
+        $historicalOwners = $stores->isEmpty()
+            ? collect()
+            : AssistantDomainStoreOwnerHistory::query()->whereIn('assistant_domain_store_id', $stores->pluck('id'))
+                ->whereIn('owner_user_id', $eligibleOperatorIds)
+                ->get(['assistant_domain_store_id', 'owner_user_id'])
+                ->groupBy('assistant_domain_store_id');
+        $storesByOperator = $stores->groupBy(function (AssistantDomainStore $store) use ($historicalOwners): array {
+            return collect([(int) $store->owner_user_id])
+                ->merge($historicalOwners->get($store->getKey(), collect())->pluck('owner_user_id'))
+                ->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+        });
         $departmentOptions = Department::business()->whereIn('id', $availableDepartmentIds)
             ->orderBy('sort')->orderBy('name')->get(['id', 'parent_id', 'name']);
 
@@ -377,6 +382,7 @@ class AppLovinSpendReviewController extends Controller
             'canViewBillingStatus' => ! $isDashboard,
             'canEditAttachmentStatus' => ! $isDashboard,
             'stores' => $stores,
+            'storesByOperator' => $storesByOperator,
         ]);
     }
 

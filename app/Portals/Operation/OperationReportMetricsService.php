@@ -337,8 +337,16 @@ class OperationReportMetricsService
     /** @param list<int> $operatorUserIds
      * @return array<int,array{rows:list<array<string,mixed>>,totals:array<string,float|int>,warnings:list<string>}>
      */
-    public function buildRangeForOperators(string $dateFrom, string $dateTo, array $operatorUserIds, string $timezone = self::REPORT_TIMEZONE, bool $requireBothSubscriptionTags = false, bool $attributeByStoreOwnerHistory = false, bool $useShopifySourceMetrics = false): array
-    {
+    public function buildRangeForOperators(
+        string $dateFrom,
+        string $dateTo,
+        array $operatorUserIds,
+        string $timezone = self::REPORT_TIMEZONE,
+        bool $requireBothSubscriptionTags = false,
+        bool $attributeByStoreOwnerHistory = false,
+        bool $useShopifySourceMetrics = false,
+        bool $lightweight = false,
+    ): array {
         $operatorUserIds = collect($operatorUserIds)->map(fn ($id) => (int) $id)->filter()->unique()->values()->all();
         if ($operatorUserIds === []) {
             return [];
@@ -364,14 +372,15 @@ class OperationReportMetricsService
         if ($requireBothSubscriptionTags) {
             $orderColumns[] = 'shopify_payload';
         }
+        $lightweight = $lightweight && ! $requireBothSubscriptionTags && ! $attributeByStoreOwnerHistory && ! $useShopifySourceMetrics;
+        $itemColumns = [
+            'id', 'logistics_order_id', 'tongtu_sku_mapping_id', 'shopify_sku',
+            'tongtu_sku', 'tongtu_product_code', 'quantity', 'sale_weight_gram', 'tongtu_goods_weight_gram',
+        ];
         $orderQuery = static fn () => LogisticsOrder::query()
             ->select($orderColumns)
             ->with([
-                'items' => fn ($query) => $query->select([
-                    'id', 'logistics_order_id', 'tongtu_sku_mapping_id', 'shopify_sku',
-                    'tongtu_sku', 'tongtu_product_code', 'quantity', 'sale_weight_gram',
-                    'tongtu_goods_weight_gram',
-                ]),
+                'items' => fn ($query) => $query->select($itemColumns),
                 'store' => fn ($query) => $query->select(['id', 'domain', 'owner_user_id']),
             ])
             ->whereBetween('order_created_at', [$start, $end]);
@@ -380,27 +389,28 @@ class OperationReportMetricsService
         } else {
             // Keep the indexed owner lookup separate from legacy rows. The old
             // top-level OR made MySQL scan a much larger part of long ranges.
-            $assignedOrders = $orderQuery()
-                ->whereIn('assigned_owner_user_id', $operatorUserIds)
-                ->get();
-            $legacyOrders = $orderQuery()
+            $assigned = $orderQuery()->whereIn('assigned_owner_user_id', $operatorUserIds);
+            $legacy = $orderQuery()
                 ->whereNull('assigned_owner_user_id')
                 ->where(function ($fallback) use ($operatorUserIds, $operatorSearchValues): void {
                     $fallback->whereHas('store', fn ($store) => $store->whereIn('owner_user_id', $operatorUserIds));
                     if ($operatorSearchValues !== []) {
                         $fallback->orWhereIn('operator_name', $operatorSearchValues);
                     }
-                })
-                ->get();
-            $orders = $assignedOrders->concat($legacyOrders)->unique('id')->values();
+                });
+            if ($lightweight) {
+                $orders = $this->weeklyOrders($assigned, $legacy, $itemColumns);
+            } else {
+                $orders = $assigned->get()->concat($legacy->get())->unique('id')->values();
+            }
         }
-        $orders = $orders->sortBy(fn (LogisticsOrder $order) => (string) $order->getRawOriginal('order_created_at'))->values();
+        $orders = $orders->sortBy(fn ($order) => $lightweight ? $order->order_created_at : $order->getRawOriginal('order_created_at'))->values();
         $operatorNames = $operatorUsers->mapWithKeys(
             fn (AdminUser $user) => [$user->getKey() => (string) ($user->name ?: $user->username ?: '未分配')]
         );
         $mappingIds = $orders->flatMap(fn ($order) => $order->items->pluck('tongtu_sku_mapping_id'))->filter()->unique();
         $skuValues = $orders->flatMap(fn ($order) => $order->items->flatMap(fn ($item) => [trim((string) $item->shopify_sku), trim((string) $item->tongtu_sku), trim((string) $item->tongtu_product_code)]))->filter()->unique()->values();
-        $mappingRows = LogisticsTongtuSkuMapping::query()
+        $mappingRows = $orders->isEmpty() ? collect() : LogisticsTongtuSkuMapping::query()
             ->select([
                 'id', 'shopify_sku', 'tongtu_sku', 'tongtu_product_code',
                 'product_guide_cost_cny', 'goods_weight_gram',
@@ -428,17 +438,20 @@ class OperationReportMetricsService
         $logisticsOwnerByShopifyOrder = [];
         foreach ($orders as $order) {
             $storeId = (int) ($order->assistant_domain_store_id ?? 0);
-            $operatorId = $this->rangeOwner($order, $ownerTimelines, $operatorIdentityMap, $operatorUserIds);
+            $operatorId = $lightweight
+                ? $this->resolveOperatorId($order, $operatorIdentityMap, $operatorUserIds)
+                : $this->rangeOwner($order, $ownerTimelines, $operatorIdentityMap, $operatorUserIds);
             if ($operatorId === null) {
                 continue;
             }
-            $normalizedShopifyOrderId = $this->normalizedShopifyOrderId($order->shopify_order_id);
+            $normalizedShopifyOrderId = $useShopifySourceMetrics ? $this->normalizedShopifyOrderId($order->shopify_order_id) : '';
             if ($normalizedShopifyOrderId !== '') {
                 $logisticsOwnerByShopifyOrder[$normalizedShopifyOrderId] = $operatorId;
             }
             $domain = trim((string) ($order->store?->domain ?: $order->source_shop_domain ?: $order->store_name ?: '未知店铺'));
             $media = trim((string) ($order->media_source ?: LogisticsOrder::MEDIA_SOURCE_OTHER));
-            $rowDate = Carbon::parse($order->getRawOriginal('order_created_at'), 'UTC')->timezone($timezone)->format('Y-m-d');
+            $orderedAt = $lightweight ? $order->order_created_at : $order->getRawOriginal('order_created_at');
+            $rowDate = Carbon::parse($orderedAt, 'UTC')->timezone($timezone)->format('Y-m-d');
             $key = $rowDate."\x1F".$domain."\x1F".$media;
             $groups[$operatorId][$key] ??= $this->emptyRow($rowDate, (string) $operatorNames->get($operatorId, '未分配'), $domain, $media);
             $row = &$groups[$operatorId][$key];
@@ -471,7 +484,8 @@ class OperationReportMetricsService
                         }
                     }
                     $guide = $mapping?->product_guide_cost_cny;
-                    $weight = $item->sale_weight_gram ?: $item->tongtu_goods_weight_gram ?: $mapping?->goods_weight_gram;
+                    // decimal:4 模型中的零值为 "0.0000"，原始查询返回数字 0 时也应保留。
+                    $weight = $item->sale_weight_gram ?? $item->tongtu_goods_weight_gram ?? $mapping?->goods_weight_gram;
                     if ($guide === null || (float) $guide <= 0) {
                         $missingGuide[$operatorId] = ($missingGuide[$operatorId] ?? 0) + 1;
                         $missingGuideSkus[$operatorId][] = $this->itemSku($item);
@@ -489,7 +503,7 @@ class OperationReportMetricsService
                 $orderShippingCost = ($orderWeight / 1000 * 80 + 20) / self::CNY_PER_USD;
                 $row['first_shipping_cost'] += $orderShippingCost;
             }
-            if ($isSubscriptionFirst || $isNormalFirst || $isRenewal) {
+            if ($useShopifySourceMetrics && ($isSubscriptionFirst || $isNormalFirst || $isRenewal)) {
                 $logisticsOrderMetrics[] = [
                     'assistant_domain_store_id' => $storeId,
                     'shopify_order_id' => $normalizedShopifyOrderId,
@@ -570,6 +584,32 @@ class OperationReportMetricsService
         }
 
         return $results;
+    }
+
+    /**
+     * 周报只读取订单快照和明细字段。先合并两组订单，再批量读取店铺与明细，
+     * 避免为每条记录构建模型，同时保留各模型的查询作用域。
+     *
+     * @return Collection<int, \stdClass>
+     */
+    private function weeklyOrders(Builder $assigned, Builder $legacy, array $itemColumns): Collection
+    {
+        $orders = $assigned->toBase()->get()->concat($legacy->toBase()->get())->keyBy('id');
+        if ($orders->isEmpty()) {
+            return collect();
+        }
+
+        $stores = AssistantDomainStore::query()
+            ->whereIntegerInRaw('id', $orders->pluck('assistant_domain_store_id')->filter()->unique()->all())
+            ->toBase()->get(['id', 'domain', 'owner_user_id'])->keyBy('id');
+        $items = LogisticsOrderItem::query()->whereIntegerInRaw('logistics_order_id', $orders->keys()->all())
+            ->toBase()->get($itemColumns)->groupBy('logistics_order_id');
+        foreach ($orders as $order) {
+            $order->store = $stores->get($order->assistant_domain_store_id);
+            $order->items = $items->get($order->id) ?? collect();
+        }
+
+        return $orders->values();
     }
 
     /**
@@ -771,7 +811,7 @@ class OperationReportMetricsService
         return $groups;
     }
 
-    private function orderTypes(LogisticsOrder $order, bool $requireBothSubscriptionTags): array
+    private function orderTypes(LogisticsOrder|\stdClass $order, bool $requireBothSubscriptionTags): array
     {
         $isSubscriptionFirst = $order->subscription_type === '订阅首次购买';
         $isNormalFirst = $order->subscription_type === '无订阅';
@@ -1136,7 +1176,7 @@ class OperationReportMetricsService
      * @param  array<string,int|null>  $identityMap
      * @param  list<int>  $allowedOperatorIds
      */
-    private function resolveOperatorId(LogisticsOrder $order, array $identityMap, array $allowedOperatorIds): ?int
+    private function resolveOperatorId(LogisticsOrder|\stdClass $order, array $identityMap, array $allowedOperatorIds): ?int
     {
         $assignedOwnerId = (int) ($order->assigned_owner_user_id ?? 0);
         if ($assignedOwnerId > 0) {
@@ -1173,7 +1213,7 @@ class OperationReportMetricsService
             }
         }
 
-        return '未填写SKU（商品明细ID：'.$item->getKey().'）';
+        return '未填写SKU（商品明细ID：'.$item->id.'）';
     }
 
     private function emptyRow(string $date, string $operator, string $domain, string $media): array

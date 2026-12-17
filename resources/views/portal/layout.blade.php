@@ -143,16 +143,21 @@
         var badge=$('#operation-abnormal-order-badge');if(!badge.length)return;
         $.get(@json(route('operation.abnormal-orders.pending-count'))).done(function(response){badge.text(response.count||0);});
     }
-    function updateAppLovinGiftBadge(){
+    function updateAppLovinGiftBadge(initialCount){
         var fashionBadges=$('.fashion-applovin-gift-badge'),operationBadges=$('.operation-applovin-gift-badge');
         var badges=fashionBadges.length?fashionBadges:operationBadges;if(!badges.length)return;
         var pendingUrl=fashionBadges.length
             ? @json(route('fashion.applovin-spends.pending-count'))
             : @json(route('operation.applovin-spends.pending-count'));
-        $.get(pendingUrl).done(function(response){
-            var count=parseInt(response.count,10)||0;
+        function renderCount(value){
+            var count=parseInt(value,10)||0;
             badges.text(count).show().toggleClass('bg-yellow',count>0).toggleClass('bg-gray',count===0);
-        });
+        }
+        if(typeof initialCount === 'number'){
+            renderCount(initialCount);
+            return;
+        }
+        $.get(pendingUrl).done(function(response){renderCount(response.count);});
     }
     var aeBadge = $('#ae-procurement-pending-badge');
     if (aeBadge.length) {
@@ -165,7 +170,7 @@
         updateAeBadge();
         setInterval(updateAeBadge, 60000);
     }
-    updateAbnormalOrderBadge();updateAppLovinGiftBadge();
+    updateAbnormalOrderBadge();updateAppLovinGiftBadge(@json($initialAppLovinGiftCount ?? null));
     setInterval(function(){updateAbnormalOrderBadge();updateAppLovinGiftBadge();},60000);
 })(jQuery);
 </script>

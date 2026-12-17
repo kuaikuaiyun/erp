@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\AppLovinSpendScreenshot;
+use App\Models\FashionAdSpendEntry;
 use App\Models\FashionAdvertisingReport;
 use App\Models\OperationReport;
 use Illuminate\Support\Collection;
@@ -12,6 +14,9 @@ class AppLovinSharedAccountSpendService
 
     public function attachTotals(Collection $accounts): Collection
     {
+        if ($accounts->isEmpty()) {
+            return $accounts;
+        }
         $totals = $this->totals();
 
         return $accounts->map(function (array $account) use ($totals): array {
@@ -25,6 +30,28 @@ class AppLovinSharedAccountSpendService
                 'total' => $sharedTotal,
             ];
         });
+    }
+
+    public function latestScreenshotsByNumber(Collection $accounts): Collection
+    {
+        $identities = $accounts->pluck('account_number')
+            ->map(fn ($number) => $this->accountIdentity((string) $number))->filter()->flip();
+        $latest = collect();
+        if ($identities->isEmpty()) {
+            return $latest;
+        }
+
+        $screenshots = AppLovinSpendScreenshot::query()
+            ->whereNotNull('account_number')->where('account_number', '!=', '')
+            ->latest('updated_at')->cursor();
+        foreach ($screenshots as $screenshot) {
+            $identity = $this->accountIdentity((string) $screenshot->account_number);
+            if ($identities->has($identity) && ! $latest->has($identity)) {
+                $latest->put($identity, $screenshot);
+            }
+        }
+
+        return $latest;
     }
 
     public function totalFor(string $accountNumber): float
@@ -43,10 +70,10 @@ class AppLovinSharedAccountSpendService
         $totals = collect();
         OperationReport::query()
             ->where('status', '!=', OperationReport::STATUS_REJECTED)
-            ->select(['id', 'advertising_rows'])
+            ->toBase()->select(['id', 'advertising_rows'])
             ->chunkById(500, function ($reports) use ($totals): void {
                 foreach ($reports as $report) {
-                    foreach ((array) ($report->advertising_rows ?: []) as $row) {
+                    foreach (json_decode($report->advertising_rows ?? '[]', true) ?: [] as $row) {
                         if (mb_strtolower(trim((string) ($row['media_source'] ?? ''))) !== 'applovin') {
                             continue;
                         }
@@ -55,18 +82,17 @@ class AppLovinSharedAccountSpendService
                 }
             });
 
-        FashionAdvertisingReport::query()
+        $reportIds = FashionAdvertisingReport::query()
             ->where('status', '!=', FashionAdvertisingReport::STATUS_REJECTED)
-            ->whereHas('adSpendEntries', fn ($query) => $query->whereRaw('LOWER(TRIM(media)) = ?', ['applovin']))
-            ->with(['adSpendEntries' => fn ($query) => $query->whereRaw('LOWER(TRIM(media)) = ?', ['applovin'])])
-            ->select(['id'])
-            ->chunkById(500, function ($reports) use ($totals): void {
-                foreach ($reports as $report) {
-                    foreach ($report->adSpendEntries as $entry) {
-                        $this->add($totals, (string) $entry->account_number, (float) $entry->actual_spend_usd);
-                    }
-                }
-            });
+            ->select('id');
+        $entries = FashionAdSpendEntry::query()
+            ->whereIn('fashion_advertising_report_id', $reportIds)
+            ->whereRaw('LOWER(TRIM(media)) = ?', ['applovin'])
+            ->orderBy('fashion_advertising_report_id')->orderBy('id')
+            ->select(['account_number', 'actual_spend_usd'])->toBase()->cursor();
+        foreach ($entries as $entry) {
+            $this->add($totals, (string) $entry->account_number, (float) $entry->actual_spend_usd);
+        }
 
         return $this->totals = $totals;
     }

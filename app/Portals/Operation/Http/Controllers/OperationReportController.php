@@ -318,17 +318,22 @@ class OperationReportController extends Controller
             $cursor = $periodEnd->copy()->addDay();
         }
 
-        $weeklyRows = $periods->flatMap(function (array $period) use ($operatorIds, $operatorOptions, $timezone) {
+        $operatorsById = $operatorOptions->keyBy('id');
+        $departmentsByOperator = $this->assistantStoreOwners->operationDepartmentsForUsers($operatorIds, $operationDepartmentIds);
+        $weeklyRows = $periods->flatMap(function (array $period) use ($operatorIds, $operatorsById, $departmentsByOperator, $timezone) {
             [$periodFrom, $periodTo] = $period;
-            $calculatedByOperator = $this->metrics->buildRangeForOperators($periodFrom, $periodTo, $operatorIds->all(), $timezone);
+            $calculatedByOperator = $this->metrics->buildRangeForOperators(
+                $periodFrom, $periodTo, $operatorIds->all(), $timezone, lightweight: true
+            );
             $reportsByOperator = OperationReport::query()
                 ->whereIn('operator_user_id', $operatorIds->all())
                 ->whereBetween('report_date', [$periodFrom, $periodTo])
                 ->where('status', OperationReport::STATUS_APPROVED)
-                ->get()->groupBy(fn (OperationReport $report) => (int) $report->operator_user_id);
+                ->get(['operator_user_id', 'actual_ad_spend', 'advertising_rows'])
+                ->groupBy(fn (OperationReport $report) => (int) $report->operator_user_id);
 
-            return $operatorIds->map(function (int $id) use ($operatorOptions, $calculatedByOperator, $reportsByOperator, $periodFrom, $periodTo): array {
-                $operator = $operatorOptions->firstWhere('id', $id) ?: AdminUser::query()->find($id);
+            return $operatorIds->map(function (int $id) use ($operatorsById, $departmentsByOperator, $calculatedByOperator, $reportsByOperator, $periodFrom, $periodTo): array {
+                $operator = $operatorsById->get($id);
                 $rows = $calculatedByOperator[$id]['rows'] ?? [];
                 $totals = $this->sumRows($rows);
                 $reports = $reportsByOperator->get($id, collect());
@@ -337,7 +342,7 @@ class OperationReportController extends Controller
                 $firstRevenue = (float) $totals['first_total_revenue'];
                 $firstOrders = (int) $totals['first_total_orders'];
                 $firstProfit = $firstRevenue - $adSpend - $firstCost;
-                $department = $operator ? $this->assistantStoreOwners->operationDepartmentForUser($operator) : null;
+                $department = $departmentsByOperator->get($id);
                 $advertisingRows = $reports->flatMap(fn (OperationReport $report) => $report->advertising_rows ?? [])->values()->all();
                 $mediaOrderCounts = collect($rows)->groupBy(fn (array $row) => mb_strtolower(trim((string) ($row['media_source'] ?? '其他'))))
                     ->map(fn ($mediaRows) => (int) $mediaRows->sum('first_total_orders'));
