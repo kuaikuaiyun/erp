@@ -75,6 +75,20 @@ final class OperationProjectCatalog
         return $project['route'].'.'.$page;
     }
 
+    /** @return array{store_fee:float, profit_rmb:float} */
+    public static function generalReportFees(array $formula, float $revenue, float $actualSpend, float $miscRmb): array
+    {
+        // 实际广告费已包含服务费。店铺手续费保留原始精度参与盈利计算。
+        $storeFee = $revenue * $formula['store_fee_rate'];
+        $profit = ($revenue * $formula['gross_margin_rate'] - $actualSpend - $storeFee)
+            * $formula['usd_to_rmb_rate'] - $miscRmb;
+
+        return [
+            'store_fee' => round($storeFee, 2),
+            'profit_rmb' => round($profit, 2),
+        ];
+    }
+
     public static function supportsMiscFeeRmb(string $code): bool
     {
         return array_key_exists($code, self::all());
