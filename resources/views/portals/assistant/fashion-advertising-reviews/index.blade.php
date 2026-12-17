@@ -32,6 +32,9 @@ $reviewProjectDisplayName = match ($reviewProject['code'] ?? '') {
     @if(session('success'))<div class="alert alert-success"><i class="fa fa-check-circle"></i> {{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger"><i class="fa fa-warning"></i> {{ $errors->first() }}</div>@endif
     @include('portals.assistant.partials.advertising-audit-header')
+    @if($invalidDepartmentFilter)
+        <div class="alert alert-warning" role="alert">所选运营部门不在当前项目的可见范围内，请重新选择部门或重置筛选。</div>
+    @endif
     <div class="box assistant-review-filter-card"><div class="box-body"><form method="get" class="review-filters review-filter"><input type="hidden" name="project_code" value="{{ $reviewProject['code'] }}">
         <div class="form-group"><label>审核状态</label><select name="status" class="form-control"><option value="">全部</option><option value="pending" @selected($filters['status']==='pending')>待审核</option><option value="approved" @selected($filters['status']==='approved')>审核通过</option><option value="rejected" @selected($filters['status']==='rejected')>审核不通过</option><option value="deleted" @selected($filters['status']==='deleted')>已删除</option></select></div>
         <div class="form-group"><label>开始日期</label><input type="date" class="form-control" name="from" value="{{ $filters['from'] }}"></div><div class="form-group"><label>结束日期</label><input type="date" class="form-control" name="to" value="{{ $filters['to'] }}"></div>

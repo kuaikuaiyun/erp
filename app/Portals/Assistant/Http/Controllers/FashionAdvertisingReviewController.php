@@ -96,10 +96,8 @@ class FashionAdvertisingReviewController extends Controller
         $status = in_array($request->input('status'), ['pending', 'approved', 'rejected', 'deleted'], true) ? (string) $request->input('status') : '';
         $from = $this->date($request->input('from'));
         $to = $this->date($request->input('to'));
-        $departmentIds = collect($request->input('department_ids', []))
-            ->push($request->input('department_id'))
-            ->map(fn ($id): int => max(0, (int) $id))
-            ->filter()->unique()->values();
+        $projectDepartmentIds = $this->projectDepartmentIds($project['code'], $visibleDepartmentIds);
+        $departmentIds = $this->selectedDepartmentIds($request, $projectDepartmentIds);
         $submitterId = max(0, (int) $request->input('submitter_id'));
         $media = trim((string) $request->input('media'));
         $accountNumber = trim((string) $request->input('account_number'));
@@ -114,7 +112,7 @@ class FashionAdvertisingReviewController extends Controller
             ->when(in_array($status, ['pending', 'approved', 'rejected'], true), fn ($query) => $query->whereNull('deleted_at')->where('status', $status))
             ->when($from, fn ($query) => $query->whereDate('report_date', '>=', $from))
             ->when($to, fn ($query) => $query->whereDate('report_date', '<=', $to))
-            ->when($departmentIds->isNotEmpty(), fn ($query) => $query->whereHas('submitter.departments', fn ($departmentQuery) => $departmentQuery->whereKey($departmentIds->all())))
+            ->when($departmentIds !== null, fn ($query) => $query->whereHas('submitter.departments', fn ($departments) => $departments->whereKey($departmentIds)))
             ->when($submitterId > 0, fn ($query) => $query->where('submitter_id', $submitterId))
             ->when($media !== '', fn ($query) => $query->whereHas('adSpendEntries', fn ($entryQuery) => $entryQuery->where('media', 'like', '%'.$media.'%')))
             ->when($accountNumber !== '', fn ($query) => $query->whereHas('adSpendEntries', fn ($entryQuery) => $entryQuery->where('account_number', 'like', '%'.$accountNumber.'%')))
@@ -132,15 +130,13 @@ class FashionAdvertisingReviewController extends Controller
         $visibleDepartmentIds = $this->visibleDepartmentIds($context['user']);
         $project = $this->reviewProject($request);
 
-        $departmentIds = collect($request->input('department_ids', []))
-            ->push($request->input('department_id'))
-            ->map(fn ($id): int => max(0, (int) $id))
-            ->filter()->unique()->values()->all();
+        $projectDepartmentIds = $this->projectDepartmentIds($project['code'], $visibleDepartmentIds);
+        $departmentIds = $this->selectedDepartmentIds($request, $projectDepartmentIds);
         $filters = [
             'status' => in_array($request->input('status'), ['pending', 'approved', 'rejected', 'deleted'], true) ? (string) $request->input('status') : '',
             'from' => $this->date($request->input('from')),
             'to' => $this->date($request->input('to')),
-            'department_ids' => $departmentIds,
+            'department_ids' => $departmentIds ?? [],
             'submitter_id' => max(0, (int) $request->input('submitter_id')),
             'media' => trim((string) $request->input('media')),
             'account_number' => trim((string) $request->input('account_number')),
@@ -160,8 +156,8 @@ class FashionAdvertisingReviewController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'username']);
         $departments = Department::business()
+            ->whereKey($projectDepartmentIds)
             ->whereHas('departmentMembers', fn ($query) => $query->whereIn('admin_users.id', $reportSubmitterIds))
-            ->when($visibleDepartmentIds !== null, fn ($query) => $query->whereIn('id', $visibleDepartmentIds))
             ->orderBy('sort')
             ->orderBy('name')
             ->get(['id', 'name']);
@@ -175,7 +171,7 @@ class FashionAdvertisingReviewController extends Controller
             ->when(in_array($filters['status'], ['pending', 'approved', 'rejected'], true), fn ($query) => $query->whereNull('deleted_at')->where('status', $filters['status']))
             ->when($filters['from'], fn ($query) => $query->whereDate('report_date', '>=', $filters['from']))
             ->when($filters['to'], fn ($query) => $query->whereDate('report_date', '<=', $filters['to']))
-            ->when($filters['department_ids'] !== [], fn ($query) => $query->whereHas('submitter.departments', fn ($departmentQuery) => $departmentQuery->whereKey($filters['department_ids'])))
+            ->when($departmentIds !== null, fn ($query) => $query->whereHas('submitter.departments', fn ($departments) => $departments->whereKey($departmentIds)))
             ->when($filters['submitter_id'] > 0, fn ($query) => $query->where('submitter_id', $filters['submitter_id']))
             ->when($filters['media'] !== '', fn ($query) => $query->whereHas('adSpendEntries', fn ($entryQuery) => $entryQuery
                 ->where('media', 'like', '%'.$filters['media'].'%')))
@@ -183,7 +179,6 @@ class FashionAdvertisingReviewController extends Controller
                 ->where('account_number', 'like', '%'.$filters['account_number'].'%')))
             ->orderByDesc('report_date')->orderByDesc('id')->paginate($filters['per_page'])->withQueryString();
 
-        $projectDepartmentIds = OperationProjectCatalog::departmentIds($project['code'])->all();
         $reports->setCollection($reports->getCollection()->map(function (FashionAdvertisingReport $report) use ($project, $projectDepartmentIds): FashionAdvertisingReport {
             $report->setAttribute('review_team_names', $report->submitter?->departments
                 ?->whereIn('id', $projectDepartmentIds)
@@ -201,6 +196,7 @@ class FashionAdvertisingReviewController extends Controller
             'reports' => $reports,
             'filters' => $filters,
             'departments' => $departments,
+            'invalidDepartmentFilter' => $departmentIds === [],
             'submitters' => $submitters,
             'reviewProject' => $project,
             'pendingCount' => FashionAdvertisingReport::query()
@@ -496,6 +492,29 @@ class FashionAdvertisingReviewController extends Controller
     private function visibleDepartmentIds(AdminUser $user): ?array
     {
         return $user->isAdministrator() ? null : $this->storeOwners->visibleOperationDepartmentIds($user);
+    }
+
+    /** @return list<int> */
+    private function projectDepartmentIds(string $code, ?array $visibleIds): array
+    {
+        $ids = OperationProjectCatalog::departmentIds($code);
+
+        return ($visibleIds === null ? $ids : $ids->intersect($visibleIds))->values()->all();
+    }
+
+    /** null 表示未筛选，空数组表示已选部门均无效，不能回退为全部。 */
+    private function selectedDepartmentIds(Request $request, array $allowedIds): ?array
+    {
+        $requested = collect($request->input('department_ids', []))
+            ->push($request->input('department_id'))
+            ->reject(fn ($id) => $id === null || $id === '');
+
+        if ($requested->isEmpty()) {
+            return null;
+        }
+
+        return $requested->filter(fn ($id) => is_scalar($id) && ctype_digit((string) $id))
+            ->map(fn ($id) => (int) $id)->intersect($allowedIds)->unique()->values()->all();
     }
 
     private function assertReportVisible(FashionAdvertisingReport $report, AdminUser $user): void
