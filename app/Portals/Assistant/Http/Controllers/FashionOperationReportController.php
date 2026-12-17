@@ -383,7 +383,9 @@ class FashionOperationReportController extends Controller
         $selectedDepartmentIds = $request->has('department_ids')
             ? collect($validated['department_ids'] ?? [])->map(fn ($id) => (int) $id)->intersect($fashionDepartmentIds)->unique()->values()->all()
             : [];
-        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
+        $generalFormula = ! $isPersonalMode && in_array($projectCode, ['danbao-general', 'baokuan-general'], true)
+            ? OperationProjectCatalog::performanceFormula($projectCode) : null;
+        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($generalFormula, $operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
             $operator = $operators->get($operatorId);
             if (! $operator) {
                 return null;
@@ -423,7 +425,8 @@ class FashionOperationReportController extends Controller
             $revenue = round((float) $storeRows->sum('revenue'), 2);
             $operatorReports = $reports->get($operatorId, collect());
             $includedReports = $operatorReports->whereIn('status', [FashionAdvertisingReport::STATUS_APPROVED, FashionAdvertisingReport::STATUS_REJECTED]);
-            $media = $includedReports->flatMap->adSpendEntries->groupBy(fn ($entry) => trim((string) $entry->media) ?: '未设置媒体')
+            $spendEntries = $includedReports->flatMap->adSpendEntries;
+            $media = $spendEntries->groupBy(fn ($entry) => trim((string) $entry->media) ?: '未设置媒体')
                 ->map(function ($entries, string $name) use ($revenue): array {
                     $spend = round((float) $entries->sum('actual_spend_usd'), 2);
 
@@ -485,6 +488,7 @@ class FashionOperationReportController extends Controller
                 'team_position' => $position, 'team_rank' => match ($position) { Department::POSITION_MANAGER => 0, Department::POSITION_DEPUTY => 1, default => 2 },
                 'hired_at' => $operator->hired_at?->format('Y-m-d'), 'hire_days' => $hireDays, 'stores' => $storeRows,
                 'order_count' => $orderCount, 'revenue' => $revenue, 'aov' => $orderCount > 0 ? $revenue / $orderCount : null,
+                'service_fee' => $generalFormula ? round((float) $spendEntries->sum('fee_usd'), 2) : 0.0,
                 'media' => $media, 'ad_spend' => $totalSpend, 'misc_fee_rmb' => $miscFeeRmb, 'misc_fee_usd' => $miscFeeUsd,
                 'misc_fees' => $operatorMiscFees->values(), 'total_cost_usd' => $totalCostUsd,
                 'roi' => ! $timezoneMissing && $totalCostUsd > 0 ? $revenue / $totalCostUsd : null,
@@ -526,7 +530,7 @@ class FashionOperationReportController extends Controller
                     'domain' => $history->pluck('store_reference')->filter()->unique()->implode('；'),
                     'site_builder' => '历史导入', 'orders' => $orders, 'revenue' => $revenue]]),
                 'order_count' => $orders, 'revenue' => $revenue, 'aov' => $orders > 0 ? $revenue / $orders : null,
-                'media' => collect(), 'ad_spend' => 0.0, 'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0, 'misc_fees' => collect(), 'total_cost_usd' => 0.0, 'roi' => null, 'roi_class' => '',
+                'media' => collect(), 'ad_spend' => 0.0, 'service_fee' => 0.0, 'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0, 'misc_fees' => collect(), 'total_cost_usd' => 0.0, 'roi' => null, 'roi_class' => '',
                 'personal_days' => $personalDays, 'submission_status' => 'not_submitted', 'submission_label' => '历史导入',
             ];
         })->when($visibleDepartmentIds !== null, fn ($rows) => $rows->filter(fn (array $row): bool => (int) $row['department_id'] > 0
@@ -569,6 +573,12 @@ class FashionOperationReportController extends Controller
 
                 return $sortOrder === 'desc' ? -$comparison : $comparison;
             })->values();
+
+        if ($generalFormula) {
+            $rows = $rows->map(fn (array $row) => $row + OperationProjectCatalog::generalReportFees(
+                $generalFormula, $row['revenue'], $row['ad_spend'], $row['misc_fee_rmb']
+            ));
+        }
 
         $personalRows = $isPersonalMode
             ? $rows->flatMap(function (array $row) {
@@ -639,6 +649,7 @@ class FashionOperationReportController extends Controller
                 : 'assistant.fashion-operation-reports.index',
             'reportProject' => $project,
             'reportProjectLabel' => OperationProjectCatalog::shortName($projectCode),
+            'generalFormula' => $generalFormula,
             'departmentOptions' => $departmentOptions,
             'operatorOptions' => $operatorOptions,
             'filters' => [...$validated, 'date_range' => $dateRange, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'timezone' => $timezone,
@@ -646,6 +657,7 @@ class FashionOperationReportController extends Controller
                 'department_ids' => $selectedDepartmentIds, 'sort_by' => $sortBy, 'sort_order' => $sortOrder, 'display_mode' => $selectedDataMode],
             'isTimezoneRoiMode' => $isTimezoneRoiMode,
             'summary' => ['people' => $rows->count(), 'stores' => $rows->sum(fn ($row) => count($row['stores'])),
+                'service_fee' => $rows->sum('service_fee'), 'store_fee' => $rows->sum('store_fee'), 'profit_rmb' => $rows->sum('profit_rmb'),
                 'orders' => $rows->sum('order_count'), 'revenue' => $summaryRevenue, 'ad_spend' => $summarySpend,
                 'misc_fee_rmb' => $summaryMiscRmb, 'misc_fee_usd' => $summaryMiscUsd, 'total_cost_usd' => $summaryCost,
                 'aov' => $rows->sum('order_count') > 0 ? $summaryRevenue / $rows->sum('order_count') : null,

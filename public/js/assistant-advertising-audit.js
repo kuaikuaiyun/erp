@@ -4,6 +4,9 @@
 
     const all = form.querySelector('#select-all-pending');
     const boxes = [...form.querySelectorAll('.report-checkbox')];
+    const exportLink = document.getElementById('audit-export');
+    const exportUrl = exportLink.href;
+    const exportLabel = exportLink.querySelector('span');
     const count = form.querySelector('#bulk-review-count');
     const approve = form.querySelector('#bulk-approve');
     const reject = form.querySelector('#bulk-reject');
@@ -17,7 +20,12 @@
     }
 
     function update() {
-        const selected = boxes.filter(box => box.checked).length;
+        const checked = boxes.filter(box => box.checked);
+        const selected = checked.length;
+        const url = new URL(exportUrl);
+        checked.forEach(box => url.searchParams.append('report_ids[]', box.value));
+        exportLink.href = url.href;
+        exportLabel.textContent = selected ? `导出已选（${selected} 份）` : '导出当前数据';
         count.textContent = count.dataset.format.replace(':count', selected);
         all.disabled = boxes.length === 0;
         all.checked = selected > 0 && selected === boxes.length;

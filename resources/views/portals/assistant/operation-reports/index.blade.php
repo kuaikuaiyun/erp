@@ -47,6 +47,7 @@
     <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
 @endif
 <link rel="stylesheet" href="{{ asset('css/assistant-operation-report-template.css') }}?v=20261204-3">
+<link rel="stylesheet" href="{{ asset('css/shopify-subscription-report.css') }}?v=20261217-1">
 @endpush
 
 @section('content')
@@ -159,7 +160,7 @@
             </span>
         </div>
     @endif
-    <div class="box assistant-report-box">
+    <div class="box assistant-report-box subscription-results">
         <div class="box-header with-border {{ $useReportShortcuts ? 'subscription-list-toolbar' : '' }}">
             @unless ($useReportShortcuts)<h3 class="box-title">营业额数据</h3>@endunless
             @if(!empty($exportSummaryUrl))
@@ -232,7 +233,7 @@
                                 <span class="team-position {{ $teamPosition === 'manager' ? 'manager' : '' }}">{{ __('assistant.subscription_report.list.positions.'.(in_array($teamPosition, ['manager', 'deputy'], true) ? $teamPosition : 'member')) }}</span>
                             @endif
                         </div>
-                        <div class="subscription-list-line"><span class="subscription-list-label">{{ __('assistant.subscription_report.list.status') }}</span> <span>{{ __('assistant.subscription_report.'.($isResigned ? 'resigned' : 'list.active')) }}</span>
+                        <div class="subscription-list-line"><span class="subscription-list-label">{{ __('assistant.subscription_report.list.status') }}</span> <span class="staff-state {{ $isResigned ? 'is-resigned' : '' }}">{{ __('assistant.subscription_report.'.($isResigned ? 'resigned' : 'list.active')) }}</span>
                             @if ($row['calculation_days'] !== null)
                                 <span class="subscription-list-days">{{ __('assistant.subscription_report.list.days', ['days' => $row['calculation_days']]) }}</span>
                             @endif
@@ -564,13 +565,54 @@
             $imageRoi .= '　计入首单营业额 $'.number_format($totals['first_roi_revenue'], 2)
                 .' ÷ 广告费 $'.number_format($totals['actual_ad_spend'], 2).' = '.number_format($totals['first_roi'], 2);
         }
+        $imageStats = [
+            ['首单总量', number_format($totals['first_total_orders']).' 单'],
+            ['首单营业额', '$'.number_format($totals['first_total_revenue'], 2)],
+            ['广告费', '$'.number_format($totals['actual_ad_spend'], 2)],
+            ['首单总成本', '$'.number_format($totals['first_total_cost'], 2)],
+            ['首单 ROI', $totals['first_roi'] === null ? '—' : number_format($totals['first_roi'], 2)],
+            ['续费单量', number_format($totals['renewal_orders']).' 单'],
+            ['续费营业额', '$'.number_format($totals['renewal_revenue'], 2)],
+        ];
     @endphp
+    var imageStats=@json($imageStats);
     var filterSummary=@json($imageFilters), roiSummary=@json($imageRoi);
     function removeZeroValueRows(table){
         table.querySelectorAll('tbody tr[data-image-empty]').forEach(function(row){row.remove();});
     }
-    function roundedRect(ctx,x,y,w,h){ctx.fillRect(x,y,w,h);}
-    function lines(ctx,text,maxWidth){var result=[],paragraphs=String(text||'').trim().split(/\n/).map(function(paragraph){return paragraph.replace(/\s+/g,' ').trim();});paragraphs.forEach(function(paragraph){if(!paragraph){result.push('');return;}var line='';Array.from(paragraph).forEach(function(char){var next=line+char;if(line&&ctx.measureText(next).width>maxWidth){result.push(line);line=char;}else line=next;});if(line)result.push(line);});return result.length?result:[''];}
+    function drawReportHeader(ctx, width, padding, isList) {
+        var font=' "Microsoft YaHei","PingFang SC",Arial,sans-serif';
+        ctx.fillStyle='#143955';
+        ctx.fillRect(0,0,width,112);
+        ctx.fillStyle='#49d1bd';
+        ctx.fillRect(padding,23,6,33);
+        ctx.textBaseline='middle';
+        ctx.fillStyle='#fff';
+        ctx.font='700 32px'+font;
+        ctx.fillText('Shopify 订阅报表',padding+21,40);
+        ctx.font='600 19px'+font;
+        ctx.fillStyle='#a0e8dd';
+        ctx.fillText(isList?'运营汇总':'店铺明细',padding+310,42);
+        ctx.fillStyle='#d8e8f2';
+        ctx.font='500 18px'+font;
+        ctx.fillText(filterSummary,padding,82,width-2*padding);
+        var gap=14, box=(width-2*padding-gap*(imageStats.length-1))/imageStats.length;
+        imageStats.forEach(function(stat,i){
+            var x=padding+i*(box+gap);
+            ctx.fillStyle='#fff';
+            cardPath(ctx,x,130,box,86,10);
+            ctx.fill();
+            ctx.fillStyle='#536e82';
+            ctx.font='500 16px'+font;
+            ctx.fillText(stat[0],x+19,154);
+            ctx.fillStyle=['#164469','#164469','#b15a16','#164469','#116d78','#126c65','#126c65'][i];
+            ctx.font='700 26px'+font;
+            ctx.fillText(stat[1],x+19,189,box-38);
+        });
+        ctx.fillStyle='#46647a';
+        ctx.font='500 16px'+font;
+        ctx.fillText(roiSummary,padding,244,width-2*padding);
+    }
     function cellText(cell){var collapsed=cell.querySelector('.collapsed-summary'),expanded=cell.querySelector('.expanded-detail');if(collapsed&&expanded)return (getComputedStyle(collapsed).display==='none'?expanded:collapsed).textContent.replace(/\s+/g,' ').trim();var mediaItems=cell.querySelectorAll('.daily-media-item');if(mediaItems.length)return Array.prototype.map.call(mediaItems,function(item){var name=item.querySelector('.daily-media-name'),metrics=item.querySelectorAll('.daily-media-metric');return [name?name.textContent.trim():'',metrics[0]?metrics[0].textContent.replace(/\s+/g,' ').trim():'',metrics[1]?metrics[1].textContent.replace(/\s+/g,' ').trim():'',metrics[2]?metrics[2].textContent.replace(/\s+/g,' ').trim():''].filter(Boolean).join(' ｜ ');}).join('\n');return cell.textContent.replace(/\s+/g,' ').trim();}
     function cardPath(ctx,x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();}
     function roiCanvasColors(value){var roi=Number(String(value||'').replace(/[^0-9.-]/g,''));if(!Number.isFinite(roi))return null;if(roi>1.6)return {backgroundColor:'#d8eee2',color:'#14532d'};if(roi>=1.3)return {backgroundColor:'#fff0b8',color:'#8a6500'};if(roi>=1.1)return {backgroundColor:'#ffe0ad',color:'#b45309'};return {backgroundColor:'#f8c9c9',color:'#8b1a1a'};}
@@ -579,7 +621,7 @@
             var ir=item.getBoundingClientRect(),ix=ir.left-tableRect.left,iy=ir.top-tableRect.top+offsetY,iw=ir.width,ih=ir.height;
             cardPath(ctx,ix+.5,iy+.5,iw-1,ih-1,6);ctx.fillStyle='rgba(255,255,255,.72)';ctx.fill();ctx.strokeStyle='rgba(57,120,160,.28)';ctx.lineWidth=1;ctx.stroke();
             var fields=[item.querySelector('.daily-media-name')].concat(Array.prototype.slice.call(item.querySelectorAll('.daily-media-metric')));
-            fields.forEach(function(field,index){if(!field)return;var fr=field.getBoundingClientRect(),fx=fr.left-tableRect.left,fy=fr.top-tableRect.top+offsetY,fw=fr.width,fh=fr.height,text=field.textContent.replace(/\s+/g,' ').trim(),tier=field.querySelector('.roi-tier');if(tier){var ts=getComputedStyle(tier);ctx.fillStyle=ts.backgroundColor;ctx.fillRect(fx-3,fy+2,fw+6,fh-4);ctx.fillStyle=ts.color;}ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=(index===0?'700 ':'600 ')+'15px "Microsoft YaHei","PingFang SC",Arial,sans-serif';if(!tier)ctx.fillStyle=index===0?'#174f73':(field.classList.contains('daily-media-spend')?'#b85f18':'#405d71');var shown=text;while(shown.length>1&&ctx.measureText(shown).width>fw-3)shown=shown.slice(0,-1);if(shown!==text)shown=shown.slice(0,-1)+'…';ctx.fillText(shown,fx,fy+fh/2);});
+            fields.forEach(function(field,index){if(!field)return;var fr=field.getBoundingClientRect(),fx=fr.left-tableRect.left,fy=fr.top-tableRect.top+offsetY,fw=fr.width,fh=fr.height,text=field.textContent.replace(/\s+/g,' ').trim(),tier=field.querySelector('.roi-tier');if(tier){var ts=getComputedStyle(tier);ctx.fillStyle=ts.backgroundColor;cardPath(ctx,fx-3,fy+2,fw+6,fh-4,6);ctx.fill();ctx.fillStyle=ts.color;}ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=(index===0?'700 ':'600 ')+'15px "Microsoft YaHei","PingFang SC",Arial,sans-serif';if(!tier)ctx.fillStyle=index===0?'#174f73':(field.classList.contains('daily-media-spend')?'#b85f18':'#405d71');ctx.fillText(text,fx,fy+fh/2,Math.max(10,fw-3));});
         });
     }
     function fitCanvasText(ctx,text,maxWidth){var value=String(text||'').replace(/\s+/g,' ').trim();if(!value||ctx.measureText(value).width<=maxWidth)return value;while(value.length>1&&ctx.measureText(value+'…').width>maxWidth)value=value.slice(0,-1);return value+'…';}
@@ -604,34 +646,93 @@
         Array.prototype.forEach.call(table.querySelectorAll('th,td'),function(cell){
             if(cell.offsetParent===null)return;
             var r=cell.getBoundingClientRect(),x=r.left-rect.left,y=r.top-rect.top+offsetY,w=r.width,h=r.height,style=getComputedStyle(cell),isHeader=cell.tagName==='TH',isFooter=cell.closest('tfoot');
-            ctx.fillStyle=isHeader?'#d7e8f4':(isFooter?'#dce9f2':style.backgroundColor==='rgba(0, 0, 0, 0)'?'#ffffff':style.backgroundColor);ctx.fillRect(x,y,w,h);ctx.strokeStyle='#b9ccd9';ctx.lineWidth=1.25;ctx.strokeRect(x+.5,y+.5,w-1,h-1);
+            var column=cell.dataset.reportColumn, summary=cell.hasAttribute('data-detail-rowspan');
+            var band=cell.parentElement.classList.contains('report-band-1');
+            ctx.fillStyle=isHeader?'#244d6c':isFooter?'#d9ebf5':band?'#f0f6fb':'#ffffff';
+            ctx.fillRect(x,y,w,h);
+            ctx.strokeStyle=isHeader?'#416786':'#d3e1eb';
+            ctx.lineWidth=1;
+            ctx.strokeRect(x+.5,y+.5,w-1,h-1);
+            if(column==='date-range' && !isHeader){
+                ctx.fillStyle=band?'#588aae':'#31a59c';
+                ctx.fillRect(x,y,4,h);
+            }
             if(cell.querySelector('.daily-media-item')){renderMediaCards(cell,rect,ctx,offsetY);return;}
             var displayLines=cell.querySelectorAll('.subscription-list-line');
             if(displayLines.length){
                 var lineHeight=20, firstLineY=y+(h-displayLines.length*lineHeight)/2+lineHeight/2;
                 ctx.font='500 16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';
-                ctx.fillStyle=style.color;
                 ctx.textAlign='left';
                 ctx.textBaseline='middle';
                 Array.prototype.forEach.call(displayLines,function(line,index){
-                    ctx.fillText(fitCanvasText(ctx,line.textContent,w-18),x+9,firstLineY+index*lineHeight);
+                    var primary=index===0 && column==='operator-summary';
+                    ctx.fillStyle=primary?'#143e60':line.querySelector('.is-resigned')?'#ad4741':'#4c677d';
+                    ctx.font=(primary?'700 17px':'500 15px')+' "Microsoft YaHei","PingFang SC",Arial,sans-serif';
+                    ctx.fillText(line.textContent.trim().replace(/\s+/g,' '),x+14,firstLineY+index*lineHeight,w-26);
                 });
                 return;
             }
             if(cell.classList.contains('operator-summary-cell')&&renderOperatorSummary(cell,rect,ctx,offsetY))return;
-            var tier=cell.querySelector('.roi-tier'),tierStyle=tier?getComputedStyle(tier):(cell.classList.contains('roi')?roiCanvasColors(cellText(cell)):null);if(tierStyle){var tierRect=tier?tier.getBoundingClientRect():{width:54};ctx.fillStyle=tierStyle.backgroundColor;cardPath(ctx,x+(w-Math.max(54,tierRect.width))/2,y+(h-30)/2,Math.max(54,tierRect.width),30,12);ctx.fill();ctx.fillStyle=tierStyle.color;}else ctx.fillStyle=isHeader?'#173f5d':style.color;ctx.font=(isHeader||isFooter?'700 ':'500 ')+'16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';ctx.textBaseline='middle';
-            var text=cellText(cell), available=Math.max(10,w-18);
-            var textLines=isHeader ? lines(ctx,text,available) : [text];
-            var lineHeight=23,total=textLines.length*lineHeight,start=y+(h-total)/2+lineHeight/2;
-            if(total>h) {textLines=[text];start=y+h/2;}
-            ctx.textAlign=tierStyle?'center':(style.textAlign==='right'?'right':style.textAlign==='center'?'center':'left');var textX=tierStyle?x+w/2:(ctx.textAlign==='right'?x+w-9:ctx.textAlign==='center'?x+w/2:x+9);textLines.forEach(function(line,index){ctx.fillText(line,textX,start+index*lineHeight,available);});
+            var tier=cell.querySelector('.roi-tier'), text=tier?tier.textContent.trim():cellText(cell);
+            var tierStyle=tier?getComputedStyle(tier):cell.classList.contains('roi') && text!=='—'?roiCanvasColors(text):null;
+            var center=y+h/2, note=tier && cell.querySelector('small');
+            var emphasis=isHeader || isFooter || column==='first-total-summary' || column==='ad-spend' || tierStyle;
+            ctx.font=(emphasis?'700 ':'500 ')+'16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';
+            ctx.textBaseline='middle';
+            ctx.textAlign=isHeader || tierStyle?'center':summary && cell.classList.contains('daily-summary-cell')?'right':style.textAlign==='right'?'right':style.textAlign==='center'?'center':'left';
+            var textX=ctx.textAlign==='right'?x+w-10:ctx.textAlign==='center'?x+w/2:x+10;
+            ctx.fillStyle=isHeader?'#fff':isFooter?'#113b59':column==='ad-spend'?'#a85516':column==='first-total-summary'?'#105e89':column==='shop'?'#245d84':'#263e52';
+            if(tierStyle){
+                if(note) center-=10;
+                var pill=Math.min(w-8,Math.max(56,ctx.measureText(text).width+22));
+                ctx.fillStyle=tierStyle.backgroundColor;
+                cardPath(ctx,x+(w-pill)/2,center-15,pill,30,9);
+                ctx.fill();
+                ctx.fillStyle=tierStyle.color;
+            }
+            ctx.fillText(text,textX,center,Math.max(10,w-18));
+            if(note){
+                ctx.fillStyle='#566f84';
+                ctx.font='500 13px "Microsoft YaHei","PingFang SC",Arial,sans-serif';
+                ctx.fillText(note.textContent.trim(),textX,center+26,w-10);
+            }
         });return rect;
     }
     buttons.forEach(function(button){button.addEventListener('click',function(){
         if(button.disabled)return;button.disabled=true;var label=button.querySelector('span'),original=label.textContent;label.textContent='正在生成高清图片…';
         var isList=button.getAttribute('data-report-image-download')==='list';
         var holder=document.createElement('div'),table=source.cloneNode(true);holder.className='report-image-render-source '+(isList?'report-image-list':'report-image-detail');table.removeAttribute('id');table.classList.toggle('details-collapsed',isList);removeZeroValueRows(table);window.reorderOperationReportColumns(table,!isList);window.syncOperationReportRowspans(table,isList);holder.appendChild(table);document.body.appendChild(holder);
-        window.requestAnimationFrame(function(){try{var tableRect=table.getBoundingClientRect(),padding=36,headerHeight=184,width=Math.ceil(tableRect.width+padding*2),height=Math.ceil(tableRect.height+headerHeight+padding),pixelRatio=Math.min(2,30000/Math.max(width,height));var canvas=document.createElement('canvas');canvas.width=Math.ceil(width*pixelRatio);canvas.height=Math.ceil(height*pixelRatio);var ctx=canvas.getContext('2d');ctx.scale(pixelRatio,pixelRatio);ctx.fillStyle='#f4f8fb';ctx.fillRect(0,0,width,height);ctx.fillStyle='#173d5f';ctx.font='700 32px "Microsoft YaHei","PingFang SC",Arial,sans-serif';ctx.textBaseline='top';ctx.fillText('Shopify订阅报表',padding,24);ctx.fillStyle='#526f84';ctx.font='500 18px "Microsoft YaHei","PingFang SC",Arial,sans-serif';lines(ctx,filterSummary,width-padding*2).slice(0,2).forEach(function(line,index){ctx.fillText(line,padding,72+index*26);});ctx.fillText(roiSummary,padding,129,width-padding*2);ctx.fillStyle='#d7eaf6';roundedRect(ctx,padding,158,width-padding*2,4);renderTable(table,ctx,headerHeight);var link=document.createElement('a');link.download='Shopify订阅报表_'+(isList?'列表':'明细')+'_{{$dateFrom}}_{{$dateTo}}.png';link.href=canvas.toDataURL('image/png');document.body.appendChild(link);link.click();link.remove();}catch(error){window.alert('图片生成失败，请刷新页面后重试。');if(window.console)console.error(error);}finally{holder.remove();button.disabled=false;label.textContent=original;}});
+        window.requestAnimationFrame(function(){
+            try {
+                var rect=table.getBoundingClientRect(), padding=28, headerHeight=270;
+                var width=Math.ceil(rect.width+padding*2), height=Math.ceil(rect.height+headerHeight+padding);
+                var pixelRatio=Math.min(2,30000/Math.max(width,height),Math.sqrt(100000000/(width*height)));
+                var canvas=document.createElement('canvas');
+                canvas.width=Math.ceil(width*pixelRatio);
+                canvas.height=Math.ceil(height*pixelRatio);
+                var ctx=canvas.getContext('2d');
+                ctx.scale(pixelRatio,pixelRatio);
+                ctx.fillStyle='#edf3f8';
+                ctx.fillRect(0,0,width,height);
+                drawReportHeader(ctx,width,padding,isList);
+                ctx.translate(padding,0);
+                renderTable(table,ctx,headerHeight);
+                var link=document.createElement('a');
+                link.download='Shopify订阅报表_'+(isList?'列表':'明细')+'_{{$dateFrom}}_{{$dateTo}}.png';
+                link.href=canvas.toDataURL('image/png');
+                if(link.href==='data:,') throw new Error('Canvas export failed');
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+            } catch(error) {
+                window.alert('图片生成失败，请刷新页面后重试。');
+                if(window.console) console.error(error);
+            } finally {
+                holder.remove();
+                button.disabled=false;
+                label.textContent=original;
+            }
+        });
     });});
 })();
 (function($){var modal=$('#assistantReportEnlargeModal'),body=document.getElementById('assistantReportEnlargeBody'),note=document.getElementById('assistantReportScaleNote'),mode='core';function fit(){var stage=body&&body.querySelector('.report-screenshot-stage');if(!stage)return;stage.style.transform='none';if(body){body.scrollTop=0;body.scrollLeft=0;}if(note)note.textContent=(mode==='core'?'清晰核心数据':'全部字段')+' · 100% 清晰显示 · 可滚动查看全部数据';}function applyMode(nextMode){mode=nextMode;var table=body&&body.querySelector('.report-table');if(!table)return;table.classList.toggle('details-collapsed',mode==='core');window.reorderOperationReportColumns(table,mode!=='core');window.syncOperationReportRowspans(table,mode==='core');modal.find('[data-report-shot-mode]').removeClass('active').filter('[data-report-shot-mode="'+mode+'"]').addClass('active');window.requestAnimationFrame(fit);}modal.on('show.bs.modal',function(){var source=document.getElementById('assistant-report-table');if(!source||!body)return;var stage=document.createElement('div'),table=source.cloneNode(true);stage.className='report-screenshot-stage';table.removeAttribute('id');table.classList.add('details-collapsed');window.reorderOperationReportColumns(table,false);window.syncOperationReportRowspans(table,true);stage.appendChild(table);body.innerHTML='';body.appendChild(stage);mode='core';modal.find('[data-report-shot-mode]').removeClass('active').filter('[data-report-shot-mode="core"]').addClass('active');if(note)note.textContent='正在加载清晰数据…';});modal.on('shown.bs.modal',function(){window.requestAnimationFrame(fit);});modal.on('hidden.bs.modal',function(){if(body)body.innerHTML='';});modal.on('click','[data-report-shot-mode]',function(){applyMode($(this).attr('data-report-shot-mode'));});$(window).on('resize',function(){if(modal.hasClass('in'))fit();});})(jQuery);
