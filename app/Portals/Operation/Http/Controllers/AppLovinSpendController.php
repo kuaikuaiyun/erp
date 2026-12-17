@@ -55,6 +55,7 @@ class AppLovinSpendController extends Controller
         $reports = $this->reportsFor($user)->orderBy('report_date')->get();
 
         $accounts = $this->withScreenshots($this->sharedAccountSpend->attachTotals($this->summarize($reports)));
+        $initialAppLovinGiftCount = $accounts->where('total', '>=', 5000)->whereNull('uploaded_screenshot')->count();
         $agencyOptions = $accounts->pluck('agency')->map(fn ($agency): string => trim((string) $agency))
             ->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
         $agency = trim((string) ($filters['agency'] ?? ''));
@@ -97,6 +98,7 @@ class AppLovinSpendController extends Controller
         )->values();
         return view('portals.operation.daily-submissions.applovin-spend', [
             'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'],
+            'initialAppLovinGiftCount' => $initialAppLovinGiftCount,
             'accounts' => $this->paginate($accounts, $request), 'threshold' => 5000, 'overThreshold' => $filters['over_threshold'] ?? '',
             'minSpend' => $minSpend, 'maxSpend' => $maxSpend, 'riskStatus' => $riskStatus, 'agency' => $agency, 'agencyOptions' => $agencyOptions,
             'accountName' => $accountName, 'accountNumber' => $accountNumber,
@@ -230,7 +232,9 @@ class AppLovinSpendController extends Controller
 
     private function reportsFor($user, bool $includeManaged = true)
     {
-        $query = OperationReport::query()->where('status', '!=', OperationReport::STATUS_REJECTED);
+        $query = OperationReport::query()
+            ->select(['id', 'report_date', 'operator_user_id', 'operator_name', 'operation_department_id', 'operation_department_name', 'advertising_rows'])
+            ->where('status', '!=', OperationReport::STATUS_REJECTED);
         if ($this->canSeeAll($user)) return $query;
 
         $departmentIds = $includeManaged ? $this->departmentAuthorization->managedDepartmentIds($user) : collect();
@@ -261,17 +265,7 @@ class AppLovinSpendController extends Controller
     {
         $screenshots = AppLovinSpendScreenshot::query()->whereIn('account_key', $accounts->pluck('account_key'))->get()->keyBy('account_key');
         $numbers = $accounts->pluck('account_number')->map(fn ($number) => AppLovinAccountRiskNote::normalizeAccountNumber((string) $number))->filter()->unique();
-        $numberIdentities = $accounts->pluck('account_number')
-            ->map(fn ($number): string => $this->sharedAccountSpend->accountIdentity((string) $number))
-            ->filter()->unique();
-        $screenshotsByNumber = AppLovinSpendScreenshot::query()
-            ->whereNotNull('account_number')->where('account_number', '!=', '')
-            ->latest('updated_at')->get()
-            ->filter(fn (AppLovinSpendScreenshot $screenshot): bool => $numberIdentities->contains(
-                $this->sharedAccountSpend->accountIdentity((string) $screenshot->account_number)
-            ))
-            ->groupBy(fn (AppLovinSpendScreenshot $screenshot): string => $this->sharedAccountSpend->accountIdentity((string) $screenshot->account_number))
-            ->map->first();
+        $screenshotsByNumber = $this->sharedAccountSpend->latestScreenshotsByNumber($accounts);
         $notes = AppLovinAccountRiskNote::query()->whereIn('account_number', $numbers)->get()->keyBy('account_number');
         return $accounts->map(function (array $account) use ($screenshots, $screenshotsByNumber, $notes): array {
             $number = AppLovinAccountRiskNote::normalizeAccountNumber((string) $account['account_number']);

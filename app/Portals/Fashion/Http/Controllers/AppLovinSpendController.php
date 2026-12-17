@@ -56,6 +56,7 @@ class AppLovinSpendController extends Controller
             'attachment_status.*' => ['string', 'distinct', 'in:1,0,unset'],
         ]);
         $accounts = $this->withScreenshots($this->sharedAccountSpend->attachTotals($this->summarize($this->reportsFor($context['user']))));
+        $initialAppLovinGiftCount = $accounts->where('total', '>=', self::GIFT_THRESHOLD)->whereNull('uploaded_screenshot')->count();
         $agencyOptions = $accounts->pluck('agency')->map(fn ($agency): string => trim((string) $agency))
             ->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
         $agency = trim((string) ($filters['agency'] ?? ''));
@@ -118,6 +119,7 @@ class AppLovinSpendController extends Controller
         return view('portals.fashion.applovin-spend.index', [
             ...$context,
             'portal' => $context['portal']->loadMissing('menus'),
+            'initialAppLovinGiftCount' => $initialAppLovinGiftCount,
             'accounts' => $this->paginate($accounts, $request),
             'threshold' => self::GIFT_THRESHOLD,
             'overThreshold' => $filters['over_threshold'] ?? '',
@@ -250,8 +252,9 @@ class AppLovinSpendController extends Controller
         $projectDepartmentIds = OperationProjectCatalog::departmentIds(self::PORTAL_CODE)
             ->map(fn ($id) => (int) $id)->values();
         $query = FashionAdvertisingReport::query()
+            ->select(['id', 'report_date', 'submitter_id', 'submitter_name'])
             ->with([
-                'adSpendEntries',
+                'adSpendEntries:id,fashion_advertising_report_id,agency,media,account_name,account_number,store_domain,actual_spend_usd',
                 'submitter.departments' => fn ($departments) => $departments
                     ->whereIn('admin_roles.id', $projectDepartmentIds->all()),
             ])
@@ -318,17 +321,7 @@ class AppLovinSpendController extends Controller
     {
         $screenshots = AppLovinSpendScreenshot::query()->whereIn('account_key', $accounts->pluck('account_key'))->get()->keyBy('account_key');
         $numbers = $accounts->pluck('account_number')->map(fn ($number) => AppLovinAccountRiskNote::normalizeAccountNumber((string) $number))->filter()->unique();
-        $numberIdentities = $accounts->pluck('account_number')
-            ->map(fn ($number): string => $this->sharedAccountSpend->accountIdentity((string) $number))
-            ->filter()->unique();
-        $screenshotsByNumber = AppLovinSpendScreenshot::query()
-            ->whereNotNull('account_number')->where('account_number', '!=', '')
-            ->latest('updated_at')->get()
-            ->filter(fn (AppLovinSpendScreenshot $screenshot): bool => $numberIdentities->contains(
-                $this->sharedAccountSpend->accountIdentity((string) $screenshot->account_number)
-            ))
-            ->groupBy(fn (AppLovinSpendScreenshot $screenshot): string => $this->sharedAccountSpend->accountIdentity((string) $screenshot->account_number))
-            ->map->first();
+        $screenshotsByNumber = $this->sharedAccountSpend->latestScreenshotsByNumber($accounts);
         $notes = AppLovinAccountRiskNote::query()->whereIn('account_number', $numbers)->get()->keyBy('account_number');
 
         return $accounts->map(function (array $account) use ($screenshots, $screenshotsByNumber, $notes): array {
