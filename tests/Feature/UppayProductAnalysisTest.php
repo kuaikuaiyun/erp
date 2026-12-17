@@ -13,6 +13,85 @@ use Tests\TestCase;
 
 class UppayProductAnalysisTest extends TestCase
 {
+    private function setupDisputeReceiver(): string
+    {
+        config(['admin.database.connection' => null, 'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:', 'uppay_disputes.token' => str_repeat('t', 48)]);
+        DB::purge('sqlite');
+        $this->createSourceTables();
+        (require database_path('migrations/2026_12_17_000002_create_uppay_dispute_receipts.php'))->up();
+        DB::table('assistant_domain_stores')->insert([
+            ['id' => 1, 'project' => '单包百货项目', 'shop_name' => 'A', 'domain' => 'a.test'],
+            ['id' => 2, 'project' => '单包百货', 'shop_name' => 'B', 'domain' => 'b.test'],
+            ['id' => 3, 'project' => '单包服装项目', 'shop_name' => 'C', 'domain' => 'c.test'],
+        ]);
+
+        return route('uppay.disputes.receive');
+    }
+
+    public function test_finance_receipts_require_a_dedicated_token_and_string_identifiers(): void
+    {
+        $url = $this->setupDisputeReceiver();
+        $pair = ['order_no' => '123', 'transaction_no' => '0001'];
+        $this->postJson($url, $pair)->assertUnauthorized();
+        $this->withToken(config('uppay_disputes.token'));
+        $this->postJson($url, ['order_no' => 123, 'transaction_no' => '0001'])->assertUnprocessable();
+        $this->postJson($url, ['orders' => [$pair, ['order_no' => '#']]])->assertUnprocessable();
+        $this->postJson($url, ['orders' => array_fill(0, 201, $pair)])->assertUnprocessable();
+        config(['uppay_disputes.token' => '']);
+        $this->postJson($url, $pair)->assertStatus(503);
+        $this->assertDatabaseCount('uppay_dispute_receipts', 0);
+    }
+
+    public function test_finance_receipts_match_by_platform_and_retry_without_overwriting_manual_disputes(): void
+    {
+        $url = $this->setupDisputeReceiver();
+        $this->withToken(config('uppay_disputes.token'));
+        $long = '21076601092392857510461970';
+        $this->addOrder(1, 1, '#1014', 'paid', '2026-12-01 10:00:00');
+        DB::table('fashion_logistics_orders')->where('id', 1)->update(['external_order_id' => $long]);
+        $store = app(ProductAnalysisStore::class);
+        $store->record([DB::table('fashion_logistics_orders')->where('id', 1)->first()], 30);
+        $order = static function ($id, $shop, $platform, $number, $status) {
+            DB::table('fashion_logistics_orders')->insert([
+                'id' => $id, 'assistant_domain_store_id' => $shop, 'source_platform' => $platform,
+                'external_order_id' => 'E'.$id, 'order_number' => $number, 'status' => $status, 'payment_status' => $status,
+            ]);
+        };
+        $order(2, 1, 'xshoppy', '#ABC123', 'processing');
+        $order(3, 1, 'nbc', '0007-0008', '230');
+        $order(4, 3, 'xshoppy', 'later', 'processing');
+        $order(5, 1, 'xshoppy', 'later', 'pending');
+        $order(6, 1, 'nbc', 'multiple', '250');
+        $order(7, 2, 'nbc', 'multiple', '260');
+        $orders = [
+            ['order_no' => $long, 'transaction_no' => '1014'],
+            ['order_no' => 'ABC1239999999999', 'transaction_no' => 'abc123'],
+            ['order_no' => '0007-0008', 'transaction_no' => '0007-0008'],
+            ['order_no' => 'late-order', 'transaction_no' => 'later'],
+            ['order_no' => 'other', 'transaction_no' => 'multiple'],
+            ['order_no' => 'different', 'transaction_no' => '0007-0008'],
+            ['order_no' => '1014', 'transaction_no' => '1014'],
+        ];
+        $result = $this->postJson($url, ['orders' => $orders])->assertOk()->json('results');
+        self::assertSame(['matched', 'matched', 'matched', 'pending', 'ambiguous', 'matched', 'pending'],
+            array_column($result, 'status'));
+        $this->postJson($url, $orders[1])->assertOk()->assertJsonPath('results.0.receipt_id', $result[1]['receipt_id']);
+        $this->assertDatabaseCount('uppay_dispute_receipts', 7);
+        $this->assertDatabaseCount(ProductAnalysisStore::DISPUTES, 3);
+        $this->assertDatabaseHas(ProductAnalysisStore::DISPUTES, ['external_order_id' => $long, 'imported_by' => 30]);
+
+        DB::table('fashion_logistics_orders')->where('id', 5)->update(['status' => 'completed']);
+        $order(8, 1, 'shopline', '1014', 'paid');
+        DB::table('fashion_logistics_orders')->where('id', 8)->update(['external_order_id' => '1014']);
+        $this->artisan('uppay:match-disputes')->assertSuccessful();
+        $this->artisan('uppay:match-disputes')->assertSuccessful();
+        $this->assertDatabaseCount(ProductAnalysisStore::DISPUTES, 5);
+        $this->assertDatabaseHas(ProductAnalysisStore::DISPUTES, ['external_order_id' => 'E5', 'imported_by' => 0]);
+        $this->assertDatabaseHas('uppay_dispute_receipts', ['order_no' => 'late-order', 'status' => 'matched']);
+        $this->assertDatabaseHas('uppay_dispute_receipts', ['order_no' => 'other', 'status' => 'ambiguous']);
+    }
+
     public function test_disputes_are_imported_once_and_counted_per_distinct_product_and_store(): void
     {
         config(['admin.database.connection' => null, 'database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
