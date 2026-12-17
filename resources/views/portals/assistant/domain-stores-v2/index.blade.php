@@ -3,7 +3,7 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
-    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-v2.css') }}?v=20261216-7">
+    <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-v2.css') }}?v=20261217-2">
 @endpush
 
 @section('content')
@@ -140,7 +140,6 @@
                 @endforeach
             </div>
         </div>
-        <div data-operation-message hidden role="status"></div>
         <div class="flt-table-scroll" tabindex="0" role="region" aria-label="{{ $text['list'] }}">
             <table>
                 <thead>
@@ -231,9 +230,9 @@
 @push('scripts')
     <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261215-3"></script>
     <script src="{{ asset('js/assistant-domain-stores-v2-xlsx.js') }}?v=20261216-1"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-operations.js') }}?v=20261216-5"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-assignment.js') }}?v=20261216-5"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-settings.js') }}?v=20261216-5"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-records.js') }}?v=20261216-1"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2.js') }}?v=20261216-5"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-operations.js') }}?v=20261217-1"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-assignment.js') }}?v=20261217-1"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-settings.js') }}?v=20261217-1"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-records.js') }}?v=20261217-1"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2.js') }}?v=20261217-2"></script>
 @endpush

@@ -1,6 +1,16 @@
 <datalist id="uppay-tag-options">
-    @foreach($tags as $tag)<option value="{{ $tag }}"></option>@endforeach
+    @foreach($tags as $id => $tag)
+        <option value="{{ $tag }}" data-category="{{ $categories->get($parents[$id])?->name }}">{{ $categories->get($parents[$id])?->name }}</option>
+    @endforeach
 </datalist>
+<template data-category-field>
+    <label>{{ __('uppay_catalog.category') }}
+        <select name="category_name">
+            <option value="">{{ __('uppay_catalog.category_hint') }}</option>
+            @foreach($categories as $category)<option value="{{ $category->name }}">{{ $category->name }}</option>@endforeach
+        </select>
+    </label>
+</template>
 <dialog class="flt-dialog uppay-catalog" data-catalog-dialog aria-labelledby="uppay-catalog-heading"
     data-error="{{ __('uppay_products.request_failed') }}" data-merge-limit="{{ __('uppay_catalog.merge_limit') }}"
     data-loading-label="{{ __('uppay_products.detail_loading') }}" data-preview-label="{{ __('uppay_catalog.preview') }}"
@@ -12,7 +22,6 @@
         </header>
         <div class="flt-dialog-content">
             <div data-catalog-fields></div>
-            <p role="alert" class="flt-field-error" hidden></p>
         </div>
         <footer>
             <button type="button" class="flt-btn" data-catalog-close>{{ __('uppay_products.close') }}</button>
@@ -20,14 +29,36 @@
         </footer>
     </form>
 </dialog>
+<template data-catalog-template="category" data-url="{{ route('uppay.product-analysis.catalog.tag') }}">
+    <input type="hidden" name="level" value="category">
+    <label>{{ __('uppay_catalog.category') }}
+        <select name="category_id">
+            <option value="">{{ __('uppay_catalog.new_category') }}</option>
+            @foreach($categories as $id => $category)
+                <option value="{{ $id }}" data-service="{{ (int) $category->is_service }}">{{ $category->name }}</option>
+            @endforeach
+        </select>
+    </label>
+    <label>{{ __('uppay_catalog.category_name') }}<input type="text" name="tag_name" required maxlength="80"></label>
+    <label class="uppay-inline"><input type="checkbox" name="is_service" value="1">{{ __('uppay_catalog.service_flag') }}</label>
+    <p>{{ __('uppay_catalog.category_help') }}</p>
+</template>
 <template data-catalog-template="tag" data-url="{{ route('uppay.product-analysis.catalog.tag') }}">
+    <input type="hidden" name="level" value="tag">
     <label>{{ __('uppay_catalog.manage') }}
         <select name="tag_id">
             <option value="">{{ __('uppay_catalog.new_tag') }}</option>
-            @foreach($tags as $id => $tag)<option value="{{ $id }}">{{ $tag }}</option>@endforeach
+            @foreach($tags as $id => $tag)<option value="{{ $id }}" data-parent="{{ $parents[$id] }}">{{ $tag }}</option>@endforeach
         </select>
     </label>
     <label>{{ __('uppay_catalog.tag_name') }}<input type="text" name="tag_name" required maxlength="80"></label>
+    <label>{{ __('uppay_catalog.category') }}
+        <select name="category_id" required>
+            <option value="">{{ __('uppay_catalog.category_hint') }}</option>
+            @foreach($categories as $id => $category)<option value="{{ $id }}">{{ $category->name }}</option>@endforeach
+        </select>
+    </label>
+    <p>{{ __('uppay_catalog.category_help') }}</p>
 </template>
 <template data-catalog-template="assign" data-url="{{ route('uppay.product-analysis.catalog.assign') }}">
     <label>{{ __('uppay_catalog.tag') }}

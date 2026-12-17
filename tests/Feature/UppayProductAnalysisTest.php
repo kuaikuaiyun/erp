@@ -162,6 +162,51 @@ class UppayProductAnalysisTest extends TestCase
         return [$store, $products[11]->group_id, $products[12]->group_id, $products[13]->group_id];
     }
 
+    public function test_search_modes_keep_complete_products_and_share_resolved_ids_with_totals(): void
+    {
+        [$store, $a, $b, $c] = $this->catalogFixture();
+        $items = DB::table('fashion_logistics_order_items');
+        (clone $items)->where('fashion_logistics_order_id', 1)->where('product_id', 11)
+            ->update(['sku' => 'VEL-BOTH-GAMES']);
+        (clone $items)->where('product_id', 13)->update(['product_name' => 'VEL-BOTH-GAMES 50%_!']);
+        $store->invalidate();
+        $f = ['q' => 'VEL-BOTH-GAMES'];
+        $row = $store->products($f)->sole();
+        self::assertEquals([$a, 2, 1], [$row->group_id, $row->order_count, $row->dispute_count]);
+        self::assertEquals($c, $store->products($f + ['search_type' => 'name'])->sole()->group_id);
+        self::assertEquals($a, $store->products($f + ['search_type' => 'sku'])->sole()->group_id);
+        self::assertSame(0, $store->products(['q' => 'VEL-BOTH', 'search_type' => 'sku'])->total());
+        self::assertSame(2, $store->products(['q' => 'VEL-BOTH'])->total());
+        self::assertSame(1, $store->products(['q' => '%_!', 'search_type' => 'name'])->total());
+        self::assertSame(0, $store->products($f + ['search_type' => 'code'])->total());
+        self::assertEquals($c, $store->products($f + ['shop' => 2])->sole()->group_id);
+        self::assertEquals($b, $store->products(['q' => ProductAnalysisStore::code($b), 'search_type' => 'code'])->sole()->group_id);
+        $this->getJson('/uppay/product-analysis/list?search_type=bad')->assertUnprocessable();
+        $this->getJson('/uppay/product-analysis/list?search_type=name&q=VEL-BOTH-GAMES')
+            ->assertOk()->assertSee('search_type=name');
+        $categories = ['q' => '户外', 'search_type' => 'category'];
+        self::assertSame(0, $store->products($categories)->total());
+        app(\App\Portals\Uppay\ProductCatalog::class)->assign([$b => '户外用品'], 30);
+        self::assertEquals($b, $store->products($categories)->sole()->group_id);
+        $db = DB::connection();
+        $db->enableQueryLog();
+        try {
+            $store->products($f + ['view' => 'categories']);
+            $db->flushQueryLog();
+            self::assertEquals(2, $store->metrics($f + ['search_type' => 'auto'])->order_count);
+            self::assertCount(1, $db->getQueryLog());
+            self::assertStringNotContainsString('VEL-BOTH-GAMES', implode(' ', $db->getQueryLog()[0]['bindings']));
+            $empty = ['q' => 'nonexistent'];
+            self::assertSame(0, $store->products($empty)->total());
+            $db->flushQueryLog();
+            self::assertEquals(0, $store->metrics($empty)->product_count);
+            self::assertSame([], $db->getQueryLog());
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+    }
+
     public function test_tags_merge_and_undo_recount_orders_and_keep_original_payment_buckets(): void
     {
         [$store, $a, $b, $c] = $this->catalogFixture();
@@ -217,15 +262,16 @@ class UppayProductAnalysisTest extends TestCase
                 file_put_contents($temp, $export->streamedContent());
                 $book = (new \PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($temp);
                 self::assertSame($count + 1, $book->getSheet(0)->getHighestDataRow());
-                self::assertSame('Existing', (string) $book->getSheet(1)->getCell('A2')->getValue());
+                self::assertSame(__('uppay_catalog.headers'), $book->getSheet(0)->rangeToArray('A1:D1')[0]);
+                self::assertSame('Existing', (string) $book->getSheet(1)->getCell('B2')->getValue());
             }
             $sheet = $book->getSheet(0);
             $sheet->fromArray([
-                [ProductAnalysisStore::code($a), 'Test 11', 'Table'],
-                [ProductAnalysisStore::code($b), 'Test 12', 'Replace'],
-                [ProductAnalysisStore::code($c), 'Test 13', 'A'],
-                [ProductAnalysisStore::code($c), 'Test 13', 'B'],
-                ['UP999999', 'Missing', 'Table'],
+                [ProductAnalysisStore::code($a), 'Test 11', 'Home', 'Table'],
+                [ProductAnalysisStore::code($b), 'Test 12', 'Home', 'Replace'],
+                [ProductAnalysisStore::code($c), 'Test 13', 'Home', 'A'],
+                [ProductAnalysisStore::code($c), 'Test 13', 'Home', 'B'],
+                ['UP999999', 'Missing', 'Home', 'Table'],
             ], null, 'A2');
             (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($temp);
             $upload = fn () => ['file' => new \Illuminate\Http\UploadedFile($temp, 'ai.xlsx', null, null, true)];
@@ -288,6 +334,181 @@ class UppayProductAnalysisTest extends TestCase
             ])->assertForbidden();
         }
         $this->assertDatabaseCount('uppay_product_changes', 0);
+    }
+
+    public function test_category_drilldown_deduplicates_orders_and_keeps_the_two_filters_in_cache_keys(): void
+    {
+        [$store, $a, $b, $c] = $this->catalogFixture();
+        $path = '/uppay/product-analysis/';
+        $this->postJson($path.'catalog/tag', ['level' => 'category', 'tag_name' => '生活用品'])->assertOk();
+        $home = DB::table('uppay_product_categories')->where('name', '生活用品')->value('id');
+        foreach ([$a => '香薰蜡烛', $b => '收纳箱'] as $id => $tag) {
+            $this->postJson($path.'catalog/assign', [
+                'ids' => [$id], 'tag_name' => $tag, 'category_name' => '生活用品',
+            ])->assertOk();
+        }
+        $this->postJson($path.'catalog/assign', ['ids' => [$c], 'tag_name' => '香薰蜡烛',
+            'category_name' => '非实物服务'])->assertUnprocessable();
+        $filter = ['view' => 'categories', 'category' => $home];
+        $url = '?'.http_build_query($filter);
+        $overview = $store->products($filter)->sole();
+        self::assertEquals([2, 2, 2, 1, 50], [$overview->tag_count, $overview->product_count,
+            $overview->order_count, $overview->dispute_count, $overview->dispute_rate]);
+        $this->getJson($path.'list'.$url)->assertOk()->assertSee('view=tags')->assertJsonPath('total', '1');
+        $this->getJson($path.'totals'.$url)->assertJsonPath('category_count', '1')->assertJsonPath('rate', '50.00%');
+        $this->getJson($path.'list?view=tags&category='.$home)->assertOk()->assertJsonPath('total', '2')->assertSee('view=products');
+        $this->getJson($path.'detail'.$url.'&tab=overview')->assertOk()->assertSee('50.00%');
+        $this->getJson($path.'detail'.$url.'&tab=trend')->assertOk()->assertSee('2025-12')->assertSee('2026-01');
+        $this->getJson($path.'detail'.$url.'&tab=disputes')->assertOk()->assertSee('first')->assertDontSee('second');
+        $this->getJson($path.'detail?view=categories&tab=orders')->assertUnprocessable();
+        self::assertSame(2, $store->products(['q' => '生活用品'])->total());
+        self::assertSame(1, $store->products(['view' => 'tags', 'category' => 0])->total());
+        $db = DB::connection();
+        $db->enableQueryLog();
+        try {
+            $store->products($filter + ['direction' => 'asc', 'page' => 3, 'per_page' => 20]);
+            $store->metrics($filter);
+            self::assertSame([], $db->getQueryLog());
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+
+        $secondary = DB::table('uppay_product_tags')->where('name', '收纳箱')->value('id');
+        $service = DB::table('uppay_product_categories')->where('is_service', true)->value('id');
+        $this->postJson($path.'catalog/tag', ['level' => 'tag', 'tag_id' => $secondary,
+            'category_id' => $service, 'tag_name' => '附加服务'])->assertOk();
+        self::assertEquals(1, $store->products($filter)->sole()->product_count);
+        self::assertEquals(1, $store->metrics(['services' => 'only'])->product_count);
+        self::assertEquals(2, $store->metrics(['services' => 'exclude'])->product_count);
+        self::assertEquals(3, $store->metrics(['services' => 'include'])->product_count);
+        $this->getJson($path.'totals?services=unknown')->assertUnprocessable();
+        $this->postJson($path.'catalog/tag', ['level' => 'category', 'category_id' => $service,
+            'tag_name' => '改名'])->assertUnprocessable();
+        $this->postJson($path.'catalog/tag', ['level' => 'category', 'category_id' => $home,
+            'tag_name' => '保修服务', 'is_service' => 1])->assertOk();
+        self::assertSame(0, $store->products($filter)->total());
+        self::assertEquals(2, $store->metrics(['services' => 'only'])->product_count);
+        self::assertSame('保修服务', $store->products($filter + ['services' => 'only'])->sole()->category_name);
+        $this->postJson($path.'catalog/tag', ['level' => 'category', 'category_id' => $home,
+            'tag_name' => '生活用品'])->assertOk();
+        self::assertEquals(1, $store->products($filter)->sole()->product_count);
+    }
+
+    public function test_upgrade_keeps_existing_product_and_tag_ids_and_only_backfills_known_services(): void
+    {
+        [$store, $a, $b] = $this->catalogFixture();
+        $migration = require database_path('migrations/2026_12_17_000001_add_uppay_product_categories.php');
+        $migration->down();
+        $tags = DB::table('uppay_product_tags');
+        $goods = $tags->insertGetId(['name' => '收纳箱']);
+        $shipping = $tags->insertGetId(['name' => '运输保障']);
+        DB::table('uppay_products')->where('id', $a)->update(['tag_id' => $goods]);
+        DB::table('uppay_products')->where('id', $b)->update(['tag_id' => $shipping]);
+        $migration->up();
+        $migration->up();
+        $store->invalidate();
+        $this->assertDatabaseCount('uppay_product_categories', 1);
+        $this->assertDatabaseHas('uppay_product_tags', ['id' => $goods, 'category_id' => null]);
+        $line = $store->products(['services' => 'only'])->sole();
+        self::assertEquals([$b, $shipping, '非实物服务'], [$line->group_id, $line->tag_id, $line->category_name]);
+        self::assertSame(2, $store->products([])->total());
+    }
+
+    public function test_service_lines_are_excluded_from_orders_metrics_trends_and_both_export_types(): void
+    {
+        [$store, $a, $b, $c] = $this->catalogFixture();
+        DB::table('fashion_logistics_order_items')->where('product_id', 12)->update(['product_name' => ' Shipping Protection to this order ']);
+        DB::table('fashion_logistics_order_items')->where('product_id', 13)->update(['product_name' => 'Shipping insurance']);
+        $store->invalidate();
+        self::assertEquals(1, $store->products([])->total());
+        self::assertEquals([2, 1], array_values((array) $store->orderTotals([])));
+        self::assertEquals([3, 1], array_values((array) $store->orderTotals(['services' => 'include'])));
+        self::assertEquals([2, 1], array_values((array) $store->orderTotals(['services' => 'only'])));
+        $filters = ['view' => 'categories', 'category' => 0];
+        $orders = $store->detail($filters + ['tab' => 'orders']);
+        self::assertSame(2, $orders['rows']->total());
+        self::assertEquals(1, $orders['rows']->last()->quantity);
+        self::assertEquals([1, 1], $store->detail($filters + ['tab' => 'trend'])['rows']->pluck('order_count')->all());
+        self::assertNull($store->detail(['product' => $c, 'tab' => 'overview']));
+        self::assertSame(1, $store->products(['services' => 'only', 'q' => ProductAnalysisStore::code($c)])->total());
+
+        $path = '/uppay/product-analysis/catalog/export';
+        $temp = tempnam(sys_get_temp_dir(), 'uppay-export-');
+        try {
+            foreach (['' => 1, '?services=include' => 3, '?services=only' => 2] as $query => $count) {
+                $result = $this->postJson($path.$query, ['scope' => 'all'])->assertOk();
+                file_put_contents($temp, $result->streamedContent());
+                $book = (new \PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($temp);
+                self::assertSame(1 + $count, $book->getSheet(0)->getHighestDataRow());
+                $book->disconnectWorksheets();
+            }
+            foreach (['categories' => 7, 'tags' => 7, 'products' => 8] as $level => $columns) {
+                $result = $this->postJson($path.'?view='.$level, ['scope' => 'report'])->assertOk();
+                file_put_contents($temp, $result->streamedContent());
+                $book = (new \PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($temp);
+                $rows = $book->getSheet(0)->toArray();
+                self::assertCount(2, $rows);
+                self::assertCount($columns, $rows[0]);
+                self::assertEquals('50.00%', $rows[1][$columns - 1]);
+                $book->disconnectWorksheets();
+            }
+        } finally {
+            unlink($temp);
+        }
+    }
+
+    public function test_legacy_mapping_can_fill_parents_without_overwriting_tags_and_detects_conflicts(): void
+    {
+        [$store, $a, $b, $c] = $this->catalogFixture();
+        $path = '/uppay/product-analysis/catalog/';
+        $temp = tempnam(sys_get_temp_dir(), 'uppay-mapping-');
+        try {
+            $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+            $sheet = $book->getActiveSheet();
+            $sheet->fromArray([__('uppay_catalog.legacy_headers', [], 'zh-CN'),
+                [ProductAnalysisStore::code($a), 'Test 11', '收纳箱'],
+            ]);
+            $save = function () use ($book, $temp) {
+                (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($temp);
+
+                return ['file' => new \Illuminate\Http\UploadedFile($temp, 'ai.xlsx', null, null, true)];
+            };
+            $file = $save();
+            $preview = $this->postJson($path.'import', $file)->assertOk()->assertJsonPath('ready', 1);
+            $this->postJson($path.'import', $file + ['version' => $preview->json('version')])->assertOk();
+            $sheet->fromArray([
+                [ProductAnalysisStore::code($b), 'Test 12', '运输保障'],
+                [ProductAnalysisStore::code($c), 'Test 13', '香薰蜡烛'],
+            ], null, 'A3');
+            $map = $book->createSheet()->setTitle('分类对照');
+            $map->fromArray([
+                ['二级类（原商品标签）', '一级类', '虚拟编号数'],
+                ['收纳箱', '生活用品', 1], ['运输保障', '非实物服务', 1], ['香薰蜡烛', '生活用品', 1],
+            ], null, 'B5');
+            $file = $save();
+            $preview = $this->postJson($path.'import', $file)->assertOk()->assertJsonPath('ready', 3)
+                ->assertJsonPath('rows.0.category', '生活用品');
+            $this->postJson($path.'tag', ['level' => 'category', 'tag_name' => '其他'])->assertOk();
+            $this->postJson($path.'import', $file + ['version' => $preview->json('version')])->assertUnprocessable();
+            $preview = $this->postJson($path.'import', $file)->assertOk()->assertJsonPath('ready', 3);
+            $this->postJson($path.'import', $file + ['version' => $preview->json('version')])->assertOk();
+            $this->postJson($path.'import', $file)->assertOk()->assertJsonPath('ready', 0);
+            self::assertEquals(2, $store->products(['view' => 'categories'])->sole()->product_count);
+            self::assertSame('非实物服务', $store->products(['services' => 'only'])->sole()->category_name);
+
+            $book->removeSheetByIndex(1);
+            $sheet->fromArray([__('uppay_catalog.headers', [], 'en'),
+                [ProductAnalysisStore::code($a), 'A', '其他', '收纳箱'],
+                [ProductAnalysisStore::code($b), 'B', '其他', '冲突分类'],
+                [ProductAnalysisStore::code($c), 'C', '生活用品', '冲突分类'],
+            ]);
+            $this->postJson($path.'import', $save() + ['overwrite' => 1])->assertOk()
+                ->assertJsonPath('ready', 0)->assertJsonPath('rows.0.status', 'conflict')
+                ->assertJsonPath('rows.1.status', 'conflict')->assertJsonPath('rows.2.status', 'conflict');
+        } finally {
+            unlink($temp);
+        }
     }
 
     private function addOrder(int $id, int $store, string $number, string $status, string $paidAt): void
@@ -365,5 +586,6 @@ class UppayProductAnalysisTest extends TestCase
         });
         (require database_path('migrations/2026_12_10_000002_install_uppay_product_analysis.php'))->up();
         (require database_path('migrations/2026_12_16_230003_create_uppay_product_catalog.php'))->up();
+        (require database_path('migrations/2026_12_17_000001_add_uppay_product_categories.php'))->up();
     }
 }

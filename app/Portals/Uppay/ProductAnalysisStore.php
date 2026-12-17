@@ -24,12 +24,12 @@ final class ProductAnalysisStore
     private const IDENTITY_TYPE = "CASE WHEN items.product_id > 0 THEN 'product' WHEN TRIM(COALESCE(items.sku, '')) <> '' THEN 'sku'
         WHEN items.variation_id > 0 THEN 'variation' WHEN TRIM(COALESCE(items.external_item_id, '')) <> '' THEN 'line' ELSE 'unidentified' END";
 
-    private function orders(): Builder
+    private function orders(bool $includeDisputes = true): Builder
     {
         $orders = new FashionLogisticsOrder();
         $projects = OperationProjectCatalog::storeProjectNames(OperationProjectCatalog::get('danbao-general'));
 
-        return $orders->getConnection()->table($orders->getTable().' as orders')
+        $query = $orders->getConnection()->table($orders->getTable().' as orders')
             ->join((new AssistantDomainStore())->getTable().' as stores', 'stores.id', '=', 'orders.assistant_domain_store_id')
             ->whereIn($orders->getConnection()->raw('TRIM(stores.project)'), $projects)
             ->where(function (Builder $paid): void {
@@ -40,8 +40,9 @@ final class ProductAnalysisStore
                     ->orWhere(fn (Builder $xshoppy) => $xshoppy->where('orders.source_platform', 'xshoppy')
                         ->where(fn (Builder $confirmed) => $confirmed->whereNotNull('orders.paid_at')
                             ->orWhereIn('orders.status', ['processing', 'completed'])));
-            })
-            ->leftJoin(self::DISPUTES.' as disputes', fn ($join) => $join
+            });
+
+        return !$includeDisputes ? $query : $query->leftJoin(self::DISPUTES.' as disputes', fn ($join) => $join
                 ->on('disputes.store_id', '=', 'orders.assistant_domain_store_id')
                 ->on('disputes.source_platform', '=', 'orders.source_platform')
                 ->on('disputes.external_order_id', '=', 'orders.external_order_id'));
@@ -55,11 +56,14 @@ final class ProductAnalysisStore
             ->orderBy('shop_name')->get(['id', 'shop_name', 'domain', 'owner_user_id']);
         $owners = AdminUser::query()->whereIn('id', $stores->pluck('owner_user_id')->filter()->unique())
             ->orderBy('name')->get(['id', 'name', 'username']);
+        $tags = $this->db()->table('uppay_product_tags')->orderBy('name')->get(['id', 'name', 'category_id']);
 
         return [
             'shops' => $stores->mapWithKeys(fn ($store) => [$store->id => $store->shop_name ?: $store->domain]),
             'owners' => $owners->mapWithKeys(fn ($owner) => [$owner->id => $owner->name ?: $owner->username]),
-            'tags' => $this->db()->table('uppay_product_tags')->orderBy('name')->pluck('name', 'id'),
+            'tags' => $tags->pluck('name', 'id'),
+            'parents' => $tags->pluck('category_id', 'id'),
+            'categories' => $this->db()->table('uppay_product_categories')->orderBy('name')->get()->keyBy('id'),
         ];
     }
 
@@ -100,7 +104,7 @@ final class ProductAnalysisStore
         $key = $this->cachePrefix().':sources';
         Cache::remember($key, self::CACHE_SECONDS, function () {
             // One set-based insert for all missing source keys, including late paid orders.
-            $missing = $this->joinSources($this->items([]), 'left')->whereNull('src.id')
+            $missing = $this->joinSources($this->items([], false), 'left')->whereNull('src.id')
                 ->select('orders.assistant_domain_store_id', 'orders.source_platform')
                 ->selectRaw(self::IDENTITY_TYPE.' AS source_type, '.$this->identityValue().' AS source_value')
                 ->distinct();
@@ -110,9 +114,9 @@ final class ProductAnalysisStore
         });
     }
 
-    private function items(array $filters): Builder
+    private function items(array $filters, bool $includeDisputes = true): Builder
     {
-        return $this->orders()
+        return $this->orders($includeDisputes)
             ->join((new FashionLogisticsOrderItem())->getTable().' as items', 'items.fashion_logistics_order_id', '=', 'orders.id')
             ->where('items.quantity', '>', 0)
             ->when($filters['shop'] ?? null, fn ($q, $id) => $q->where('stores.id', $id))
@@ -121,11 +125,26 @@ final class ProductAnalysisStore
             ->when($filters['to'] ?? null, fn ($q, $date) => $q->where('orders.paid_at_utc', '<=', $date.' 23:59:59'));
     }
 
-    private function scoped(array $filters): Builder
+    private function classifiedItems(array $filters, bool $includeDisputes): Builder
     {
-        $this->synchronize();
-        $items = $this->joinSources($this->items($filters))
-            ->join('uppay_products as root', 'root.id', '=', $this->db()->raw('COALESCE(src.merged_into, src.id)'));
+        $items = $this->joinSources($this->items($filters, $includeDisputes))
+            ->join('uppay_products as root', 'root.id', '=', $this->db()->raw('COALESCE(src.merged_into, src.id)'))
+            ->leftJoin('uppay_product_tags as classification', 'classification.id', '=', 'root.tag_id')
+            ->leftJoin('uppay_product_categories as category', 'category.id', '=', 'classification.category_id');
+
+        // An explicit category wins. Before assignment, match only exact service titles.
+        $services = $filters['services'] ?? 'exclude';
+        if ($services !== 'include') {
+            $names = ProductCatalog::serviceNames();
+            $bind = implode(',', array_fill(0, count($names), '?'));
+            $items->whereRaw("COALESCE(category.is_service, CASE WHEN LOWER(TRIM(items.product_name)) IN ($bind)
+                OR LOWER(TRIM(classification.name)) IN ($bind) THEN 1 ELSE 0 END) = ?",
+                [...$names, ...$names, $services === 'only' ? 1 : 0]);
+        }
+        if (isset($filters['category'])) {
+            (int) $filters['category'] === 0 ? $items->whereNull('classification.category_id')
+                : $items->where('classification.category_id', $filters['category']);
+        }
         $tag = ($filters['view'] ?? '') === 'pending' ? 0 : ($filters['tag'] ?? null);
         if ($tag !== null) {
             (int) $tag === 0 ? $items->whereNull('root.tag_id') : $items->where('root.tag_id', $tag);
@@ -139,23 +158,79 @@ final class ProductAnalysisStore
             $items->whereNull('root.last_merge_id');
         }
 
-        // Search selects complete virtual products, including their other titles and SKUs.
+        return $items;
+    }
+
+    private function searchQuery(array $filters, string $keyword, string $type): Builder
+    {
+        $query = $this->classifiedItems($filters, false)->select('root.id')->distinct();
+        if ($type === 'sku') {
+            return $query->where('items.sku', $keyword);
+        }
+        $titles = ['items.product_name', 'root.title', 'src.title'];
+        $categories = ['classification.name', 'category.name'];
+        $fields = match ($type) {
+            'name' => $titles,
+            'category' => $categories,
+            default => [...$titles, 'items.sku', ...$categories],
+        };
+        $like = '%'.strtr($keyword, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+
+        return $query->where(function (Builder $q) use ($fields, $like) {
+            foreach ($fields as $field) {
+                $q->orWhereRaw("$field LIKE ? ESCAPE '!'", [$like]);
+            }
+        });
+    }
+
+    // Cache only the product IDs. Aggregation still includes every eligible line of each product.
+    private function searchIds(array $filters, string $keyword): array|Builder
+    {
+        $scope = Arr::only($filters, ['q', 'search_type', 'shop', 'owner', 'from', 'to', 'category', 'tag', 'services', 'state']);
+        if (($filters['view'] ?? '') === 'pending') {
+            $scope['tag'] = 0;
+        }
+        $type = $filters['search_type'] ?? 'auto';
+        $matches = Cache::remember($this->cacheKey('matches', $scope), self::CACHE_SECONDS, function () use ($scope, $keyword, $type) {
+            if ($type === 'code' || $type === 'auto') {
+                if (preg_match('/^UP(\d{6,18})$/i', $keyword, $match)) {
+                    $id = $this->db()->table('uppay_products')->where('id', (int) $match[1])
+                        ->selectRaw('COALESCE(merged_into, id) AS main_id')->first()?->main_id;
+
+                    return $id ? [(int) $id] : [];
+                }
+                if ($type === 'code') {
+                    return [];
+                }
+            }
+            foreach ($type === 'auto' ? ['sku', 'auto'] : [$type] as $mode) {
+                $ids = $this->searchQuery($scope, $keyword, $mode)
+                    ->limit(self::MAX_CACHED_PRODUCTS + 1)->pluck('root.id');
+                if ($ids->isNotEmpty()) {
+                    // For very broad matches, keep the unbounded set in SQL.
+                    return $ids->count() > self::MAX_CACHED_PRODUCTS ? $mode : $ids->all();
+                }
+            }
+
+            return [];
+        });
+
+        return is_array($matches) ? $matches : $this->searchQuery($scope, $keyword, $matches);
+    }
+
+    private function scoped(array $filters, ?bool &$empty = null): Builder
+    {
+        $this->synchronize();
+        $items = $this->classifiedItems($filters, true);
         $keyword = trim($filters['q'] ?? '');
-        if (preg_match('/^UP(\d{6,18})$/i', $keyword, $match)) {
-            // An alias still resolves even when its own store has no sales in the period.
-            $items->whereIn('root.id', $this->db()->table('uppay_products')
-                ->selectRaw('COALESCE(merged_into, id)')->where('id', (int) $match[1]));
-        } elseif ($keyword !== '') {
-            $like = '%'.strtr($keyword, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
-            $matches = $this->joinSources($this->items($filters))
-                ->join('uppay_products as matched', 'matched.id', '=', $this->db()->raw('COALESCE(src.merged_into, src.id)'))
-                ->leftJoin('uppay_product_tags as tag', 'tag.id', '=', 'matched.tag_id')
-                ->where(function (Builder $q) use ($like) {
-                    foreach (['items.product_name', 'items.sku', 'matched.title', 'src.title', 'tag.name'] as $field) {
-                        $q->orWhereRaw("$field LIKE ? ESCAPE '!'", [$like]);
-                    }
-                })->select('matched.id');
-            $items->whereIn('root.id', $matches);
+        if ($keyword !== '') {
+            $ids = $this->searchIds($filters, $keyword);
+            if ($ids === []) {
+                $empty = true;
+
+                return $items->whereRaw('1 = 0');
+            }
+            is_array($ids) ? $items->whereIntegerInRaw('root.id', $ids) : $items->whereIn('root.id', $ids);
         }
         if (($filters['minimum'] ?? 0) > 1) {
             $eligible = (clone $items)->select('root.id')->groupBy('root.id')
@@ -172,22 +247,26 @@ final class ProductAnalysisStore
     private function summaries(Builder $items, string $level, bool $compact = false): Builder
     {
         $group = match ($level) {
+            'categories' => 'classification.category_id',
             'tags' => 'root.tag_id',
             'sources' => 'src.id',
             default => 'root.id',
         };
         $groups = $items->selectRaw("$group AS group_id, MAX(items.id) AS representative_id,
             COUNT(DISTINCT orders.assistant_domain_store_id) AS store_count, ".self::COUNTS)->groupBy($group);
-        if ($level === 'tags') {
-            $groups->selectRaw('COUNT(DISTINCT root.id) AS product_count');
+        $grouped = in_array($level, ['categories', 'tags'], true);
+        if ($grouped) {
+            $groups->selectRaw('COUNT(DISTINCT root.id) AS product_count,
+                MAX(category.name) AS category_name, MAX(classification.category_id) AS category_id');
+            if ($level === 'categories') {
+                $groups->selectRaw('COUNT(DISTINCT root.tag_id) AS tag_count');
+            } else {
+                $groups->selectRaw('MAX(classification.name) AS tag_name');
+            }
         }
         $rows = $this->db()->query()->fromSub($groups, 'products')
             ->select('products.*')->selectRaw('100.0 * products.dispute_count / products.order_count AS dispute_rate');
-        if ($level === 'tags') {
-            return $rows->leftJoin('uppay_product_tags as tag', 'tag.id', '=', 'products.group_id')
-                ->addSelect('tag.name as tag_name');
-        }
-        if ($compact) {
+        if ($grouped || $compact) {
             return $rows;
         }
         $rows->join('uppay_products as p', 'p.id', '=', 'products.group_id')
@@ -200,6 +279,8 @@ final class ProductAnalysisStore
     {
         return $rows->join((new AssistantDomainStore())->getTable().' as store', 'store.id', '=', 'p.store_id')
             ->leftJoin('uppay_product_tags as tag', 'tag.id', '=', 'p.tag_id')
+            ->leftJoin('uppay_product_categories as parent', 'parent.id', '=', 'tag.category_id')
+            ->addSelect('tag.category_id', 'parent.name as category_name')
             ->addSelect('p.tag_id', 'p.identity_type', 'p.identity_value', 'p.platform as source_platform',
                 'p.store_id as assistant_domain_store_id', 'p.last_merge_id', 'p.revision', 'tag.name as tag_name',
                 'store.shop_name', 'store.domain', 'store.owner_user_id', 'item.sku', 'item.product_name as original_name')
@@ -214,7 +295,7 @@ final class ProductAnalysisStore
         sort($ids, SORT_NUMERIC);
         $pageKey = $key.':fields:'.hash('sha256', implode(',', $ids));
         $details = Cache::remember($pageKey, self::CACHE_SECONDS, function () use ($ids) {
-            $query = $this->joinSources($this->items([]))
+            $query = $this->joinSources($this->items([], false))
                 ->join('uppay_products as p', 'p.id', '=', $this->db()->raw('COALESCE(src.merged_into, src.id)'))
                 ->join((new FashionLogisticsOrderItem())->getTable().' as item', 'item.id', '=', 'items.id')
                 ->whereIntegerInRaw('items.id', $ids)
@@ -242,12 +323,12 @@ final class ProductAnalysisStore
 
     public function selected(array $ids): Collection
     {
-        return $this->summaries($this->scoped([])->whereIn('root.id', $ids), 'products')->get()->keyBy('group_id');
+        return $this->summaries($this->scoped(['services' => 'include'])->whereIn('root.id', $ids), 'products')->get()->keyBy('group_id');
     }
 
     public function combined(array $ids): object
     {
-        return $this->scoped([])->whereIn('root.id', $ids)->selectRaw(self::COUNTS)->first();
+        return $this->scoped(['services' => 'include'])->whereIn('root.id', $ids)->selectRaw(self::COUNTS)->first();
     }
 
     public function products(array $filters): LengthAwarePaginator
@@ -258,7 +339,11 @@ final class ProductAnalysisStore
         $page = (int) ($filters['page'] ?? 1);
         $key = $this->cacheKey('products', $filters);
         $candidates = Cache::remember($key, self::CACHE_SECONDS, function () use ($filters) {
-            $rows = $this->summaries($this->scoped($filters), $filters['view'] ?? 'products', true)
+            $items = $this->scoped($filters, $empty);
+            if ($empty) {
+                return [];
+            }
+            $rows = $this->summaries($items, $filters['view'] ?? 'products', true)
                 ->limit(self::MAX_CACHED_PRODUCTS + 1)->get();
 
             return $rows->count() <= self::MAX_CACHED_PRODUCTS ? $rows->all() : false;
@@ -277,7 +362,7 @@ final class ProductAnalysisStore
         $page = min($page, max(1, (int) ceil(count($candidates) / $perPage)));
         $rows = array_slice($candidates, ($page - 1) * $perPage, $perPage);
 
-        if ($rows && ($filters['view'] ?? '') !== 'tags') {
+        if ($rows && !in_array($filters['view'] ?? '', ['categories', 'tags'], true)) {
             $rows = $this->pageFields($rows, $key);
             if ($rows === null) {
                 // The source platform may have replaced lines between the two reads.
@@ -296,8 +381,15 @@ final class ProductAnalysisStore
     public function metrics(array $filters): object
     {
         return Cache::remember($this->cacheKey('totals', $filters), self::CACHE_SECONDS, function () use ($filters) {
-            return $this->scoped($filters)->selectRaw(self::COUNTS.',
+            $items = $this->scoped($filters, $empty);
+            if ($empty) {
+                return (object) ['order_count' => 0, 'dispute_count' => 0, 'product_count' => 0,
+                    'tag_count' => 0, 'category_count' => 0, 'pending_count' => 0];
+            }
+
+            return $items->selectRaw(self::COUNTS.',
                 COUNT(DISTINCT root.id) AS product_count, COUNT(DISTINCT root.tag_id) AS tag_count,
+                COUNT(DISTINCT classification.category_id) AS category_count,
                 COUNT(DISTINCT CASE WHEN root.tag_id IS NULL THEN root.id END) AS pending_count')->first();
         });
     }
@@ -313,10 +405,23 @@ final class ProductAnalysisStore
     {
         $prefix = $this->cachePrefix();
         $scope = Arr::except($filters, ['page', 'per_page', 'sort', 'direction']);
-        if ($segment === 'totals' && ($scope['view'] ?? '') !== 'pending') {
+        // Query parameters arrive as strings, including the uncategorized ID "0".
+        $scope = array_filter($scope, static fn ($value) => $value !== null && $value !== '');
+        foreach (['category', 'tag', 'shop', 'owner', 'product', 'minimum'] as $key) {
+            if (isset($scope[$key])) {
+                $scope[$key] = (int) $scope[$key];
+            }
+        }
+        if (($scope['services'] ?? '') === 'exclude') {
+            unset($scope['services']);
+        }
+        if (in_array($segment, ['totals', 'days'], true) && ($scope['view'] ?? '') !== 'pending') {
             unset($scope['view']);
         }
         $scope['q'] = trim($filters['q'] ?? '');
+        if ($scope['q'] === '' || ($scope['search_type'] ?? '') === 'auto') {
+            unset($scope['search_type']);
+        }
         ksort($scope);
 
         return $prefix.':'.$segment.':'.hash('sha256', json_encode([
@@ -328,7 +433,7 @@ final class ProductAnalysisStore
     {
         $connection = $this->db();
 
-        return 'uppay:product-analysis:v3:'.hash('sha256', $connection->getName().'|'.$connection->getDatabaseName().'|'.$connection->getTablePrefix());
+        return 'uppay:product-analysis:v5:'.hash('sha256', $connection->getName().'|'.$connection->getDatabaseName().'|'.$connection->getTablePrefix());
     }
 
     public function invalidate(): void
@@ -383,7 +488,12 @@ final class ProductAnalysisStore
             return $this->trend($items, $filters);
         }
         if ($tab === 'overview') {
-            $level = isset($filters['store_id']) ? 'sources' : (isset($filters['product']) ? 'products' : 'tags');
+            $level = match (true) {
+                isset($filters['store_id']) => 'sources',
+                isset($filters['product']) => 'products',
+                ($filters['view'] ?? '') === 'categories' || !isset($filters['tag']) => 'categories',
+                default => 'tags',
+            };
             $product = $this->summaries($items, $level)->first();
 
             return $product ? ['product' => $product] : null;

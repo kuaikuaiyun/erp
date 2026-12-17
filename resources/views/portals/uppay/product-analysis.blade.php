@@ -18,7 +18,7 @@
 @section('content')
     @php
         $year = now('Asia/Shanghai')->year;
-        $views = ['tags', 'products', 'pending'];
+        $views = ['categories', 'tags', 'products', 'pending'];
         $tabs = ['overview', 'trend', 'sources', 'orders', 'disputes', 'history'];
         $sortColumns = ['order_count', 'dispute_count', 'dispute_rate'];
         $activeSort = $filters['sort'] ?? 'order_count';
@@ -37,20 +37,33 @@
             @endforeach
         </nav>
         <form class="flt-card flt-filters" method="get" action="{{ route('uppay.product-analysis.index') }}" data-product-list-filter data-loading="off">
-            <input type="hidden" name="view" value="{{ $filters['view'] ?? 'tags' }}">
+            <input type="hidden" name="view" value="{{ $filters['view'] ?? 'categories' }}">
             <input type="hidden" name="per_page" value="{{ $filters['per_page'] ?? 50 }}">
             <input type="hidden" name="direction" value="{{ $activeDirection }}">
             <div class="flt-filter-grid">
-                <label>{{ __('uppay_catalog.search') }}
-                    <input type="search" name="q" maxlength="120" placeholder="{{ __('uppay_catalog.search_hint') }}">
-                </label>
-                @foreach(['tag' => $tags, 'shop' => $shops, 'owner' => $owners] as $name => $options)
+                <div>
+                    <label class="flt-field-label" for="uppay-keyword">{{ __('uppay_catalog.search') }}</label>
+                    <div class="uppay-search">
+                        <select name="search_type" aria-label="{{ __('uppay_catalog.search_type') }}">
+                            @foreach(__('uppay_catalog.search_modes') as $mode => $label)
+                                <option value="{{ $mode }}" data-hint="{{ __('uppay_catalog.search_hints.'.$mode) }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        <input type="search" id="uppay-keyword" name="q" maxlength="120" value="{{ $filters['q'] ?? '' }}">
+                    </div>
+                </div>
+                @foreach(['category' => $categories->pluck('name', 'id'), 'tag' => $tags, 'shop' => $shops, 'owner' => $owners] as $name => $options)
                     <div>
                         <label for="uppay-{{ $name }}" class="flt-field-label">{{ __('uppay_catalog.'.$name) }}</label>
                         <select name="{{ $name }}" id="uppay-{{ $name }}" data-search-filter>
                             <option value="">{{ __('uppay_catalog.all') }}</option>
-                            @if($name === 'tag')<option value="0">{{ __('uppay_catalog.untagged') }}</option>@endif
-                            @foreach($options as $id => $option)<option value="{{ $id }}">{{ $option }}</option>@endforeach
+                            @if($name === 'category')<option value="0">{{ __('uppay_catalog.uncategorized') }}</option>@endif
+                            @if($name === 'tag')<option value="0" data-parent="0">{{ __('uppay_catalog.untagged') }}</option>@endif
+                            @foreach($options as $id => $option)
+                                <option value="{{ $id }}"
+                                    @if($name === 'category') data-service="{{ (int) $categories[$id]->is_service }}" @endif
+                                    @if($name === 'tag') data-parent="{{ $parents[$id] ?? 0 }}" @endif>{{ $option }}</option>
+                            @endforeach
                         </select>
                     </div>
                 @endforeach
@@ -58,6 +71,13 @@
                     <label>{{ __('uppay_products.from') }}<input type="date" name="from"></label>
                     <label>{{ __('uppay_products.to') }}<input type="date" name="to"></label>
                 </div>
+                <label>{{ __('uppay_catalog.services') }}
+                    <select name="services">
+                        @foreach(['exclude', 'include', 'only'] as $mode)
+                            <option value="{{ $mode }}">{{ __('uppay_catalog.'.$mode) }}</option>
+                        @endforeach
+                    </select>
+                </label>
                 <label>{{ __('uppay_catalog.state') }}
                     <select name="state">
                         <option value="">{{ __('uppay_catalog.all') }}</option>
@@ -92,7 +112,7 @@
         </form>
         @if($errors->any())<p class="alert alert-danger" role="alert">{{ $errors->first() }}</p>@endif
         <div class="flt-stat-grid uppay-product-summary">
-            @foreach(['tag_count' => 'tags', 'product_count' => 'cube', 'pending_count' => 'inbox'] as $key => $icon)
+            @foreach(['category_count' => 'folder-open', 'tag_count' => 'tags', 'product_count' => 'cube', 'pending_count' => 'inbox'] as $key => $icon)
                 <article class="flt-stat">
                     <span class="flt-stat-icon" aria-hidden="true"><i class="fa fa-{{ $icon }}"></i></span>
                     <div>
@@ -113,7 +133,6 @@
             </article>
         </div>
         <p class="alert alert-info">{{ __('uppay_catalog.formula') }}</p>
-        <p class="alert alert-success" role="status" data-product-import-result hidden></p>
         <section class="flt-card flt-records" id="uppay-product-records">
             <div class="flt-toolbar">
                 <span class="flt-selection" data-product-list-label>—</span>
@@ -124,7 +143,7 @@
                             <button type="button" class="flt-btn" data-catalog-open="assign" disabled>{{ __('uppay_catalog.assign') }}</button>
                             <button type="button" class="flt-btn" data-catalog-open="merge" disabled>{{ __('uppay_catalog.merge') }}</button>
                         </span>
-                        @foreach(['tag', 'export', 'import'] as $action)
+                        @foreach(['category', 'tag', 'export', 'import'] as $action)
                             <button type="button" class="flt-btn" data-catalog-open="{{ $action }}">{{ __('uppay_catalog.actions.'.$action) }}</button>
                         @endforeach
                         <button class="flt-btn flt-primary" type="button" data-product-import-open><i class="fa fa-upload" aria-hidden="true"></i> {{ __('uppay_products.import') }}</button>
@@ -198,7 +217,6 @@
                         <label for="uppay-product-numbers">{{ __('uppay_products.numbers') }}</label>
                         <textarea id="uppay-product-numbers" name="numbers" rows="6" maxlength="25000" required aria-describedby="uppay-product-numbers-help"></textarea>
                         <p id="uppay-product-numbers-help">{{ __('uppay_products.numbers_help') }}</p>
-                        <p data-product-import-error role="alert" hidden></p>
                         <p data-product-import-duplicates role="status" hidden></p>
                         <ul data-product-import-preview class="uppay-product-preview" hidden></ul>
                     </div>

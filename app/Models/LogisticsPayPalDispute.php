@@ -126,25 +126,20 @@ class LogisticsPayPalDispute extends Model
 
     public function outcomeLabel(): string
     {
-        $outcomeCode = trim((string) ($this->outcome_code ?? ''));
+        $outcomeCode = strtoupper(trim((string) $this->outcome_code));
 
-        if ($outcomeCode !== '') {
+        if ($outcomeCode !== '' && $outcomeCode !== 'NONE') {
             return self::outcomeLabelFor($outcomeCode);
         }
 
-        if ($this->hasSellerDisputeSettlementDebit()) {
-            return __('logistics.paypal_dispute.settlement_debit_outcome');
-        }
-
-        return __('logistics.paypal_dispute.pending_outcome');
+        return __(match (strtoupper(trim((string) $this->status))) {
+            'UNDER_REVIEW' => 'logistics.paypal_dispute.awaiting_ruling',
+            'RESOLVED' => 'logistics.paypal_dispute.unknown_outcome',
+            default => 'logistics.paypal_dispute.pending_outcome',
+        });
     }
 
-    /**
-     * PayPal may not return dispute_outcome while it still records the final
-     * settlement in the dispute's money movements. A seller DEBIT caused by
-     * DISPUTE_SETTLEMENT is the authoritative fallback for a seller loss.
-     */
-    private function hasSellerDisputeSettlementDebit(): bool
+    public function sellerSettlementDebitSummary(): ?string
     {
         $rawPayload = $this->raw_payload;
 
@@ -153,7 +148,7 @@ class LogisticsPayPalDispute extends Model
         }
 
         if (!is_array($rawPayload)) {
-            return false;
+            return null;
         }
 
         $movements = array_merge(
@@ -161,6 +156,7 @@ class LogisticsPayPalDispute extends Model
             is_array($rawPayload['fund_movements'] ?? null) ? $rawPayload['fund_movements'] : [],
         );
 
+        $debits = [];
         foreach ($movements as $movement) {
             if (!is_array($movement)) {
                 continue;
@@ -171,11 +167,17 @@ class LogisticsPayPalDispute extends Model
             $party = strtoupper(trim((string) ($movement['affected_party'] ?? $movement['party'] ?? '')));
 
             if ($reason === 'DISPUTE_SETTLEMENT' && $type === 'DEBIT' && in_array($party, ['SELLER', 'RECEIVER'], true)) {
-                return true;
+                $currency = strtoupper(trim((string) data_get($movement, 'amount.currency_code')));
+                $amount = trim((string) data_get($movement, 'amount.value'));
+                // The same debit can be present in both movement arrays.
+                $key = implode('|', [$movement['initiated_time'] ?? '', $currency, $amount]);
+                $debits[$key] = $currency !== '' && is_numeric($amount)
+                    ? $currency.' '.$amount
+                    : __('logistics.paypal_dispute.settlement_debit_amount_unavailable');
             }
         }
 
-        return false;
+        return $debits === [] ? null : implode(' / ', $debits);
     }
 
     private static function enumLabel(string $group, mixed $value, string $unknownKey): string

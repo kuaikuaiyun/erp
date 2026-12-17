@@ -36,7 +36,7 @@ window.StoreAssignmentPreview = (() => {
         return {item, original, delta, remaining, lost:original.length > 0 && !remaining.length};
     }
 
-    function initialize({root, rows, selectedRows, create, groups, accounts, settings, refresh, positionPanel, reposition, syncPicker, formatCount}) {
+    function initialize({root, rows, selectedRows, create, groups, accounts, settings, refresh, notify, positionPanel, reposition, syncPicker, formatCount}) {
         const ownership = root.querySelector('[data-assignment="assign"]');
         const timeline = root.querySelector('[data-owner-timeline]');
         const {labels:t, fields, states, reserve, inactive, choose, empty} = JSON.parse(ownership.dataset.settings);
@@ -327,6 +327,7 @@ window.StoreAssignmentPreview = (() => {
                 return guard && guard.count > 0 && !guard.blocked && (!guard.ack || ack.checked);
             }
             function warn(value) {
+                notify(value, true);
                 error.textContent = value;
                 error.hidden = false;
                 error.scrollIntoView({block:'center'});
@@ -395,11 +396,10 @@ window.StoreAssignmentPreview = (() => {
                         paintAccess(plan.item);
                     }
                 }
-                const message = root.querySelector('[data-operation-message]');
-                message.textContent = msg(mode() + '_done', {count:guard.count});
-                message.hidden = false;
+                const message = msg(mode() + '_done', {count:guard.count});
                 guard = null;
                 dialog.close();
+                notify(message);
                 refresh(ownerMode ? 'assign' : 'authorize');
             };
         });

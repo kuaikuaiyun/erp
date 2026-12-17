@@ -26,7 +26,7 @@ class PayPalDisputeAnalysisExportService
                 '订阅/定期', 'PostUpsell', '是否复购单', '是否取消订阅', '是否取消加购',
                 '类型', '纠纷理由', '事件时物流状态', '事件时是否发货', '事件时物流单号', '当前物流状态',
                 __('logistics.manual_delivery.export_status'), '当前是否发货', '当前物流单号', '通途订单号', '通途SKU', '中文品名',
-                '解决方案', '状态', '首次操作人', __('logistics.common.handling_progress'),
+                '解决方案', '状态', '首次操作人', __('logistics.common.handling_progress'), __('logistics.paypal_dispute.settlement_debit'),
             ], escape: '');
 
             $disputes->with([
@@ -68,6 +68,7 @@ class PayPalDisputeAnalysisExportService
                         $this->text($items->pluck('tongtu_sku')->filter()->unique()->implode(' | ')), $this->text($items->map(fn ($item) => $item->tongtu_product_name ?: $item->product_title)->filter()->unique()->implode(' | ')),
                         $this->text($dispute->outcomeLabel()), $this->text($dispute->statusLabel()), $this->text($dispute->first_handled_by_name),
                         $this->text($dispute->operations->pluck('payload.note')->filter(fn ($note) => filled($note))->implode("\n")),
+                        $this->text($dispute->sellerSettlementDebitSummary()),
                     ], escape: '');
                 }
             });

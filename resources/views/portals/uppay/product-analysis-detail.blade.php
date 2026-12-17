@@ -7,6 +7,11 @@
     <dl class="uppay-product-detail-fields">
         @if(isset($filters['product']))
             <div><dt>{{ __('uppay_catalog.code') }}</dt><dd>{{ \App\Portals\Uppay\ProductAnalysisStore::code($product->group_id) }}</dd></div>
+        @endif
+        <div><dt>{{ __('uppay_catalog.category') }}</dt><dd>{{ $product->category_name ?? __('uppay_catalog.uncategorized') }}</dd></div>
+        @if(isset($product->tag_count))
+            <div><dt>{{ __('uppay_catalog.tag_count') }}</dt><dd>{{ number_format($product->tag_count) }}</dd></div>
+        @else
             <div><dt>{{ __('uppay_catalog.tag') }}</dt><dd>{{ $product->tag_name ?? __('uppay_catalog.untagged') }}</dd></div>
         @endif
         @if(!isset($product->identity_type))

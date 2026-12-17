@@ -22,6 +22,12 @@
     const metrics = root.querySelectorAll('[data-metric]');
     const views = root.querySelectorAll('[data-report-view]');
     const pickers = [];
+    function updateSearchHint() {
+        const hint = filter.elements.search_type.selectedOptions[0]?.dataset.hint || '';
+        filter.elements.q.placeholder = hint;
+        filter.elements.q.title = hint;
+    }
+    filter.elements.search_type.addEventListener('change', updateSearchHint);
 
     function buildPicker(select) {
         const picker = document.createElement('details');
@@ -43,6 +49,7 @@
             const keyword = input.value.toLocaleLowerCase().trim();
             const nodes = [];
             for (const option of select.options) {
+                if (option.hidden) continue;
                 if (!option.textContent.toLocaleLowerCase().includes(keyword)) continue;
                 const button = document.createElement('button');
                 button.type = 'button';
@@ -80,12 +87,33 @@
             const option = event.target.closest('button');
             if (!option) return;
             select.value = option.dataset.value;
+            select.dispatchEvent(new Event('change', {bubbles: true}));
             refresh();
             summary.focus();
         });
         return {picker, refresh};
     }
     filter.querySelectorAll('[data-search-filter]').forEach(select => pickers.push(buildPicker(select)));
+    function syncCategories() {
+        const {category, tag, services} = filter.elements;
+        const hidden = new Set();
+        for (const option of category.options) {
+            const service = option.dataset.service;
+            option.hidden = (services.value === 'exclude' && service === '1')
+                || (services.value === 'only' && service === '0');
+            if (option.hidden) hidden.add(option.value);
+        }
+        if (hidden.has(category.value)) category.value = '';
+        for (const option of tag.options) {
+            const parent = option.dataset.parent;
+            option.hidden = parent !== undefined && (hidden.has(parent) || (category.value !== '' && parent !== category.value));
+        }
+        if (tag.selectedOptions[0]?.hidden) tag.value = '';
+        pickers.forEach(({refresh}) => refresh());
+    }
+    filter.addEventListener('change', event => {
+        if (['category', 'services'].includes(event.target.name)) syncCategories();
+    });
     document.addEventListener('click', event => {
         pickers.forEach(({picker}) => { if (!picker.contains(event.target)) picker.open = false; });
     });
@@ -122,12 +150,14 @@
         target.searchParams.set('view', button.dataset.reportView);
         target.searchParams.delete('page');
         if (button.dataset.reportView !== 'products') target.searchParams.delete('tag');
+        if (['categories', 'pending'].includes(button.dataset.reportView)) target.searchParams.delete('category');
         navigate(target, true);
     }));
 
     async function download(scope, ids = []) {
         const url = new URL(root.dataset.exportUrl);
         if (scope === 'report') url.search = appliedUrl.search;
+        else url.searchParams.set('services', appliedUrl.searchParams.get('services') || 'exclude');
         const response = await fetch(url, {
             method: 'POST', headers: {'X-CSRF-TOKEN': root.dataset.token, 'Content-Type': 'application/json', Accept: 'application/json'},
             body: JSON.stringify({scope, ids}),
@@ -150,7 +180,7 @@
         try {
             await download('report');
         } catch {
-            window.alert(root.dataset.exportFailed);
+            root.notifyProduct(root.dataset.exportFailed, 'error');
         } finally {
             button.disabled = false;
         }
@@ -176,10 +206,11 @@
 
     function scopeFor(params) {
         const scope = new URLSearchParams();
-        ['q', 'from', 'to', 'tag', 'shop', 'owner', 'minimum', 'state', 'view'].forEach(key => {
+        ['q', 'search_type', 'from', 'to', 'category', 'tag', 'services', 'shop', 'owner', 'minimum', 'state'].forEach(key => {
             const value = params.get(key)?.trim();
             if (value) scope.set(key, value);
         });
+        if (params.get('view') === 'pending') scope.set('view', 'pending');
         return scope.toString();
     }
 
@@ -255,19 +286,24 @@
     function navigate(url, push, restoreFocus = false) {
         appliedUrl = new URL(url, window.location.origin);
         if (push && appliedUrl.href !== window.location.href) history.pushState(null, '', appliedUrl);
-        if (!appliedUrl.searchParams.get('view')) appliedUrl.searchParams.set('view', 'tags');
-        const defaults = {view: 'tags', sort: 'order_count', direction: 'desc', per_page: '50'};
+        if (!appliedUrl.searchParams.get('view')) appliedUrl.searchParams.set('view', 'categories');
+        const defaults = {view: 'categories', services: 'exclude', search_type: 'auto', sort: 'order_count', direction: 'desc', per_page: '50'};
         Array.from(filter.elements).forEach(field => {
             if (field.name) field.value = appliedUrl.searchParams.get(field.name) || defaults[field.name] || '';
         });
+        updateSearchHint();
         const view = filter.elements.view.value;
         const reset = new URL(filter.action);
         reset.searchParams.set('view', view);
         root.querySelector('[data-product-list-reset]').href = reset.href;
         views.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.reportView === view)));
         filter.elements.tag.disabled = view === 'pending';
-        if (view === 'pending') filter.elements.tag.value = '0';
-        pickers.forEach(({refresh}) => refresh());
+        filter.elements.category.disabled = view === 'pending';
+        if (view === 'pending') {
+            filter.elements.tag.value = '0';
+            filter.elements.category.value = '0';
+        }
+        syncCategories();
         year.value = filter.elements.from.value.slice(0, 4) || root.dataset.year;
         if (!year.value) year.value = root.dataset.year;
         highlightMonths();

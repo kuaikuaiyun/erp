@@ -240,6 +240,9 @@
                             <td><dl class="pd-block">
                                 <dt>{{ $fields['outcome'] }}</dt><dd>{{ $dispute->outcomeLabel() }}</dd>
                                 <dt>{{ $fields['status'] }}</dt><dd>{{ $dispute->statusLabel() }}</dd>
+                                @if(($settlementDebit = $dispute->sellerSettlementDebitSummary()) !== null)
+                                    <dt>{{ __('logistics.paypal_dispute.settlement_debit') }}：</dt><dd>{{ $settlementDebit }}</dd>
+                                @endif
                                 @if($dispute->first_handled_by_name)
                                     <dt>{{ $fields['first_handler'] }}</dt><dd>{{ $dispute->first_handled_by_name }}</dd>
                                 @endif

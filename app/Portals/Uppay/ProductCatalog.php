@@ -31,51 +31,142 @@ final class ProductCatalog
         }
     }
 
-    public function saveTag(?int $id, string $name, int $user): void
+    public static function categoryName(string $name): string
     {
-        $this->db->transaction(function () use ($id, $name, $user) {
-            $tags = $this->db->table('uppay_product_tags');
-            $original = $id ? (clone $tags)->where('id', $id)->lockForUpdate()->first() : null;
-            $this->check(!$id || $original !== null);
-            if ($original?->name === $name) {
-                return;
-            }
-            $this->check(!(clone $tags)->where('name', $name)->when($id, fn ($q) => $q->where('id', '<>', $id))->exists(), 'duplicate_tag');
+        $name = trim($name);
+        if (mb_strtolower($name) === mb_strtolower(__('uppay_catalog.service_category', [], 'en'))) {
+            return __('uppay_catalog.service_category', [], 'zh-CN');
+        }
+
+        return $name;
+    }
+
+    public static function serviceNames(): array
+    {
+        return [
+            'shipping protection', 'shipping protection to this order', 'shipping insurance',
+            __('uppay_catalog.service_tag', [], 'zh-CN'), __('uppay_catalog.service_category', [], 'zh-CN'),
+            mb_strtolower(__('uppay_catalog.service_category', [], 'en')),
+        ];
+    }
+
+    public function saveCategory(?int $id, string $name, bool $service, int $user): void
+    {
+        $this->db->transaction(function () use ($id, $name, $service, $user) {
+            $categories = $this->db->table('uppay_product_categories');
+            $old = $id ? (clone $categories)->where('id', $id)->lockForUpdate()->first() : null;
+            $this->check(!$id || $old !== null);
+            $reserved = __('uppay_catalog.service_category', [], 'zh-CN');
+            $this->check($old?->name !== $reserved || ($name === $reserved && $service), 'reserved_service');
+            $this->check(!(clone $categories)->where('name', $name)->when($id, fn ($q) => $q->where('id', '<>', $id))->exists(), 'duplicate_category');
+            $values = ['name' => $name, 'is_service' => $service || $name === $reserved];
             if ($id) {
-                $tags->where('id', $id)->update(['name' => $name]);
+                $categories->where('id', $id)->update($values);
             } else {
-                $id = $tags->insertGetId(['name' => $name]);
+                $id = $categories->insertGetId($values);
             }
-            $this->change(null, $user, 'tag', ['id' => $id, 'before' => $original?->name, 'after' => $name]);
+            $this->change(null, $user, 'category', ['id' => $id, 'before' => $old, 'after' => $values]);
             $this->store->invalidate();
         }, 3);
     }
 
-    private function tagsFor(array $names, int $user): Collection
+    public function saveTag(?int $id, string $name, int $user, ?int $categoryId = null): void
+    {
+        $this->db->transaction(function () use ($id, $name, $user, $categoryId) {
+            if ($categoryId !== null) {
+                $this->check($this->db->table('uppay_product_categories')->where('id', $categoryId)->lockForUpdate()->first() !== null);
+            }
+            $tags = $this->db->table('uppay_product_tags');
+            $original = $id ? (clone $tags)->where('id', $id)->lockForUpdate()->first() : null;
+            $this->check(!$id || $original !== null);
+            $categoryId ??= $original?->category_id;
+            if ($original?->name === $name && $original->category_id === $categoryId) {
+                return;
+            }
+            $this->check(!(clone $tags)->where('name', $name)->when($id, fn ($q) => $q->where('id', '<>', $id))->exists(), 'duplicate_tag');
+            $values = ['name' => $name, 'category_id' => $categoryId];
+            if ($id) {
+                $tags->where('id', $id)->update($values);
+            } else {
+                $id = $tags->insertGetId($values);
+            }
+            $this->change(null, $user, 'tag', ['id' => $id, 'before' => $original, 'after' => $values]);
+            $this->store->invalidate();
+        }, 3);
+    }
+
+    public function dictionary(bool $lock = false): array
+    {
+        $read = function (string $table) use ($lock) {
+            $query = $this->db->table($table)->orderBy('id');
+
+            return ($lock ? $query->lockForUpdate() : $query)->get()->keyBy('id');
+        };
+        $categories = $read('uppay_product_categories');
+        $tags = $read('uppay_product_tags');
+        $fingerprint = hash('sha256', json_encode([$categories, $tags], JSON_THROW_ON_ERROR));
+
+        return compact('categories', 'tags', 'fingerprint');
+    }
+
+    // One parent per secondary name. Only category management may move an existing group.
+    private function tagsFor(array $names, int $user, array $parents = [], ?string $fingerprint = null): Collection
     {
         $requested = array_unique(array_filter($names, fn ($name) => $name !== ''));
         if (!$requested) {
             return collect();
         }
-        $table = $this->db->table('uppay_product_tags');
-        $existing = (clone $table)->orderBy('id')->lockForUpdate()->pluck('id', 'name');
-        $normalized = $existing->mapWithKeys(fn ($id, $name) => [mb_strtolower((string) $name) => $id]);
-        $new = [];
-        foreach ($requested as $name) {
-            $key = mb_strtolower($name);
-            if (!$normalized->has($key)) {
-                $new[$key] ??= ['name' => $name];
+        $dictionary = $this->dictionary(true);
+        $this->check($fingerprint === null || hash_equals($fingerprint, $dictionary['fingerprint']));
+        $byName = fn ($item) => mb_strtolower($item->name);
+        $categories = $dictionary['categories']->keyBy($byName);
+        $existing = $dictionary['tags']->keyBy($byName);
+        $newCategories = [];
+        foreach ($parents as $parent) {
+            $key = mb_strtolower($parent);
+            if ($parent !== '' && !$categories->has($key)) {
+                $newCategories[$key] = ['name' => $parent, 'is_service' => $parent === __('uppay_catalog.service_category', [], 'zh-CN')];
             }
         }
-        foreach (array_chunk($new, 500) as $chunk) {
+        if ($newCategories) {
+            $this->check($fingerprint !== null, 'changed');
+            foreach (array_chunk($newCategories, 300) as $chunk) {
+                $this->db->table('uppay_product_categories')->insertOrIgnore($chunk);
+            }
+            $categories = $this->db->table('uppay_product_categories')->get()->keyBy($byName);
+            $this->change(null, $user, 'category', ['created' => array_values($newCategories)]);
+        }
+
+        $new = $attach = [];
+        foreach ($requested as $name) {
+            $key = mb_strtolower($name);
+            $parent = $parents[$key] ?? '';
+            $categoryId = $categories->get(mb_strtolower($parent))?->id;
+            $this->check($parent === '' || $categoryId !== null);
+            $tag = $existing->get($key);
+            if (!$tag) {
+                $new[$key] ??= ['name' => $name, 'category_id' => $categoryId];
+            } elseif ($categoryId !== null && $tag->category_id === null) {
+                $this->check($fingerprint !== null, 'parent_conflict');
+                $attach[$categoryId][] = $tag->id;
+            } else {
+                $this->check($categoryId === null || $categoryId === $tag->category_id, 'parent_conflict');
+            }
+        }
+        $table = $this->db->table('uppay_product_tags');
+        foreach ($attach as $categoryId => $ids) {
+            (clone $table)->whereIntegerInRaw('id', $ids)->update(['category_id' => $categoryId]);
+            $this->change(null, $user, 'tag', ['ids' => $ids, 'category_id' => $categoryId]);
+        }
+        foreach (array_chunk($new, 300) as $chunk) {
             $table->insertOrIgnore($chunk);
-            $created = (clone $table)->whereIn('name', array_column($chunk, 'name'))->pluck('id', 'name');
+            $created = (clone $table)->whereIn('name', array_column($chunk, 'name'))->get();
             $logs = [];
-            foreach ($created as $name => $id) {
-                $normalized->put(mb_strtolower((string) $name), $id);
+            foreach ($created as $tag) {
+                $existing->put($byName($tag), $tag);
                 $logs[] = [
                     'product_id' => null, 'actor_id' => $user, 'action' => 'tag',
-                    'payload' => json_encode(['id' => $id, 'after' => $name], JSON_THROW_ON_ERROR),
+                    'payload' => json_encode(['id' => $tag->id, 'after' => $tag->name, 'category_id' => $tag->category_id], JSON_THROW_ON_ERROR),
                     'created_at' => now(),
                 ];
             }
@@ -83,9 +174,9 @@ final class ProductCatalog
         }
         $tags = collect();
         foreach ($requested as $name) {
-            $id = $normalized->get(mb_strtolower($name));
-            $this->check($id !== null, 'duplicate_tag');
-            $tags->put($name, $id);
+            $tag = $existing->get(mb_strtolower($name));
+            $this->check($tag !== null, 'duplicate_tag');
+            $tags->put($name, $tag->id);
         }
 
         return $tags;
@@ -100,23 +191,24 @@ final class ProductCatalog
         return $roots;
     }
 
-    public function assign(array $names, int $user, array $expected = []): int
+    public function assign(array $names, int $user, array $expected = [], array $parents = [], ?string $fingerprint = null): int
     {
-        return $this->db->transaction(function () use ($names, $user, $expected) {
+        return $this->db->transaction(function () use ($names, $user, $expected, $parents, $fingerprint) {
             $roots = $this->lockRoots(array_keys($names));
-            $tags = $this->tagsFor($names, $user);
+            $tags = $this->tagsFor($names, $user, $parents, $fingerprint);
             $updates = [];
             $logs = [];
             foreach ($roots as $id => $product) {
                 $this->check(!$expected || $expected[$id] === (int) $product->revision);
                 $tag = $tags->get($names[$id]);
-                if ($product->tag_id === $tag) {
+                $parent = $parents[mb_strtolower($names[$id])] ?? null;
+                if ($product->tag_id === $tag && ($fingerprint === null || $parent === null || $parent === '')) {
                     continue;
                 }
                 $updates[$tag ?? 0][] = $id;
                 $logs[] = [
                     'product_id' => $id, 'actor_id' => $user, 'action' => 'assign',
-                    'payload' => json_encode(['before' => $product->tag_id, 'after' => $tag, 'name' => $names[$id]], JSON_THROW_ON_ERROR),
+                    'payload' => json_encode(['before' => $product->tag_id, 'after' => $tag, 'name' => $names[$id], 'category' => $parent], JSON_THROW_ON_ERROR),
                     'created_at' => now(),
                 ];
             }
@@ -157,7 +249,7 @@ final class ProductCatalog
             $this->check(hash_equals($preview['version'], $data['version']));
             $name = $data['tag_name'] ?? '';
             $this->check(trim($name) !== '' || $roots->whereNotNull('tag_id')->isEmpty(), 'choose_tag');
-            $tag = $this->tagsFor([$name], $user)->get($name);
+            $tag = $this->tagsFor([$name], $user, [mb_strtolower($name) => $data['category_name'] ?? ''])->get($name);
             $members = $this->db->table('uppay_products')->whereIn('merged_into', $ids)
                 ->orderBy('id')->lockForUpdate()->pluck('merged_into', 'id');
             // Flatten the read path while retaining the previous tree for undo.

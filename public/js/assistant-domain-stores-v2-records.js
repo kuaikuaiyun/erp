@@ -1,7 +1,7 @@
 // Page-local record actions. No persistence or external services.
 window.initializeStoreRecords = function (context) {
     'use strict';
-    const {root, rows, create, settings, refresh, operations, assignment, syncPicker, selects} = context;
+    const {root, rows, create, settings, refresh, notify, operations, assignment, syncPicker, selects} = context;
     const {writeValue, display} = operations;
     const {paintOwner, paintAccess, reserveOwner, ownerLabel, deptName} = assignment;
     const modal = root.querySelector('[data-records]');
@@ -79,11 +79,6 @@ window.initializeStoreRecords = function (context) {
         footer.replaceChildren(button(cancel,exit));
         if (!modal.open) modal.showModal();
         modal.scrollTop = 0;
-    }
-    function notify(message) {
-        const status = root.querySelector('[data-operation-message]');
-        status.textContent = message;
-        status.hidden = false;
     }
     const current = item => item.history.at(-1);
     const same = (a,b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
@@ -187,42 +182,40 @@ window.initializeStoreRecords = function (context) {
     function confirmAction(item,deleting) {
         const {store,exemption} = item;
         const action = deleting ? 'delete' : exemption ? 'restore' : 'no_renewal';
-        open(label(action)+' · '+store.shop_name,true);
-        const keys = deleting ? ['shop_name','domain','shop_status','owner','team','access'] : ['shop_name','domain','domain_expires_at'];
+        open(deleting ? actions.delete : label(action)+' · '+store.shop_name,true);
+        const keys = deleting ? ['shop_name','domain','owner','team'] : ['shop_name','domain','domain_expires_at'];
         const details = keys.map(key=>[labels[key],display(key,store[key])]);
-        if (exemption && !deleting) details.push([t.by,exemption.actor],[t.setAt,time(exemption.at)],[t.originalReason,exemption.reason]);
-        const reason = node('textarea'), name = input('text',fmt('typeName',{name:store.shop_name}));
-        reason.maxLength = 255;
-        const count = node('small','0 / 255');
-        content.append(facts(details),node('p',deleting ? t.deleteHint : exemption ? t.restoreHint : t.renewHint,'cfg-warn'));
-        if (deleting || !exemption) content.append(field(deleting ? t.deleteReason : t.reason,reason),count);
-        if (deleting) content.append(field(name.placeholder,name));
-        const valid = () => !deleting || (reason.value.trim() && name.value === store.shop_name);
-        const apply = button(deleting ? t.confirmDelete : exemption ? t.confirmRestore : t.confirmExempt,()=>{
-            if (!valid()) return;
-            if (deleting) {
-                log(item,action,[[t.deleteReason,'',reason.value.trim()]]);
-                removed.push(item);
-                rows.splice(rows.indexOf(item),1);
+        if (deleting) {
+            content.replaceChildren(node('strong',t.deleteQuestion),facts(details),node('p',t.deleteHint,'cfg-warn'));
+            footer.append(button(t.confirmDelete,()=>{
+                const index = rows.indexOf(item);
+                if (index < 0) return;
+                rows.splice(index,1);
                 item.group.remove();
+                exit();
                 refresh();
-            } else {
-                item.exemption = exemption ? null : {reason:reason.value.trim(),actor:t.actor,at:now()};
-                item.extra = [[actions.no_renewal,exemption ? actions.no_renewal : '',exemption ? t.restore : actions.no_renewal],
-                    [t.originalReason,exemption?.reason, item.exemption?.reason]].filter(([,a,b])=>a || b);
-                refresh(action);
-            }
-            notify(fmt('success',{name:store.shop_name,action:label(action)}));
+                notify(fmt('success',{name:store.shop_name,action:actions.delete}));
+            },'rec-danger'));
+            return;
+        }
+        if (exemption) details.push([t.by,exemption.actor],[t.setAt,time(exemption.at)],[t.originalReason,exemption.reason]);
+        content.append(facts(details),node('p',exemption ? t.restoreHint : t.renewHint,'cfg-warn'));
+        const reason = node('textarea');
+        if (!exemption) {
+            reason.maxLength = 255;
+            const count = node('small','0 / 255');
+            reason.oninput = () => { count.textContent = reason.value.length+' / 255'; };
+            content.append(field(t.reason,reason),count);
+        }
+        footer.append(button(exemption ? t.confirmRestore : t.confirmExempt,()=>{
+            item.exemption = exemption ? null : {reason:reason.value.trim(),actor:t.actor,at:now()};
+            item.extra = [[actions.no_renewal,exemption ? actions.no_renewal : '',exemption ? t.restore : actions.no_renewal],
+                [t.originalReason,exemption?.reason, item.exemption?.reason]].filter(([,a,b])=>a || b);
+            refresh(action);
             exit();
-        },deleting ? 'rec-danger' : 'flt-primary');
-        name.oninput = reason.oninput = () => {
-            count.textContent = reason.value.length+' / 255';
-            apply.disabled = !valid();
-        };
-        apply.disabled = deleting;
-        footer.append(apply);
+            notify(fmt('success',{name:store.shop_name,action:label(action)}));
+        },'flt-primary'));
     }
-    const removed = [];
     const normalize = value => (value || '').trim().toLowerCase();
     const addresses = rows.map(item=>normalize(item.store.email));
     const source = new Set(addresses.filter((_,i)=>i%5 !== 2 && i%7 !== 3));
@@ -432,6 +425,7 @@ window.initializeStoreRecords = function (context) {
         const {fields,changes,sensitive,access,accessChanged,reassigned,regionChanged} = readEdits();
         if (!changes.length) return true;
         function fail(text) {
+            notify(text, true);
             message.textContent = text;
             message.hidden = false;
             message.scrollIntoView({block:'center'});

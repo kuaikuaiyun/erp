@@ -1,14 +1,20 @@
 @php
-    $tagsView = ($filters['view'] ?? '') === 'tags';
-    $selectable = !$tagsView && $canEdit;
-    $columns = $tagsView ? ['tag', 'product_count', 'store_count'] : ['product', 'code', 'tag', 'store_count'];
+    $level = $filters['view'] ?? 'products';
+    $grouped = in_array($level, ['categories', 'tags'], true);
+    $primary = $level === 'categories';
+    $selectable = !$grouped && $canEdit;
+    $columns = match ($level) {
+        'categories' => ['category', 'tag_count', 'product_count', 'store_count'],
+        'tags' => ['category', 'tag', 'product_count', 'store_count'],
+        default => ['product', 'code', 'category', 'tag', 'store_count'],
+    };
     $context = Illuminate\Support\Arr::except($filters, ['sort', 'direction', 'per_page', 'page']);
     $sortColumns = ['order_count', 'dispute_count', 'dispute_rate'];
     $activeSort = $filters['sort'] ?? 'order_count';
     $activeDirection = $filters['direction'] ?? 'desc';
 @endphp
 <div class="flt-table-scroll">
-    <table>
+    <table @if($grouped) data-classification-level="{{ $level }}" @endif>
         <thead><tr>
             @if($selectable)
                 <th class="uppay-check"><input type="checkbox" data-pick-page aria-label="{{ __('uppay_catalog.check_page') }}"></th>
@@ -28,7 +34,7 @@
                         </a>
                     </th>
                 @else
-                    <th scope="col">{{ __(in_array($heading, ['code','tag','product_count','store_count']) ? 'uppay_catalog.'.$heading : 'uppay_products.'.$heading) }}</th>
+                    <th scope="col">{{ __(in_array($heading, ['product', 'operation']) ? 'uppay_products.'.$heading : 'uppay_catalog.'.$heading) }}</th>
                 @endif
             @endforeach
         </tr></thead>
@@ -37,15 +43,18 @@
                 @php
                     $id = $product->group_id ?? 0;
                     $tag = $product->tag_name ?? __('uppay_catalog.untagged');
-                    $title = $tagsView ? $tag : ($product->product_name ?: __('uppay_products.unnamed'));
-                    $detail = array_replace($context, $tagsView ? ['tag' => $id] : ['product' => $id]);
+                    $category = $product->category_name ?? __('uppay_catalog.uncategorized');
+                    $title = $grouped ? ($primary ? $category : $tag) : ($product->product_name ?: __('uppay_products.unnamed'));
+                    $field = $grouped ? ($primary ? 'category' : 'tag') : 'product';
+                    $detail = array_replace($context, [$field => $id]);
                 @endphp
                 <tr>
                     @if($selectable)
                         <td class="uppay-check"><input type="checkbox" value="{{ $id }}" data-pick-product aria-label="{{ $title }}"></td>
                     @endif
-                    @if($tagsView)
-                        <td class="flt-name"><strong>{{ $tag }}</strong></td>
+                    @if($grouped)
+                        <td class="flt-name"><strong>{{ $category }}</strong></td>
+                        <td>{{ $primary ? number_format($product->tag_count) : $tag }}</td>
                         <td>{{ number_format($product->product_count) }}</td>
                     @else
                         <td class="flt-name"><div class="uppay-product-label">
@@ -61,6 +70,7 @@
                             </div>
                         </div></td>
                         <td><code>{{ \App\Portals\Uppay\ProductAnalysisStore::code($id) }}</code></td>
+                        <td>{{ $category }}</td>
                         <td>{{ $tag }}</td>
                     @endif
                     <td>{{ number_format($product->store_count) }}</td>
@@ -68,13 +78,15 @@
                     <td>{{ number_format($product->dispute_count) }}</td>
                     <td>{{ number_format($product->dispute_rate, 2) }}%</td>
                     <td>
-                        @if($tagsView)
+                        @if($primary)
+                            <a class="flt-row-action" data-loading="off" href="{{ route('uppay.product-analysis.index', array_replace($filters, ['view' => 'tags', 'category' => $id])) }}">{{ __('uppay_catalog.view_tags') }}</a>
+                        @elseif($grouped)
                             <a class="flt-row-action" data-loading="off" href="{{ route('uppay.product-analysis.index', array_replace($filters, ['view' => 'products', 'tag' => $id])) }}">{{ __('uppay_catalog.view_products') }}</a>
                         @endif
                         <button type="button" class="flt-row-action" data-product-detail-url="{{ route('uppay.product-analysis.detail', $detail) }}"
-                            data-product-title="{{ $title }}" data-kind="{{ $tagsView ? 'tag' : 'product' }}"
-                            data-product-store="{{ $tagsView ? __('uppay_catalog.views.tags') : \App\Portals\Uppay\ProductAnalysisStore::code($id) }}"
-                            data-product-platform="{{ $tagsView ? '' : $tag }}">{{ __('uppay_products.view_detail') }}</button>
+                            data-product-title="{{ $title }}" data-kind="{{ $grouped ? 'tag' : 'product' }}"
+                            data-product-store="{{ $grouped ? __('uppay_catalog.views.'.$level) : \App\Portals\Uppay\ProductAnalysisStore::code($id) }}"
+                            data-product-platform="{{ $primary ? '' : ($grouped ? $category : $category.' / '.$tag) }}">{{ __('uppay_products.view_detail') }}</button>
                         @if($selectable && $product->last_merge_id)
                             <button type="button" class="flt-row-action" data-catalog-open="undo" data-id="{{ $id }}" data-event="{{ $product->last_merge_id }}" data-revision="{{ $product->revision }}">{{ __('uppay_catalog.undo') }}</button>
                         @endif

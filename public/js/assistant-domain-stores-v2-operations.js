@@ -1,5 +1,5 @@
 'use strict';
-window.initializeStoreOperations = function ({root, create, rows, selectedRows, filtered, refresh, purchase, total, resetEditor}) {
+window.initializeStoreOperations = function ({root, create, rows, selectedRows, filtered, refresh, notify, purchase, total, resetEditor}) {
     const batch = root.querySelector('[data-batch]');
     const check = root.querySelector('[data-domain-check]');
     const {copy:t, labels, options, tones} = JSON.parse(batch.dataset.config);
@@ -147,6 +147,7 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
     edit.addEventListener('input', () => { warning.hidden = true; });
     edit.addEventListener('change', () => { warning.hidden = true; });
     function fail(message) {
+        notify(message, true);
         warning.hidden = false;
         warning.textContent = message;
         warning.scrollIntoView({block:'center'});
@@ -196,10 +197,8 @@ window.initializeStoreOperations = function ({root, create, rows, selectedRows, 
         const count = new Set(changes.map(change => change.item)).size;
         if (!count || count > 20) return;
         changes.forEach(({item,key,next}) => writeValue(item, key, next));
-        const message = root.querySelector('[data-operation-message]');
-        message.textContent = fmt('done', {count});
-        message.hidden = false;
         batch.close();
+        notify(fmt('done', {count}));
         refresh('batch');
     };
     const c = selector => check.querySelector(selector);

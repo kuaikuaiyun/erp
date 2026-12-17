@@ -110,7 +110,9 @@ return [
         'unknown_reason' => '其他纠纷原因',
         'unknown_status' => '未知纠纷状态',
         'unknown_outcome' => '未返回处理结果',
-        'settlement_debit_outcome' => '商家败诉（纠纷结算扣款）',
+        'awaiting_ruling' => '待裁决',
+        'settlement_debit' => '结算扣款',
+        'settlement_debit_amount_unavailable' => '已记录扣款，金额未返回',
         'pending_outcome' => '暂未结案',
     ],
     'paypal_refund' => [

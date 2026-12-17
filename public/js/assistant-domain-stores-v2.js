@@ -6,6 +6,21 @@
     const text = JSON.parse(root.dataset.text);
     const format = (key, values) => text[key].replace(/:(\w+)/g, (_, name) => values[name]);
 
+    function notify(message, error = false) {
+        window.ErpAdminNotifier.notify({type: error ? 'error' : 'success', message});
+
+        // A native modal makes notifications outside it inert behind the backdrop.
+        const dialog = root.querySelector('dialog[open]');
+        const stack = document.getElementById('erp-admin-notifications');
+        if (!stack) return;
+        const host = dialog || document.body;
+        if (stack.parentNode !== host) host.appendChild(stack);
+    }
+    root.addEventListener('close', event => {
+        const stack = document.getElementById('erp-admin-notifications');
+        if (stack?.parentNode === event.target && !event.target.open) document.body.appendChild(stack);
+    }, true);
+
     const form = root.querySelector('form');
     const more = form.querySelector('#store-v2-more');
     const toggle = form.querySelector('.store-v2-toggle');
@@ -165,7 +180,7 @@
     // mounted and disable those outside the current department.
     const accounts = JSON.parse(create.dataset.accounts);
     const settings = window.initializeStoreSettings({
-        root, rows, create, groups, refresh,
+        root, rows, create, groups, refresh, notify,
         restart() {
             page = 1;
             activeTests = [];
@@ -201,7 +216,6 @@
             add(input.value.trim());
             input.value = '';
             button.disabled = true;
-            create.querySelector('.v2-result').hidden = true;
         });
         validate();
     }
@@ -222,7 +236,6 @@
             removeDialog.querySelector('[data-confirm-remove]').onclick = () => {
                 removeDialog.close();
                 remove();
-                create.querySelector('.v2-result').hidden = true;
             };
             removeDialog.showModal();
         });
@@ -458,7 +471,6 @@
     root.querySelectorAll('[data-open-store-dialog]').forEach(button => {
         const dialog = root.querySelector('[data-store-dialog="' + button.dataset.openStoreDialog + '"]');
         const editor = dialog.querySelector('form');
-        const result = dialog.querySelector('.v2-result');
         button.addEventListener('click', () => {
             if (dialog === create) {
                 records.prepareCreate();
@@ -478,13 +490,11 @@
             editor.querySelectorAll('details[open]').forEach(picker => { picker.open = false; });
             editor.reset();
             if (dialog === create) closeErpEditor();
-            if (result) result.hidden = true;
             if (dialog === importDialog) {
                 file.setCustomValidity('');
                 dialog.querySelector('[data-sample]').hidden = true;
             }
         });
-        editor.addEventListener('input', () => { if (result) result.hidden = true; });
         editor.addEventListener('submit', event => {
             event.preventDefault();
             if (dialog === create && !validateCreate()) return;
@@ -494,14 +504,13 @@
                 if (items.length) downloadSamples(dialog, items, dialog.dataset.exportName);
                 dialog.close();
             } else {
-                result.hidden = false;
-                result.scrollIntoView({block: 'center'});
+                notify(dialog.dataset.completed);
             }
         });
     });
 
     const operations = window.initializeStoreOperations({
-        purchase: email => records.purchase(email),
+        notify, purchase: email => records.purchase(email),
         root, create, rows, selectedRows, filtered: () => matches, refresh,
         total: count => format('total', {count}),
         resetEditor() {
@@ -511,11 +520,11 @@
         },
     });
     const assignment = window.StoreAssignmentPreview.initialize({
-        root, rows, selectedRows, create, groups, accounts, settings, refresh, positionPanel, reposition, syncPicker,
+        root, rows, selectedRows, create, groups, accounts, settings, refresh, notify, positionPanel, reposition, syncPicker,
         formatCount: count => root.querySelector('[data-assignment]').dataset.count.replace(':count', count),
     });
     records = window.initializeStoreRecords({
-        root, rows, create, settings, refresh, operations, assignment, syncPicker, selects,
+        root, rows, create, settings, refresh, notify, operations, assignment, syncPicker, selects,
     });
     more.hidden = true;
     updateToggle();

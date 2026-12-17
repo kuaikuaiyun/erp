@@ -51,7 +51,7 @@ final class ProductAnalysisController
                 'canEdit' => $context['user']->isAdministrator(),
             ])->render(),
             'total' => number_format($products->total()),
-            'label' => __(($filters['view'] ?? '') === 'tags' ? 'uppay_catalog.tag_total' : 'uppay_products.total', ['count' => $products->total()]),
+            'label' => __(in_array($filters['view'] ?? '', ['categories', 'tags'], true) ? 'uppay_catalog.tag_total' : 'uppay_products.total', ['count' => $products->total()]),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -69,6 +69,7 @@ final class ProductAnalysisController
             'product_count' => number_format($totals->product_count),
             'pending_count' => number_format($totals->pending_count),
             'tag_count' => number_format($totals->tag_count),
+            'category_count' => number_format($totals->category_count),
             'rate' => number_format($rate, 2).'%',
             'note' => __('uppay_products.overall_dispute_counts', [
                 'disputed' => number_format($totals->dispute_count),
@@ -91,13 +92,16 @@ final class ProductAnalysisController
     private function scopeRules(Request $request): array
     {
         return [
-            'view' => ['nullable', Rule::in(['tags', 'products', 'pending'])],
+            'view' => ['nullable', Rule::in(['categories', 'tags', 'products', 'pending'])],
+            'category' => 'nullable|integer|min:0',
+            'services' => ['nullable', Rule::in(['exclude', 'include', 'only'])],
             'shop' => 'nullable|integer|min:1',
             'owner' => 'nullable|integer|min:1',
             'tag' => 'nullable|integer|min:0',
             'state' => ['nullable', Rule::in(['single', 'merged'])],
             'minimum' => 'nullable|integer|min:1|max:1000000000',
             'q' => 'nullable|string|max:120',
+            'search_type' => ['nullable', Rule::in(['auto', 'name', 'sku', 'code', 'category'])],
             'from' => 'nullable|date_format:Y-m-d',
             'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
         ];
@@ -141,20 +145,38 @@ final class ProductAnalysisController
         if (!hash_equals($review['version'], $data['version']) || !$review['names']) {
             throw ValidationException::withMessages(['file' => __('uppay_catalog.changed')]);
         }
-        $added = $catalog->assign($review['names'], $user, $review['expected']);
+        $added = $catalog->assign($review['names'], $user, $review['expected'], $review['parents'], $review['fingerprint']);
 
-        return response()->json(['message' => __('uppay_catalog.import_summary', [
-            'updated' => $added, 'skipped' => count($review['rows']) - $review['failed'] - $added, 'failed' => $review['failed'],
-        ])]);
+        return response()->json([
+            'type' => $added < count($review['rows']) ? 'warning' : 'success',
+            'message' => __('uppay_catalog.import_summary', [
+                'updated' => $added, 'skipped' => count($review['rows']) - $review['failed'] - $added, 'failed' => $review['failed'],
+            ]),
+        ]);
     }
 
     public function saveTag(Request $request, ProductCatalog $catalog): Response
     {
         $user = $this->importer($request);
-        $data = $request->validate(['tag_id' => 'nullable|integer|min:1', 'tag_name' => 'required|string|max:80']);
-        $catalog->saveTag($data['tag_id'] ?? null, trim($data['tag_name']), $user);
+        $data = $request->validate([
+            'level' => 'nullable|in:category,tag',
+            'tag_id' => 'nullable|integer|min:1',
+            'tag_name' => $this->nameRules('required'),
+            'category_id' => 'required_if:level,tag|nullable|integer|min:1',
+            'is_service' => 'sometimes|boolean',
+        ]);
+        if (($data['level'] ?? '') === 'category') {
+            $catalog->saveCategory($data['category_id'] ?? null, ProductCatalog::categoryName($data['tag_name']), $request->boolean('is_service'), $user);
+        } else {
+            $catalog->saveTag($data['tag_id'] ?? null, trim($data['tag_name']), $user, $data['category_id'] ?? null);
+        }
 
         return response()->json(['message' => __('uppay_catalog.saved')]);
+    }
+
+    private function nameRules(string $presence): array
+    {
+        return [$presence, 'nullable', 'string', 'max:80', 'not_regex:/^[=+]|\p{C}/u'];
     }
 
     public function assign(Request $request, ProductCatalog $catalog): Response
@@ -163,10 +185,12 @@ final class ProductAnalysisController
         $data = $request->validate([
             'ids' => 'required|array|min:1|max:20000', 'ids.*' => 'integer|min:1|distinct',
             'clear' => 'sometimes|boolean',
-            'tag_name' => 'required_unless:clear,1|nullable|string|max:80',
+            'tag_name' => $this->nameRules('required_unless:clear,1'),
+            'category_name' => $this->nameRules('sometimes'),
         ]);
         $name = $request->boolean('clear') ? '' : trim($data['tag_name']);
-        $updated = $catalog->assign(array_fill_keys($data['ids'], $name), $user);
+        $updated = $catalog->assign(array_fill_keys($data['ids'], $name), $user,
+            parents: [mb_strtolower($name) => $data['category_name'] ?? '']);
 
         return response()->json(['message' => __('uppay_catalog.assigned', ['count' => $updated])]);
     }
@@ -180,7 +204,8 @@ final class ProductAnalysisController
             'main' => 'required_with:version|integer|min:1',
             'image' => 'required_with:version|integer|min:1',
             'title' => 'required_with:version|string|max:500',
-            'tag_name' => 'present_with:version|nullable|string|max:80',
+            'tag_name' => $this->nameRules('present_with:version'),
+            'category_name' => $this->nameRules('sometimes'),
         ]);
         if (!isset($data['version'])) {
             $preview = $catalog->preview($data['ids']);
@@ -215,7 +240,8 @@ final class ProductAnalysisController
         $product = $request->filled('product');
         $filters = $request->validate([
             ...$this->scopeRules($request),
-            'tag' => [Rule::requiredIf(!$product && !$legacy), 'nullable', 'integer', 'min:0'],
+            'tag' => [Rule::requiredIf(!$product && !$legacy && !$request->filled('category')), 'nullable', 'integer', 'min:0'],
+            'category' => [Rule::requiredIf(!$product && !$legacy && $request->query('view') === 'categories'), 'nullable', 'integer', 'min:0'],
             'product' => 'nullable|integer|min:1',
             'store_id' => 'nullable|integer|min:1',
             'platform' => 'required_with:store_id|string|max:30',
@@ -295,6 +321,7 @@ final class ProductAnalysisController
         $added = $this->store->record($orders, $userId);
 
         return response()->json([
+            'type' => $added < count($orders) ? 'warning' : 'success',
             'message' => __('uppay_products.import_done', ['added' => $added, 'skipped' => count($orders) - $added]),
         ])->header('Cache-Control', 'private, no-store');
     }

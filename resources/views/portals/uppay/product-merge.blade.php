@@ -8,7 +8,7 @@
     <table>
         <thead><tr>
             <th>{{ __('uppay_catalog.main') }}</th><th>{{ __('uppay_catalog.image') }}</th>
-            <th>{{ __('uppay_products.product') }}</th><th>{{ __('uppay_catalog.tag') }}</th>
+            <th>{{ __('uppay_products.product') }}</th><th>{{ __('uppay_catalog.category') }} / {{ __('uppay_catalog.tag') }}</th>
             <th>{{ __('uppay_products.store') }}</th><th>{{ __('uppay_products.order_count') }}</th>
             <th>{{ __('uppay_products.dispute_count') }}</th>
         </tr></thead>
@@ -24,7 +24,7 @@
                     @include('portals.uppay.product-thumb', ['image' => $row->image_url, 'title' => $row->product_name])
                 </div></td>
                 <td>{{ $row->product_name ?: __('uppay_products.unnamed') }}</td>
-                <td>{{ $row->tag_name ?? __('uppay_catalog.untagged') }}</td>
+                <td>{{ $row->category_name ?? __('uppay_catalog.uncategorized') }} / {{ $row->tag_name ?? __('uppay_catalog.untagged') }}</td>
                 <td>{{ $row->shop_name ?: $row->domain }} · {{ $row->source_platform }}</td>
                 <td>{{ number_format($row->order_count) }}</td><td>{{ number_format($row->dispute_count) }}</td>
             </tr>

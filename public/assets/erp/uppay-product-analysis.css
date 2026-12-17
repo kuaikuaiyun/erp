@@ -9,7 +9,16 @@
 .uppay-products .flt-records .uppay-check { width: 44px; min-width: 44px; }
 .uppay-products .flt-records .flt-name { min-width: 210px; max-width: 375px; }
 .uppay-products .flt-records .flt-name strong { overflow-wrap: anywhere; }
-.uppay-products .uppay-product-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.uppay-products .flt-records table[data-classification-level] { table-layout: fixed; min-width: 1020px; }
+.uppay-products .flt-records [data-classification-level] th { width: auto; }
+.uppay-products .flt-records [data-classification-level] th:first-child { width: 160px; }
+.uppay-products .flt-records [data-classification-level] .flt-name { min-width: 0; }
+.uppay-products .flt-records [data-classification-level="categories"] th:nth-child(2) { width: 110px; }
+.uppay-products .flt-records [data-classification-level="tags"] th:nth-child(2) { width: 180px; }
+.uppay-products .flt-records [data-classification-level] th:last-child { width: 165px; }
+.uppay-products .uppay-product-summary { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.uppay-products .flt-records td { overflow-wrap: anywhere; }
+.uppay-products .flt-records td:last-child { white-space: nowrap; }
 .uppay-products .uppay-views {
     padding: 0 4px;
     margin-bottom: 14px;
@@ -18,8 +27,14 @@
 .uppay-products .uppay-views [aria-pressed="true"] { color: #1478ab; border-bottom-color: var(--flt-blue); }
 .uppay-views button { font-size: 14px; }
 .uppay-product-detail-tabs { overflow-x: auto; white-space: nowrap; }
-.uppay-products .flt-filter-grid { grid-template-columns: minmax(300px, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 14px 20px; }
+.uppay-products .flt-filter-grid { grid-template-columns: minmax(285px, 1.6fr) repeat(4, minmax(0, 1fr)); gap: 14px 18px; }
 .uppay-products .flt-filter-grid > * { min-width: 0; }
+.uppay-products .uppay-search { display: grid; grid-template-columns: minmax(105px, 35%) minmax(0, 1fr); }
+.uppay-products .uppay-search select { border-radius: 5px 0 0 5px; padding-inline: 7px; }
+.uppay-products .uppay-search input[type=search] { min-width: 0; border-radius: 0 5px 5px 0; margin-left: -1px; }
+.uppay-products .uppay-search select:focus { z-index: 1; }
+.uppay-products .flt-filter-grid .flt-field-label { display: block; margin-bottom: 8px; }
+.uppay-products .flt-filter-grid label > :is(input, select) { display: block; }
 .uppay-products .flt-picker-options button {
     display: block;
     width: 100%;
@@ -73,6 +88,7 @@
 .uppay-products .uppay-product-detail-filter { flex-wrap: wrap; }
 .uppay-tools { justify-content: flex-end; }
 @media (max-width: 1150px) {
+    .uppay-products .uppay-product-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .uppay-products .flt-filter-grid { grid-template-columns: minmax(275px, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 12px; }
     .uppay-products .flt-stat { padding: 10px; }
     .uppay-products .flt-stat strong { font-size: 21px; }
@@ -150,7 +166,7 @@
     grid-template-rows: auto auto minmax(0, 1fr);
     overflow: hidden;
 }
-.uppay-product-detail[open][data-active-tab="overview"] { height: min(430px, calc(100dvh - 32px)); }
+.uppay-product-detail[open][data-active-tab="overview"] { height: min(560px, calc(100dvh - 32px)); }
 html:has(.uppay-product-detail:modal, .uppay-image-preview:modal) { overflow: hidden; }
 
 .uppay-product-detail .uppay-detail-header {
@@ -347,7 +363,7 @@ html:has(.uppay-product-detail:modal, .uppay-image-preview:modal) { overflow: hi
 @media (max-width: 600px) {
     .uppay-products .uppay-product-summary { grid-template-columns: 1fr; }
     .uppay-product-detail[open] { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
-    .uppay-product-detail[open][data-active-tab="overview"] { height: min(430px, calc(100dvh - 16px)); }
+    .uppay-product-detail[open][data-active-tab="overview"] { height: min(560px, calc(100dvh - 16px)); }
     .uppay-product-detail .uppay-detail-header { padding: 12px; }
     .uppay-detail-heading h3 { font-size: 16px; }
     .uppay-product-detail-tabs { gap: 14px; padding: 0 12px; }

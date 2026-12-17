@@ -1,7 +1,7 @@
 // In-memory configuration for the V2 preview. Never submit this state to the legacy endpoints.
 window.initializeStoreSettings = function (context) {
     'use strict';
-    const {root, rows, create, groups, refresh, restart} = context;
+    const {root, rows, create, groups, refresh, notify, restart} = context;
     const dialog = root.querySelector('.v2-settings');
     const t = JSON.parse(dialog.dataset.copy);
     const fmt = (key, values) => t[key].replace(/:(\w+)/g, (_, name) => values[name]);
@@ -146,9 +146,7 @@ window.initializeStoreSettings = function (context) {
         revision++;
         dirty = () => false;
         dialog.close();
-        const status = root.querySelector('[data-operation-message]');
-        status.textContent = message;
-        status.hidden = false;
+        notify(message);
         refresh('companies');
     }
     function updateButtons() {
@@ -187,7 +185,6 @@ window.initializeStoreSettings = function (context) {
         const details = banner.querySelector('[data-view-details]');
         details.hidden = true;
         details.replaceChildren(...actions.map(key => pill(actionName(key) + ' · ' + (can(key) ? t.on : t.off),can(key) ? 'is-normal':'is-same')));
-        root.querySelector('[data-operation-message]').hidden = true;
         restart();
     }
     banner.querySelector('[data-view-permissions]').onclick = () => {

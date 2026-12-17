@@ -38,6 +38,7 @@
 @endphp
 @foreach (['create','import','export'] as $mode)
     <dialog class="flt-dialog store-v2-dialog" data-store-dialog="{{ $mode }}"
+        @if ($mode !== 'export') data-completed="{{ $d[$mode === 'create' ? 'created' : 'imported'] }}" @endif
         @if ($mode === 'create') data-groups='@json($text["samples"]["groups"])' data-accounts='@json($accounts)' data-brush="{{ $d['brush_team'] }}" @endif
         @if ($mode === 'import') data-invalid="{{ $d['invalid'] }}" data-template-name="{{ $d['template_name'] }}" data-fields='@json($templateLabels)' @endif
         @if ($mode === 'export') data-export-name="{{ $d['export_name'] }}" data-fields='@json($listLabels)' @endif aria-labelledby="v2-title-{{ $mode }}">
@@ -129,7 +130,6 @@
                     @endforeach
                     <p data-empty-export hidden>{{ $d['empty'] }}</p>
                 @endif
-                @if ($mode !== 'export')<p role="status" class="v2-result" hidden>{{ $d[$mode === 'create' ? 'created' : 'imported'] }}</p>@endif
             </div>
             <footer>
                 <button type="button" class="flt-btn" data-dismiss-preview>{{ $d['cancel'] }}</button>

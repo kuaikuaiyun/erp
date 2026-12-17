@@ -26,6 +26,9 @@ class LogisticsPayPalDisputeAnalysisTest extends TestCase
             $table->unsignedBigInteger('logistics_order_id')->nullable();
             $table->string('dispute_id');
             $table->string('disputed_transaction_id')->nullable();
+            $table->string('status')->nullable();
+            $table->string('outcome_code')->nullable();
+            $table->text('raw_payload')->nullable();
             $table->boolean('subscription_cancelled')->nullable();
             $table->boolean('add_on_cancelled')->nullable();
             $table->dateTime('first_handled_at')->nullable();
@@ -126,8 +129,27 @@ class LogisticsPayPalDisputeAnalysisTest extends TestCase
         });
         $older = "旧备注，保留原有换行\n第二行";
         $latest = '=最新备注，包含"引号"';
-        $this->disputeWithNotes([$older, '  ', $latest]);
-        $this->disputeWithNotes([null]);
+        $debit = [
+            'amount' => ['currency_code' => 'USD', 'value' => '29.99'],
+            'initiated_time' => '2026-11-30T09:48:27.938Z',
+            'type' => 'DEBIT', 'reason' => 'DISPUTE_SETTLEMENT',
+        ];
+        $underReview = $this->disputeWithNotes([$older, '  ', $latest]);
+        $underReview->fill([
+            'status' => 'UNDER_REVIEW',
+            'raw_payload' => json_encode([
+                'money_movements' => [$debit + ['affected_party' => 'SELLER']],
+                'fund_movements' => [$debit + ['party' => 'SELLER']],
+            ], JSON_THROW_ON_ERROR),
+        ])->save();
+        $resolved = $this->disputeWithNotes([null]);
+        $resolved->fill(['status' => 'RESOLVED', 'outcome_code' => 'RESOLVED_SELLER_FAVOUR'])->save();
+        self::assertSame('待裁决', $underReview->outcomeLabel());
+        self::assertSame('USD 29.99', $underReview->sellerSettlementDebitSummary());
+        $underReview->outcome_code = 'NONE';
+        self::assertSame('待裁决', $underReview->outcomeLabel());
+        $underReview->status = 'RESOLVED';
+        self::assertSame('未返回处理结果', $underReview->outcomeLabel());
 
         $response = app(PayPalDisputeAnalysisExportService::class)->download(LogisticsPayPalDispute::query());
         ob_start();
@@ -147,7 +169,14 @@ class LogisticsPayPalDisputeAnalysisTest extends TestCase
             $row = fgetcsv($stream, escape: '');
             self::assertCount(count($headers), $row);
             self::assertSame("'".$latest."\n".$older, $row[$progress]);
-            self::assertSame('', fgetcsv($stream, escape: '')[$progress]);
+            $first = array_combine($headers, $row);
+            self::assertSame('待裁决', $first['解决方案']);
+            self::assertSame('PayPal 审核中', $first['状态']);
+            self::assertSame('USD 29.99', $first['结算扣款']);
+            $second = array_combine($headers, fgetcsv($stream, escape: ''));
+            self::assertSame('', $second['处理进度']);
+            self::assertSame('卖家胜诉', $second['解决方案']);
+            self::assertSame('', $second['结算扣款']);
             self::assertFalse(fgetcsv($stream, escape: ''));
         } finally {
             fclose($stream);

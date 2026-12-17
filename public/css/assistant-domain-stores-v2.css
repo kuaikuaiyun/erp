@@ -337,7 +337,7 @@ body:has(.store-v2-dialog[open]) { overflow: hidden; }
 }
 .store-v2 .store-v2-dialog footer { bottom: 0; padding: 8px 16px; }
 .store-v2-dialog .flt-dialog-content { padding: 16px 20px 20px; }
-.store-v2-dialog .v2-notice, .store-v2-dialog .v2-result {
+.store-v2-dialog .v2-notice {
     color: #315c79;
     background: #eff7fe;
     border-radius: 5px;
@@ -345,7 +345,6 @@ body:has(.store-v2-dialog[open]) { overflow: hidden; }
     margin: 0 0 16px;
     line-height: 1.65;
 }
-.store-v2-dialog .v2-result { background: #e9f8f1; color: #13684c; margin: 16px 0 0; }
 .store-v2-dialog h4 { font-size: 14px; font-weight: 600; margin: 0 0 13px; color: #175580; }
 .v2-section { border: 1px solid #dbe7ef; border-radius: 7px; }
 .v2-section + .v2-section { margin-top: 14px; }
@@ -485,7 +484,6 @@ body:has(.store-v2-dialog[open]) { overflow: hidden; }
 
 /* V2 preview operations */
 .store-v2 [data-operation]:disabled { opacity: .52; }
-.store-v2 [data-operation-message] { padding: 9px 20px; color: #126a50; background: #edf9f5; }
 .store-v2 .v2-op { width: min(920px, 95vw); }
 .store-v2 .v2-op[data-domain-check]:has([data-report][hidden]) { width: min(630px, 95vw); }
 .v2-op .v2-names, .v2-op .v2-same { margin: 12px 0 16px; color: #176797; }

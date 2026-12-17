@@ -25,13 +25,27 @@
         imageTrigger?.focus();
     });
 
-    const result = root.querySelector('[data-product-import-result]');
     const noticeKey = 'uppay.product-analysis.import-result';
+    root.notifyProduct = (message, type = 'success') => {
+        window.ErpAdminNotifier.notify({type, message});
+        // A native modal makes notifications outside it inert behind the backdrop.
+        const modal = root.querySelector('dialog[open]');
+        const stack = document.getElementById('erp-admin-notifications');
+        if (modal && stack && !modal.contains(stack)) {
+            modal.appendChild(stack);
+            modal.addEventListener('close', () => document.body.appendChild(stack), {once: true});
+        }
+    };
+    root.reloadWithNotice = ({message, type = 'success'}) => {
+        sessionStorage.setItem(noticeKey, JSON.stringify({message, type}));
+        window.location.reload();
+    };
     const notice = sessionStorage.getItem(noticeKey);
     if (notice) {
         sessionStorage.removeItem(noticeKey);
-        result.textContent = notice;
-        result.hidden = false;
+        let saved;
+        try { saved = JSON.parse(notice); } catch { /* Older messages were plain text. */ }
+        root.notifyProduct(saved?.message ?? notice, saved?.type);
     }
 
     const dialog = root.querySelector('[data-product-import-dialog]');
@@ -44,7 +58,6 @@
     const closeButton = form.querySelector('[data-product-import-close]');
     const lines = form.querySelector('[data-product-import-preview]');
     const duplicates = form.querySelector('[data-product-import-duplicates]');
-    const error = form.querySelector('[data-product-import-error]');
     let busy = false;
 
     function selectedOrders() {
@@ -61,7 +74,6 @@
         lines.replaceChildren();
         lines.hidden = true;
         duplicates.hidden = true;
-        error.hidden = true;
         updateConfirm();
     }
 
@@ -108,7 +120,6 @@
         lines.querySelectorAll('select').forEach(select => { select.disabled = true; });
         button.classList.add('is-loading');
         updateConfirm();
-        error.hidden = true;
         try {
             const response = await fetch(url, {
                 method: 'POST',
@@ -117,14 +128,12 @@
             });
             const payload = await response.json();
             if (!response.ok) {
-                error.textContent = Object.values(payload.errors || {})[0]?.[0] || dialog.dataset.failure;
-                error.hidden = false;
+                root.notifyProduct(Object.values(payload.errors || {})[0]?.[0] || dialog.dataset.failure, 'error');
                 return;
             }
             onSuccess(payload);
         } catch {
-            error.textContent = dialog.dataset.failure;
-            error.hidden = false;
+            root.notifyProduct(dialog.dataset.failure, 'error');
         } finally {
             busy = false;
             numbers.readOnly = false;
@@ -146,9 +155,6 @@
         submit(dialog.dataset.previewUrl, { numbers: numbers.value }, showPreview, previewButton);
     });
     confirmButton.addEventListener('click', () => {
-        submit(dialog.dataset.importUrl, { numbers: numbers.value, orders: selectedOrders() }, data => {
-            sessionStorage.setItem(noticeKey, data.message);
-            window.location.reload();
-        }, confirmButton);
+        submit(dialog.dataset.importUrl, { numbers: numbers.value, orders: selectedOrders() }, root.reloadWithNotice, confirmButton);
     });
 })();
