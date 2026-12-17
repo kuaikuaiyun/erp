@@ -688,6 +688,7 @@ class LogisticsOrderController extends Controller
             'paypal_updated' => $summary['paypal_updated'],
             'credit_card_added' => $summary['credit_card_added'],
             'credit_card_updated' => $summary['credit_card_updated'],
+            'ap_pay_added' => $summary['ap_pay_added'],
             'ap_pay_updated' => $summary['ap_pay_updated'],
             'invalid' => $summary['invalid'],
         ]);

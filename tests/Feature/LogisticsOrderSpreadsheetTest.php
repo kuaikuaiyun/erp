@@ -49,8 +49,10 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             $workbook = IOFactory::load($path);
             $formula = $workbook->getActiveSheet()->getCell('D2')->getDataValidation()->getFormula1();
             self::assertContains('欺诈通知', explode(',', trim($formula, '"')));
-            $instructions = $workbook->getSheetByName('填写说明')->getCell('B5')->getValue();
-            self::assertStringContainsString('「欺诈通知」是 ap_pay 专用的预警原因', $instructions);
+            $instructions = $workbook->getSheetByName('填写说明');
+            self::assertStringContainsString('ap_pay 可自填', $instructions->getCell('B4')->getValue());
+            self::assertStringContainsString('「欺诈通知」是 ap_pay 专用的预警原因', $instructions->getCell('B5')->getValue());
+            self::assertStringContainsString('两个编号都相同则覆盖原因，流水号不同则新增退款', $instructions->getCell('B8')->getValue());
             $workbook->disconnectWorksheets();
         } finally {
             unlink($path);

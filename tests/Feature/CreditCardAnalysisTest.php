@@ -31,11 +31,15 @@ class CreditCardAnalysisTest extends TestCase
             Schema::create($model->getTable(), function (Blueprint $table) use ($model): void {
                 $table->increments('id');
                 foreach ($model->getFillable() as $field) {
+                    if ($model instanceof LogisticsCreditCardRefund && $field === 'payment_gateway_order_id') continue;
                     if (str_ends_with($field, 'amount_usd')) $table->decimal($field, 16, 4)->nullable();
                     else $table->text($field)->nullable();
                 }
                 if ($model instanceof LogisticsOrder) {
                     $table->timestamp('manual_delivery_marked_at')->nullable();
+                }
+                if ($model instanceof LogisticsCreditCardRefund) {
+                    $table->unique(['logistics_order_id', 'refund_reference'], 'cc_refund_order_reference_unique');
                 }
                 $table->timestamps();
             });
@@ -63,6 +67,7 @@ class CreditCardAnalysisTest extends TestCase
         ]);
         $this->migration = require database_path('migrations/2026_11_23_000001_install_logistics_credit_card_analysis.php');
         $this->migration->up();
+        (require database_path('migrations/2026_12_17_000002_scope_apple_pay_refunds_by_gateway_order_id.php'))->up();
         DB::table((new AssistantDomainStore())->getTable())->insert([['id'=>1,'shop_name'=>'测试甲店','store_prefix'=>'A'],['id'=>2,'shop_name'=>'测试乙店','store_prefix'=>'B']]);
         LogisticsOrder::query()->create(['id'=>1,'assistant_domain_store_id'=>1,'store_name'=>'测试甲店','collection_account'=>'收款A','buyer_email'=>'a@example.com',
             'shopify_order_number'=>'1001','paid_amount_usd'=>'100','order_created_at'=>'2026-11-11 16:00:00','subscription_type'=>'订阅首次购买','is_add_on'=>'已加购',
@@ -195,7 +200,7 @@ class CreditCardAnalysisTest extends TestCase
         self::assertCount(1,$r->operations); self::assertSame('已经处理',app(CreditCardAnalysisService::class)->latestNote($r));
     }
 
-    public function test_apple_pay_import_updates_only_existing_refund_reasons_by_gateway_order_id(): void
+    public function test_apple_pay_import_adds_and_updates_refunds_by_gateway_order_id_and_reference(): void
     {
         Schema::create('logistics_order_payment_references', function (Blueprint $table): void {
             $table->id();
@@ -203,9 +208,8 @@ class CreditCardAnalysisTest extends TestCase
             $table->string('reference_number');
             $table->string('gateway_order_id')->nullable();
         });
-        LogisticsOrder::query()->whereKey(1)->update(['payment_gateway_order_id' => 'MAIN-APPLE']);
+        LogisticsOrder::query()->whereKey(1)->update(['payment_gateway_order_id' => 'MAIN-APPLE', 'bill_number' => 'BILL-MAIN']);
         DB::table('logistics_order_payment_references')->insert([
-            ['logistics_order_id' => 1, 'reference_number' => 'BILL-MAIN', 'gateway_order_id' => 'MAIN-APPLE'],
             ['logistics_order_id' => 1, 'reference_number' => 'BILL-UPSELL', 'gateway_order_id' => 'ADD-APPLE'],
             ['logistics_order_id' => 1, 'reference_number' => 'BILL-SHARED-1', 'gateway_order_id' => 'SHARED-APPLE'],
             ['logistics_order_id' => 2, 'reference_number' => 'BILL-SHARED-2', 'gateway_order_id' => 'SHARED-APPLE'],
@@ -213,8 +217,8 @@ class CreditCardAnalysisTest extends TestCase
         $main = $this->record('质量问题', ['bill_number' => 'BILL-MAIN', 'refund_reference' => 'REF-MAIN']);
         $upsell = $this->record('质量问题', ['bill_number' => 'BILL-UPSELL', 'refund_reference' => 'REF-ADD']);
         $other = $this->record('质量问题', ['logistics_order_id' => 2, 'refund_reference' => 'REF-ELSEWHERE']);
-        $this->record('质量问题', ['refund_reference' => 'REF-DUPLICATE']);
-        $this->record('部分补偿', ['refund_reference' => 'REF-DUPLICATE']);
+        $this->record('质量问题', ['bill_number' => 'BILL-MAIN', 'refund_reference' => 'REF-DUPLICATE']);
+        $this->record('部分补偿', ['payment_gateway_order_id' => 'MAIN-APPLE', 'refund_reference' => 'REF-DUPLICATE']);
 
         $csv = implode("\n", [
             '支付方式,对应编号,退款流水号,原因,金额,发生时间',
@@ -227,20 +231,26 @@ class CreditCardAnalysisTest extends TestCase
             'ap_pay,MAIN-APPLE,,取消订单,,',
             'ap_pay,MAIN-APPLE,REF-MAIN,无效原因,,',
             'credit_card,BILL-MAIN,REF-MAIN,欺诈通知,5.25,2026-12-08 11:00:00',
+            'ap_pay,MAIN-APPLE,AP-001,取消订单,5.25,2026-12-08 11:00:00',
+            'ap_pay,MAIN-APPLE,AP-001,取消部分商品,,',
+            'ap_pay,ADD-APPLE,AP-001,取消加购,8.50,2026-12-08 12:00:00',
+            'ap_pay,MAIN-APPLE,AP-002,取消订单,2.50,2026-12-08 11:00:00',
+            'ap_pay,ADD-APPLE,AP-003,取消订单,4.50,',
         ]);
         $summary = app(LogisticsRefundImportService::class)->import(
             UploadedFile::fake()->createWithContent('apple-pay.csv', $csv),
             $this->context['user'],
         );
 
-        self::assertSame(2, $summary['ap_pay_updated']);
+        self::assertSame(3, $summary['ap_pay_added']);
+        self::assertSame(3, $summary['ap_pay_updated']);
         self::assertSame(0, $summary['credit_card_added']);
         self::assertSame(0, $summary['credit_card_updated']);
-        self::assertSame(7, $summary['invalid']);
-        self::assertSame(['对应编号', '对应编号', '退款流水号', '退款流水号', '退款流水号', '原因', '原因'], array_column($summary['errors'], 'field'));
-        self::assertSame([4, 5, 6, 7, 8, 9, 10], array_column($summary['errors'], 'row'));
+        self::assertSame(8, $summary['invalid']);
+        self::assertSame(['对应编号', '对应编号', '金额', '退款流水号', '退款流水号', '原因', '原因', '发生时间'], array_column($summary['errors'], 'field'));
+        self::assertSame([4, 5, 6, 7, 8, 9, 10, 15], array_column($summary['errors'], 'row'));
         self::assertSame('「欺诈通知」仅适用于苹果支付（ap_pay）。', $summary['errors'][6]['reason']);
-        self::assertSame(5, LogisticsCreditCardRefund::query()->count());
+        self::assertSame(8, LogisticsCreditCardRefund::query()->count());
         self::assertSame('取消订单', $main->fresh()->refund_reason);
         $updated = $upsell->fresh();
         self::assertSame('欺诈通知', $updated->refund_reason);
@@ -250,6 +260,23 @@ class CreditCardAnalysisTest extends TestCase
         self::assertSame($upsell->getRawOriginal('occurred_at'), $updated->getRawOriginal('occurred_at'));
         self::assertSame('BILL-UPSELL', $updated->bill_number);
         self::assertSame('质量问题', $other->fresh()->refund_reason);
+
+        $sameReference = LogisticsCreditCardRefund::query()->where('refund_reference', 'AP-001')->get()->keyBy('payment_gateway_order_id');
+        self::assertCount(2, $sameReference);
+        self::assertSame('取消部分商品', $sameReference['MAIN-APPLE']->refund_reason);
+        self::assertSame('5.2500', $sameReference['MAIN-APPLE']->refund_amount_usd);
+        self::assertSame('2026-12-08 03:00:00', $sameReference['MAIN-APPLE']->getRawOriginal('occurred_at'));
+        self::assertSame('BILL-UPSELL', $sameReference['ADD-APPLE']->bill_number);
+        self::assertSame('8.5000', $sameReference['ADD-APPLE']->refund_amount_usd);
+        self::assertSame('MAIN-APPLE', $main->fresh()->payment_gateway_order_id);
+
+        $retry = app(LogisticsRefundImportService::class)->import(
+            UploadedFile::fake()->createWithContent('apple-pay.csv', $csv),
+            $this->context['user'],
+        );
+        self::assertSame(0, $retry['ap_pay_added']);
+        self::assertSame(6, $retry['ap_pay_updated']);
+        self::assertSame(8, LogisticsCreditCardRefund::query()->count());
     }
 
     public function test_all_new_routes_use_the_same_menu_authorization_boundary(): void

@@ -7,6 +7,7 @@ use App\Models\LogisticsCreditCardRefund;
 use App\Models\LogisticsPayPalRefund;
 use App\Models\LogisticsPayPalTransaction;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use RuntimeException;
@@ -27,7 +28,7 @@ class LogisticsRefundImportService
     ];
 
     /**
-     * @return array{rows:int,paypal_updated:int,credit_card_added:int,credit_card_updated:int,ap_pay_updated:int,invalid:int,errors:list<array<string,mixed>>}
+     * @return array{rows:int,paypal_updated:int,credit_card_added:int,credit_card_updated:int,ap_pay_added:int,ap_pay_updated:int,invalid:int,errors:list<array<string,mixed>>}
      */
     public function import(UploadedFile $file, AdminUser $actor): array
     {
@@ -50,6 +51,7 @@ class LogisticsRefundImportService
             'paypal_updated' => 0,
             'credit_card_added' => 0,
             'credit_card_updated' => 0,
+            'ap_pay_added' => 0,
             'ap_pay_updated' => 0,
             'invalid' => 0,
             'errors' => [],
@@ -70,8 +72,11 @@ class LogisticsRefundImportService
                 }
 
                 if ($data['payment_method'] === 'ap_pay') {
-                    $this->updateApplePayRefundReason($data, $actor);
-                    $summary['ap_pay_updated']++;
+                    if ($this->upsertApplePayRefund($data, $actor)) {
+                        $summary['ap_pay_added']++;
+                    } else {
+                        $summary['ap_pay_updated']++;
+                    }
                     continue;
                 }
 
@@ -103,10 +108,11 @@ class LogisticsRefundImportService
     }
 
     /** @param array<string,mixed> $data */
-    private function updateApplePayRefundReason(array $data, AdminUser $actor): void
+    private function upsertApplePayRefund(array $data, AdminUser $actor): bool
     {
-        (new LogisticsCreditCardRefund())->getConnection()->transaction(function () use ($data, $actor): void {
-            $orders = $this->paymentReferences->ordersForGatewayOrderId($data['reference_number']);
+        return (new LogisticsCreditCardRefund())->getConnection()->transaction(function () use ($data, $actor): bool {
+            $gatewayOrderId = $data['reference_number'];
+            $orders = $this->paymentReferences->ordersForGatewayOrderId($gatewayOrderId, lockForUpdate: true);
             if ($orders->isEmpty()) {
                 throw new RefundImportRowException('reference_number', 'ap_pay_order_not_found');
             }
@@ -114,25 +120,64 @@ class LogisticsRefundImportService
                 throw new RefundImportRowException('reference_number', 'ap_pay_order_ambiguous');
             }
 
+            $order = $orders->first();
+            $billNumbers = $order->paymentReferences()
+                ->where('gateway_order_id', $gatewayOrderId)
+                ->orderBy('id')
+                ->pluck('reference_number')
+                ->all();
+            if (strcasecmp((string) $order->payment_gateway_order_id, $gatewayOrderId) === 0 && filled($order->bill_number)) {
+                array_unshift($billNumbers, $order->bill_number);
+            }
+
             $refunds = LogisticsCreditCardRefund::query()
-                ->where('logistics_order_id', $orders->first()->getKey())
+                ->where('logistics_order_id', $order->getKey())
                 ->where('refund_reference', $data['refund_reference'])
+                ->where(function (Builder $query) use ($gatewayOrderId, $billNumbers): void {
+                    $query->where('payment_gateway_order_id', $gatewayOrderId)
+                        ->orWhere(fn (Builder $legacy) => $legacy->where('payment_gateway_order_id', '')->whereIn('bill_number', $billNumbers));
+                })
                 ->limit(2)
                 ->lockForUpdate()
                 ->get();
-            if ($refunds->isEmpty()) {
-                throw new RefundImportRowException('refund_reference', 'ap_pay_refund_not_found');
-            }
             if ($refunds->count() > 1) {
                 throw new RefundImportRowException('refund_reference', 'ap_pay_refund_ambiguous');
             }
 
-            $refunds->first()->fill([
+            $values = [
+                'payment_gateway_order_id' => $gatewayOrderId,
                 'refund_reason' => $data['refund_reason'],
                 'last_updated_by' => $actor->getKey(),
                 'last_updated_by_name' => $actor->name,
                 'last_imported_at' => now(),
-            ])->save();
+            ];
+            if ($refund = $refunds->first()) {
+                $refund->fill($values)->save();
+
+                return false;
+            }
+
+            $amount = $this->nullableAmount($data['refund_amount_usd']);
+            if ($amount === null || (float) $amount < 0) {
+                throw new RefundImportRowException('refund_amount_usd', 'ap_pay_amount_required');
+            }
+            $occurredAt = $this->nullableOccurredAt($data['occurred_at']);
+            if ($occurredAt === null) {
+                throw new RefundImportRowException('occurred_at', 'ap_pay_occurred_at_required');
+            }
+
+            LogisticsCreditCardRefund::query()->create([
+                ...$values,
+                'logistics_order_id' => $order->getKey(),
+                'bill_number' => $billNumbers[0] ?? '',
+                'refund_reference' => $data['refund_reference'],
+                'refund_amount_usd' => $amount,
+                'occurred_at' => $occurredAt,
+                'imported_by' => $actor->getKey(),
+                'imported_by_name' => $actor->name,
+            ]);
+
+            return true;
         }, 3);
     }
 
@@ -181,6 +226,7 @@ class LogisticsRefundImportService
         $existing = LogisticsCreditCardRefund::query()
             ->where('logistics_order_id', $order->getKey())
             ->where('refund_reference', $data['refund_reference'])
+            ->where('payment_gateway_order_id', '')
             ->first();
         $values = [
             'bill_number' => $data['reference_number'],
@@ -233,7 +279,7 @@ class LogisticsRefundImportService
 
     /** @param array<string,mixed> $row
      * @param array<string,string> $columns
-     * @return array{payment_method:string,reference_number:string,refund_reference:?string,refund_reason:?string,refund_amount_usd:?string,occurred_at:?Carbon}
+     * @return array{payment_method:string,reference_number:string,refund_reference:?string,refund_reason:?string,refund_amount_usd:?string,occurred_at:Carbon|string|null}
      */
     private function rowData(array $row, array $columns): array
     {
@@ -248,7 +294,8 @@ class LogisticsRefundImportService
         }
 
         $refundReference = $this->nullableText($row[$columns['refund_reference']] ?? null);
-        $amount = $paymentMethod === 'ap_pay' ? null : $this->nullableAmount($row[$columns['refund_amount_usd']] ?? null);
+        $rawAmount = $row[$columns['refund_amount_usd']] ?? null;
+        $amount = $paymentMethod === 'ap_pay' ? $this->nullableText($rawAmount) : $this->nullableAmount($rawAmount);
         if ($paymentMethod === 'ap_pay' && $refundReference === null) {
             throw new RefundImportRowException('refund_reference', 'ap_pay_refund_reference_required');
         }
@@ -262,9 +309,12 @@ class LogisticsRefundImportService
         }
 
         $refundReason = $this->nullableText($row[$columns['refund_reason']] ?? null);
-        $occurredAt = $paymentMethod === 'credit_card'
-            ? $this->nullableOccurredAt($row[$columns['occurred_at']] ?? null)
-            : null;
+        $rawOccurredAt = $row[$columns['occurred_at']] ?? null;
+        $occurredAt = match ($paymentMethod) {
+            'credit_card' => $this->nullableOccurredAt($rawOccurredAt),
+            'ap_pay' => $this->nullableText($rawOccurredAt),
+            default => null,
+        };
         if ($paymentMethod !== 'paypal') {
             $refundReason = LogisticsCreditCardRefundReason::canonical($refundReason);
             if ($refundReason === null) {
