@@ -13,6 +13,8 @@ use App\Models\LogisticsTongtuSkuMapping;
 use App\Portals\Assistant\AssistantStoreOwnerAttributionService;
 use App\Portals\Assistant\ShopifyAnalyticsReferenceRateService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class OperationReportMetricsService
@@ -374,23 +376,7 @@ class OperationReportMetricsService
             ])
             ->whereBetween('order_created_at', [$start, $end]);
         if ($historyStoreIds->isNotEmpty()) {
-            $orders = $orderQuery()
-                ->where(function ($query) use ($operatorUserIds, $operatorSearchValues, $historyStoreIds): void {
-                    $query->whereIn('assistant_domain_store_id', $historyStoreIds)
-                        ->orWhere(function ($assigned) use ($operatorUserIds, $operatorSearchValues): void {
-                            $assigned->whereIn('assigned_owner_user_id', $operatorUserIds)
-                                ->orWhere(function ($legacy) use ($operatorUserIds, $operatorSearchValues): void {
-                                    $legacy->whereNull('assigned_owner_user_id')
-                                        ->where(function ($fallback) use ($operatorUserIds, $operatorSearchValues): void {
-                                            $fallback->whereHas('store', fn ($store) => $store->whereIn('owner_user_id', $operatorUserIds));
-                                            if ($operatorSearchValues !== []) {
-                                                $fallback->orWhereIn('operator_name', $operatorSearchValues);
-                                            }
-                                        });
-                                });
-                        });
-                })
-                ->get();
+            $orders = $this->ordersForOwners($orderQuery(), $operatorUserIds, $operatorSearchValues, $historyStoreIds)->get();
         } else {
             // Keep the indexed owner lookup separate from legacy rows. The old
             // top-level OR made MySQL scan a much larger part of long ranges.
@@ -442,15 +428,7 @@ class OperationReportMetricsService
         $logisticsOwnerByShopifyOrder = [];
         foreach ($orders as $order) {
             $storeId = (int) ($order->assistant_domain_store_id ?? 0);
-            if ($attributeByStoreOwnerHistory && $ownerTimelines->has($storeId)) {
-                $orderedAt = $order->getRawOriginal('order_created_at') ?: $order->order_created_at;
-                $operatorId = $this->ownerAttribution->resolve($ownerTimelines, $storeId, $orderedAt)['owner_user_id'];
-                if (! in_array($operatorId, $operatorUserIds, true)) {
-                    $operatorId = null;
-                }
-            } else {
-                $operatorId = $this->resolveOperatorId($order, $operatorIdentityMap, $operatorUserIds);
-            }
+            $operatorId = $this->rangeOwner($order, $ownerTimelines, $operatorIdentityMap, $operatorUserIds);
             if ($operatorId === null) {
                 continue;
             }
@@ -465,25 +443,7 @@ class OperationReportMetricsService
             $groups[$operatorId][$key] ??= $this->emptyRow($rowDate, (string) $operatorNames->get($operatorId, '未分配'), $domain, $media);
             $row = &$groups[$operatorId][$key];
             $amount = (float) ($order->paid_amount_usd ?? 0);
-            $isSubscriptionFirst = $order->subscription_type === '订阅首次购买';
-            $isNormalFirst = $order->subscription_type === '无订阅';
-            $isRenewal = str_starts_with((string) $order->subscription_type, '订阅复购');
-            if ($requireBothSubscriptionTags) {
-                $payload = $order->shopify_payload;
-                if (is_string($payload)) {
-                    $payload = json_decode($payload, true);
-                }
-                $rawTags = is_array($payload) ? ($payload['tags'] ?? []) : [];
-                $rawTags = is_string($rawTags) ? explode(',', $rawTags) : $rawTags;
-                $tags = collect(is_array($rawTags) ? $rawTags : [])
-                    ->filter(fn ($tag) => is_scalar($tag))
-                    ->map(fn ($tag) => mb_strtolower(trim((string) $tag)));
-                $isRenewal = $isRenewal || $tags->contains('ouyicart subscription recurring order');
-                $isSubscriptionFirst = ! $isRenewal
-                    && $tags->contains('subscription')
-                    && $tags->contains('subscription first order');
-                $isNormalFirst = ! $isRenewal && ! $isSubscriptionFirst && $isNormalFirst;
-            }
+            [$isSubscriptionFirst, $isNormalFirst, $isRenewal] = $this->orderTypes($order, $requireBothSubscriptionTags);
             if ($isSubscriptionFirst) {
                 $row['first_subscription_orders']++;
                 $row['first_subscription_revenue'] += $amount;
@@ -809,6 +769,102 @@ class OperationReportMetricsService
         }
 
         return $groups;
+    }
+
+    private function orderTypes(LogisticsOrder $order, bool $requireBothSubscriptionTags): array
+    {
+        $isSubscriptionFirst = $order->subscription_type === '订阅首次购买';
+        $isNormalFirst = $order->subscription_type === '无订阅';
+        $isRenewal = str_starts_with((string) $order->subscription_type, '订阅复购');
+        if ($requireBothSubscriptionTags) {
+            $payload = $order->shopify_payload;
+            if (is_string($payload)) {
+                $payload = json_decode($payload, true);
+            }
+            $rawTags = is_array($payload) ? ($payload['tags'] ?? []) : [];
+            $rawTags = is_string($rawTags) ? explode(',', $rawTags) : $rawTags;
+            $tags = collect(is_array($rawTags) ? $rawTags : [])
+                ->filter(fn ($tag) => is_scalar($tag))
+                ->map(fn ($tag) => mb_strtolower(trim((string) $tag)));
+            $isRenewal = $isRenewal || $tags->contains('ouyicart subscription recurring order');
+            $isSubscriptionFirst = ! $isRenewal
+                && $tags->contains('subscription')
+                && $tags->contains('subscription first order');
+            $isNormalFirst = ! $isRenewal && ! $isSubscriptionFirst && $isNormalFirst;
+        }
+        return [$isSubscriptionFirst, $isNormalFirst, $isRenewal];
+    }
+
+    private function ordersForOwners(Builder $query, array $operatorUserIds, array $operatorSearchValues, Collection $historyStoreIds): Builder
+    {
+        return $query->where(function ($query) use ($operatorUserIds, $operatorSearchValues, $historyStoreIds): void {
+            $query->whereIn('assistant_domain_store_id', $historyStoreIds)
+                ->orWhere(function ($assigned) use ($operatorUserIds, $operatorSearchValues): void {
+                    $assigned->whereIn('assigned_owner_user_id', $operatorUserIds)
+                        ->orWhere(function ($legacy) use ($operatorUserIds, $operatorSearchValues): void {
+                            $legacy->whereNull('assigned_owner_user_id')
+                                ->where(function ($fallback) use ($operatorUserIds, $operatorSearchValues): void {
+                                    $fallback->whereHas('store', fn ($store) => $store->whereIn('owner_user_id', $operatorUserIds));
+                                    if ($operatorSearchValues !== []) {
+                                        $fallback->orWhereIn('operator_name', $operatorSearchValues);
+                                    }
+                                });
+                        });
+                });
+        });
+    }
+
+    private function rangeOwner(LogisticsOrder $order, Collection $ownerTimelines, array $operatorIdentityMap, array $operatorUserIds): ?int
+    {
+        $storeId = (int) $order->assistant_domain_store_id;
+        if ($ownerTimelines->has($storeId)) {
+            $orderedAt = $order->getRawOriginal('order_created_at') ?: $order->order_created_at;
+            $operatorId = $this->ownerAttribution->resolve($ownerTimelines, $storeId, $orderedAt)['owner_user_id'];
+            if (! in_array($operatorId, $operatorUserIds, true)) {
+                $operatorId = null;
+            }
+        } else {
+            $operatorId = $this->resolveOperatorId($order, $operatorIdentityMap, $operatorUserIds);
+        }
+        return $operatorId;
+    }
+
+    /** First-order metrics only, indexed by operator, local date and domain. */
+    public function appLovinFirstOrders(string $from, string $to, array $ids, string $timezone): array
+    {
+        if (! $ids) return [];
+        $users = AdminUser::query()->whereIn('id', $ids)->get();
+        $identity = $this->operatorIdentityMap($users);
+        $stores = AssistantDomainStoreOwnerHistory::query()->whereIn('owner_user_id', $ids)
+            ->distinct()->pluck('assistant_domain_store_id');
+        $timelines = $this->ownerAttribution->timelines($stores);
+        $query = LogisticsOrder::query()
+            ->select(['id', 'assistant_domain_store_id', 'assigned_owner_user_id', 'operator_name', 'order_created_at',
+                'paid_amount_usd', 'subscription_type', 'store_name', 'source_shop_domain', 'shopify_payload'])
+            ->with('store:id,domain,owner_user_id')
+            ->whereRaw("LOWER(TRIM(media_source)) = 'applovin'")
+            ->whereBetween('order_created_at', [Carbon::parse($from, $timezone)->startOfDay()->utc(), Carbon::parse($to, $timezone)->endOfDay()->utc()]);
+        $orders = $this->ordersForOwners($query, $ids, $this->operatorSearchValues($users), $stores);
+        $result = [];
+        foreach ($orders->lazyById(400) as $order) {
+            $id = $this->rangeOwner($order, $timelines, $identity, $ids);
+            if ($id === null) continue;
+            [$subscription, $normal] = $this->orderTypes($order, true);
+            if (! $subscription && ! $normal) continue;
+            $date = Carbon::parse($order->getRawOriginal('order_created_at'), 'UTC')->timezone($timezone)->toDateString();
+            $domain = mb_strtolower(trim((string) ($order->store?->domain ?: $order->source_shop_domain ?: $order->store_name ?: '未知店铺')));
+            $result[$id][$date][$domain] ??= ['first_total_orders' => 0, 'first_total_revenue' => 0.0,
+                'first_subscription_orders' => 0, 'first_subscription_revenue' => 0.0];
+            $row = &$result[$id][$date][$domain];
+            $row['first_total_orders']++;
+            $row['first_total_revenue'] += (float) $order->paid_amount_usd;
+            if ($subscription) {
+                $row['first_subscription_orders']++;
+                $row['first_subscription_revenue'] += (float) $order->paid_amount_usd;
+            }
+            unset($row);
+        }
+        return $result;
     }
 
     private function normalizedShopifyOrderId(mixed $value): string

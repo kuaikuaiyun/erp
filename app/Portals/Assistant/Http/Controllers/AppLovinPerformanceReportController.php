@@ -111,27 +111,15 @@ class AppLovinPerformanceReportController extends Controller
         $timezone = (string) ($filters['timezone'] ?? OperationReportMetricsService::REPORT_TIMEZONE);
         $selectedDataMode = (string) ($filters['display_mode'] ?? 'performance');
         $isAccountTimezoneMode = $selectedDataMode === 'account_timezone';
-        $today = now($timezone)->startOfDay();
-        $closedPeriodEnd = $today->copy()->subDays(2);
         $dateRange = (string) ($filters['date_range'] ?? ($request->hasAny(['date_from', 'date_to']) ? 'custom' : 'last_7'));
-        [$presetFrom, $presetTo] = match ($dateRange) {
-            'yesterday' => [$today->copy()->subDay(), $today->copy()->subDay()],
-            'last_3' => [$today->copy()->subDays(2), $today->copy()],
-            'last_7' => [$closedPeriodEnd->copy()->subDays(6), $closedPeriodEnd->copy()],
-            'last_15' => [$today->copy()->subDays(14), $today->copy()],
-            'last_30' => [$today->copy()->subDays(29), $today->copy()],
-            'last_60' => [$today->copy()->subDays(59), $today->copy()],
-            'last_90' => [$today->copy()->subDays(89), $today->copy()],
-            'last_6_months' => [$today->copy()->subMonths(6)->addDay(), $today->copy()],
-            'last_year' => [$today->copy()->subYear()->addDay(), $today->copy()],
-            default => [$today->copy()->subDays(6), $today->copy()],
-        };
+        $presets = $this->datePresets($timezone);
+        [$presetFrom, $presetTo] = $presets[$dateRange] ?? $presets['last_7'];
         $dateFrom = $dateRange === 'custom'
-            ? (string) ($filters['date_from'] ?? $presetFrom->toDateString())
-            : $presetFrom->toDateString();
+            ? (string) ($filters['date_from'] ?? $presetFrom)
+            : $presetFrom;
         $dateTo = $dateRange === 'custom'
-            ? (string) ($filters['date_to'] ?? $presetTo->toDateString())
-            : $presetTo->toDateString();
+            ? (string) ($filters['date_to'] ?? $presetTo)
+            : $presetTo;
         if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
             [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
         }
@@ -150,16 +138,17 @@ class AppLovinPerformanceReportController extends Controller
         $query->when($dateFrom !== '', fn ($q) => $q->whereDate('report_date', '>=', $dateFrom))
             ->when($dateTo !== '', fn ($q) => $q->whereDate('report_date', '<=', $dateTo));
 
-        $reports = $query->with('operator.departments')->orderBy('report_date')->orderBy('operator_name')->get();
-        $operatorIds = $reports->pluck('operator_user_id')
+        $reports = $query->with('operator.departments')->orderBy('report_date')->orderBy('operator_name')
+            ->get(['id', 'operator_user_id', 'operator_name', 'operation_department_id', 'operation_department_name', 'report_date', 'advertising_rows']);
+        $applovinEntries = $reports->flatMap(fn (OperationReport $report) => collect($report->advertising_rows ?: [])
+            ->filter(fn (array $ad): bool => mb_strtolower(trim((string) ($ad['media_source'] ?? ''))) === 'applovin')
+            ->map(fn (array $ad): array => [...$ad, '_operator_user_id' => (int) $report->operator_user_id]));
+        $operatorIds = $applovinEntries->pluck('_operator_user_id')
             ->map(fn ($id) => (int) $id)
             ->filter()
             ->unique()
             ->sort()
             ->values();
-        $applovinEntries = $reports->flatMap(fn (OperationReport $report) => collect($report->advertising_rows ?: [])
-            ->filter(fn (array $ad): bool => mb_strtolower(trim((string) ($ad['media_source'] ?? ''))) === 'applovin')
-            ->map(fn (array $ad): array => [...$ad, '_operator_user_id' => (int) $report->operator_user_id]));
         $currentAccountTimezones = $this->accountTimezones->currentTimezones($operatorIds, $applovinEntries->pluck('account_number'));
         $validTimezones = array_fill_keys(array_keys($timezoneOptions), true);
         $metricTimezones = $isAccountTimezoneMode
@@ -171,24 +160,11 @@ class AppLovinPerformanceReportController extends Controller
             : collect([$timezone]);
         $calculatedByTimezone = [];
         foreach ($metricTimezones as $metricTimezone) {
-            $metricsCacheKey = 'assistant-applovin-performance:v5:'.$this->ownerAttribution->cacheVersion().':'.$metricTimezone.':'.$dateFrom.':'.$dateTo.':'.sha1($operatorIds->implode(','));
-            $calculatedByTimezone[$metricTimezone] = Cache::remember($metricsCacheKey, now()->addMinutes(15), function () use ($operatorIds, $dateFrom, $dateTo, $metricTimezone): array {
-            $calculated = [];
-            // 长时间范围会包含大量订单及商品明细，按运营分批读取，避免 90 天等范围一次性加载导致内存溢出。
-            foreach ($operatorIds->chunk(2) as $operatorIdBatch) {
-                $calculated += $this->metrics->buildRangeForOperators(
-                    $dateFrom,
-                    $dateTo,
-                    $operatorIdBatch->values()->all(),
-                    $metricTimezone,
-                    requireBothSubscriptionTags: true,
-                    attributeByStoreOwnerHistory: true,
-                );
-                gc_collect_cycles();
-            }
-
-            return $calculated;
-            });
+            $metricsCacheKey = 'assistant-applovin-performance:v6:'.$this->ownerAttribution->cacheVersion().':'.$metricTimezone.':'.$dateFrom.':'.$dateTo.':'.sha1($operatorIds->implode(','));
+            $calculatedByTimezone[$metricTimezone] = Cache::remember(
+                $metricsCacheKey, now()->addMinutes(15),
+                fn () => $this->metrics->appLovinFirstOrders($dateFrom, $dateTo, $operatorIds->all(), $metricTimezone),
+            );
         }
         $calculatedByOperator = $calculatedByTimezone[$timezone] ?? [];
         $bindings = AppLovinAccountStoreBinding::query()->pluck('assistant_domain_store_id', 'account_key');
@@ -266,14 +242,12 @@ class AppLovinPerformanceReportController extends Controller
                     : ['timezone' => $timezone, 'missing' => false];
                 $decisionTimezone = $decision['timezone'] ?: $timezone;
                 $selectedMetrics = $calculatedByTimezone[$decisionTimezone] ?? $calculatedByOperator;
-                $metricRows = $reportDate >= $dateFrom && $reportDate <= $dateTo
-                    ? collect($selectedMetrics[(int) $report->operator_user_id]['rows'] ?? [])
-                        ->filter(fn (array $metric): bool => ($metric['date'] ?? '') === $reportDate)
-                    : collect($report->metric_rows ?: []);
-                $revenue = $metricRows
-                    ->filter(fn (array $metric): bool => mb_strtolower(trim((string) ($metric['shop_domain'] ?? ''))) === $domain
-                        && mb_strtolower(trim((string) ($metric['media_source'] ?? ''))) === 'applovin')
-                    ->sum(fn (array $metric): float => (float) ($metric['first_total_revenue'] ?? 0));
+                $revenue = $reportDate >= $dateFrom && $reportDate <= $dateTo
+                    ? round($selectedMetrics[(int) $report->operator_user_id][$reportDate][$domain]['first_total_revenue'] ?? 0.0, 4)
+                    : collect($report->metric_rows ?: [])
+                        ->filter(fn (array $metric): bool => mb_strtolower(trim((string) ($metric['shop_domain'] ?? ''))) === $domain
+                            && mb_strtolower(trim((string) ($metric['media_source'] ?? ''))) === 'applovin')
+                        ->sum(fn (array $metric): float => (float) ($metric['first_total_revenue'] ?? 0));
                 $accounts = $adsForStore->groupBy('account_identity')->map(fn ($rows): float => (float) $rows->sum('spend'));
                 $totalSpend = (float) $accounts->sum();
                 foreach ($accounts as $accountIdentity => $spend) {
@@ -334,14 +308,11 @@ class AppLovinPerformanceReportController extends Controller
                     : ['timezone' => $timezone, 'account_number' => null, 'missing' => false];
                 $decisionTimezone = $decision['timezone'] ?: $timezone;
                 $selectedMetrics = $calculatedByTimezone[$decisionTimezone] ?? $calculatedByOperator;
-                $metrics = collect($selectedMetrics[(int) $report->operator_user_id]['rows'] ?? [])->filter(fn (array $metric) => ($metric['date'] ?? '') === $report->report_date->format('Y-m-d')
-                    && mb_strtolower(trim((string) ($metric['shop_domain'] ?? ''))) === $domainKey
-                    && mb_strtolower(trim((string) ($metric['media_source'] ?? ''))) === 'applovin'
-                );
-                $orders = (int) $metrics->sum('first_total_orders');
-                $revenue = round((float) $metrics->sum('first_total_revenue'), 2);
-                $subscriptionOrders = (int) $metrics->sum('first_subscription_orders');
-                $subscriptionRevenue = round((float) $metrics->sum('first_subscription_revenue'), 2);
+                $metrics = $selectedMetrics[(int) $report->operator_user_id][$report->report_date->format('Y-m-d')][$domainKey] ?? [];
+                $orders = $metrics['first_total_orders'] ?? 0;
+                $revenue = round(round($metrics['first_total_revenue'] ?? 0.0, 4), 2);
+                $subscriptionOrders = $metrics['first_subscription_orders'] ?? 0;
+                $subscriptionRevenue = round(round($metrics['first_subscription_revenue'] ?? 0.0, 4), 2);
                 $spend = round((float) $storeAds->sum('actual_spend'), 2);
                 $accountKeys = $storeAds->pluck('account_identity')->filter()->unique()->values();
 
@@ -570,6 +541,7 @@ class AppLovinPerformanceReportController extends Controller
             'timezone' => $timezone,
             'timezoneOptions' => $timezoneOptions,
             'dateRange' => $dateRange,
+            'datePresets' => collect(array_keys($timezoneOptions))->mapWithKeys(fn ($zone) => [$zone => $this->datePresets($zone)])->all(),
             'selectedDepartmentIds' => $selectedDepartmentIds,
             'selectedStoreDomain' => $filters['store_domain'] ?? '',
             'selectedAccountNumber' => $filters['account_number'] ?? '',
@@ -589,6 +561,26 @@ class AppLovinPerformanceReportController extends Controller
     }
 
     /** @return array<string,string> */
+    private function datePresets(string $timezone): array
+    {
+        $today = now($timezone)->startOfDay();
+        $closedPeriodEnd = $today->copy()->subDays(2);
+        $ranges = [
+            'yesterday' => [$today->copy()->subDay(), $today->copy()->subDay()],
+            'last_3' => [$today->copy()->subDays(2), $today->copy()],
+            'last_7' => [$closedPeriodEnd->copy()->subDays(6), $closedPeriodEnd->copy()],
+            'last_15' => [$today->copy()->subDays(14), $today->copy()],
+            'last_30' => [$today->copy()->subDays(29), $today->copy()],
+            'last_60' => [$today->copy()->subDays(59), $today->copy()],
+            'last_90' => [$today->copy()->subDays(89), $today->copy()],
+            'last_6_months' => [$today->copy()->subMonths(6)->addDay(), $today->copy()],
+            'last_year' => [$today->copy()->subYear()->addDay(), $today->copy()],
+            'custom' => [$today->copy()->subDays(6), $today->copy()],
+        ];
+
+        return array_map(fn ($dates) => [$dates[0]->toDateString(), $dates[1]->toDateString()], $ranges);
+    }
+
     private function timezoneOptions(): array
     {
         $options = [];

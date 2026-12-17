@@ -100,6 +100,28 @@ class AppLovinPerformanceSubscriptionMetricsTest extends TestCase
         $this->assertEquals(4, $totals['first_total_orders']);
         $this->assertEquals(40, $totals['first_total_revenue']);
         $this->assertEquals(2, $totals['renewal_orders']);
+
+        $daily = app(OperationReportMetricsService::class)->appLovinFirstOrders('2026-08-18', '2026-11-15', [1], '-04:00');
+        foreach (['first_subscription_orders', 'first_subscription_revenue', 'first_total_orders', 'first_total_revenue'] as $field) {
+            self::assertEquals($totals[$field], $daily[1]['2026-11-15']['test.example'][$field]);
+        }
+    }
+
+    public function test_applovin_uses_local_order_date_and_skips_unrelated_media_and_cost_queries(): void
+    {
+        $this->order([], '无订阅');
+        DB::table('logistics_orders')->update(['media_source' => 'Google']);
+        $this->order([], '无订阅');
+        DB::table('logistics_orders')->update(['order_created_at' => '2026-11-16 03:59:59']);
+        DB::enableQueryLog();
+        $metrics = app(OperationReportMetricsService::class);
+        $daily = $metrics->appLovinFirstOrders('2026-08-18', '2026-11-15', [1], '-04:00');
+        self::assertSame(1, $daily[1]['2026-11-15']['test.example']['first_total_orders']);
+        self::assertSame([], $metrics->appLovinFirstOrders('2026-08-18', '2026-11-15', [1], '+00:00'));
+        $sql = implode(' ', array_column(DB::getQueryLog(), 'query'));
+        DB::disableQueryLog();
+        self::assertStringNotContainsString('logistics_order_items', $sql);
+        self::assertStringNotContainsString('logistics_tongtu_sku_mappings', $sql);
     }
 
     public function test_other_reports_keep_the_existing_subscription_type_rule(): void
@@ -137,6 +159,8 @@ class AppLovinPerformanceSubscriptionMetricsTest extends TestCase
 
         self::assertEquals(1, $totals['first_total_orders']);
         self::assertEquals(10, $totals['first_total_revenue']);
+        $daily = app(OperationReportMetricsService::class)->appLovinFirstOrders('2026-11-15', '2026-11-15', [1], '-04:00');
+        self::assertSame(1, $daily[1]['2026-11-15']['test.example']['first_total_orders']);
     }
 
     public function test_shopify_report_uses_logistics_order_before_store_analytics_sync(): void
