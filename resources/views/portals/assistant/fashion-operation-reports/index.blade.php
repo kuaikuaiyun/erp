@@ -2,6 +2,7 @@
 @section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel]))
 @php
     $useFashionTemplate = !$isDashboard && $portal->code === \App\Portals\Assistant\AssistantPortalAuthorizationService::PORTAL_CODE;
+    $isSingleFashionReport = $reportProject['code'] === 'fuzhuang' && !$isPersonalMode;
     $canImportLegacyPerformance = $useFashionTemplate && $reportProject['code'] === 'danbao-general' && $user->isAdministrator();
     $supportsMiscFee = \App\Portals\Fashion\OperationProjectCatalog::supportsMiscFeeRmb($reportProject['code']);
     // 杂费统一在助理系统“杂费管理”菜单维护，本报表仅展示并参与 ROI 计算。
@@ -34,10 +35,13 @@
     <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
     <link rel="stylesheet" href="{{ asset('css/assistant-fashion-operation-report.css') }}?v=20261204-1">
 @endif
+@if ($isSingleFashionReport)
+    <link rel="stylesheet" href="{{ asset('css/single-fashion-report.css') }}?v=20261217-1">
+@endif
 @endpush
 @section('content')
 <section class="content-header"><h1>{{ __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel]) }} <small>{{ __('assistant.fashion_operation_report.description') }}</small></h1></section>
-<section class="content assistant-review-template assistant-operation-report-template {{ $useFashionTemplate ? 'zhuli-fashion-report' : '' }}">
+<section class="content {{ $isSingleFashionReport ? 'single-fashion-report' : '' }} assistant-review-template assistant-operation-report-template {{ $useFashionTemplate ? 'zhuli-fashion-report' : '' }}">
 @if($isDashboard)<div class="dashboard-mode-switch" role="group" aria-label="数据模式切换"><button type="button" class="{{ $isPersonalMode ? 'active' : '' }}" data-dashboard-mode="personal"><i class="fa fa-user"></i>个人模式<small>按人员查看盈亏与 ROI</small></button><button type="button" class="{{ !$isPersonalMode ? 'active' : '' }}" data-dashboard-mode="performance"><i class="fa fa-bar-chart"></i>{{ __('assistant.subscription_report.performance_mode') }}<small>查看运营部门业绩明细</small></button></div>@endif
 <div class="box fashion-report-filter assistant-review-filter-card"><div class="box-body"><form class="report-filter report-template-filter {{ $useFashionTemplate ? 'flt assistant-subscription-filter fashion-report-filters' : '' }}" method="get" @if ($useFashionTemplate) data-subscription-date-filter @endif><input type="hidden" name="project_code" value="{{ $reportProject['code'] }}">
     @if ($useFashionTemplate)
@@ -152,7 +156,7 @@
                 <span class="team-position {{ $row['team_position'] === 'manager' ? 'manager' : '' }}">{{ __('assistant.subscription_report.list.positions.'.(in_array($row['team_position'], ['manager', 'deputy'], true) ? $row['team_position'] : 'member')) }}</span>
             @endif
         </div>
-        <div><span class="fashion-person-label">{{ __('assistant.subscription_report.list.status') }}</span> {{ __('assistant.subscription_report.'.($row['is_resigned'] ? 'resigned' : 'list.active')) }}
+        <div><span class="fashion-person-label">{{ __('assistant.subscription_report.list.status') }}</span> <span class="{{ $row['is_resigned'] ? 'staff-left' : 'staff-active' }}">{{ __('assistant.subscription_report.'.($row['is_resigned'] ? 'resigned' : 'list.active')) }}</span>
             @if ($row['hire_days'] !== null)
                 <span class="fashion-person-label">{{ __('assistant.subscription_report.list.days', ['days' => $row['hire_days']]) }}</span>
             @endif
@@ -327,12 +331,18 @@ $(function(){
     function wrap(ctx,text,maxWidth){
         var output=[];String(text==null?'':text).split('\n').forEach(function(paragraph){if(paragraph===''){output.push('');return;}var line='';Array.from(paragraph).forEach(function(char){var next=line+char;if(line&&ctx.measureText(next).width>maxWidth){output.push(line);line=char;}else line=next;});if(line)output.push(line);});return output.length?output:[''];
     }
+    @if ($isSingleFashionReport)
+        @include('portals.assistant.fashion-operation-reports.single-fashion-image')
+    @endif
     button.addEventListener('click',function(){
         if(button.disabled)return;
         if(!rows.length){window.alert(@js(__('assistant.fashion_operation_report.no_image_data')));return;}
         button.disabled=true;var label=button.querySelector('span'),original=label.textContent;label.textContent=@js(__('assistant.fashion_operation_report.generating_image'));
         window.setTimeout(function(){
             try{
+                @if ($isSingleFashionReport)
+                var canvas=drawSingleFashionReport();
+                @else
                 var measure=document.createElement('canvas').getContext('2d');measure.font='500 16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';
                 var prepared=rows.map(function(row,rowIndex){var cells=valueRows(row).map(function(text,index){return wrap(measure,text,widths[index]-18);});return {cells:cells,height:Math.max(52,Math.max.apply(null,cells.map(function(lines){return lines.length;}))*lineHeight+18),total:false,roi:row.roi,band:teamMode?Number(row._team_band||0):(rowIndex%2)};});
                 var totalCells=tableTotal.map(function(text,index){return wrap(measure,text,widths[index]-18);});prepared.push({cells:totalCells,height:Math.max(58,Math.max.apply(null,totalCells.map(function(lines){return lines.length;}))*lineHeight+18),total:true,roi:@json($imageRoi)});
@@ -345,7 +355,8 @@ $(function(){
                 ctx.fillStyle='#acd4e9';ctx.fillRect(padding,130,tableWidth,4);
                 var x=padding;ctx.font='700 16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';headers.forEach(function(header,index){ctx.fillStyle='#dcecf6';ctx.fillRect(x,headerTop,widths[index],tableHeaderHeight);ctx.strokeStyle='#b7ccd9';ctx.strokeRect(x+.5,headerTop+.5,widths[index]-1,tableHeaderHeight-1);ctx.fillStyle='#244f6d';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(header,x+widths[index]/2,headerTop+tableHeaderHeight/2);x+=widths[index];});
                 var y=headerTop+tableHeaderHeight;prepared.forEach(function(row){x=padding;row.cells.forEach(function(lines,index){ctx.fillStyle=row.total?'#d9e9f3':(row.band===0?'#f1f7fb':'#fff6eb');ctx.fillRect(x,y,widths[index],row.height);ctx.strokeStyle=row.total?'#9fbccc':'#c4d5df';ctx.strokeRect(x+.5,y+.5,widths[index]-1,row.height-1);var tier=index===roiIndex?roiColors(row.roi):null;if(tier){ctx.fillStyle=tier.bg;ctx.fillRect(x+18,y+(row.height-30)/2,widths[index]-36,30);}ctx.fillStyle=tier?tier.fg:'#294b61';ctx.font=(row.total||index===1||index===2||index===3||index===roiIndex?'700 ':'500 ')+'16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';ctx.textAlign=(index!==5)?'center':'left';ctx.textBaseline='top';var start=y+(row.height-lines.length*lineHeight)/2,tx=ctx.textAlign==='center'?x+widths[index]/2:x+9;lines.forEach(function(line,lineIndex){ctx.fillText(line,tx,start+lineIndex*lineHeight);});x+=widths[index];});y+=row.height;});
-                var link=document.createElement('a');link.download=imageFilename;link.href=canvas.toDataURL('image/png');document.body.appendChild(link);link.click();link.remove();
+                @endif
+                var link=document.createElement('a');link.download=imageFilename;link.href=canvas.toDataURL('image/png');if(link.href==='data:,')throw new Error('PNG export failed');document.body.appendChild(link);link.click();link.remove();
             }catch(error){window.alert(@js(__('assistant.fashion_operation_report.image_failed')));if(window.console)console.error(error);}finally{button.disabled=false;label.textContent=original;}
         },30);
     });

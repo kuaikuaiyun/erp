@@ -1,0 +1,133 @@
+.single-fashion-report {
+    --report-ink: #183e5c;
+    --report-line: #dce8f1;
+    font-variant-numeric: tabular-nums;
+}
+.single-fashion-report .fashion-report-filter,
+.single-fashion-report .fashion-report-box {
+    border: 1px solid var(--report-line);
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(29, 64, 95, .06);
+}
+.single-fashion-report .fashion-report-overview,
+.single-fashion-report .report-summary {
+    container-type: inline-size;
+    margin-bottom: 14px;
+}
+.single-fashion-report .fashion-report-overview .flt-stat-grid,
+.single-fashion-report .report-summary {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.single-fashion-report .fashion-report-overview .flt-stat,
+.single-fashion-report .report-summary .report-card {
+    min-width: 0;
+    padding: 13px 14px;
+    border: 1px solid var(--report-line);
+    border-radius: 10px;
+    box-shadow: none;
+    background: white;
+    overflow-wrap: anywhere;
+}
+.single-fashion-report .report-summary .report-card strong,
+.single-fashion-report .fashion-report-overview .flt-stat strong {
+    color: var(--report-ink);
+    font-size: 18px;
+    line-height: 1.4;
+    white-space: normal;
+}
+.single-fashion-report .flt-stat[data-stat-tone="orange"] strong,
+.single-fashion-report .report-summary .report-card:nth-child(6) strong { color: #b65112; }
+.single-fashion-report .flt-stat[data-stat-tone="green"] strong,
+.single-fashion-report .report-summary .report-card:last-child strong { color: #087975; }
+@container fashion-report-overview (min-width: 1220px) {
+    .single-fashion-report .fashion-report-overview .flt-stat-grid { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+    .single-fashion-report .fashion-report-overview .flt-stat { padding: 12px 10px; }
+    .single-fashion-report .fashion-report-overview .flt-stat strong { font-size: clamp(15px, 13cqi, 18px); }
+    .single-fashion-report .flt-stat .flt-stat-icon { display: none; }
+}
+@container fashion-report-overview (max-width: 520px) {
+    .single-fashion-report .fashion-report-overview .flt-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .single-fashion-report .flt-stat .flt-stat-icon { display: none; }
+}
+@media (min-width: 1650px) {
+    .single-fashion-report .report-summary { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+    .single-fashion-report .report-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.single-fashion-report .fashion-report-box .box-header {
+    padding: 15px 16px;
+    background: linear-gradient(105deg, #f7fbfe, white);
+}
+.single-fashion-report .fashion-report-box .box-title {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    align-items: center;
+    color: var(--report-ink);
+    border-left: 3px solid #138ac0;
+    padding-left: 10px;
+    font-size: 16px;
+    font-weight: 700;
+}
+.single-fashion-report .fashion-report-box .box-title small { color: #537188; font-size: 12px; }
+.single-fashion-report .fashion-report-box .table-responsive { margin: 0; overflow-x: auto; }
+.single-fashion-report .fashion-report-box .performance-fashion-report-table {
+    width: 100%;
+    min-width: 1210px;
+    table-layout: auto;
+    font-size: 13px;
+}
+.single-fashion-report .fashion-report-box .performance-fashion-report-table > thead > tr > th {
+    height: 46px;
+    background: #e9f3fa !important;
+    color: #244967 !important;
+    vertical-align: middle;
+}
+.single-fashion-report .performance-fashion-report-table > tbody > tr.report-main-row > td {
+    vertical-align: middle;
+    border-bottom: 1px solid var(--report-line) !important;
+    white-space: nowrap;
+}
+.single-fashion-report .performance-fashion-report-table > tbody > tr.report-main-row > td.fashion-person-info {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 165px;
+    line-height: 1.7;
+}
+.single-fashion-report .fashion-person-info b { color: var(--report-ink); font-size: 14px; }
+.single-fashion-report .fashion-person-info .fashion-person-label { color: #607990; font-size: 12px; }
+.single-fashion-report .staff-active, .single-fashion-report .staff-left {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 5px;
+    font-size: 11px;
+    color: #08735f;
+    background: #dff6ef;
+}
+.single-fashion-report .staff-left { background: #fce7ea; color: #a33b49; }
+.single-fashion-report .report-main-row .media-list { gap: 4px; }
+.single-fashion-report .report-main-row .media-item {
+    background: #ffffffcf;
+    border: 1px solid #d8e7f2;
+    border-radius: 7px;
+    padding: 5px 9px;
+    align-items: center;
+    font-size: 12px;
+}
+.single-fashion-report .report-main-row .media-item b { color: #205376; white-space: normal; overflow-wrap: anywhere; }
+.single-fashion-report .report-main-row .media-item span { text-align: right; color: #a94e14; }
+.single-fashion-report .report-main-row > td:nth-child(6) { color: #a94e14; font-weight: 600; }
+.single-fashion-report .performance-fashion-report-table > tbody > tr.report-main-row > td:nth-child(7),
+.single-fashion-report .performance-fashion-report-table > thead > tr > th:nth-child(7),
+.single-fashion-report .performance-fashion-report-table > tfoot > tr > td:nth-child(7) { width: auto; max-width: none; }
+.single-fashion-report .report-main-row .detail-toggle { border-radius: 6px; padding: 4px 9px; }
+.single-fashion-report .report-main-row .roi-tier { min-width: 50px; border-radius: 8px; }
+.single-fashion-report .fashion-report-box .performance-fashion-report-table > tfoot > tr > td {
+    background: #deeffa !important;
+    color: var(--report-ink);
+    font-weight: 700;
+    white-space: nowrap;
+}
