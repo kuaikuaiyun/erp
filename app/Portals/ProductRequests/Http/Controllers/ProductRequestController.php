@@ -18,6 +18,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -816,7 +817,7 @@ class ProductRequestController extends Controller
         $path = $images[$index] ?? null;
         abort_if(!is_string($path) || $path === '' || !Storage::disk('local')->exists($path), 404);
 
-        return $this->cachedImageResponse(Storage::disk('local')->path($path));
+        return $this->linkSkuImageResponse($request, $path);
     }
 
     /** 链接产品图（导入 Excel 主图）鉴权读取（跨门户共享，已登录即可访问） */
@@ -830,7 +831,17 @@ class ProductRequestController extends Controller
         $path = (string) ($linkSku->product_image ?? '');
         abort_if($path === '' || !Storage::disk('local')->exists($path), 404);
 
-        return $this->cachedImageResponse(Storage::disk('local')->path($path));
+        return $this->linkSkuImageResponse($request, $path);
+    }
+
+    private function linkSkuImageResponse(Request $request, string $path): Response
+    {
+        $source = Storage::disk('local')->path($path);
+        if ($request->query('w') === '120' && ($thumbnail = $this->thumbnailPath($source, 120)) !== null) {
+            return $this->cachedImageResponse($thumbnail, 'image/jpeg');
+        }
+
+        return $this->cachedImageResponse($source);
     }
 
     /**
@@ -1943,16 +1954,19 @@ class ProductRequestController extends Controller
         if (!in_array($perPage, [10, 20, 50, 100], true)) {
             $perPage = 10;
         }
-        $links = ProductRequestLinkSku::query()
+        $columns = ['id', 'supplier_url', 'pcl_product_no', 'product_name', 'skus',
+            'is_runnable', 'not_runnable_reason', 'product_image', 'images', 'created_at', 'updated_at'];
+        $query = ProductRequestLinkSku::query()
             ->when(in_array($runnableFilter, ['0', '1'], true), fn (Builder $query): Builder => $query->where('is_runnable', $runnableFilter === '1'))
             ->when($reasonFilter !== '' && array_key_exists($reasonFilter, ProductRequestLinkSku::NOT_RUNNABLE_REASONS), fn (Builder $query): Builder => $query->where('not_runnable_reason', $reasonFilter))
             ->when($keyword !== '', function (Builder $query) use ($keyword): Builder {
                 $matchedHashes = ProductRequest::query()
+                    ->whereNotNull('supplier_url_hash')
                     ->where(function (Builder $inner) use ($keyword): void {
                         $inner->where('pcl_product_no', 'like', '%'.$keyword.'%')
                             ->orWhere('standard_chinese_name', 'like', '%'.$keyword.'%');
                     })
-                    ->pluck('supplier_url_hash');
+                    ->toBase()->pluck('supplier_url_hash')->unique()->values();
 
                 return $query->where(function (Builder $q) use ($keyword, $matchedHashes): void {
                     $q->where('supplier_url', 'like', '%'.$keyword.'%')
@@ -1963,30 +1977,39 @@ class ProductRequestController extends Controller
                 });
             })
             ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate($perPage)
-            ->withQueryString();
+            ->orderByDesc('id');
 
-        $pclMap = $links->pluck('pcl_product_no', 'supplier_url_hash')
-            ->filter(fn (?string $pcl): bool => trim((string) $pcl) !== '');
-        $nameMap = $links->pluck('product_name', 'supplier_url_hash')
-            ->filter(fn (?string $name): bool => trim((string) $name) !== '');
-        $coverMap = $links->pluck('product_image', 'supplier_url_hash')
-            ->filter(fn (?string $path): bool => trim((string) $path) !== '');
+        // 关键词模糊匹配只扫描一次。限制候选集大小，超出时仍使用数据库分页。
+        $idLimit = 5000;
+        $ids = $keyword !== '' ? (clone $query)->limit($idLimit + 1)->toBase()->pluck('id') : null;
+        if ($ids !== null && $ids->count() <= $idLimit) {
+            $page = LengthAwarePaginator::resolveCurrentPage();
+            $pageIds = $ids->forPage($page, $perPage)->all();
+            $items = $pageIds === [] ? (new ProductRequestLinkSku)->newCollection()
+                : ProductRequestLinkSku::query()->whereKey($pageIds)->orderByDesc('created_at')->orderByDesc('id')->get($columns);
+            $links = new LengthAwarePaginator($items, $ids->count(), $perPage, $page, ['path' => $request->url()]);
+        } else {
+            $links = $query->paginate($perPage, $columns);
+        }
+        $links->withQueryString();
+
+        $results = [
+            'links' => $links,
+            'libraryTitle' => $nonRunnableLibrary ? '禁跑清单' : '已有产品库',
+        ];
+        if ($request->header('X-Product-Library') === 'results') {
+            return view('portals.product-requests.operation.existing-product-library-results', $results);
+        }
 
         return view('portals.product-requests.operation.existing-product-library', [
             ...$this->viewContext($context),
-            'links' => $links,
-            'pclMap' => $pclMap,
-            'nameMap' => $nameMap,
-            'coverMap' => $coverMap,
+            ...$results,
             'filters' => [
                 'keyword' => $keyword,
                 'is_runnable' => $runnableFilter,
                 'not_runnable_reason' => $reasonFilter,
                 'per_page' => $perPage,
             ],
-            'libraryTitle' => $nonRunnableLibrary ? '禁跑清单' : '已有产品库',
             'libraryDescription' => $nonRunnableLibrary ? '查看已有产品库中已标记为不可跑的产品数据' : '查看和搜索已录入的 PCL SKU 产品数据',
             'libraryRoute' => $nonRunnableLibrary
                 ? 'product-requests.operation.non-runnable-product-library'
