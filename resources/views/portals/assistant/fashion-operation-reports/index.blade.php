@@ -2,7 +2,9 @@
 @section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel]))
 @php
     $useFashionTemplate = !$isDashboard && $portal->code === \App\Portals\Assistant\AssistantPortalAuthorizationService::PORTAL_CODE;
-    $isSingleFashionReport = $reportProject['code'] === 'fuzhuang' && !$isPersonalMode;
+    $isSingleGeneral = $reportProject['code'] === 'danbao-general' && !$isPersonalMode;
+    $showGeneralFees = $generalFormula && !$isSingleGeneral;
+    $useSingleReportLayout = $isSingleGeneral || ($reportProject['code'] === 'fuzhuang' && !$isPersonalMode);
     $canImportLegacyPerformance = $useFashionTemplate && $reportProject['code'] === 'danbao-general' && $user->isAdministrator();
     $supportsMiscFee = \App\Portals\Fashion\OperationProjectCatalog::supportsMiscFeeRmb($reportProject['code']);
     // 杂费统一在助理系统“杂费管理”菜单维护，本报表仅展示并参与 ROI 计算。
@@ -35,13 +37,13 @@
     <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
     <link rel="stylesheet" href="{{ asset('css/assistant-fashion-operation-report.css') }}?v=20261204-1">
 @endif
-@if ($isSingleFashionReport)
-    <link rel="stylesheet" href="{{ asset('css/single-fashion-report.css') }}?v=20261217-1">
+@if ($useSingleReportLayout)
+    <link rel="stylesheet" href="{{ asset('css/single-fashion-report.css') }}?v=20261217-3">
 @endif
 @endpush
 @section('content')
 <section class="content-header"><h1>{{ __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel]) }} <small>{{ __('assistant.fashion_operation_report.description') }}</small></h1></section>
-<section class="content {{ $isSingleFashionReport ? 'single-fashion-report' : '' }} assistant-review-template assistant-operation-report-template {{ $useFashionTemplate ? 'zhuli-fashion-report' : '' }}">
+<section class="content {{ $useSingleReportLayout ? 'single-fashion-report' : '' }} {{ $isSingleGeneral ? 'single-general-report' : '' }} assistant-review-template assistant-operation-report-template {{ $useFashionTemplate ? 'zhuli-fashion-report' : '' }}">
 @if($isDashboard)<div class="dashboard-mode-switch" role="group" aria-label="数据模式切换"><button type="button" class="{{ $isPersonalMode ? 'active' : '' }}" data-dashboard-mode="personal"><i class="fa fa-user"></i>个人模式<small>按人员查看盈亏与 ROI</small></button><button type="button" class="{{ !$isPersonalMode ? 'active' : '' }}" data-dashboard-mode="performance"><i class="fa fa-bar-chart"></i>{{ __('assistant.subscription_report.performance_mode') }}<small>查看运营部门业绩明细</small></button></div>@endif
 <div class="box fashion-report-filter assistant-review-filter-card"><div class="box-body"><form class="report-filter report-template-filter {{ $useFashionTemplate ? 'flt assistant-subscription-filter fashion-report-filters' : '' }}" method="get" @if ($useFashionTemplate) data-subscription-date-filter @endif><input type="hidden" name="project_code" value="{{ $reportProject['code'] }}">
     @if ($useFashionTemplate)
@@ -97,7 +99,7 @@
                     $stats[] = ['total_cost', 'fa-usd', 'gray', '$'.number_format($summary['total_cost_usd'], 2)];
                 }
                 $stats[] = ['roi', 'fa-line-chart', 'green', $summary['roi'] !== null ? number_format($summary['roi'], 2) : '—'];
-                if ($generalFormula) {
+                if ($showGeneralFees) {
                     $stats[] = ['服务费', 'fa-file-text-o', 'gray', '$'.number_format($summary['service_fee'], 2)];
                     $stats[] = ['店铺手续费', 'fa-shopping-bag', 'gray', '$'.number_format($summary['store_fee'], 2)];
                     $stats[] = ['盈利', 'fa-money', $summary['profit_rmb'] < 0 ? 'orange' : 'green', '¥'.number_format($summary['profit_rmb'], 2)];
@@ -120,7 +122,7 @@
     </section>
 @else
 <div class="report-summary"><div class="report-card"><span>运营人数</span><strong>{{ $summary['people'] }}</strong></div><div class="report-card"><span>店铺数量</span><strong>{{ $summary['stores'] }}</strong></div><div class="report-card"><span>订单量</span><strong>{{ $summary['orders'] }}</strong></div><div class="report-card"><span>总业绩</span><strong>${{ number_format($summary['revenue'],2) }}</strong></div><div class="report-card"><span>客单价</span><strong>{{ $summary['aov']!==null?'$'.number_format($summary['aov'],2):'—' }}</strong></div><div class="report-card"><span>广告费</span><strong>${{ number_format($summary['ad_spend'],2) }}</strong></div>@if($supportsMiscFee)<div class="report-card"><span>杂费</span><strong>¥{{ number_format($summary['misc_fee_rmb'],2) }}</strong><small>≈ ${{ number_format($summary['misc_fee_usd'],2) }}</small></div><div class="report-card"><span>广告费＋杂费</span><strong>${{ number_format($summary['total_cost_usd'],2) }}</strong></div>@endif<div class="report-card"><span>总 ROI</span><strong>{{ $summary['roi']!==null?number_format($summary['roi'],2):'—' }}</strong></div>
-@if($generalFormula)
+@if($showGeneralFees)
     <div class="report-card"><span>服务费</span><strong>${{ number_format($summary['service_fee'], 2) }}</strong></div>
     <div class="report-card"><span>店铺手续费</span><strong>${{ number_format($summary['store_fee'], 2) }}</strong></div>
     <div class="report-card"><span>盈利</span><strong>¥{{ number_format($summary['profit_rmb'], 2) }}</strong></div>
@@ -147,7 +149,7 @@
 <div class="report-note"><i class="fa fa-info-circle"></i> 订单业绩来自运营绑定店铺的所有订单，不限制付款状态；广告费统计审核通过和审核不通过的广告费提报，待审核数据暂不计入。@if($supportsMiscFee)杂费由助理按人民币录入，按 1 美元={{ number_format($miscExchangeRate,2) }} 元人民币折算；总 ROI＝总业绩÷（实际广告费＋杂费美元）。@else 总 ROI＝总业绩÷全部实际广告费。@endif</div>
 <div class="report-note"><b>ROI 颜色：</b><span class="roi-tier roi-excellent">＞1.8 优秀</span> <span class="roi-tier roi-good">1.6～1.8 不错</span> <span class="roi-tier roi-warning">1.4～1.6 警戒</span> <span class="roi-tier roi-poor">1.2～1.4 较差</span> <span class="roi-tier roi-danger">＜1.2 高危</span></div>
 @endif
-@if($generalFormula)
+@if($showGeneralFees)
     <div class="report-note">
         实际广告费已含服务费。店铺手续费＝营业额 × {{ $generalFormula['store_fee_rate'] * 100 }}%。
         盈利（人民币）＝（营业额 × {{ $generalFormula['gross_margin_rate'] * 100 }}% − 实际广告费 − 店铺手续费）× {{ $generalFormula['usd_to_rmb_rate'] }} − 杂费（人民币）。
@@ -165,13 +167,13 @@
 <div class="modal fade" id="continuousLossModal" tabindex="-1" role="dialog"><div class="modal-dialog" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-exclamation-triangle text-red"></i> 亏损人员</h4></div><div class="modal-body table-responsive" id="continuousLossBody"></div></div></div></div>
 @else
 <div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">{{ __('assistant.fashion_operation_report.details') }} <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ $timezoneOptions[$filters['timezone']] }}</small></h3></div><div class="table-responsive {{ $useFashionTemplate ? 'fashion-report-scroll' : '' }}" @if ($useFashionTemplate) tabindex="0" role="region" aria-label="{{ __('assistant.fashion_operation_report.details') }}" @endif><table class="table table-bordered fashion-report-table performance-fashion-report-table"><thead><tr><th>{{ __('assistant.fashion_operation_report.person') }}</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'order_count','label'=>__('assistant.fashion_operation_report.metrics.orders'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'revenue','label'=>__('assistant.fashion_operation_report.columns.revenue'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>{{ __('assistant.fashion_operation_report.columns.aov') }}</th><th>{{ __('assistant.fashion_operation_report.columns.media') }}</th>
-@if($generalFormula)
+@if($showGeneralFees)
     <th>实际广告费($)</th><th>服务费($)</th><th>店铺手续费($)</th>
 @else
     <th>{{ __('assistant.fashion_operation_report.columns.ad_spend') }}</th>
 @endif
 @if($supportsMiscFee)<th>{{ __('assistant.fashion_operation_report.columns.misc_fee') }}</th><th>{{ __('assistant.fashion_operation_report.columns.total_cost') }}</th>@endif<th>{{ __('assistant.fashion_operation_report.metrics.roi') }}</th>
-@if($generalFormula)<th>盈利(¥)</th>@endif
+@if($showGeneralFees)<th>盈利(¥)</th>@endif
 <th>{{ __('assistant.fashion_operation_report.columns.actions') }}</th><th>{{ __('assistant.fashion_operation_report.columns.submission') }}</th></tr></thead><tbody>
 @forelse($rows as $row)
 <tr class="report-main-row {{ ($filters['display_mode']??'performance')==='team' ? 'team-band-'.($teamBands[$loop->index]??0) : '' }}"><td class="fashion-person-info">
@@ -191,24 +193,24 @@
         <div class="fashion-person-info-primary"><b>{{ $row['operator'] }}</b>@if($row['is_resigned'])<span class="employment-resigned">离职</span>@endif @if(($filters['display_mode']??'performance')==='team')<span class="team-position {{ $row['team_position']==='manager'?'manager':'' }}">{{ $row['team_position']==='manager'?'负责人':($row['team_position']==='deputy'?'副主管':'组员') }}</span>@endif</div><div class="fashion-person-info-meta"><span class="fashion-person-department">{{ $row['department'] }}</span><span class="fashion-person-hire-days"><i class="fa fa-calendar-check-o"></i> 入职 {{ $row['hire_days']!==null?$row['hire_days'].' 天':'—' }}</span></div>
     @endif
 </td><td class="text-right"><b>{{ $row['order_count'] }}</b></td><td class="text-right"><b>${{ number_format($row['revenue'],2) }}</b></td><td class="text-right">{{ $row['aov']!==null?number_format($row['aov'],2):'—' }}</td><td><div class="media-list">@forelse($row['media'] as $media)<div class="media-item"><b>{{ $media['name'] }}</b><span>${{ number_format($media['spend'],2) }}</span></div>@empty<span class="text-muted">{{ __('assistant.fashion_operation_report.no_media') }}</span>@endforelse</div></td><td class="text-right">${{ number_format($row['ad_spend'],2) }}</td>
-@if($generalFormula)
+@if($showGeneralFees)
     <td class="text-right">${{ number_format($row['service_fee'], 2) }}</td>
     <td class="text-right">${{ number_format($row['store_fee'], 2) }}</td>
 @endif
 @if($supportsMiscFee)<td class="text-center"><span class="misc-fee-value">¥{{ number_format($row['misc_fee_rmb'],2) }} / ${{ number_format($row['misc_fee_usd'],2) }}</span>@if($canEditMiscFee && !empty($row['operator_id']))<br><button type="button" class="btn btn-warning btn-xs misc-fee-button" data-toggle="modal" data-target="#miscFeeModal" data-operator-id="{{ $row['operator_id'] }}" data-operator-name="{{ $row['operator'] }}"><i class="fa fa-plus-circle"></i> 填写杂费</button>@endif</td><td class="text-right"><b>${{ number_format($row['total_cost_usd'],2) }}</b></td>@endif<td class="text-center roi">@if($row['roi_timezone_missing']??false)<span class="text-warning" title="账号 {{ $row['roi_timezone_account']??'—' }} 缺少时区">缺少账号时区</span>@else<span class="roi-tier {{ $row['roi_class'] }}">{{ $row['roi']!==null?number_format($row['roi'],2):'—' }}</span>@endif</td>
-@if($generalFormula)
+@if($showGeneralFees)
     <td class="text-right {{ $row['profit_rmb'] < 0 ? 'text-danger' : 'text-success' }}"><b>¥{{ number_format($row['profit_rmb'], 2) }}</b></td>
 @endif
 <td class="text-center"><button type="button" class="btn btn-info btn-xs detail-toggle" data-toggle="collapse" data-target="#fashion-operation-detail-{{ $loop->index }}"><i class="fa fa-eye"></i> {{ __('assistant.fashion_operation_report.view_details') }}</button></td><td class="text-center"><span class="submission-status {{ $row['submission_status'] }}">{{ $row['submission_label'] }}</span></td></tr>
-<tr class="collapse report-detail-row" id="fashion-operation-detail-{{ $loop->index }}"><td colspan="{{ $generalFormula ? 14 : ($supportsMiscFee ? 11 : 9) }}"><div class="report-detail-card"><div class="report-detail-meta"><b>{{ $row['operator'] }}</b>　入职日期：{{ $row['hired_at']?:'—' }}　绑定店铺：{{ count($row['stores']) }} 家</div><div class="report-detail-stores">@foreach($row['stores'] as $store)<div class="report-detail-store"><b>{{ $store['name'] }}</b><span class="label label-info">{{ $store['site_builder'] }}</span><small>{{ $store['domain']?:'—' }}</small><strong>{{ $store['orders'] }} 单 · ${{ number_format($store['revenue'],2) }}</strong></div>@endforeach</div>@if($supportsMiscFee && $row['misc_fees']->isNotEmpty())<div class="misc-fee-history"><b>助理填写的杂费记录</b><div class="table-responsive"><table class="table table-bordered table-condensed"><thead><tr><th>日期</th><th>人民币</th><th>汇率</th><th>美元</th><th>备注</th>@if($canEditMiscFee)<th>{{ __('assistant.fashion_operation_report.columns.actions') }}</th>@endif</tr></thead><tbody>@foreach($row['misc_fees'] as $fee)<tr><td>{{ $fee->fee_date->format('Y-m-d') }}</td><td>¥{{ number_format((float)$fee->amount_rmb,2) }}</td><td>{{ number_format((float)$fee->exchange_rate,4) }}</td><td>${{ number_format((float)$fee->amount_usd,2) }}</td><td>{{ $fee->remark ?: '—' }}</td>@if($canEditMiscFee)<td><form method="post" action="{{ route('assistant.fashion-operation-reports.misc-fees.destroy',$fee) }}" onsubmit="return confirm('确认删除这条杂费记录？')">@csrf @method('DELETE')<button class="btn btn-danger btn-xs"><i class="fa fa-trash"></i> 删除</button></form></td>@endif</tr>@endforeach</tbody></table></div></div>@endif</div></td></tr>
-@empty<tr><td colspan="{{ $generalFormula ? 14 : ($supportsMiscFee ? 11 : 9) }}" class="empty"><i class="fa fa-inbox fa-2x"></i><br>{{ __('assistant.fashion_operation_report.empty') }}</td></tr>@endforelse
+<tr class="collapse report-detail-row" id="fashion-operation-detail-{{ $loop->index }}"><td colspan="{{ $showGeneralFees ? 14 : ($supportsMiscFee ? 11 : 9) }}"><div class="report-detail-card"><div class="report-detail-meta"><b>{{ $row['operator'] }}</b>　入职日期：{{ $row['hired_at']?:'—' }}　绑定店铺：{{ count($row['stores']) }} 家</div><div class="report-detail-stores">@foreach($row['stores'] as $store)<div class="report-detail-store"><b>{{ $store['name'] }}</b><span class="label label-info">{{ $store['site_builder'] }}</span><small>{{ $store['domain']?:'—' }}</small><strong>{{ $store['orders'] }} 单 · ${{ number_format($store['revenue'],2) }}</strong></div>@endforeach</div>@if($supportsMiscFee && $row['misc_fees']->isNotEmpty())<div class="misc-fee-history"><b>助理填写的杂费记录</b><div class="table-responsive"><table class="table table-bordered table-condensed"><thead><tr><th>日期</th><th>人民币</th><th>汇率</th><th>美元</th><th>备注</th>@if($canEditMiscFee)<th>{{ __('assistant.fashion_operation_report.columns.actions') }}</th>@endif</tr></thead><tbody>@foreach($row['misc_fees'] as $fee)<tr><td>{{ $fee->fee_date->format('Y-m-d') }}</td><td>¥{{ number_format((float)$fee->amount_rmb,2) }}</td><td>{{ number_format((float)$fee->exchange_rate,4) }}</td><td>${{ number_format((float)$fee->amount_usd,2) }}</td><td>{{ $fee->remark ?: '—' }}</td>@if($canEditMiscFee)<td><form method="post" action="{{ route('assistant.fashion-operation-reports.misc-fees.destroy',$fee) }}" onsubmit="return confirm('确认删除这条杂费记录？')">@csrf @method('DELETE')<button class="btn btn-danger btn-xs"><i class="fa fa-trash"></i> 删除</button></form></td>@endif</tr>@endforeach</tbody></table></div></div>@endif</div></td></tr>
+@empty<tr><td colspan="{{ $showGeneralFees ? 14 : ($supportsMiscFee ? 11 : 9) }}" class="empty"><i class="fa fa-inbox fa-2x"></i><br>{{ __('assistant.fashion_operation_report.empty') }}</td></tr>@endforelse
 </tbody><tfoot><tr><td class="total-label">{{ __('assistant.fashion_operation_report.total') }}</td><td class="text-right">{{ $summary['orders'] }}</td><td class="text-right">${{ number_format($summary['revenue'],2) }}</td><td class="text-right">{{ $summary['aov']!==null?'$'.number_format($summary['aov'],2):'—' }}</td><td></td><td class="text-right">${{ number_format($summary['ad_spend'],2) }}</td>
-@if($generalFormula)
+@if($showGeneralFees)
     <td class="text-right">${{ number_format($summary['service_fee'], 2) }}</td>
     <td class="text-right">${{ number_format($summary['store_fee'], 2) }}</td>
 @endif
 @if($supportsMiscFee)<td class="text-center">¥{{ number_format($summary['misc_fee_rmb'],2) }} / ${{ number_format($summary['misc_fee_usd'],2) }}</td><td class="text-right">${{ number_format($summary['total_cost_usd'],2) }}</td>@endif<td class="text-center roi"><span class="roi-tier {{ $summary['roi_class'] }}">{{ $summary['roi']!==null?number_format($summary['roi'],2):'—' }}</span></td>
-@if($generalFormula)
+@if($showGeneralFees)
     <td class="text-right {{ $summary['profit_rmb'] < 0 ? 'text-danger' : 'text-success' }}"><b>¥{{ number_format($summary['profit_rmb'], 2) }}</b></td>
 @endif
 <td></td><td></td></tr></tfoot></table></div></div>
@@ -348,7 +350,7 @@ $(function(){
     if ($supportsMiscFee) {
         array_splice($imageTableTotal, 7, 0, ['¥'.number_format($imageMiscRmb, 2).' / $'.number_format($imageMiscUsd, 2), '$'.number_format($imageTotalCost, 2)]);
     }
-    if ($generalFormula) {
+    if ($showGeneralFees) {
         $serviceTotal = '$'.number_format($imageRows->sum('service_fee'), 2);
         $storeTotal = '$'.number_format($imageRows->sum('store_fee'), 2);
         $profitTotal = '¥'.number_format($imageRows->sum('profit_rmb'), 2);
@@ -372,12 +374,12 @@ $(function(){
     var headers=['运营部门','人名','订单量','总业绩($)','客单价($)','各媒体 / 广告费','广告费($)'];
     var widths=[180,145,110,150,130,420,140],padding=34,lineHeight=24;
     if(supportsMiscFee){headers.push('杂费(RMB / USD)','总成本($)');widths.push(190,140);}headers.push('总 ROI');widths.push(110);
-    @if($generalFormula)
+    @if($showGeneralFees)
     headers.splice(6, 1, '实际广告费($)', '服务费($)', '店铺手续费($)');
     widths.splice(6, 1, 165, 140, 150);
     @endif
     var roiIndex=headers.length-1;
-    @if($generalFormula)
+    @if($showGeneralFees)
     headers.push('盈利(¥)');
     widths.push(165);
     @endif
@@ -385,11 +387,11 @@ $(function(){
     function valueRows(row){
         var media=(row.media||[]).map(function(item){return (item.name||'未设置媒体')+'  '+money(item.spend);});
         var values=[row.department||'—',(row.operator||'—')+(row.is_resigned?'（离职）':''),String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),media.length?media.join('\n'):'暂无已审核的广告费',money(row.ad_spend)];
-    @if($generalFormula)
+    @if($showGeneralFees)
         values.push(money(row.service_fee), money(row.store_fee));
     @endif
         if(supportsMiscFee){values.push('¥'+Number(row.misc_fee_rmb||0).toFixed(2)+' / '+money(row.misc_fee_usd),money(row.total_cost_usd));}values.push(row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2));
-        @if($generalFormula)
+        @if($showGeneralFees)
         values.push('¥'+Number(row.profit_rmb).toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2}));
         @endif
         return values;
@@ -398,16 +400,16 @@ $(function(){
     function wrap(ctx,text,maxWidth){
         var output=[];String(text==null?'':text).split('\n').forEach(function(paragraph){if(paragraph===''){output.push('');return;}var line='';Array.from(paragraph).forEach(function(char){var next=line+char;if(line&&ctx.measureText(next).width>maxWidth){output.push(line);line=char;}else line=next;});if(line)output.push(line);});return output.length?output:[''];
     }
-    @if ($isSingleFashionReport)
+    @if ($useSingleReportLayout)
         @include('portals.assistant.fashion-operation-reports.single-fashion-image')
     @endif
     button.addEventListener('click',function(){
         if(button.disabled)return;
         if(!rows.length){window.alert(@js(__('assistant.fashion_operation_report.no_image_data')));return;}
         button.disabled=true;var label=button.querySelector('span'),original=label.textContent;label.textContent=@js(__('assistant.fashion_operation_report.generating_image'));
-        window.setTimeout(function(){
+        window.setTimeout(async function(){
             try{
-                @if ($isSingleFashionReport)
+                @if ($useSingleReportLayout)
                 var canvas=drawSingleFashionReport();
                 @else
                 var measure=document.createElement('canvas').getContext('2d');measure.font='500 16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';
@@ -423,7 +425,23 @@ $(function(){
                 var x=padding;ctx.font='700 16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';headers.forEach(function(header,index){ctx.fillStyle='#dcecf6';ctx.fillRect(x,headerTop,widths[index],tableHeaderHeight);ctx.strokeStyle='#b7ccd9';ctx.strokeRect(x+.5,headerTop+.5,widths[index]-1,tableHeaderHeight-1);ctx.fillStyle='#244f6d';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(header,x+widths[index]/2,headerTop+tableHeaderHeight/2);x+=widths[index];});
                 var y=headerTop+tableHeaderHeight;prepared.forEach(function(row){x=padding;row.cells.forEach(function(lines,index){ctx.fillStyle=row.total?'#d9e9f3':(row.band===0?'#f1f7fb':'#fff6eb');ctx.fillRect(x,y,widths[index],row.height);ctx.strokeStyle=row.total?'#9fbccc':'#c4d5df';ctx.strokeRect(x+.5,y+.5,widths[index]-1,row.height-1);var tier=index===roiIndex?roiColors(row.roi):null;if(tier){ctx.fillStyle=tier.bg;ctx.fillRect(x+18,y+(row.height-30)/2,widths[index]-36,30);}ctx.fillStyle=tier?tier.fg:'#294b61';ctx.font=(row.total||index===1||index===2||index===3||index===roiIndex?'700 ':'500 ')+'16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';ctx.textAlign=(index!==5)?'center':'left';ctx.textBaseline='top';var start=y+(row.height-lines.length*lineHeight)/2,tx=ctx.textAlign==='center'?x+widths[index]/2:x+9;lines.forEach(function(line,lineIndex){ctx.fillText(line,tx,start+lineIndex*lineHeight);});x+=widths[index];});y+=row.height;});
                 @endif
-                var link=document.createElement('a');link.download=imageFilename;link.href=canvas.toDataURL('image/png');if(link.href==='data:,')throw new Error('PNG export failed');document.body.appendChild(link);link.click();link.remove();
+                const link = document.createElement('a');
+                link.download = imageFilename;
+                @if ($isSingleGeneral)
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                if (!blob) throw new Error('PNG export failed');
+                link.href = URL.createObjectURL(blob);
+                @else
+                link.href = canvas.toDataURL('image/png');
+                if (link.href === 'data:,') throw new Error('PNG export failed');
+                @endif
+                document.body.appendChild(link);
+                try {
+                    link.click();
+                } finally {
+                    link.remove();
+                    if (link.protocol === 'blob:') setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+                }
             }catch(error){window.alert(@js(__('assistant.fashion_operation_report.image_failed')));if(window.console)console.error(error);}finally{button.disabled=false;label.textContent=original;}
         },30);
     });
