@@ -129,6 +129,21 @@ class AssistantStoreOwnerService
         return $this->departmentForUserFrom($user, $this->operationDepartments());
     }
 
+    /** @return Collection<int, Department|null> 按运营人员 ID 索引 */
+    public function operationDepartmentsForUsers(Collection $userIds, Collection $operationDepartmentIds): Collection
+    {
+        if ($userIds->isEmpty() || $operationDepartmentIds->isEmpty()) {
+            return collect();
+        }
+
+        $table = config('admin.database.roles_table');
+        return AdminUser::query()->whereKey($userIds->all())
+            ->with(['departments' => fn ($query) => $query->whereIn($table.'.id', $operationDepartmentIds->all())
+                ->select([$table.'.id', $table.'.name', $table.'.parent_id'])])
+            ->get(['id'])
+            ->mapWithKeys(fn (AdminUser $user) => [$user->getKey() => $this->preferredDepartment($user->departments)]);
+    }
+
     /** Bosses can select store owners outside the subscription operations tree. */
     public function advertisingDepartmentForUser(AdminUser $user): ?Department
     {
@@ -151,6 +166,11 @@ class AssistantStoreOwnerService
             ->whereIn($rolesTable.'.id', $departmentIds->all())
             ->get([$rolesTable.'.id', $rolesTable.'.name', $rolesTable.'.parent_id']);
 
+        return $this->preferredDepartment($departments);
+    }
+
+    private function preferredDepartment(Collection $departments): ?Department
+    {
         return $departments->first(static fn (Department $department): bool => (bool) ($department->pivot->is_primary ?? false))
             ?: $departments->sortBy('id')->first();
     }
