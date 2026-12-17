@@ -51,7 +51,7 @@ $reviewProjectDisplayName = match ($reviewProject['code'] ?? '') {
 @endsection
 
 @push('scripts')
-<script src="{{ asset('js/assistant-advertising-audit.js') }}?v=20261214"></script>
+<script src="{{ asset('js/assistant-advertising-audit.js') }}?v=20261217-1"></script>
 <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261124-1"></script>
 <script src="{{ asset('js/assistant-advertising-review-delete.js') }}?v=20261124-1"></script>
 <script>

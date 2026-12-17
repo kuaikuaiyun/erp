@@ -86,6 +86,10 @@ class FashionAdvertisingReviewController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
+        $selection = $request->validate([
+            'report_ids' => ['sometimes', 'required', 'array', 'max:100'],
+            'report_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+        ]);
         $visibleDepartmentIds = $this->visibleDepartmentIds($context['user']);
         $project = $this->reviewProject($request);
 
@@ -101,6 +105,7 @@ class FashionAdvertisingReviewController extends Controller
         $accountNumber = trim((string) $request->input('account_number'));
 
         $reports = FashionAdvertisingReport::withTrashed()->with(['adSpendEntries', 'submitter.departments'])
+            ->when(isset($selection['report_ids']), fn ($query) => $query->whereKey($selection['report_ids']))
             ->where('project_code', $project['code'])
             ->when($visibleDepartmentIds !== null, fn ($query) => $visibleDepartmentIds === []
                 ? $query->whereRaw('1 = 0')

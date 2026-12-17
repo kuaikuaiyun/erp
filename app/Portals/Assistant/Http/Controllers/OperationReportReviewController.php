@@ -49,6 +49,8 @@ class OperationReportReviewController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
         $filters = $request->validate([
+            'report_ids' => ['sometimes', 'required', 'array', 'max:100'],
+            'report_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
             'status' => ['nullable', Rule::in(['', OperationReport::STATUS_PENDING, OperationReport::STATUS_APPROVED, OperationReport::STATUS_REJECTED, 'deleted'])],
             'date_from' => ['nullable', 'date_format:Y-m-d'], 'date_to' => ['nullable', 'date_format:Y-m-d'],
             'team_ids' => ['nullable', 'array'], 'team_ids.*' => ['integer', 'min:1', 'distinct'],
@@ -61,6 +63,7 @@ class OperationReportReviewController extends Controller
         $accountNumber = mb_strtolower(trim((string) ($filters['account_number'] ?? '')));
         $teamIds = collect($filters['team_ids'] ?? [])->map(fn ($id) => (int) $id)->filter()->unique()->values()->all();
         $reports = $this->scopeReports(OperationReport::withTrashed(), $context['user'])
+            ->when(isset($filters['report_ids']), fn ($query) => $query->whereKey($filters['report_ids']))
             ->with(['reviewer:id,name,username', 'operationDepartment:id,name'])
             ->when($status === 'deleted', fn ($query) => $query->onlyTrashed())
             ->when($status !== '' && $status !== 'deleted', fn ($query) => $query->whereNull('deleted_at')->where('status', $status))
