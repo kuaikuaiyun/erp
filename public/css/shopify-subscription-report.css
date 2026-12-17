@@ -1,0 +1,97 @@
+/* Subscription performance table. The personal and fashion reports use other layouts. */
+.subscription-performance-mode .assistant-report-filter,
+.subscription-performance-mode .subscription-results {
+    border: 1px solid #dce7f0;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(29, 64, 95, .05);
+}
+.subscription-performance-mode .assistant-subscription-kpis .flt-stat {
+    border-radius: 10px;
+    box-shadow: none;
+    font-variant-numeric: tabular-nums;
+}
+.subscription-performance-mode .subscription-results .subscription-list-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 13px 16px !important;
+}
+.subscription-results .subscription-list-toolbar::before {
+    content: "营业额数据";
+    border-left: 3px solid #1681b7;
+    padding-left: 9px;
+    margin-right: auto;
+    color: #173f60;
+    font-size: 15px;
+    font-weight: 700;
+}
+.subscription-results .subscription-list-toolbar::after { display: none; }
+.subscription-results .subscription-list-toolbar .flt-btn { margin: 0 !important; }
+.subscription-results #assistant-report-table { font-variant-numeric: tabular-nums; }
+.subscription-results #assistant-report-table > thead > tr > th {
+    height: 46px;
+    color: #274e69;
+    background: #eaf3fa !important;
+    text-align: center;
+    vertical-align: middle;
+}
+.subscription-results #assistant-report-table > tbody > tr > td {
+    border-color: #e2ecf3 !important;
+    padding: 9px 10px !important;
+    color: #29455a;
+    vertical-align: middle;
+}
+.subscription-results #assistant-report-table.details-collapsed > tbody > tr > td { padding-block: 13px !important; }
+.subscription-results #assistant-report-table td[data-report-column="first-total-summary"] {
+    font-weight: 700;
+    color: #125c89;
+}
+.subscription-results #assistant-report-table td[data-report-column="ad-spend"] { color: #9a510c; font-weight: 600; }
+.subscription-results #assistant-report-table td[data-report-column="date-range"] { color: #57748a; font-size: 12px; }
+.subscription-results .subscription-list-line + .subscription-list-line { margin-top: 4px; }
+.subscription-results .operator-summary-cell .subscription-list-line { font-size: 12px; line-height: 1.5; }
+.subscription-results .subscription-list-line strong { font-size: 14px; color: #123c60; }
+.subscription-results .subscription-list-label { color: #637e92; }
+.subscription-results .staff-state { background: #e3f6ee; color: #11654d; border-radius: 4px; padding: 1px 5px; }
+.subscription-results .staff-state.is-resigned { background: #fceaea; color: #a63039; }
+.subscription-results #assistant-report-table .daily-media-list { min-width: 375px; gap: 6px; }
+.subscription-results #assistant-report-table .daily-media-item {
+    grid-template-columns: minmax(78px,1fr) max-content max-content max-content !important;
+    gap: 12px !important;
+    padding: 7px 9px !important;
+    border-radius: 7px !important;
+}
+.subscription-results #assistant-report-table .daily-media-metric { white-space: nowrap; }
+.subscription-results #assistant-report-table tfoot td {
+    background: #dcecf7 !important;
+    border-top: 2px solid #b4d4e8 !important;
+    color: #173f60;
+    font-weight: 700;
+}
+
+/* The off-screen clone supplies cell geometry to the PNG renderer. */
+.report-image-render-source .report-table > thead > tr > th {
+    height: 54px;
+    white-space: nowrap !important;
+    font-size: 16px !important;
+}
+.report-image-render-source .report-table > tbody > tr > td {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.report-image-render-source .report-table tbody td.operator-summary-cell { height: 84px; }
+.report-image-render-source .report-table .report-sort-button { display: none; }
+.report-image-render-source .report-table:not(.details-collapsed) tbody tr > td.detail-shop-column,
+.report-image-render-source .report-table:not(.details-collapsed) tbody tr > td.detail-metric-column {
+    padding-block: 7px !important;
+}
+.report-image-render-source .report-table .daily-media-cell {
+    width: 550px !important;
+    min-width: 550px !important;
+    max-width: none !important;
+}
+.report-image-render-source .report-table .daily-media-item {
+    grid-template-columns: minmax(110px,1fr) 86px 170px 100px !important;
+    gap: 10px !important;
+}
