@@ -175,6 +175,17 @@
 <script>
 (function(){
     var dateRange=document.getElementById('ap-date-range'),dateFields=document.querySelectorAll('.ap-custom-date'),consumptionRange=document.getElementById('ap-consumption-range'),customFields=document.querySelectorAll('.ap-consumption-custom-field');
+    var presets=@json($datePresets), zone=document.getElementById('ap-timezone');
+    function syncDates(){
+        if (!dateRange || dateRange.value==='custom') return;
+        var bounds=(presets[zone.disabled ? @json(\App\Portals\Operation\OperationReportMetricsService::REPORT_TIMEZONE) : zone.value] || {})[dateRange.value];
+        if (!bounds) return;
+        dateRange.form.elements.date_from.value=bounds[0];
+        dateRange.form.elements.date_to.value=bounds[1];
+    }
+    dateRange.addEventListener('change',syncDates);
+    zone.addEventListener('change',syncDates);
+    document.getElementById('ap-data-mode').addEventListener('change',syncDates);
     function syncConsumption(){var custom=consumptionRange&&consumptionRange.value==='custom';customFields.forEach(function(field){field.style.display=custom?'block':'none';field.querySelectorAll('input').forEach(function(input){input.disabled=!custom;input.required=custom;});});}
     dateFields.forEach(function(field){field.style.display='block';field.querySelectorAll('input').forEach(function(input){input.disabled=false;input.addEventListener('change',function(){if(dateRange)dateRange.value='custom';});});});if(consumptionRange)consumptionRange.addEventListener('change',syncConsumption);syncConsumption();
 })();
