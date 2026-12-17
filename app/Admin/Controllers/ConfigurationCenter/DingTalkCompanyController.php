@@ -379,8 +379,20 @@ class DingTalkCompanyController extends Controller
     public function directory(int $company,Request $request,DirectoryService $directory)
     {
         $record=app(\App\Services\DingTalk\CompanyService::class)->enabled($company);
-        $input=$request->validate(['department'=>['required','integer','min:1'],'cursor'=>['required','integer','min:0'],'refresh'=>['nullable','boolean']]);
-        $page=$directory->companyMembers($record,(int)$input['department'],(int)$input['cursor'],$request->boolean('refresh'));
+        $input = $request->validate([
+            'search' => ['nullable', 'string', 'max:190'],
+            'department' => ['required_without:search', 'integer', 'min:1'],
+            'cursor' => ['required', 'integer', 'min:0'],
+            'refresh' => ['nullable', 'boolean'],
+        ]);
+        $keyword = trim($input['search'] ?? '');
+        if ($keyword !== '') {
+            $page = $directory->searchCompanyMembers($record, $keyword, (int) $input['cursor']);
+        } else {
+            $department = (int) $input['department'];
+            $page = $directory->companyMembers($record, $department, (int) $input['cursor'], $request->boolean('refresh'));
+            $page['departments'] = $directory->companyDepartments($record, $department, $request->boolean('refresh'));
+        }
         $ids=array_column($page['members'],'user_id');
         $identities=DingTalkIdentity::query()->with(['bindings.account'])->where('corp_id',$record->corp_id)->whereIn('user_id',$ids)->get()->keyBy('user_id');
         foreach ($page['members'] as &$member) {
@@ -389,7 +401,6 @@ class DingTalkCompanyController extends Controller
                 ->map(fn ($b)=>['id'=>$b->account_id,'name'=>$b->account->name,'username'=>$b->account->username])->values()->all();
         }
         unset($member);
-        $page['departments']=$directory->companyDepartments($record,(int)$input['department'],$request->boolean('refresh'));
         return response()->json($page)->header('Cache-Control','no-store');
     }
 }

@@ -279,6 +279,12 @@ return [
         'archive_confirm' => 'Archive company “:name”? Login and linking will stop and its existing DingTalk sessions will become invalid. Links and audits remain. Show archived companies and edit to restore.',
         'change_confirm' => 'Save company configuration? Authentication credential or status changes invalidate this company’s existing DingTalk sessions.',
         'member_filter' => 'Filter members loaded in this department',
+        'company_search' => 'Search company members',
+        'company_search_placeholder' => 'Search all departments by name or UserID',
+        'company_search_hint' => 'Search uses the latest completed company directory sync. For new members, select “Sync counts” in the company list and search again after it finishes.',
+        'company_search_count' => 'Across all departments: :count shown',
+        'company_search_empty' => 'No matching members in the synced company directory.',
+        'search_requires_sync' => 'Return to the company list and select “Sync counts” before searching.',
         'select' => 'Select',
         'load_failed' => 'Unable to load. Refresh and retry.',
         'fields' => [

@@ -39,6 +39,33 @@ class DirectoryService
         if ($result['has_more'] && $result['next_cursor']===$cursor) throw new HttpException(503,__('dingtalk.manage.directory_invalid'));
         return $result;
     }
+    public function searchCompanyMembers(DingTalkCompany $company, string $keyword, int $cursor): array
+    {
+        abort_unless($company->directory_generation, 409, __('dingtalk.company.search_requires_sync'));
+
+        $pattern = '%'.strtr($keyword, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+        $limit = 50;
+        $rows = DB::table('dingtalk_directory_members')
+            ->where('company_id', $company->id)
+            ->where('generation', $company->directory_generation)
+            ->where('id', '>', $cursor)
+            ->where(function ($query) use ($pattern) {
+                $query->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("user_id LIKE ? ESCAPE '!'", [$pattern]);
+            })
+            ->orderBy('id')
+            ->limit($limit + 1)
+            ->get(['id', 'name', 'user_id']);
+        $members = $rows->take($limit);
+        $more = $rows->count() > $limit;
+
+        return [
+            'members' => $members->map(fn ($member) => ['user_id' => $member->user_id, 'name' => $member->name])->all(),
+            'has_more' => $more,
+            'next_cursor' => $more ? $members->last()->id : null,
+        ];
+    }
+
     public function syncStep(DingTalkCompany $company,bool $restart=false): array
     {
         $lock=Cache::lock('dingtalk:directory-sync:'.$company->id,120);

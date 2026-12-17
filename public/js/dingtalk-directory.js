@@ -122,11 +122,14 @@
             loading = false,
             seenCursors = new Set([0]),
             nodes = new Map(),
+            searchTimer,
+            companySearch = null,
             selectedUserId = null;
         container.replaceChildren();
         var toolbar = el('div', null, 'dg-directory-tools'),
             search = el('input'),
             refresh = button(t('refresh'), function () {
+                if (companySearch) return startSearch(true);
                 load(false, true);
             }),
             hint = el('div', null, 'dg-banner'),
@@ -138,20 +141,22 @@
             loadMore = button(
                 t('load_more'),
                 function () {
+                    if (companySearch) return loadSearch(companySearch);
                     load(true, false);
                 },
                 'btn btn-default btn-block',
             ),
-            label = el('label', t('member_filter'), 'dg-field');
+            label = el('label', t(options.search ? 'company_search' : 'member_filter'), 'dg-field');
         search.type = 'search';
         search.className = 'form-control';
-        search.placeholder = t('search_placeholder');
+        search.placeholder = t(options.search ? 'company_search_placeholder' : 'search_placeholder');
+        if (options.search) search.maxLength = 190;
         label.append(search);
         tree.setAttribute('role', 'tree');
         toolbar.append(refresh);
         right.append(label, count, list, loadMore);
         layout.append(tree, right);
-        container.append(toolbar, hint, layout, el('p', t('refresh_hint'), 'dg-help'));
+        container.append(toolbar, hint, layout, el('p', t(options.search ? 'company_search_hint' : 'refresh_hint'), 'dg-help'));
         function node(id, name, parent) {
             if (nodes.has(id)) return nodes.get(id);
             var li = el('li'),
@@ -159,6 +164,7 @@
                 b = button(
                     name,
                     function () {
+                        cancelSearch();
                         current = { id: id, name: name };
                         load(false, false);
                     },
@@ -174,12 +180,28 @@
         }
         function render() {
             list.replaceChildren();
+            if (companySearch) {
+                var state = companySearch;
+                count.textContent = state.loading ? t('loading') : t('company_search_count', { count: state.members.length });
+                renderMembers(state.members);
+                if (state.error) list.append(el('div', state.error, 'dg-empty'));
+                else if (!state.loading && !state.members.length) list.append(el('div', t('company_search_empty'), 'dg-empty'));
+                loadMore.hidden = !state.more;
+                loadMore.disabled = state.loading;
+                return;
+            }
             var term = search.value.trim().toLocaleLowerCase(),
                 filtered = items.filter(function (m) {
                     return (m.name + ' ' + m.user_id).toLocaleLowerCase().includes(term);
                 });
             count.textContent = t('loaded_count', { count: items.length, visible: filtered.length });
-            filtered.forEach(function (m) {
+            renderMembers(filtered);
+            if (!filtered.length) list.append(el('div', t(term ? 'no_matches' : 'no_members'), 'dg-empty'));
+            loadMore.hidden = !more;
+            loadMore.disabled = loading;
+        }
+        function renderMembers(members) {
+            members.forEach(function (m) {
                 var row = el('div', null, 'dg-directory-member'),
                     info = el('div');
                 info.append(el('strong', m.name), el('small', m.user_id, 'dg-help'));
@@ -206,9 +228,47 @@
                 list.append(row);
             });
             updateSelection();
-            if (!filtered.length) list.append(el('div', t(term ? 'no_matches' : 'no_members'), 'dg-empty'));
-            loadMore.hidden = !more;
-            loadMore.disabled = loading;
+        }
+        function cancelSearch() {
+            clearTimeout(searchTimer);
+            if (companySearch) companySearch.controller.abort();
+            companySearch = null;
+        }
+        function startSearch(immediate) {
+            cancelSearch();
+            var term = search.value.trim();
+            hint.hidden = !!term || !hint.textContent;
+            nodes.forEach(function (node, id) {
+                node.li.setAttribute('aria-selected', !term && id === current.id ? 'true' : 'false');
+            });
+            if (term) {
+                companySearch = {
+                    keyword: term, members: [], cursor: 0, more: false, loading: true,
+                    controller: new AbortController(),
+                };
+                searchTimer = setTimeout(loadSearch, immediate ? 0 : 300, companySearch);
+            }
+            render();
+        }
+        async function loadSearch(state) {
+            state.loading = true;
+            state.error = '';
+            render();
+            try {
+                var page = await options.search(state.keyword, state.cursor, state.controller);
+                if (companySearch !== state) return;
+                var seen = new Set(state.members.map(function (member) { return member.user_id; }));
+                page.members.forEach(function (member) {
+                    if (!seen.has(member.user_id)) state.members.push(member);
+                });
+                state.more = page.has_more;
+                state.cursor = page.next_cursor;
+            } catch (error) {
+                state.error = error.message;
+            } finally {
+                state.loading = false;
+                if (companySearch === state) render();
+            }
         }
         function updateSelection() {
             if (!options.choose) return;
@@ -274,11 +334,12 @@
             } finally {
                 if (token === generation) {
                     loading = false;
+                    if (companySearch) hint.hidden = true;
                     render();
                 }
             }
         }
-        search.oninput = render;
+        search.oninput = options.search ? function () { startSearch(false); } : render;
         node(1, t('root'));
         current = { id: 1, name: t('root') };
         load(false, false);
@@ -288,6 +349,7 @@
                 updateSelection();
             },
             cancel: function () {
+                cancelSearch();
                 generation++;
                 if (controller) controller.abort();
             },

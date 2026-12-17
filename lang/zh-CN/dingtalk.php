@@ -279,6 +279,12 @@ return [
         'archive_confirm' => '确认归档企业「:name」？该企业将停止登录和绑定，其旧钉钉会话失效。历史绑定与审计保留，可通过显示已归档企业后编辑恢复。',
         'change_confirm' => '确认保存企业配置？认证凭证、状态发生变化时，该企业原有钉钉会话将失效。',
         'member_filter' => '筛选当前部门已加载的成员',
+        'company_search' => '搜索企业成员',
+        'company_search_placeholder' => '输入姓名或 UserID，支持跨部门搜索',
+        'company_search_hint' => '搜索范围为本企业最近一次完整同步的通讯录。新人未显示时，请返回企业列表点击「同步人数」，完成后重新搜索。',
+        'company_search_count' => '跨部门搜索，已显示 :count 人',
+        'company_search_empty' => '本企业已同步的通讯录中没有匹配成员。',
+        'search_requires_sync' => '暂无完整通讯录，请先返回企业列表点击「同步人数」。',
         'select' => '选择',
         'load_failed' => '读取失败，请刷新重试。',
         'fields' => [

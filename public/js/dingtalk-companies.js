@@ -230,6 +230,12 @@
             if (directory) directory.cancel();
             directory = ui.directory(q('[data-company-directory]'), {
                 t: t,
+                search: function (keyword, cursor, controller) {
+                    var url = new URL(companyUrl(company.id, '/directory'), location.href);
+                    url.searchParams.set('search', keyword);
+                    url.searchParams.set('cursor', cursor);
+                    return api(url.toString(), null, 'GET', controller);
+                },
                 fetch: function (dept, cursor, refresh, controller) {
                     var u = new URL(companyUrl(company.id, '/directory'), location.href);
                     Object.entries({ department: dept, cursor: cursor, refresh: refresh ? 1 : 0 }).forEach(

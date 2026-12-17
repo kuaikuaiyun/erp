@@ -10,6 +10,38 @@ use Tests\TestCase;
 class DingTalkDirectoryTest extends TestCase
 {
     use DingTalkTestEnvironment;
+
+    public function test_search_only_reads_the_selected_company_last_complete_directory(): void
+    {
+        $directory = app(DirectoryService::class);
+        $this->denied(fn () => $directory->searchCompanyMembers($this->company, 'Member', 0), 409);
+        $this->company->forceFill(['directory_generation' => 'complete'])->save();
+        $other = $this->company->replicate()->forceFill([
+            'corp_id' => 'other-corp', 'app_key' => 'other-key', 'login_slug' => 'other-company', 'name' => 'Other',
+        ]);
+        $other->save();
+        $rows = [];
+        foreach (range(1, 51) as $index) {
+            $rows[] = [
+                'company_id' => $this->company->id, 'generation' => 'complete', 'user_id' => 'user_'.$index,
+                'name' => 'Member '.$index, 'department_ids' => json_encode([$index]),
+            ];
+        }
+        $rows[] = array_replace($rows[0], ['generation' => 'pending', 'user_id' => 'user_pending']);
+        $rows[] = array_replace($rows[0], ['company_id' => $other->id, 'user_id' => 'user_other']);
+        \Illuminate\Support\Facades\DB::table('dingtalk_directory_members')->insert($rows);
+        $first = $directory->searchCompanyMembers($this->company, 'Mem', 0);
+        self::assertCount(50, $first['members']);
+        self::assertTrue($first['has_more']);
+        $last = $directory->searchCompanyMembers($this->company, 'Mem', $first['next_cursor']);
+        self::assertSame([['user_id' => 'user_51', 'name' => 'Member 51']], $last['members']);
+        self::assertFalse($last['has_more']);
+        self::assertSame($last, $directory->searchCompanyMembers($this->company, 'user_51', 0));
+        self::assertSame([], $directory->searchCompanyMembers($this->company, '%', 0)['members']);
+        self::assertSame([], $directory->searchCompanyMembers($this->company, 'user_other', 0)['members']);
+        Http::assertNothingSent();
+    }
+
     private function fakeDirectory(): void
     {
         Http::swap(new \Illuminate\Http\Client\Factory()); Http::preventStrayRequests();
