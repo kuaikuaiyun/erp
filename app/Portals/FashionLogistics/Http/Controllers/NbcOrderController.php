@@ -64,7 +64,7 @@ class NbcOrderController extends Controller
                 'items' => static fn ($items) => $items
                     ->select(['id', 'fashion_logistics_order_id', 'product_name', 'sku', 'quantity'])
                     ->orderBy('id')->limit(2),
-                'store:id,shop_name,domain,shop_login_url,owner_user_id,user_name,team',
+                'store:id,shop_name,domain,shop_login_url,owner_user_id,user_name,team,region',
                 'store.ownerUser:id,name,username',
             ])
             ->withCount('items')
@@ -75,6 +75,16 @@ class NbcOrderController extends Controller
                     ->where('shop_status', AssistantDomainStore::SHOP_STATUS_IN_USE)
                     ->whereRaw("LOWER(TRIM(site_builder)) IN ('nbc', 'shopyy')");
             });
+        $amount = "JSON_EXTRACT(source_payload, '$.transaction.amount')";
+        $currency = "JSON_EXTRACT(source_payload, '$.transaction.currency_code')";
+        if ($query->getModel()->getConnection()->getDriverName() === 'sqlite') {
+            $amount = "CASE WHEN JSON_TYPE(source_payload, '$.transaction.amount') IN ('integer', 'real', 'text') THEN {$amount} END";
+        } else {
+            $amount = "JSON_UNQUOTE({$amount})";
+            $currency = "JSON_UNQUOTE({$currency})";
+        }
+        $query->selectRaw("CASE WHEN source_platform = 'shopyy' AND JSON_VALID(source_payload) THEN {$amount} END AS shopyy_transaction_amount")
+            ->selectRaw("CASE WHEN source_platform = 'shopyy' AND JSON_VALID(source_payload) THEN {$currency} END AS shopyy_transaction_currency");
         $keyword = trim((string) ($validated['keyword'] ?? ''));
         if ($keyword !== '') {
             $query->where(function ($orders) use ($keyword): void {
@@ -112,7 +122,18 @@ class NbcOrderController extends Controller
 
         $orders = $query->latest('order_created_at')->latest('id')
             ->paginate((int) ($validated['per_page'] ?? 20))
-            ->withQueryString();
+            ->withQueryString()
+            ->through(function (FashionLogisticsOrder $order): FashionLogisticsOrder {
+                if ($order->source_platform === 'shopyy') {
+                    $order->transaction_amount_display = $this->formatShopYYTransactionAmount(
+                        $order->shopyy_transaction_amount,
+                        $order->shopyy_transaction_currency,
+                        $order->currency,
+                    );
+                }
+
+                return $order;
+            });
 
         $ownerIds = $stores->pluck('owner_user_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
         $ownerNames = $stores->pluck('user_name')->filter()->map(fn ($name) => trim((string) $name))->filter()->unique()->values();
@@ -250,6 +271,13 @@ class NbcOrderController extends Controller
         $order->load(['items', 'store']);
 
         $attributes = $order->attributesToArray();
+        if ($order->source_platform === 'shopyy') {
+            $attributes['transaction_amount_display'] = $this->formatShopYYTransactionAmount(
+                data_get($order->source_payload, 'transaction.amount'),
+                data_get($order->source_payload, 'transaction.currency_code'),
+                $order->currency,
+            );
+        }
         foreach (['order_created_at', 'paid_at_utc'] as $field) {
             $attributes[$field] = $order->{$field}?->format('Y-m-d H:i:s');
         }
@@ -262,6 +290,25 @@ class NbcOrderController extends Controller
             'items' => $order->items,
             'store' => $order->store?->only(['id', 'shop_name', 'user_name']),
         ]);
+    }
+
+    private function formatShopYYTransactionAmount(mixed $amount, mixed $transactionCurrency, ?string $orderCurrency): ?string
+    {
+        if (! is_string($amount) && ! is_int($amount) && ! is_float($amount)) {
+            return null;
+        }
+        $amount = trim((string) $amount);
+        if (! preg_match('/^-?[0-9]+(?:\.[0-9]+)?$/D', $amount)) {
+            return null;
+        }
+
+        $currency = is_string($transactionCurrency) ? strtoupper(trim($transactionCurrency)) : '';
+        if (! preg_match('/^[A-Z]{3}$/D', $currency)) {
+            $currency = trim((string) $orderCurrency);
+        }
+        [$whole, $fraction] = array_pad(explode('.', $amount, 2), 2, '');
+
+        return trim($currency.' '.$whole.'.'.str_pad(rtrim($fraction, '0'), 2, '0'));
     }
 
     private function applyStoreVisibility(Builder $query, AdminUser $user): Builder

@@ -125,8 +125,7 @@ class ProductVariantLookup
         }
 
         $replies = $this->api->callMany('aliexpress.logistics.buyer.freight.calculate', $arguments, $account);
-        $taxRate = AliExpressProcurementApp::query()->find(AliExpressProcurementApp::CONFIGURATION_ID, ['reference_tax_rate'])?->reference_tax_rate
-            ?? AliExpressProcurementApp::DEFAULT_REFERENCE_TAX_RATE;
+        $taxRate = self::referenceTaxRate();
 
         return array_map(function (array $variant) use ($replies, $taxRate): array {
             $freight = $this->freightEstimate($variant, $replies[$variant['sku_id']] ?? null);
@@ -136,6 +135,12 @@ class ProductVariantLookup
                 'estimated_tax_fee' => $this->taxEstimate($variant['price'], $freight['estimated_shipping_fee'], $taxRate),
             ];
         }, $variants);
+    }
+
+    public static function referenceTaxRate(): string
+    {
+        return AliExpressProcurementApp::query()->find(AliExpressProcurementApp::CONFIGURATION_ID, ['reference_tax_rate'])?->reference_tax_rate
+            ?? AliExpressProcurementApp::DEFAULT_REFERENCE_TAX_RATE;
     }
 
     private function taxEstimate(?string $price, ?string $freight, string $rate): ?string
@@ -184,7 +189,7 @@ class ProductVariantLookup
             $error = is_string($error) && trim($error) !== '' ? Str::limit(trim($error), 180) : __('aliexpress.variant_import.shipping_unavailable');
         }
 
-        return ['estimated_shipping_fee' => null, 'shipping_error' => $error];
+        return ['estimated_shipping_fee' => '0.00', 'shipping_error' => $error];
     }
 
     private function rows(mixed $value, string $wrapper): array

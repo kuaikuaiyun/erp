@@ -177,8 +177,12 @@ class NbcFashionOrderAccessTest extends TestCase
 
     public function test_page_renders_filters_translations_and_escaped_order_fields(): void
     {
-        $this->order([], ['customer_name' => '<script>alert(1)</script>']);
-        $this->order(['site_builder' => 'shopyy', 'shop_name' => 'Shopyy Test'], ['source_platform' => 'shopyy', 'customer_name' => 'Shopyy customer']);
+        $this->order([], ['customer_name' => '<script>alert(1)</script>', 'currency' => 'USD', 'total_amount' => '25.58']);
+        $this->order(['site_builder' => 'shopyy', 'shop_name' => 'Shopyy Test'], [
+            'source_platform' => 'shopyy', 'customer_name' => 'Shopyy customer', 'currency' => 'USD',
+            'total_amount' => '80.86', 'discount_amount' => '36.99',
+            'source_payload' => ['transaction' => ['amount' => '43.8700', 'currency_code' => 'USD']],
+        ]);
         $data = $this->controller()->index(Request::create('/fashion-logistics/nbc-orders'))->getData();
         $data['errors'] = new ViewErrorBag;
         $source = file_get_contents(resource_path('views/portals/fashion-logistics/nbc-orders/index.blade.php'));
@@ -193,11 +197,43 @@ class NbcFashionOrderAccessTest extends TestCase
         $this->assertStringContainsString('nbc-sync-form', $html);
         $this->assertStringContainsString('Shopyy Test', $html);
         $this->assertStringContainsString('Shopyy customer', $html);
+        $this->assertStringContainsString('实际交易金额', $html);
+        $this->assertStringContainsString('<strong>USD 43.87</strong>', $html);
+        $this->assertStringContainsString('<strong>USD 25.58</strong>', $html);
+        $this->assertStringNotContainsString('USD 80.86', $html);
         $this->assertStringContainsString('建站系统', $html);
         $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
         $this->assertStringNotContainsString('nbc_orders.', $html);
         $this->assertStringNotContainsString('do-not-leak-token', $html);
+    }
+
+    public function test_shopyy_list_and_detail_use_the_same_transaction_amount(): void
+    {
+        $expected = [];
+        foreach ([
+            [['amount' => 43.87, 'currency_code' => 'EUR'], 'EUR 43.87'],
+            [['amount' => 0], 'USD 0.00'],
+            [['amount' => 'invalid'], null],
+            [['amount' => true], null],
+            [[], null],
+        ] as [$transaction, $display]) {
+            $order = $this->order(['site_builder' => 'shopyy'], [
+                'source_platform' => 'shopyy', 'currency' => 'USD', 'total_amount' => '80.86',
+                'source_payload' => ['transaction' => $transaction],
+            ]);
+            $expected[$order->id] = $display;
+        }
+        $controller = $this->controller();
+        $orders = $controller->index(Request::create('/'))->getData()['orders']->keyBy('id');
+
+        foreach ($expected as $id => $display) {
+            $this->assertArrayNotHasKey('source_payload', $orders[$id]->getAttributes());
+            $this->assertSame($display, $orders[$id]->transaction_amount_display);
+            $detail = $controller->show(Request::create('/'), FashionLogisticsOrder::query()->findOrFail($id))->getData(true)['order'];
+            $this->assertSame($display, $detail['transaction_amount_display']);
+            $this->assertSame('80.8600', $detail['total_amount']);
+        }
     }
 
     public function test_order_permission_is_required_even_without_a_menu_match(): void

@@ -56,6 +56,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
             '2026_12_11_000101_add_aliexpress_supplier_sku_attr.php',
             '2026_12_11_000102_add_aliexpress_selection_sku_details.php',
             '2026_12_15_000003_add_cost_estimates_to_aliexpress_selection_skus.php',
+            '2026_12_18_000002_add_shipping_pending_to_aliexpress_selection_skus.php',
             '2026_12_15_000004_create_operation_aliexpress_publications.php',
             '2026_12_15_000005_add_reference_tax_rate_to_aliexpress_procurement_apps.php',
         ] as $file) {
@@ -127,6 +128,9 @@ class OperationAliExpressProductLibraryTest extends TestCase
             ->assertSee('已核价')->assertSee('部分核价')->assertSee('未核价');
         $this->get(self::URL.'?keyword=Case&quote=partial')->assertOk()->assertSee('Case partial')
             ->assertSee('Case full')->assertDontSee('Other');
+        $full->skus()->where('attribute', 'One')->update(['shipping_pending' => true]);
+        $this->get(self::URL.'?keyword=Case%20full')->assertOk()->assertSee('0.00（待核实）')
+            ->assertSee('免费')->assertSee('部分核价');
     }
 
     public function test_search_pagination_and_shanghai_date_filters_include_sku_only_updates(): void

@@ -7,7 +7,7 @@
     ]))->all() ?: [['is_enabled' => '1']];
 @endphp
 
-<form class="ae-editor" method="post" action="{{ $action }}" data-loading="off"
+<form class="ae-editor" method="post" action="{{ $action }}" data-loading="off" data-tax-rate="{{ $taxRate }}"
     data-ae-editor data-ae-title="{{ $title }}" data-prefix="{{ $prefix }}" data-preview-empty="{{ __('aliexpress.hints.preview') }}"
     data-lookup-url="{{ route('aliexpress.selection.lookup') }}" data-product-id="{{ $product->id }}" data-supplier-product-id="{{ $product->supplier_product_id }}"
     data-lookup-checking="{{ __('aliexpress.messages.checking') }}" data-lookup-found="{{ __('aliexpress.messages.lookup_found') }}"
@@ -106,7 +106,7 @@
                     $field = 'rows['.$index.']';
                 @endphp
                 @if ($prototype)<template data-ae-template>@endif
-                <tr data-ae-row>
+                <tr data-ae-row data-tax-price="{{ $stored?->supplier_price ?? $stored?->supplier_original_price }}">
                     <td>
                         <span class="ae-preview" @unless($stored) data-ae-preview @endunless>{{ $stored?->sku ?? __('aliexpress.hints.preview') }}</span>
                         @if ($stored)
@@ -148,7 +148,15 @@
                             }
                         @endphp
                         <td><input type="text" inputmode="decimal" maxlength="19" pattern="[0-9]{1,14}(\.[0-9]{1,4})?" name="{{ $field }}[{{ $feeField }}]"
-                            data-ae-estimated-fee="{{ $feeField }}" aria-label="{{ __('aliexpress.fields.'.$feeField) }}" value="{{ $feeValue }}"></td>
+                            data-ae-estimated-fee="{{ $feeField }}" aria-label="{{ __('aliexpress.fields.'.$feeField) }}" value="{{ $feeValue }}">
+                            @if ($feeField === 'estimated_shipping_fee')
+                                <input type="hidden" name="{{ $field }}[shipping_pending]" data-shipping-pending value="{{ $stored?->shipping_pending ? '1' : '' }}">
+                                <span data-shipping-warning @unless($stored?->shipping_pending) hidden @endunless>
+                                    <small class="ae-freight-warning">待核实</small>
+                                    <button type="button" class="flt-row-action" data-confirm-free>确认包邮</button>
+                                </span>
+                            @endif
+                        </td>
                     @endforeach
                     <td>
                         <select name="{{ $field }}[is_enabled]" aria-label="{{ __('aliexpress.fields.status') }}">

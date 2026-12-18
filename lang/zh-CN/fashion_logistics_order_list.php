@@ -95,6 +95,7 @@ return [
     'owner' => '真实归属人',
     'user' => '使用人',
     'team' => '所属团队',
+    'region' => '地区',
     'source' => '来源',
     'sync_title' => '店铺同步情况',
     'platform_sync_title' => ':platform 店铺同步情况',

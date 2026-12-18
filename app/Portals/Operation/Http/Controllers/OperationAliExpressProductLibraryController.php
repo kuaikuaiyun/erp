@@ -26,7 +26,7 @@ class OperationAliExpressProductLibraryController extends Controller
     private const VIEW = 'portals.operation.aliexpress-product-library.';
     private const TIMEZONE = 'Asia/Shanghai';
     private const PRICING = ['costShare' => 30, 'discount' => 20];
-    private const COST_FIELDS = ['supplier_original_price', 'estimated_shipping_fee', 'estimated_tax_fee', 'supplier_currency'];
+    private const COST_FIELDS = ['supplier_original_price', 'estimated_shipping_fee', 'estimated_tax_fee', 'supplier_currency', 'shipping_pending'];
 
     public function __construct(private readonly PortalEntryController $entries)
     {
@@ -227,7 +227,7 @@ class OperationAliExpressProductLibraryController extends Controller
                 WHEN COUNT(CASE WHEN is_enabled AND supplier_original_price IS NOT NULL
                     AND estimated_shipping_fee IS NOT NULL AND estimated_tax_fee IS NOT NULL THEN 1 END) = 0 THEN 'none'
                 WHEN COUNT(CASE WHEN is_enabled AND (supplier_original_price IS NULL
-                    OR estimated_shipping_fee IS NULL OR estimated_tax_fee IS NULL) THEN 1 END) > 0 THEN 'partial'
+                    OR estimated_shipping_fee IS NULL OR shipping_pending OR estimated_tax_fee IS NULL) THEN 1 END) > 0 THEN 'partial'
                 ELSE 'full' END AS quote_state")
             ->groupBy('product_id')
             ->havingRaw('MAX(CASE WHEN is_enabled THEN 1 ELSE 0 END) = 1');
@@ -300,6 +300,7 @@ class OperationAliExpressProductLibraryController extends Controller
         $total = in_array(null, $parts, true) ? null : sprintf('%d.%02d', intdiv($cents, 100), $cents % 100);
 
         return $parts + [
+            'shipping_pending' => (bool) $sku->shipping_pending,
             'currency' => $sku->supplier_currency ?: 'USD',
             'total' => $total,
         ];

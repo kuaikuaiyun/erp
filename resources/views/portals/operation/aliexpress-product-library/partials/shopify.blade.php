@@ -168,7 +168,7 @@
                                         <tr>
                                             <td>{{ $t('unit_cost.shipping') }}</td>
                                             <td>{{ $t('formula.route') }}</td>
-                                            <td>{{ $cost['shipping'] === '0.00' ? $t('formula.free') : ($cost['shipping'] ?? $blank) }}</td>
+                                                <td>{{ $cost['shipping_pending'] ? '0.00（待核实）' : ($cost['shipping'] === '0.00' ? $t('formula.free') : ($cost['shipping'] ?? $blank)) }}</td>
                                         </tr>
                                         <tr>
                                             <td>{{ $t('unit_cost.tax') }}</td>
@@ -258,6 +258,7 @@
                                         <small>{{ $name }} · {{ $value }}</small>
                                     @endforeach
                                     @if ($row['reason'])<span class="ae-warning">{{ $row['reason'] }}</span>@endif
+                                    @if ($cost['shipping_pending'])<span class="ae-warning">运费待核实，暂按 0.00 估算</span>@endif
                                     <div class="ae-equation">
                                         <span>{{ $cost['original'] ?? '—' }}<em>（{{ $t('formula.original') }}）</em></span>
                                         <span>+ {{ $cost['shipping'] ?? '—' }}<em>（{{ $t('unit_cost.shipping') }}）</em></span>

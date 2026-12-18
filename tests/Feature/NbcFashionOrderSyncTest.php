@@ -44,6 +44,7 @@ class NbcFashionOrderSyncTest extends TestCase
             $table->unsignedBigInteger('owner_user_id')->nullable();
             $table->string('user_name')->nullable();
             $table->json('team')->nullable();
+            $table->string('region', 20)->nullable();
             $table->timestamps();
         });
         Schema::create('fashion_logistics_sync_states', function (Blueprint $table): void {

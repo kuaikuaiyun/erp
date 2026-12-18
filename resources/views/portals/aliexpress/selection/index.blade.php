@@ -163,6 +163,10 @@
         .ae-selection .ae-variant-shipping-column { width: 175px; }
         .ae-selection .ae-variant-tax-column { width: 110px; }
         .ae-selection .ae-variant-options-scroll td:nth-last-child(2) { overflow-wrap: anywhere; }
+        .ae-selection .ae-freight-warning { display:block; color:#a54c00; font-size:12px; white-space:nowrap; }
+        .ae-selection [data-shipping-warning][hidden] { display:none; }
+        .ae-selection [data-shipping-warning] { display:block; margin-top:4px; text-align:center; }
+        .ae-selection [data-confirm-free] { padding:0; white-space:nowrap; font-size:12px; }
         .ae-selection .ae-variant-options-scroll :is(th, td) { padding: 7px 10px; text-align: center; vertical-align: middle; }
         .ae-selection .ae-variant-options-scroll :is(th, td):nth-child(3) { text-align: left; }
         .ae-selection .ae-variant-options-scroll td:is(:first-child, :last-child) { position: static; }
@@ -364,5 +368,5 @@
 
 @push('scripts')
     <script src="{{ request()->getSchemeAndHttpHost() }}/assets/erp/shopify-orders-filters.js?v=20261123-19"></script>
-    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=17"></script>
+    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=20"></script>
 @endpush

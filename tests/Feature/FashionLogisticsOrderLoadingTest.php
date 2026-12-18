@@ -112,13 +112,14 @@ class FashionLogisticsOrderLoadingTest extends TestCase
     {
         $match = $this->makeOrder($platform, 'first');
         $match->update(['source_domain' => 'order-platform.example.test']);
-        $match->store->update([
+        $match->store->forceFill([
             'shop_name' => 'Store profile name',
             'domain' => 'store-profile.example.test',
             'shop_login_url' => 'https://store-login.example.test/admin',
             'user_name' => 'Store user',
             'team' => ['Store Team A', 'Store Team B'],
-        ]);
+            'region' => 'shenzhen',
+        ])->save();
         AdminUser::query()->insert(['id' => 1, 'name' => 'Store owner', 'username' => 'store-owner']);
         $this->makeOrder($platform, 'second');
         $controller = $this->app->make($controller);
@@ -145,7 +146,9 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         preg_match_all('~<td class="fashion-order-store-info">(.*?)</td>~s', $html, $storeCells);
         $this->assertCount(2, $storeCells[1]);
         [$blankStoreCell, $filledStoreCell] = $storeCells[1];
-        $this->assertSame(4, substr_count($blankStoreCell, '>—</span>'));
+        $this->assertSame(5, substr_count($blankStoreCell, '>—</span>'));
+        $this->assertStringContainsString('地区：</span>', $blankStoreCell);
+        $this->assertStringContainsString('>深圳</span>', $filledStoreCell);
         foreach (['Store profile name', 'store-profile.example.test', 'https://store-login.example.test/admin', 'Store owner', 'Store user', 'Store Team A / Store Team B'] as $value) {
             $this->assertStringContainsString($value, $filledStoreCell);
         }

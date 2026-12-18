@@ -124,7 +124,7 @@ return [
         'supplier_original_price' => '成本价（原价）',
         'estimated_shipping_fee' => '运费',
         'estimated_tax_fee' => '税费',
-        'selection_cost_hint' => '参考地区：美国。运费、税费按 1 件预估，使用该行币种（手工录入默认 USD）。未核价可留空。',
+        'selection_cost_hint' => '参考地区：美国。按 1 件估算，使用该行币种（手工录入默认 USD）。运费待核实时暂按 0.00 计税，请填写实际运费或确认包邮。修改运费会按规格售价和参考税率重算税费。',
         'status' => '状态',
         'updated_at' => '更新时间',
         'actions' => '操作',

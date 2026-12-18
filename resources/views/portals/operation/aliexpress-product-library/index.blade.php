@@ -135,7 +135,7 @@
                                             </div>
                                         </td>
                                         <td data-label="{{ $t('unit_cost.original') }}">{{ $cost['original'] ?? '—' }}</td>
-                                        <td data-label="{{ $t('unit_cost.shipping') }}">{{ $cost['shipping'] === '0.00' ? $t('free_shipping') : ($cost['shipping'] ?? '—') }}</td>
+                                        <td data-label="{{ $t('unit_cost.shipping') }}">{{ $cost['shipping_pending'] ? '0.00（待核实）' : ($cost['shipping'] === '0.00' ? $t('free_shipping') : ($cost['shipping'] ?? '—')) }}</td>
                                         <td data-label="{{ $t('unit_cost.tax') }}">{{ $cost['tax'] ?? '—' }}</td>
                                         <td data-label="{{ $t('unit_cost.total') }}">
                                             @if ($missing)

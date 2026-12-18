@@ -380,6 +380,37 @@
         image.src = imageUrl || fallbackUrl;
     }
 
+    const freightSelector = '[data-ae-estimated-fee="estimated_shipping_fee"]';
+    const taxSelector = '[data-ae-estimated-fee="estimated_tax_fee"]';
+
+    function setShippingPending(row, pending, reason = '') {
+        row.querySelector('[data-shipping-pending]').value = pending ? '1' : '0';
+        const warning = row.querySelector('[data-shipping-warning]');
+        warning.hidden = !pending;
+        warning.title = reason || '未获取到报价，暂按零运费计算税费';
+    }
+
+    function updateTax(row) {
+        const price = row.dataset.taxPrice;
+        const freight = row.querySelector(freightSelector).value.trim();
+        const rate = row.closest('form').dataset.taxRate;
+        const tax = row.querySelector(taxSelector);
+        if (!price || !/^\d+(\.\d+)?$/.test(price)) return;
+        if (!/^\d{1,14}(\.\d{0,4})?$/.test(freight)) {
+            tax.value = '';
+            return;
+        }
+        // Match the server's decimal HALF_UP calculation, including half-cent ties.
+        const digits = Math.max(...[price, freight].map(value => value.split('.')[1]?.length || 0));
+        const units = (value, scale) => {
+            const [whole, fraction = ''] = value.split('.');
+            return BigInt(whole + fraction.padEnd(scale, '0'));
+        };
+        const divisor = 10n ** BigInt(digits + 2);
+        const cents = ((units(price, digits) + units(freight, digits)) * units(rate, 2) + divisor / 2n) / divisor;
+        tax.value = String(cents / 100n) + '.' + String(cents % 100n).padStart(2, '0');
+    }
+
     function initializeEditor(form) {
         const link = form.querySelector('#ae-supplier-url');
         const source = form.elements.supplier_url;
@@ -425,10 +456,26 @@
 
         initializeVariantPicker(form, createRow, updateRows, renderPreview);
 
+        rows.addEventListener('change', function (event) {
+            if (!event.target.matches(freightSelector)) return;
+            const row = event.target.closest('[data-ae-row]');
+            if (!event.target.value.trim() && row.querySelector('[data-shipping-pending]').value === '1') {
+                event.target.value = '0.00';
+                updateTax(row);
+            }
+        });
+
         rows.addEventListener('input', function (event) {
             const row = event.target.closest('[data-ae-row]');
             if (!row) return;
+            if (event.target.matches(freightSelector)) {
+                const amount = event.target.value.trim();
+                if (/^\d+(\.\d+)?$/.test(amount)) setShippingPending(row, false);
+                updateTax(row);
+            }
             if (event.target.matches('[data-ae-supplier-sku]')) {
+                row.dataset.taxPrice = '';
+                setShippingPending(row, false);
                 row.querySelector('[data-ae-supplier-attr]').value = '';
                 row.querySelector('[data-ae-variant-product]').value = '';
                 row.querySelectorAll('[data-ae-sku-detail]').forEach(input => { input.value = ''; });
@@ -438,6 +485,13 @@
             renderPreview(row);
         });
         rows.addEventListener('click', function (event) {
+            if (event.target.closest('[data-confirm-free]')) {
+                const row = event.target.closest('[data-ae-row]');
+                row.querySelector(freightSelector).value = '0.00';
+                setShippingPending(row, false);
+                updateTax(row);
+                return;
+            }
             const button = event.target.closest('[data-ae-remove]');
             if (!button) return;
             button.closest('[data-ae-row]').remove();
@@ -556,7 +610,15 @@
                 row.insertCell().textContent = variant.sku_id || texts.missing_id;
                 row.insertCell().textContent = variant.price ?? texts.blank;
                 row.insertCell().textContent = variant.currency || texts.blank;
-                row.insertCell().textContent = variant.estimated_shipping_fee ?? variant.shipping_error ?? texts.blank;
+                const freight = row.insertCell();
+                freight.textContent = variant.estimated_shipping_fee ?? texts.blank;
+                if (variant.shipping_error) {
+                    const warning = document.createElement('small');
+                    warning.className = 'ae-freight-warning';
+                    warning.textContent = '待核实';
+                    warning.title = variant.shipping_error;
+                    freight.append(warning);
+                }
                 row.insertCell().textContent = variant.estimated_tax_fee ?? texts.blank;
                 return row;
             }));
@@ -579,10 +641,17 @@
                 row.querySelectorAll('[data-ae-estimated-fee]').forEach(input => { input.value = ''; });
             }
             costCurrency.textContent = currency;
-            row.querySelectorAll('[data-ae-estimated-fee]').forEach(input => {
-                const estimate = variant[input.dataset.aeEstimatedFee];
-                if (!input.value.trim() && estimate != null) input.value = estimate;
-            });
+            row.dataset.taxPrice = variant.price ?? '';
+            const freight = row.querySelector(freightSelector);
+            const tax = row.querySelector(taxSelector);
+            const pending = row.querySelector('[data-shipping-pending]').value === '1';
+            if (!freight.value.trim() || pending) {
+                freight.value = variant.estimated_shipping_fee ?? '0.00';
+                setShippingPending(row, !!variant.shipping_error, variant.shipping_error);
+                if (pending || !tax.value.trim()) tax.value = variant.estimated_tax_fee ?? '';
+            } else if (!tax.value.trim()) {
+                updateTax(row);
+            }
             row.querySelector('[data-ae-supplier-sku]').value = variant.sku_id;
             const attribute = row.querySelector('[data-ae-supplier-attr]');
             if (!attribute.value) attribute.value = variant.sku_attr;
@@ -604,6 +673,10 @@
             const enteredProductId = supplier.value.trim().match(/^https?:\/\/(?:[a-z0-9-]+\.)*aliexpress\.(?:com|us|ru)\/item\/([0-9]{1,32})\.html\/?(?=[?#]|$)/i)?.[1];
             if (enteredProductId && enteredProductId !== referenceProductId) {
                 if (referenceProductId) {
+                    form.querySelectorAll('[data-ae-row]').forEach(row => {
+                        row.dataset.taxPrice = '';
+                        setShippingPending(row, false);
+                    });
                     form.querySelectorAll('[data-ae-estimated-fee], [data-ae-sku-detail], [data-ae-variant-product]').forEach(input => { input.value = ''; });
                     form.querySelectorAll('[data-ae-cost-currency]').forEach(label => { label.textContent = 'USD'; });
                 }

@@ -77,7 +77,17 @@
                 <td>@foreach(['customer' => $order->customer_name, 'email' => $order->customer_email, 'phone' => $order->customer_phone] as $key => $value)<div class="nbc-field"><small>{{ $t($key) }}:</small><span class="nbc-field-value" title="{{ $value ?: '—' }}">{{ $value ?: '—' }}</span></div>@endforeach</td>
                 <td>{{ $sourceLabels[$order->marketing_source] ?? $t('unknown') }}</td>
                 <td class="nbc-products">@forelse($order->items as $item)<div class="nbc-product"><div class="nbc-product-copy"><div class="nbc-product-title" title="{{ $item->product_name ?: $t('unnamed') }}">{{ $item->product_name ?: $t('unnamed') }}</div><div class="nbc-product-meta nbc-muted"><span class="nbc-product-sku" title="{{ $item->sku }}">{{ $t('sku') }}: {{ $item->sku ?: '—' }}</span><span class="nbc-product-quantity">×{{ rtrim(rtrim($item->quantity, '0'), '.') }}</span></div></div></div>@empty{{ $t('no_items') }}@endforelse @if($order->items_count > 2)<div class="nbc-muted">{{ $t('more_items', ['count' => $order->items_count - 2]) }}</div>@endif</td>
-                <td class="nbc-money"><strong>{{ $order->currency }} {{ number_format((float)$order->total_amount, 2) }}</strong>@if((float)$order->discount_amount > 0)<div class="nbc-muted">{{ $t('discount') }}: {{ $order->discount_amount }}</div>@endif</td>
+                <td class="nbc-money">
+                    @if ($order->source_platform === 'shopyy')
+                        <div class="nbc-muted">{{ $t('payment_breakdown.transaction') }}</div>
+                        <strong>{{ $order->transaction_amount_display ?? '—' }}</strong>
+                    @else
+                        <strong>{{ $order->currency }} {{ number_format((float) $order->total_amount, 2) }}</strong>
+                    @endif
+                    @if ((float) $order->discount_amount > 0)
+                        <div class="nbc-muted">{{ $t('discount') }}: {{ $order->discount_amount }}</div>
+                    @endif
+                </td>
                 <td class="nbc-operations"><button type="button" class="flt-row-action" data-fashion-order-detail data-url="{{ route('fashion-logistics.nbc-orders.show', $order) }}">{{ $t('detail') }}</button></td>
             </tr>
         @endforeach
@@ -164,5 +174,5 @@
 </section>
 @endsection
 @push('scripts')
-<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261218-1"></script>
+<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261218-2"></script>
 @endpush

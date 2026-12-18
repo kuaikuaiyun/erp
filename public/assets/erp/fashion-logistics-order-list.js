@@ -242,6 +242,7 @@
         var transaction = source.transaction || {};
         var currency = order.currency || source.currency_code;
         var labels = nbcText.payment_breakdown;
+        var isShopYY = order.source_platform === 'shopyy';
         var rows = [
             [labels.goods, nbcMoney(source.current_subtotal_price, currency)],
             [labels.shipping, nbcMoney(source.current_shipping_price ?? order.shipping_amount, currency)],
@@ -256,7 +257,11 @@
         ].forEach(function (entry) {
             if (Number(entry[1])) rows.push([entry[0], nbcMoney(entry[1], currency)]);
         });
-        rows.push([labels.transaction, nbcMoney(transaction.amount, transaction.currency_code || currency)]);
+        if (isShopYY) {
+            rows.unshift([nbcText.amount, nbcMoney(order.total_amount, currency)]);
+        } else {
+            rows.push([labels.transaction, nbcMoney(transaction.amount, transaction.currency_code || currency)]);
+        }
         return rows;
     }
 
@@ -327,10 +332,12 @@
 
         var payment = detailCard(text.detail_payment, 'fa-credit-card');
         var amount = node('div', 'fashion-detail-amount');
+        var isShopYY = isNbc && order.source_platform === 'shopyy';
+        var displayedAmount = isNbc ? nbcMoney(order.total_amount, order.currency)
+            : display(order.currency) + ' ' + display(order.total_amount);
         amount.append(
-            node('span', null, text.amount),
-            node('strong', null, isNbc ? nbcMoney(order.total_amount, order.currency)
-                : display(order.currency) + ' ' + display(order.total_amount))
+            node('span', null, isShopYY ? nbcText.payment_breakdown.transaction : text.amount),
+            node('strong', null, isShopYY ? (order.transaction_amount_display ?? '—') : displayedAmount)
         );
         var paymentFields = [
             [text.payment_method, order.payment_method_title || order.payment_method],

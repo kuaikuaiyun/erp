@@ -67,6 +67,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         (require database_path('migrations/2026_12_11_000101_add_aliexpress_supplier_sku_attr.php'))->up();
         (require database_path('migrations/2026_12_11_000102_add_aliexpress_selection_sku_details.php'))->up();
         (require database_path('migrations/2026_12_15_000003_add_cost_estimates_to_aliexpress_selection_skus.php'))->up();
+        (require database_path('migrations/2026_12_18_000002_add_shipping_pending_to_aliexpress_selection_skus.php'))->up();
         (require database_path('migrations/2026_12_11_000104_add_purchased_at_to_aliexpress_procurement_items.php'))->up();
         (require database_path('migrations/2026_12_11_000105_add_aliexpress_purchase_submission.php'))->up();
         (require database_path('migrations/2026_12_11_000106_create_aliexpress_procurement_order_updates.php'))->up();
@@ -133,7 +134,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->get(self::HOST.self::MANAGE.'/create', self::AJAX)->assertOk()
             ->assertDontSee('速卖通')->assertDontSee('aliexpress.com')->assertSee('获取海外货盘规格')
             ->assertSee('HP-TEAM-20261126-')->assertSee('data-ae-editor', false)
-            ->assertSee('<tbody data-ae-rows>', false)->assertSee('<tr data-ae-row>', false)
+            ->assertSee('<tbody data-ae-rows>', false)->assertSee('<tr data-ae-row data-tax-price=', false)
             ->assertDontSee('盒量')->assertDontSee('[package_label]', false)->assertDontSee('<html', false);
 
         $data = ['supplier_url' => self::LINK.'?spm=first', 'name' => '保温水杯', 'rows' => [
@@ -933,16 +934,17 @@ class AliExpressSelectionAndMatchingTest extends TestCase
 
         $this->getJson($lookup)->assertOk()->assertExactJson([
             'product_id' => '1005007770001', 'product_image_url' => 'https://ae01.alicdn.com/kf/main.jpg', 'variants' => [
-                ['sku_id' => '12000050882519282', 'sku_attr' => '14:771#A;200:3', 'label' => 'Color: Beige', 'image_url' => 'https://ae-pic-a1.aliexpress-media.com/kf/beige.jpg', 'price' => '4.99', 'original_price' => '6.00', 'currency' => 'EUR', 'estimated_shipping_fee' => null, 'shipping_error' => '运费币种与规格币种不同', 'estimated_tax_fee' => null],
+                ['sku_id' => '12000050882519282', 'sku_attr' => '14:771#A;200:3', 'label' => 'Color: Beige', 'image_url' => 'https://ae-pic-a1.aliexpress-media.com/kf/beige.jpg', 'price' => '4.99', 'original_price' => '6.00', 'currency' => 'EUR', 'estimated_shipping_fee' => '0.00', 'shipping_error' => '运费币种与规格币种不同', 'estimated_tax_fee' => '0.35'],
                 ['sku_id' => '12000050882519283', 'sku_attr' => '14:772', 'label' => 'Color: Black', 'image_url' => null, 'price' => '5.75', 'original_price' => '5.75', 'currency' => 'USD', 'estimated_shipping_fee' => '1.99', 'shipping_error' => null, 'estimated_tax_fee' => '0.54'],
-                ['sku_id' => '12000050882519284', 'sku_attr' => '', 'label' => '', 'image_url' => null, 'price' => null, 'original_price' => null, 'currency' => 'USD', 'estimated_shipping_fee' => null, 'shipping_error' => 'No available delivery service', 'estimated_tax_fee' => null],
+                ['sku_id' => '12000050882519284', 'sku_attr' => '', 'label' => '', 'image_url' => null, 'price' => null, 'original_price' => null, 'currency' => 'USD', 'estimated_shipping_fee' => '0.00', 'shipping_error' => 'No available delivery service', 'estimated_tax_fee' => null],
                 ['sku_id' => '12000050882519285', 'sku_attr' => '', 'label' => '', 'image_url' => null, 'price' => '0', 'original_price' => null, 'currency' => 'USD', 'estimated_shipping_fee' => '0.00', 'shipping_error' => null, 'estimated_tax_fee' => '0.00'],
                 ['sku_id' => '12000059605135387', 'sku_attr' => '', 'label' => 'Size: XS / Ships From: United States', 'image_url' => null, 'price' => '23.09', 'original_price' => '44.09', 'currency' => 'USD', 'estimated_shipping_fee' => '0.00', 'shipping_error' => null, 'estimated_tax_fee' => '1.62'],
-                ['sku_id' => '12000059605135388', 'sku_attr' => '', 'label' => 'China', 'image_url' => null, 'price' => '23.09', 'original_price' => '23.09', 'currency' => 'USD', 'estimated_shipping_fee' => null, 'shipping_error' => '运费币种与规格币种不同', 'estimated_tax_fee' => null],
+                ['sku_id' => '12000059605135388', 'sku_attr' => '', 'label' => 'China', 'image_url' => null, 'price' => '23.09', 'original_price' => '23.09', 'currency' => 'USD', 'estimated_shipping_fee' => '0.00', 'shipping_error' => '运费币种与规格币种不同', 'estimated_tax_fee' => '1.62'],
             ],
         ]);
         AliExpressProcurementApp::query()->sole()->update(['reference_tax_rate' => '8.25']);
-        $this->getJson($lookup)->assertOk()->assertJsonPath('variants.1.estimated_tax_fee', '0.64');
+        $this->getJson($lookup)->assertOk()->assertJsonPath('variants.1.estimated_tax_fee', '0.64')
+            ->assertJsonPath('variants.0.estimated_tax_fee', '0.41');
         Http::assertSent(function ($request): bool {
             $params = $request->data();
             $signature = $params['sign'];
@@ -990,6 +992,16 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->get($manage.'/'.$product->id.'/edit', self::AJAX)->assertOk()->assertSee($sku->supplier_sku_attr)
             ->assertSee('value="6.0000"', false)->assertSee('value="1.25"', false)->assertSee('value="0.00"', false);
 
+        $this->assertNull($sku->shipping_pending);
+        $this->putJson($manage.'/'.$product->id, array_replace($data, ['rows' => [[
+            'id' => $sku->id, 'supplier_sku' => $sku->supplier_sku, 'is_enabled' => '1',
+            'estimated_shipping_fee' => '0.00', 'estimated_tax_fee' => '0.41', 'shipping_pending' => '1',
+        ]]]))->assertOk();
+        $this->assertTrue($sku->refresh()->shipping_pending);
+        $this->get($manage)->assertOk()->assertSee('待核实');
+        $this->get($manage.'/'.$product->id.'/edit', self::AJAX)->assertOk()
+            ->assertSee('data-tax-price="4.99"', false)->assertSee('data-tax-rate="8.25"', false)
+            ->assertSee('data-shipping-pending value="1"', false);
         $this->putJson($manage.'/'.$product->id, array_replace($data, ['rows' => [[
             'id' => $sku->id, 'supplier_sku' => $sku->supplier_sku, 'is_enabled' => '1',
             'estimated_shipping_fee' => '2.50', 'estimated_tax_fee' => null,
@@ -997,6 +1009,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->assertSame('4.99', $sku->refresh()->supplier_price);
         $this->assertSame('6.0000', $sku->supplier_original_price);
         $this->assertSame('2.5000', $sku->estimated_shipping_fee);
+        $this->assertFalse($sku->shipping_pending);
         $this->assertNull($sku->estimated_tax_fee);
 
         $this->putJson($manage.'/'.$product->id, array_replace($data, ['rows' => [[

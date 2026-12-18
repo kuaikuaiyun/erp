@@ -197,7 +197,8 @@ class SelectionPoolController extends Controller
         $displayName = AliExpressProductDetailService::catalogText((string) $product->name);
         $displayRemark = AliExpressProductDetailService::catalogText((string) $product->remark);
 
-        return view('portals.aliexpress.selection.form', compact('product', 'prefix', 'displayName', 'displayRemark'));
+        $taxRate = ProductVariantLookup::referenceTaxRate();
+        return view('portals.aliexpress.selection.form', compact('product', 'prefix', 'displayName', 'displayRemark', 'taxRate'));
     }
 
     private function save(Request $request, AliExpressSelectionProduct $product): Response
@@ -219,7 +220,7 @@ class SelectionPoolController extends Controller
             'rows' => ['required', 'array', 'min:1', 'max:50'],
             'rows.*' => ['required', 'array:'.implode(',', [
                 'id', 'pinyin', 'attribute', 'package_label', 'supplier_sku', 'supplier_sku_attr', 'supplier_variant_product_id', 'is_enabled',
-                ...AliExpressSelectionSku::DETAIL_FIELDS, ...AliExpressSelectionSku::ESTIMATED_FEE_FIELDS,
+                'shipping_pending', ...AliExpressSelectionSku::DETAIL_FIELDS, ...AliExpressSelectionSku::ESTIMATED_FEE_FIELDS,
             ])],
             'rows.*.id' => ['nullable', 'integer', 'min:1', 'distinct'],
             'rows.*.pinyin' => ['nullable', 'string', 'max:48', 'regex:/\A[a-zA-Z0-9][a-zA-Z0-9_\-]*\z/'],
@@ -231,6 +232,7 @@ class SelectionPoolController extends Controller
             'rows.*.supplier_currency' => ['nullable', 'string', 'regex:/\A[A-Z]{3}\z/'],
             'rows.*.supplier_original_price' => $amountRules,
             'rows.*.estimated_shipping_fee' => $amountRules,
+            'rows.*.shipping_pending' => ['nullable', 'boolean'],
             'rows.*.estimated_tax_fee' => $amountRules,
             'rows.*.supplier_image_url' => ['nullable', 'string', 'max:2048', $imageRule],
             'rows.*.supplier_product_image_url' => ['nullable', 'string', 'max:2048', $imageRule],
@@ -319,10 +321,19 @@ class SelectionPoolController extends Controller
                         }
                     }
                     $fees = array_intersect_key($row, array_flip(AliExpressSelectionSku::ESTIMATED_FEE_FIELDS));
+                    if (isset($row['shipping_pending'])) {
+                        $fees['shipping_pending'] = (bool) $row['shipping_pending'] && (float) ($fees['estimated_shipping_fee'] ?? 0) === 0.0;
+                        if ($fees['shipping_pending']) {
+                            $fees['estimated_shipping_fee'] = '0.00';
+                        }
+                    }
                     if (!empty($row['id'])) {
                         $sku = $existing->get((int) $row['id']);
                         if (!$sku) {
                             throw ValidationException::withMessages(["rows.$index.id" => __('aliexpress.messages.invalid_row')]);
+                        }
+                        if ($sku->shipping_pending && (float) ($fees['estimated_shipping_fee'] ?? 0) > 0) {
+                            $fees['shipping_pending'] = false;
                         }
                         if ($sourceChanged || $sku->supplier_sku !== $row['supplier_sku']) {
                             $values += array_fill_keys(AliExpressSelectionSku::DETAIL_FIELDS, null);
@@ -331,6 +342,7 @@ class SelectionPoolController extends Controller
                         if ($sourceChanged || $sku->supplier_sku !== $row['supplier_sku']
                             || ($currency ?: 'USD') !== ($sku->supplier_currency ?: 'USD')) {
                             $fees += array_fill_keys(AliExpressSelectionSku::ESTIMATED_FEE_FIELDS, null);
+                            $fees += ['shipping_pending' => null];
                         }
                         if (!$sourceChanged && $sku->supplier_sku === $row['supplier_sku'] && !array_key_exists('supplier_sku_attr', $row)) {
                             unset($values['supplier_sku_attr']);

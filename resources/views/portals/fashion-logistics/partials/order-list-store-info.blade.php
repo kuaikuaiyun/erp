@@ -8,6 +8,7 @@
         'owner' => $owner?->name ?: $owner?->username,
         'user' => $store?->user_name,
         'team' => collect($store?->team ?? [])->filter()->implode(' / '),
+        'region' => \App\Models\AssistantDomainStore::regionLabels()[$store?->region] ?? null,
     ];
 @endphp
 <td class="fashion-order-store-info">

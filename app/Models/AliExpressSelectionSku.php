@@ -14,10 +14,11 @@ class AliExpressSelectionSku extends Model
 
     protected $table = 'aliexpress_selection_skus';
 
-    protected $fillable = ['sku', 'sku_key', 'pinyin', 'attribute', 'package_label', 'supplier_sku', 'supplier_sku_attr', 'is_enabled', ...self::DETAIL_FIELDS, ...self::ESTIMATED_FEE_FIELDS];
+    protected $fillable = ['sku', 'sku_key', 'pinyin', 'attribute', 'package_label', 'supplier_sku', 'supplier_sku_attr', 'is_enabled', 'shipping_pending', ...self::DETAIL_FIELDS, ...self::ESTIMATED_FEE_FIELDS];
 
     protected $casts = [
         'is_enabled' => 'boolean',
+        'shipping_pending' => 'boolean',
         'supplier_original_price' => 'decimal:4',
         'estimated_shipping_fee' => 'decimal:4',
         'estimated_tax_fee' => 'decimal:4',
