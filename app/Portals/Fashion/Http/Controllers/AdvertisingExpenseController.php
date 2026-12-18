@@ -454,6 +454,7 @@ class AdvertisingExpenseController extends Controller
                 });
         }
 
+        $revenueSql = FashionLogisticsOrder::reportRevenueSql($this->project['code'], aliased: true);
         return $query
             ->whereBetween('orders.order_created_at', [$reportDate.' 00:00:00', $reportDate.' 23:59:59'])
             ->where(function ($paid): void {
@@ -461,7 +462,7 @@ class AdvertisingExpenseController extends Controller
                     ->orWhereIn('orders.status', ['processing', 'completed']);
             })
             ->select(['stores.id', 'stores.shop_name', 'stores.domain'])
-            ->selectRaw('COUNT(*) as order_count, COALESCE(SUM(orders.total_amount), 0) as revenue_usd')
+            ->selectRaw("COUNT(*) as order_count, COALESCE(SUM({$revenueSql}), 0) as revenue_usd")
             ->groupBy('stores.id', 'stores.shop_name', 'stores.domain')
             ->orderBy('stores.shop_name')
             ->get()

@@ -101,6 +101,9 @@
         </summary>
         <ul class="flt-guidance-items">
             <li>{{ __($copy.($operationProject['code'] === 'fuzhuang' ? 'fashion_order_rule' : 'order_rule')) }}</li>
+            @if($operationProject['code'] === 'danbao-general')
+                <li>{{ __($copy.'transaction_rule') }}</li>
+            @endif
             <li>{{ __($copy.'advertising_rule') }}</li>
             @if($performanceFormula)
                 <li>{{ __($copy.'fee_rule', ['fee' => $percent($performanceFormula['store_fee_rate'])]) }}</li>
@@ -219,7 +222,7 @@
                         <div class="flt-table-scroll bg-performance-order-scroll" tabindex="0" role="region" aria-labelledby="bg-performance-order-title" data-order-table>
                             <table><thead><tr>
                                 @foreach(['order_number', 'created_at', 'paid_at', 'customer', 'products', 'payment_method', 'order_status', 'amount'] as $column)
-                                    <th scope="col">{{ __($copy.$column) }}</th>
+                                    <th scope="col">{{ __($copy.($column === 'amount' && $operationProject['code'] === 'danbao-general' ? 'report_amount' : $column)) }}</th>
                                 @endforeach
                             </tr></thead><tbody data-order-rows></tbody></table>
                         </div>
@@ -242,5 +245,5 @@
 
 @push('scripts')
     <script src="{{ asset('js/baokuan-general-list-controls.js') }}?v=20261126-1" defer></script>
-    <script src="{{ asset('js/baokuan-general-performance-report.js') }}?v=20261126-2" defer></script>
+    <script src="{{ asset('js/baokuan-general-performance-report.js') }}?v=20261218-1" defer></script>
 @endpush

@@ -83,7 +83,7 @@
         if (!products.hasChildNodes()) products.textContent = '—';
         append(row, 'td', order.payment_method || '—');
         append(row, 'td', order.status || '—');
-        append(row, 'td', amount(order.total_amount, order.currency), 'bg-performance-money');
+        append(row, 'td', order.total_amount == null ? '—' : amount(order.total_amount, order.currency), 'bg-performance-money');
     }
 
     function showState(state) {
