@@ -160,6 +160,61 @@
     opacity: .85;
 }
 
+.fashion-order-export-modal .modal-dialog {
+    width: calc(100% - 24px);
+    max-width: 440px;
+    margin: clamp(12px, 5vh, 40px) auto;
+}
+
+.fashion-order-export-modal .modal-content {
+    overflow: hidden;
+}
+
+.fashion-order-export-modal .modal-body {
+    display: grid;
+    gap: 10px;
+    padding: 18px 20px;
+}
+
+.fashion-order-export-modal .flt-export-choice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid #dee8f0;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.fashion-order-export-modal .flt-export-choice input {
+    flex: 0 0 15px;
+    margin: 0;
+}
+
+.fashion-order-export-modal .flt-export-choice:has(input:focus-visible) {
+    outline: 2px solid #249cd9;
+    outline-offset: 2px;
+}
+
+.fashion-order-export-modal .modal-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 14px 20px;
+    background: #fbfdff;
+}
+
+.fashion-order-export-modal .modal-footer .flt-btn {
+    flex: 0 0 auto;
+}
+
+.fashion-order-export-modal .modal-footer::before,
+.fashion-order-export-modal .modal-footer::after {
+    display: none;
+}
+
 .fashion-order-detail-modal .modal-dialog {
     width: calc(100% - 32px);
     max-width: 1400px;

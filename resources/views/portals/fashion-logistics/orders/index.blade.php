@@ -30,7 +30,7 @@
 .xsl-page-gap{display:inline-flex;align-items:center;justify-content:center;height:31px;min-width:31px;padding:0 9px;border-radius:6px;font-size:12px}
 .xsl-page-gap{color:#8a9aa5}
 </style>
-<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=20261218-2">
+<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=20261218-3">
 @endpush
 
 @section('content')

@@ -26,7 +26,7 @@
 .nbc-muted{color:#7890a2;font-size:11px}
 .nbc-money .nbc-muted{margin-top:6px}
 </style>
-<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=20261218-2">
+<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=20261218-3">
 @endpush
 @section('content')
 @php

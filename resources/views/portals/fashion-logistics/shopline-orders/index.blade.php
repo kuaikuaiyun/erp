@@ -46,7 +46,7 @@
 .shopline-orders-page .sl-status-value.fulfillment{color:#a16a16}
 .shopline-orders-page .sl-logistics-body{display:block}
 </style>
-<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=20261218-2">
+<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=20261218-3">
 @endpush
 
 @section('content')
