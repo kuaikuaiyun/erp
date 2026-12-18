@@ -103,7 +103,7 @@
 
 @push('scripts')
     <script>window.ErpAikaipinProductLibraryConfig = @json($clientConfig);</script>
-    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261214-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/aikaipin-product-library.js?v=20261218-1"></script>
 @endpush
 
 @section('content')
@@ -834,7 +834,7 @@
                                     <div>
                                         <strong><i class="fa fa-file-excel-o"></i> 产品 CSV 与落地页</strong>
                                         <small>每行上传一个 CSV，并填写该文件对应的落地页链接。</small>
-                                        <small data-xshoppy-csv-hint hidden>{{ __('aikaipin.xshoppy.csv') }}</small>
+                                        <small data-platform-csv-hint data-xshoppy-text="{{ __('aikaipin.xshoppy.csv') }}"></small>
                                     </div>
                                     <button class="btn btn-primary btn-sm" type="button" data-aikaipin-add-csv-pair><i class="fa fa-plus"></i> 新增产品页</button>
                                 </div>
