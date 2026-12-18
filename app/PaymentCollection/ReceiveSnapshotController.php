@@ -29,7 +29,7 @@ final class ReceiveSnapshotController
             'project_key' => 'required|string|regex:/^[a-z0-9_-]{8,64}$/D',
             'project_name' => 'required|string|max:160',
             'channel_name' => 'required|string|max:100',
-            'provider' => ['required', Rule::in(['payzl', 'conflux', 'kingpro', 'fortunex', 'fintrixtech'])],
+            'provider' => ['required', Rule::in(['payzl', 'conflux', 'kingpro', 'fortunex', 'fintrixtech', 'adyen'])],
             'stat_date' => 'required|date_format:Y-m-d',
             'attempted_at' => 'required|date_format:Y-m-d\TH:i:s.u\Z',
             'status' => ['required', Rule::in(['success', 'verification', 'failed'])],

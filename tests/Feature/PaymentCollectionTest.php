@@ -95,6 +95,28 @@ final class PaymentCollectionTest extends TestCase
         $this->assertDatabaseHas('payment_collection_details', ['site' => 'Visa', 'dimension' => 'cardType']);
     }
 
+    public function test_adyen_accepts_original_currencies_and_payment_methods(): void
+    {
+        $totals = [
+            'total_orders' => 29, 'success_orders' => 27, 'rate_orders' => 29,
+            'amounts' => [
+                ['currency' => 'USD', 'total_amount' => '1012.39', 'success_amount' => '943.97', 'success_orders' => 23],
+                ['currency' => 'GBP', 'total_amount' => '73.92', 'success_amount' => '73.92', 'success_orders' => 3],
+                ['currency' => 'ILS', 'total_amount' => '97.76', 'success_amount' => '97.76', 'success_orders' => 1],
+            ],
+        ];
+        $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot([
+            'provider' => 'adyen', 'currency' => null, 'totals' => $totals,
+            'details' => [['site' => 'Apple Pay - Visa', 'dimension' => 'hppPaymentMethod',
+                'total_orders' => 23, 'success_orders' => 23, 'rate_orders' => 23]],
+        ]))->assertOk()->assertJsonPath('result', 'updated');
+
+        $this->assertDatabaseHas('payment_collection_daily', [
+            'provider' => 'adyen', 'total_orders' => 29, 'success_orders' => 27, 'rate_orders' => 29,
+        ]);
+        $this->assertDatabaseHas('payment_collection_details', ['site' => 'Apple Pay - Visa', 'dimension' => 'hppPaymentMethod']);
+    }
+
     public function test_old_coverage_cannot_replace_latest_snapshot_and_failed_attempt_preserves_counts(): void
     {
         $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot())->assertOk();
