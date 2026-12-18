@@ -133,7 +133,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->get(self::HOST.self::MANAGE.'/create')->assertRedirect(self::HOST.self::MANAGE);
         $this->get(self::HOST.self::MANAGE.'/create', self::AJAX)->assertOk()
             ->assertDontSee('速卖通')->assertDontSee('aliexpress.com')->assertSee('获取海外货盘规格')
-            ->assertSee('HP-TEAM-20261126-')->assertSee('data-ae-editor', false)
+            ->assertSee('HP-20261126-')->assertSee('data-ae-editor', false)
             ->assertSee('<tbody data-ae-rows>', false)->assertSee('<tr data-ae-row data-tax-price=', false)
             ->assertDontSee('盒量')->assertDontSee('[package_label]', false)->assertDontSee('<html', false);
 
@@ -147,9 +147,9 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $black = $product->skus->first();
         $white = $product->skus->last();
         $this->assertSame(self::LINK, $product->supplier_url);
-        $this->assertSame('HP-TEAM-20261126-baowenbei-heise', $black->sku);
+        $this->assertSame('HP-20261126-baowenbei-heise', $black->sku);
         $this->assertSame('', $black->package_label);
-        $this->assertSame('HP-TEAM-20261126-baowenbei-baise', $white->sku);
+        $this->assertSame('HP-20261126-baowenbei-baise', $white->sku);
 
         $url = self::HOST.self::MANAGE.'/lookup?'.http_build_query(['supplier_url' => self::LINK.'?utm_source=second']);
         $this->getJson($url)->assertOk()->assertJsonPath('existing.id', $product->id);
@@ -160,19 +160,22 @@ class AliExpressSelectionAndMatchingTest extends TestCase
 
         $product->update(['sku_prefix' => 'SMT-TEAM-20261126-']);
         $legacySku = 'SMT-TEAM-20261126-baowenbei-heise-1pc';
+        $oldHp = 'HP-录入部门-20261126-baowenbei-baise';
+        $white->update(['sku' => $oldHp, 'sku_key' => AliExpressSelectionSku::keyFor($oldHp)]);
         $black->update(['sku' => $legacySku, 'sku_key' => AliExpressSelectionSku::keyFor($legacySku), 'package_label' => '1pc']);
         $this->travel(1)->day();
         $this->get(self::HOST.self::MANAGE.'/'.$product->id.'/edit', self::AJAX)->assertOk()
-            ->assertSee('data-prefix="HP-TEAM-20261126-"', false)
+            ->assertSee('data-prefix="HP-20261126-"', false)
             ->assertSee($black->sku)->assertDontSee('<html', false);
         $this->putJson(self::HOST.self::MANAGE.'/'.$product->id, array_replace($data, ['rows' => [
             ['id' => $black->id, 'supplier_sku' => 'sku-100', 'is_enabled' => '1'],
             ['id' => $white->id, 'supplier_sku' => 'sku-200', 'is_enabled' => '0'],
             $this->row('lanse'),
         ]]), self::AJAX)->assertOk()->assertExactJson(['saved' => true]);
-        $this->assertDatabaseHas('aliexpress_selection_skus', ['id' => $white->id, 'sku' => $white->sku, 'is_enabled' => false]);
+        $this->assertDatabaseHas('aliexpress_selection_skus', ['id' => $white->id, 'sku' => $oldHp, 'sku_key' => AliExpressSelectionSku::keyFor($oldHp), 'is_enabled' => false]);
+        $this->assertSame('HP-20261126-', $product->refresh()->sku_prefix);
         $this->assertDatabaseHas('aliexpress_selection_skus', ['id' => $black->id, 'sku' => $legacySku, 'package_label' => '1pc', 'supplier_sku' => 'sku-100']);
-        $this->assertDatabaseHas('aliexpress_selection_skus', ['sku' => 'HP-TEAM-20261126-baowenbei-lanse', 'package_label' => '']);
+        $this->assertDatabaseHas('aliexpress_selection_skus', ['sku' => 'HP-20261126-baowenbei-lanse', 'package_label' => '']);
 
         $product->update(['name' => 'AliExpress 保温水杯', 'remark' => '全球速卖通 备注']);
         $this->get(self::HOST.self::MANAGE.'/'.$product->id.'/edit', self::AJAX)->assertOk()
@@ -233,8 +236,8 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->post(self::HOST.self::MANAGE, ['supplier_url' => self::LINK, 'name' => '保温水杯', 'rows' => [
             $this->row('heise'), $this->row('baise', '0'),
         ]])->assertRedirect(self::HOST.self::MANAGE);
-        $black = 'HP-TEAM-20261126-baowenbei-heise';
-        $white = 'HP-TEAM-20261126-baowenbei-baise';
+        $black = 'HP-20261126-baowenbei-heise';
+        $white = 'HP-20261126-baowenbei-baise';
         AliExpressSelectionSku::query()->where('sku', $black)->update(['supplier_sku_attr' => '14:771#A;200:3']);
 
         $this->travel(2)->minutes();
@@ -343,7 +346,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
     {
         $this->signIn('purchaser', ['aliexpress_selection_manage', 'aliexpress_procurement']);
         $domain = 'test-shop.myshopify.com';
-        $sku = 'HP-TEAM-20261126-baowenbei-heise';
+        $sku = 'HP-20261126-baowenbei-heise';
         $this->post(self::HOST.self::MANAGE, ['supplier_url' => self::LINK, 'name' => '测试商品', 'rows' => [
             array_replace($this->row('heise'), ['supplier_sku' => '12000050882519282', 'supplier_sku_attr' => '14:3']),
         ]])->assertRedirect();
@@ -974,7 +977,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->postJson($manage, $data)->assertOk();
         $product = AliExpressSelectionProduct::query()->sole();
         $sku = $product->skus->sole();
-        $this->assertSame('HP-TEAM-20261126-baowenbei-beige', $sku->sku);
+        $this->assertSame('HP-20261126-baowenbei-beige', $sku->sku);
         $this->assertSame('12000050882519282', $sku->supplier_sku);
         $this->assertSame('14:771#A;200:3', $sku->supplier_sku_attr);
         $this->assertSame('4.99', $sku->supplier_price);
@@ -1019,7 +1022,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
             'supplier_variant_product_id' => '1005007770001', 'supplier_price' => '5.50', 'supplier_currency' => 'USD',
             'supplier_product_image_url' => 'https://ae01.alicdn.com/kf/main.jpg',
         ]]]))->assertOk();
-        $this->assertSame('HP-TEAM-20261126-baowenbei-beige', $sku->refresh()->sku);
+        $this->assertSame('HP-20261126-baowenbei-beige', $sku->refresh()->sku);
         $this->assertSame('5.50', $sku->supplier_price);
         $this->assertNull($sku->estimated_shipping_fee);
         $this->assertSame('14:771#A;200:3', $sku->supplier_sku_attr);

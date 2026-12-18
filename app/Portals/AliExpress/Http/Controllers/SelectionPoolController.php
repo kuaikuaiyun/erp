@@ -3,13 +3,11 @@
 namespace App\Portals\AliExpress\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Models\AdminUser;
 use App\Models\AliExpressSelectionProduct;
 use App\Models\AliExpressSelectionSku;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\AliExpress\ProductVariantLookup;
 use App\Portals\Operation\AliExpressProductDetailService;
-use App\Portals\ProductRequests\ProductRequestAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -192,7 +190,7 @@ class SelectionPoolController extends Controller
         }
 
         $product->loadMissing('skus');
-        $prefix = $this->prefix($context['user'], $product->sku_prefix);
+        $prefix = $this->prefix($product->sku_prefix);
 
         $displayName = AliExpressProductDetailService::catalogText((string) $product->name);
         $displayRemark = AliExpressProductDetailService::catalogText((string) $product->remark);
@@ -267,7 +265,7 @@ class SelectionPoolController extends Controller
                     : $product;
                 $sourceChanged = $record->exists && $record->supplier_product_id !== $supplier['supplier_product_id'];
                 $existing = $record->exists ? $record->skus()->lockForUpdate()->get()->keyBy('id') : collect();
-                $prefix = $this->prefix($user, $record->sku_prefix);
+                $prefix = $this->prefix($record->sku_prefix);
                 $newCount = collect($data['rows'])->filter(fn (array $row) => empty($row['id']))->count();
                 if ($existing->count() + $newCount > 50) {
                     throw ValidationException::withMessages(['rows' => __('aliexpress.messages.max_rows')]);
@@ -388,19 +386,14 @@ class SelectionPoolController extends Controller
         return redirect()->route('aliexpress.selection.index')->with('success', $message);
     }
 
-    private function prefix(AdminUser $user, ?string $stored): string
+    private function prefix(?string $stored): string
     {
-        if ($stored !== null) {
-            return str_starts_with($stored, AliExpressSelectionSku::LEGACY_PREFIX)
-                ? AliExpressSelectionSku::PREFIX.substr($stored, strlen(AliExpressSelectionSku::LEGACY_PREFIX))
-                : $stored;
-        }
+        // Keep the product's original date when adding variants to older HP or SMT products.
+        $date = preg_match('/-([0-9]{8})-\z/', (string) $stored, $matches)
+            ? $matches[1]
+            : now('Asia/Shanghai')->format('Ymd');
 
-        $department = app(ProductRequestAccessService::class)->primaryDepartment($user);
-        $team = trim((string) $department?->short_name) ?: trim((string) $department?->name);
-        $team = mb_substr((string) preg_replace('/[\s,，;；]+/u', '', $team), 0, 48) ?: 'SKU';
-
-        return AliExpressSelectionSku::PREFIX.$team.'-'.now('Asia/Shanghai')->format('Ymd').'-';
+        return AliExpressSelectionSku::PREFIX.$date.'-';
     }
 
     private function supplier(string $value): array
