@@ -148,6 +148,11 @@
         .ae-selection .ae-sku-editor-table .ae-sku-cost-heading, .ae-selection .ae-sku-editor-table [data-ae-remove] { white-space: nowrap; }
         .ae-selection .ae-sku-cost { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: 6px; }
         .ae-selection .ae-sku-cost input { min-width: 0; }
+        .ae-selection .ae-sku-editor-table input[data-ae-estimated-fee]:read-only {
+            background-color: #f3f6f9;
+            border-color: #dce5ed;
+            color: #405970;
+        }
         .ae-selection .ae-sku-currency { color: #71899d; }
         .ae-selection .ae-sku-editor-table td { padding: 6px 8px; text-align: left; vertical-align: middle; }
         .ae-selection .ae-sku-editor-table td:is(:first-child, :last-child) { position: static; }

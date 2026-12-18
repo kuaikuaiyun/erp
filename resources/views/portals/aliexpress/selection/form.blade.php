@@ -148,7 +148,8 @@
                             }
                         @endphp
                         <td><input type="text" inputmode="decimal" maxlength="19" pattern="[0-9]{1,14}(\.[0-9]{1,4})?" name="{{ $field }}[{{ $feeField }}]"
-                            data-ae-estimated-fee="{{ $feeField }}" aria-label="{{ __('aliexpress.fields.'.$feeField) }}" value="{{ $feeValue }}">
+                            data-ae-estimated-fee="{{ $feeField }}" @if ($feeField === 'estimated_tax_fee')readonly title="按商品价、运费和参考税率自动计算"@endif
+                            aria-label="{{ __('aliexpress.fields.'.$feeField) }}" value="{{ $feeValue }}">
                             @if ($feeField === 'estimated_shipping_fee')
                                 <input type="hidden" name="{{ $field }}[shipping_pending]" data-shipping-pending value="{{ $stored?->shipping_pending ? '1' : '' }}">
                                 <span data-shipping-warning @unless($stored?->shipping_pending) hidden @endunless>

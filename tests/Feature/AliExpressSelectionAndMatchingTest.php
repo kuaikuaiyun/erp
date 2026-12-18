@@ -1001,6 +1001,8 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->get($manage)->assertOk()->assertSee('待核实');
         $this->get($manage.'/'.$product->id.'/edit', self::AJAX)->assertOk()
             ->assertSee('data-tax-price="4.99"', false)->assertSee('data-tax-rate="8.25"', false)
+            ->assertSee('data-ae-estimated-fee="estimated_tax_fee" readonly', false)
+            ->assertDontSee('data-ae-estimated-fee="estimated_shipping_fee" readonly', false)
             ->assertSee('data-shipping-pending value="1"', false);
         $this->putJson($manage.'/'.$product->id, array_replace($data, ['rows' => [[
             'id' => $sku->id, 'supplier_sku' => $sku->supplier_sku, 'is_enabled' => '1',
