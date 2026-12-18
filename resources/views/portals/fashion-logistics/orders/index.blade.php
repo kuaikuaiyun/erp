@@ -68,13 +68,16 @@
                 <span data-fashion-selection-count aria-live="polite">{{ $listText('selected_orders', ['count' => 0]) }}</span>
                 <button type="button" data-fashion-clear-selection disabled>{{ $listText('clear_selection') }}</button>
             </div>
-            <div class="flt-toolbar-actions"><button class="flt-btn flt-primary" type="button" data-toggle="modal" data-target="#xshoppy-sync-modal"><i class="fa fa-refresh" aria-hidden="true"></i> {{ $listText('sync_title') }}</button></div>
+            <div class="flt-toolbar-actions">
+                @include('portals.fashion-logistics.partials.order-list-export', ['exportRoute' => 'fashion-logistics.orders.export'])
+                <button class="flt-btn flt-primary" type="button" data-toggle="modal" data-target="#xshoppy-sync-modal"><i class="fa fa-refresh" aria-hidden="true"></i> {{ $listText('sync_title') }}</button>
+            </div>
         </div>
         <div class="flt-table-region" id="fashion-order-region">
         <div class="flt-table-scroll fashion-order-scroll{{ $orders->count() === 0 ? ' is-empty' : '' }}"><table class="fashion-order-table"><thead><tr><th class="flt-check" scope="col"><input type="checkbox" data-fashion-select-all aria-label="{{ $listText('check_page') }}" @disabled($orders->count() === 0)></th><th scope="col">{{ $listText('order_info') }}</th><th class="fashion-order-store-heading" scope="col">{{ $listText('store_info') }}</th><th scope="col">{{ $listText('logistics_info') }}</th><th scope="col">{{ $listText('customer_info') }}</th><th scope="col">{{ $listText('marketing_source') }}</th><th scope="col">{{ $listText('products') }}</th><th scope="col">{{ $listText('amount') }}</th><th scope="col">{{ $listText('actions') }}</th></tr></thead><tbody>
         @foreach($orders as $order)
             <tr>
-                <td class="flt-check"><input type="checkbox" data-fashion-select-order aria-label="{{ $listText('check_order', ['order' => $order->order_number ?: $order->external_order_id]) }}"></td>
+                <td class="flt-check"><input type="checkbox" data-fashion-select-order value="{{ $order->getKey() }}" aria-label="{{ $listText('check_order', ['order' => $order->order_number ?: $order->external_order_id]) }}"></td>
                 <td><div class="xsl-field-line"><span class="xsl-field-label">{{ $listText('order_number') }}：</span><span class="xsl-field-value xsl-order-no">#{{ $order->order_number ?: $order->external_order_id }}</span></div><div class="xsl-field-line"><span class="xsl-field-label">{{ $listText('external_id') }}：</span><span class="xsl-field-value muted">{{ $order->external_order_id }}</span></div><div class="xsl-field-line"><span class="xsl-field-label">{{ $listText('source_created_at') }}：</span><span class="xsl-field-value muted">{{ $order->source_order_created_at?->format('Y-m-d H:i:s') ?: '—' }}{{ $order->source_order_timezone ? ' · '.$order->source_order_timezone : '' }}</span></div><div class="xsl-field-line"><span class="xsl-field-label">{{ $listText('stored_created_at') }}：</span><span class="xsl-field-value muted">{{ $order->order_created_at?->format('Y-m-d H:i:s') ?: '—' }}{{ $listText('china_time') }}</span></div></td>
                 @include('portals.fashion-logistics.partials.order-list-store-info')
                 <td><div class="xsl-field-line"><span class="xsl-field-label">{{ $listText('order_status') }}：</span><span class="xsl-status">{{ $statusLabels[$order->status] ?? ($order->status ?: $listText('unknown')) }}</span></div></td>
@@ -170,5 +173,5 @@
 @endsection
 
 @push('scripts')
-<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=5"></script>
+<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261218-3"></script>
 @endpush

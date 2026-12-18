@@ -102,13 +102,16 @@ Route::post('/fashion/stores/{store}/order-sync', [FashionStoreController::class
 Route::get('/fashion/stores/{store}/order-sync', [FashionStoreController::class, 'orderSyncStatus'])->whereNumber('store')->name('fashion.stores.order-sync.status');
 Route::patch('/fashion/stores/{store}/xshoppy-credentials', [FashionStoreController::class, 'updateCredentials'])->whereNumber('store')->name('fashion.stores.credentials.update');
 Route::get('/fashion-logistics/orders', [FashionOrderController::class, 'index'])->name('fashion-logistics.orders.index');
+Route::post('/fashion-logistics/orders/export', [FashionOrderController::class, 'index'])->name('fashion-logistics.orders.export');
 Route::get('/fashion-logistics/orders/test-api/{store}', [FashionOrderController::class, 'testApi'])->whereNumber('store')->name('fashion-logistics.orders.test-api');
 Route::get('/fashion-logistics/orders/{order}', [FashionOrderController::class, 'show'])->whereNumber('order')->name('fashion-logistics.orders.show');
 Route::get('/fashion-logistics/shopline-orders', [ShoplineOrderController::class, 'index'])->name('fashion-logistics.shopline-orders.index');
+Route::post('/fashion-logistics/shopline-orders/export', [ShoplineOrderController::class, 'index'])->name('fashion-logistics.shopline-orders.export');
 Route::get('/fashion-logistics/shopline-orders/sync-status', [ShoplineOrderController::class, 'syncStatus'])->name('fashion-logistics.shopline-orders.sync-status');
 Route::get('/fashion-logistics/shopline-orders/shard-status', [ShoplineOrderController::class, 'shardStatus'])->name('fashion-logistics.shopline-orders.shard-status');
 Route::get('/fashion-logistics/shopline-orders/{order}', [ShoplineOrderController::class, 'show'])->whereNumber('order')->name('fashion-logistics.shopline-orders.show');
 Route::get('/fashion-logistics/nbc-orders', [NbcOrderController::class, 'index'])->name('fashion-logistics.nbc-orders.index');
+Route::post('/fashion-logistics/nbc-orders/export', [NbcOrderController::class, 'index'])->name('fashion-logistics.nbc-orders.export');
 Route::get('/fashion-logistics/nbc-orders/sync-status', [NbcOrderController::class, 'syncStatus'])->name('fashion-logistics.nbc-orders.sync-status');
 Route::get('/fashion-logistics/nbc-orders/{order}', [NbcOrderController::class, 'show'])->whereNumber('order')->name('fashion-logistics.nbc-orders.show');
 Route::post('/fashion/advertising-expenses', [AdvertisingExpenseController::class, 'store'])->name('fashion.advertising-expenses.store');

@@ -9,6 +9,7 @@ use App\Models\FashionLogisticsOrder;
 use App\Models\FashionLogisticsSyncState;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\FashionLogistics\FashionLogisticsPortalService;
+use App\Portals\FashionLogistics\FashionOrderExportService;
 use App\Portals\FashionLogistics\ShoplineSyncShards;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -117,6 +118,11 @@ class ShoplineOrderController extends Controller
                     $shop->orWhereIn('user_name', $names);
                 }
             });
+        }
+
+        if ($request->routeIs('fashion-logistics.shopline-orders.export')) {
+            abort_unless($user->can('portal.fuzhuangwuliu.orders'), 403, __('fashion_logistics_order_list.export_forbidden'));
+            return app(FashionOrderExportService::class)->download($request, $query, 'shopline');
         }
 
         $orders = $query->latest('order_created_at')->latest('id')

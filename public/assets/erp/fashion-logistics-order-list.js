@@ -120,6 +120,16 @@
     var rows = Array.from(list.querySelectorAll('[data-fashion-select-order]'));
     var count = list.querySelector('[data-fashion-selection-count]');
     var clear = list.querySelector('[data-fashion-clear-selection]');
+    var exportForm = list.querySelector('[data-fashion-export]');
+    var exportSelected = exportForm?.querySelector('[data-fashion-export-selected]');
+    var exportCount = exportForm?.querySelector('[data-fashion-export-count]');
+
+    exportForm?.addEventListener('formdata', function (event) {
+        if (!exportSelected.checked) return;
+        rows.filter(function (checkbox) { return checkbox.checked; }).forEach(function (checkbox) {
+            event.formData.append('selected_ids[]', checkbox.value);
+        });
+    });
 
     function updateSelection() {
         var selected = 0;
@@ -131,6 +141,13 @@
         selectAll.indeterminate = selected > 0 && selected < rows.length;
         count.textContent = list.dataset.selectedOrders.replace(':count', selected);
         clear.disabled = selected === 0;
+        if (exportSelected && exportCount) {
+            exportSelected.disabled = selected === 0;
+            if (exportSelected.disabled && exportSelected.checked) {
+                exportForm.elements.export_scope.value = 'filtered';
+            }
+            exportCount.textContent = exportCount.dataset.template.replace(':count', selected);
+        }
     }
 
     function selectPage(checked) {

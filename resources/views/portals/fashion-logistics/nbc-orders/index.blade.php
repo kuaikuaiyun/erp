@@ -64,13 +64,16 @@
                 <span data-fashion-selection-count aria-live="polite">{{ $listText('selected_orders', ['count' => 0]) }}</span>
                 <button type="button" data-fashion-clear-selection disabled>{{ $listText('clear_selection') }}</button>
             </div>
-            <div class="flt-toolbar-actions"><button type="button" class="flt-btn flt-primary" data-toggle="modal" data-target="#nbc-sync-modal"><i class="fa fa-refresh" aria-hidden="true"></i> {{ $t('sync_title') }}</button></div>
+            <div class="flt-toolbar-actions">
+                @include('portals.fashion-logistics.partials.order-list-export', ['exportRoute' => 'fashion-logistics.nbc-orders.export'])
+                <button type="button" class="flt-btn flt-primary" data-toggle="modal" data-target="#nbc-sync-modal"><i class="fa fa-refresh" aria-hidden="true"></i> {{ $t('sync_title') }}</button>
+            </div>
         </div>
         <div class="flt-table-region" id="fashion-order-region">
         <div class="flt-table-scroll fashion-order-scroll{{ $orders->count() === 0 ? ' is-empty' : '' }}"><table class="fashion-order-table"><thead><tr><th class="flt-check" scope="col"><input type="checkbox" data-fashion-select-all aria-label="{{ $listText('check_page') }}" @disabled($orders->count() === 0)></th>@foreach(['order_info','store_info','logistics_info','customer_info','marketing_source','products','amount','actions'] as $key)<th scope="col">{{ $key === 'store_info' ? $listText($key) : $t($key) }}</th>@endforeach</tr></thead><tbody>
         @foreach($orders as $order)
             <tr>
-                <td class="flt-check"><input type="checkbox" data-fashion-select-order aria-label="{{ $listText('check_order', ['order' => $order->order_number ?: $order->external_order_id]) }}"></td>
+                <td class="flt-check"><input type="checkbox" data-fashion-select-order value="{{ $order->getKey() }}" aria-label="{{ $listText('check_order', ['order' => $order->order_number ?: $order->external_order_id]) }}"></td>
                 <td>@foreach(['date' => $order->order_created_at?->format('Y-m-d H:i:s'), 'platform' => $t('platforms.'.$order->source_platform), 'order_number' => $order->order_number, 'external_id' => $order->external_order_id] as $key => $value)<div class="nbc-field"><small>{{ $t($key) }}:</small><span class="nbc-field-value{{ $key === 'order_number' ? ' fashion-order-emphasis' : '' }}" title="{{ $value ?: '—' }}">{{ $value ?: '—' }}</span></div>@endforeach</td>
                 @include('portals.fashion-logistics.partials.order-list-store-info')
                 <td class="nbc-status"><div class="nbc-field"><small>{{ $t('order_status') }}:</small><span class="nbc-field-value">{{ $orderLabels[$order->status] ?? $t('unknown') }}</span></div><div class="nbc-field"><small>{{ $t('payment_status') }}:</small><span class="nbc-field-value">{{ $t('payments.230') }}</span></div><div class="nbc-field"><small>{{ $t('fulfillment_status') }}:</small><span class="nbc-field-value">{{ $fulfillmentLabels[$order->fulfillment_status] ?? $t('unknown') }}</span></div></td>
@@ -174,5 +177,5 @@
 </section>
 @endsection
 @push('scripts')
-<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261218-2"></script>
+<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261218-3"></script>
 @endpush

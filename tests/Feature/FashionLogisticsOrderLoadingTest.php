@@ -18,6 +18,7 @@ use Illuminate\Support\ViewErrorBag;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
+use ZipArchive;
 
 class FashionLogisticsOrderLoadingTest extends TestCase
 {
@@ -142,6 +143,7 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         $this->assertStringNotContainsString('raw-detail-marker', $html);
         $this->assertStringNotContainsString('detail-address-marker', $html);
         $this->assertStringNotContainsString('detail-image-', $html);
+        $this->assertStringContainsString('data-fashion-export', $html);
         $this->assertStringContainsString('店铺信息', $html);
         preg_match_all('~<td class="fashion-order-store-info">(.*?)</td>~s', $html, $storeCells);
         $this->assertCount(2, $storeCells[1]);
@@ -159,6 +161,83 @@ class FashionLogisticsOrderLoadingTest extends TestCase
 
         $filtered = $controller->index(Request::create($path, 'GET', ['keyword' => 'first-3']))->getData();
         $this->assertSame([$match->id], $filtered['orders']->pluck('id')->all());
+    }
+
+    #[DataProvider('lists')]
+    public function test_order_exports_include_visible_records_and_detail_columns(string $platform, string $page): void
+    {
+        config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        $order = $this->makeOrder($platform, 'filtered-order');
+        $order->store->forceFill(['domain' => 'customer-store.example', 'region' => 'shenzhen'])->save();
+        $order->update([
+            'transaction_id' => '392223405719552000', 'payment_method_title' => 'Card export',
+            'currency' => 'USD', 'total_amount' => '80.86', 'shipping_amount' => '7.99',
+            'discount_amount' => '36.99', 'tax_amount' => '0.50', 'store_name' => 'Synced store name',
+            'source_order_created_at' => '2026-11-19 07:34:14', 'paid_at' => '2026-11-19 07:35:12',
+            'paid_at_utc' => '2026-11-19 07:35:12', 'order_modified_at' => '2026-11-19 07:35:13',
+            'completed_at' => '2026-11-19 07:35:14', 'source_synced_at' => '2026-11-19 07:35:15',
+            'customer_name' => 'Export customer', 'customer_email' => 'export@example.test', 'customer_phone' => '0012345678',
+            'source_payload' => ['transaction' => ['currency_code' => 'EUR', 'amount' => '43.87'], 'marker' => 'export-raw-marker'],
+        ]);
+        $other = $this->makeOrder($platform, 'excluded-by-filter');
+        $outside = $this->makeOrder($platform, 'outside-owner-scope', 2);
+        $path = '/fashion-logistics/'.$page.'/export';
+
+        if ($platform === 'xshoppy') {
+            foreach (range(1, 21) as $index) {
+                $this->makeOrder($platform, 'multiple-pages-'.$index);
+            }
+            $allMatching = $this->post($path, ['export_scope' => 'filtered', 'keyword' => 'multiple-pages-', 'per_page' => 20]);
+            $allMatching->assertOk();
+            $this->assertSame(22, substr_count($this->workbookSheet($allMatching->streamedContent()), '<row r='));
+        }
+
+        $response = $this->post($path, ['export_scope' => 'filtered', 'keyword' => 'filtered-order']);
+        $response->assertOk()->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $xml = $this->workbookSheet($response->streamedContent());
+        foreach (['filtered-order', 'customer-store.example', '深圳', 'Export customer', 'export@example.test', '0012345678',
+            'Card export', '392223405719552000', '7.99', '36.99', '0.5', '2026-11-19 07:34:14', '2026-11-19 07:35:14'] as $value) {
+            $this->assertStringContainsString('>'.$value.'<', $xml);
+        }
+        $this->assertStringContainsString("Product 1\nProduct 2\nProduct 3<", $xml);
+        if (in_array($platform, ['nbc', 'shopyy'], true)) {
+            $this->assertStringContainsString('>43.87<', $xml);
+            $this->assertStringContainsString('>EUR<', $xml);
+        }
+        foreach (['outside-owner-scope', 'excluded-by-filter', 'export-raw-marker', 'store-credential-marker'] as $value) {
+            $this->assertStringNotContainsString($value, $xml);
+        }
+
+        $selected = $this->post($path, ['export_scope' => 'selected', 'selected_ids' => [$other->id, $outside->id]]);
+        $selected->assertOk();
+        $xml = $this->workbookSheet($selected->streamedContent());
+        $this->assertStringContainsString('excluded-by-filter', $xml);
+        $this->assertStringNotContainsString('outside-owner-scope', $xml);
+        $this->assertStringNotContainsString('filtered-order', $xml);
+
+        $this->post($path, ['export_scope' => 'selected', 'selected_ids' => [$outside->id]])->assertUnprocessable();
+        $this->mayViewOrders = false;
+        $this->post($path, ['export_scope' => 'filtered'])->assertForbidden();
+    }
+
+    private function workbookSheet(string $content): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'fashion-export-test-');
+        file_put_contents($path, $content);
+        $zip = new ZipArchive;
+        $opened = $zip->open($path);
+        try {
+            $this->assertTrue($opened);
+            $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+            $this->assertIsString($sheet);
+
+            return $sheet;
+        } finally {
+            if ($opened === true) {
+                $zip->close();
+            }
+            unlink($path);
+        }
     }
 
     public function test_xshoppy_detail_route_only_serves_visible_orders_to_permitted_users(): void

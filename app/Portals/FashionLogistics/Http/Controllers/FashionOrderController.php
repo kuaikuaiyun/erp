@@ -9,6 +9,7 @@ use App\Models\FashionLogisticsOrder;
 use App\Models\FashionLogisticsSyncState;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\FashionLogistics\FashionLogisticsPortalService;
+use App\Portals\FashionLogistics\FashionOrderExportService;
 use App\Portals\FashionLogistics\XShoppyOrderSyncService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -126,6 +127,11 @@ class FashionOrderController extends Controller
         $query->when($selectedStatus !== '', fn ($orders) => $orders->where('status', $selectedStatus));
         $query->when($validated['date_from'] ?? null, fn ($query, $date) => $query->where('order_created_at', '>=', $date.' 00:00:00'));
         $query->when($validated['date_to'] ?? null, fn ($query, $date) => $query->where('order_created_at', '<=', $date.' 23:59:59'));
+
+        if ($request->routeIs('fashion-logistics.orders.export')) {
+            abort_unless($user->can('portal.fuzhuangwuliu.orders'), 403, __('fashion_logistics_order_list.export_forbidden'));
+            return app(FashionOrderExportService::class)->download($request, $query, 'xshoppy');
+        }
 
         $orders = $query->latest('order_created_at')->latest('id')->paginate((int) ($validated['per_page'] ?? 20))->withQueryString();
         $stores = $this->applyStoreVisibility(

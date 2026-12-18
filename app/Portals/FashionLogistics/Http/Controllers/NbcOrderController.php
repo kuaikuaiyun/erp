@@ -9,6 +9,7 @@ use App\Models\FashionLogisticsOrder;
 use App\Models\FashionLogisticsSyncState;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\FashionLogistics\FashionLogisticsPortalService;
+use App\Portals\FashionLogistics\FashionOrderExportService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -75,16 +76,6 @@ class NbcOrderController extends Controller
                     ->where('shop_status', AssistantDomainStore::SHOP_STATUS_IN_USE)
                     ->whereRaw("LOWER(TRIM(site_builder)) IN ('nbc', 'shopyy')");
             });
-        $amount = "JSON_EXTRACT(source_payload, '$.transaction.amount')";
-        $currency = "JSON_EXTRACT(source_payload, '$.transaction.currency_code')";
-        if ($query->getModel()->getConnection()->getDriverName() === 'sqlite') {
-            $amount = "CASE WHEN JSON_TYPE(source_payload, '$.transaction.amount') IN ('integer', 'real', 'text') THEN {$amount} END";
-        } else {
-            $amount = "JSON_UNQUOTE({$amount})";
-            $currency = "JSON_UNQUOTE({$currency})";
-        }
-        $query->selectRaw("CASE WHEN source_platform = 'shopyy' AND JSON_VALID(source_payload) THEN {$amount} END AS shopyy_transaction_amount")
-            ->selectRaw("CASE WHEN source_platform = 'shopyy' AND JSON_VALID(source_payload) THEN {$currency} END AS shopyy_transaction_currency");
         $keyword = trim((string) ($validated['keyword'] ?? ''));
         if ($keyword !== '') {
             $query->where(function ($orders) use ($keyword): void {
@@ -120,6 +111,20 @@ class NbcOrderController extends Controller
             });
         }
 
+        if ($request->routeIs('fashion-logistics.nbc-orders.export')) {
+            return app(FashionOrderExportService::class)->download($request, $query, 'nbc', $this->transactionMoney(...));
+        }
+
+        $amount = "JSON_EXTRACT(source_payload, '$.transaction.amount')";
+        $currency = "JSON_EXTRACT(source_payload, '$.transaction.currency_code')";
+        if ($query->getModel()->getConnection()->getDriverName() === 'sqlite') {
+            $amount = "CASE WHEN JSON_TYPE(source_payload, '$.transaction.amount') IN ('integer', 'real', 'text') THEN {$amount} END";
+        } else {
+            $amount = "JSON_UNQUOTE({$amount})";
+            $currency = "JSON_UNQUOTE({$currency})";
+        }
+        $query->selectRaw("CASE WHEN source_platform = 'shopyy' AND JSON_VALID(source_payload) THEN {$amount} END AS shopyy_transaction_amount")
+            ->selectRaw("CASE WHEN source_platform = 'shopyy' AND JSON_VALID(source_payload) THEN {$currency} END AS shopyy_transaction_currency");
         $orders = $query->latest('order_created_at')->latest('id')
             ->paginate((int) ($validated['per_page'] ?? 20))
             ->withQueryString()
@@ -294,6 +299,14 @@ class NbcOrderController extends Controller
 
     private function formatShopYYTransactionAmount(mixed $amount, mixed $transactionCurrency, ?string $orderCurrency): ?string
     {
+        $money = $this->transactionMoney($amount, $transactionCurrency, $orderCurrency);
+
+        return $money === null ? null : trim($money['currency'].' '.$money['amount']);
+    }
+
+    /** @return array{currency: string, amount: string}|null */
+    private function transactionMoney(mixed $amount, mixed $transactionCurrency, ?string $orderCurrency): ?array
+    {
         if (! is_string($amount) && ! is_int($amount) && ! is_float($amount)) {
             return null;
         }
@@ -308,7 +321,7 @@ class NbcOrderController extends Controller
         }
         [$whole, $fraction] = array_pad(explode('.', $amount, 2), 2, '');
 
-        return trim($currency.' '.$whole.'.'.str_pad(rtrim($fraction, '0'), 2, '0'));
+        return ['currency' => $currency, 'amount' => $whole.'.'.str_pad(rtrim($fraction, '0'), 2, '0')];
     }
 
     private function applyStoreVisibility(Builder $query, AdminUser $user): Builder
