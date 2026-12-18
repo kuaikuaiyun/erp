@@ -246,9 +246,6 @@
     }
 
     function initializeSkuCosts(root) {
-        root.querySelectorAll('output[data-sku-price][data-sku-weight]').forEach(function (output) {
-            output.value = skuCost(output.dataset.skuPrice.trim(), output.dataset.skuWeight.trim());
-        });
         root.querySelectorAll('.link-sku-value-item output.link-sku-cost').forEach(function (output) {
             if (output.dataset.costReady) return;
             var row = output.closest('.link-sku-value-item');
