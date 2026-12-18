@@ -44,6 +44,35 @@
 
 .bg-performance .bg-performance-negative { color: #a7473b; font-weight: 600; }
 
+.bg-performance [data-calculation]:not(button) {
+    cursor: pointer;
+    text-decoration: underline dotted #89acc4;
+    text-underline-offset: 4px;
+}
+.bg-performance [data-calculation][aria-describedby="bg-performance-calculation"],
+.bg-performance [data-calculation]:focus-visible {
+    outline: 2px solid #2586b6;
+    outline-offset: 3px;
+}
+#bg-performance-calculation {
+    position: fixed;
+    z-index: 100000;
+    width: max-content;
+    max-width: min(390px, calc(100vw - 24px));
+    padding: 12px 15px;
+    border-radius: 8px;
+    background: #16344a;
+    color: #f0f7fc;
+    box-shadow: 0 5px 20px #102d4633;
+    font-size: 13px;
+    line-height: 1.7;
+    font-variant-numeric: tabular-nums;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+#bg-performance-calculation strong { display: block; color: #93ddff; margin-bottom: 4px; }
+
 .bg-performance.flt .bg-performance-table { min-width: 1320px; }
 .bg-performance.flt .bg-performance-order-scroll table { min-width: 990px; }
 

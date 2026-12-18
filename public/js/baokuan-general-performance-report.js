@@ -6,6 +6,90 @@
 
     const filter = root.querySelector('[data-performance-filter]');
 
+    if (root.querySelector('[data-calculation]')) {
+        const tip = document.createElement('div');
+        tip.id = 'bg-performance-calculation';
+        tip.setAttribute('role', 'tooltip');
+        tip.hidden = true;
+        document.body.append(tip);
+        let active;
+        let pinned = false;
+
+        function hideCalculation() {
+            pinned = false;
+            active?.removeAttribute('aria-describedby');
+            active = null;
+            tip.hidden = true;
+        }
+
+        function showCalculation(target) {
+            if (!target || active === target) return;
+            hideCalculation();
+            active = target;
+            // Leave a native tooltip available until the custom one is used.
+            if (target.title) {
+                target.dataset.calculation = target.title;
+                target.removeAttribute('title');
+            }
+            const [heading, ...lines] = target.dataset.calculation.split('\n');
+            const title = document.createElement('strong');
+            title.textContent = heading;
+            tip.replaceChildren(title, lines.join('\n'));
+            tip.hidden = false;
+            target.setAttribute('aria-describedby', tip.id);
+            positionCalculation();
+        }
+
+        function positionCalculation() {
+            if (!active) return;
+            const box = active.getBoundingClientRect();
+            const bounds = active.closest('.flt-table-scroll')?.getBoundingClientRect();
+            if (box.bottom < 0 || box.top > window.innerHeight ||
+                (bounds && (box.right < bounds.left || box.left > bounds.right || box.bottom < bounds.top || box.top > bounds.bottom))) {
+                hideCalculation();
+                return;
+            }
+            const x = box.left + (box.width - tip.offsetWidth) / 2;
+            const y = box.top - tip.offsetHeight - 10;
+            tip.style.left = Math.max(10, Math.min(x, document.documentElement.clientWidth - tip.offsetWidth - 10)) + 'px';
+            const top = y >= 10 ? y : box.bottom + 10;
+            tip.style.top = Math.max(10, Math.min(top, window.innerHeight - tip.offsetHeight - 10)) + 'px';
+        }
+
+        function preview(event) {
+            if (!pinned) showCalculation(event.target.closest('[data-calculation]'));
+        }
+
+        function leave(event) {
+            if (!pinned && active?.contains(event.target) && !active.contains(event.relatedTarget)) hideCalculation();
+        }
+
+        root.addEventListener('mouseover', preview);
+        root.addEventListener('focusin', preview);
+        root.addEventListener('mouseout', leave);
+        root.addEventListener('focusout', leave);
+        document.addEventListener('click', event => {
+            const target = event.target.closest('[data-calculation]:not(button)');
+            if (!target || !root.contains(target) || (pinned && active === target)) {
+                hideCalculation();
+                return;
+            }
+            showCalculation(target);
+            pinned = true;
+        });
+        root.addEventListener('keydown', event => {
+            if (['Enter', ' '].includes(event.key) && event.target.matches('[data-calculation]:not(button)')) {
+                event.preventDefault();
+                event.target.click();
+            }
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') hideCalculation();
+        });
+        window.addEventListener('scroll', positionCalculation, true);
+        window.addEventListener('resize', positionCalculation);
+    }
+
     root.addEventListener('change', (event) => {
         if (event.target.matches('[data-performance-page-size]')) event.target.form.requestSubmit();
     });
