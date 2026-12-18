@@ -22,6 +22,11 @@
                     <span class="link-sku-value-head-spacer"></span>
                     <span class="link-sku-value-head-label">{{ __('product_requests.procurement.sku_value_price_placeholder') }}</span>
                     <span class="link-sku-value-head-label">{{ __('product_requests.procurement.sku_value_weight_placeholder') }}</span>
+                    <span class="link-sku-value-head-label link-sku-cost">
+                        {{ __('product_requests.link_skus.sku_total_cost') }}
+                        <button type="button" class="link-sku-cost-info" aria-label="{{ __('product_requests.link_skus.sku_total_cost') }}" aria-describedby="link-sku-cost-formula"><i class="fa fa-info-circle" aria-hidden="true"></i></button>
+                        <span role="tooltip" id="link-sku-cost-formula">{{ __('product_requests.link_skus.sku_total_cost_formula') }}</span>
+                    </span>
                 </div>
                 @foreach($skus as $sku)
                     @php($sv = old('sku_values')[$sku] ?? ($skuValues[$sku] ?? []))
@@ -29,6 +34,7 @@
                         <span class="product-request-sku-tag">{{ $sku }}</span>
                         <input class="form-control link-sku-value-input" type="text" name="sku_values[{{ $sku }}][price]" value="{{ is_array($sv) ? ($sv['price'] ?? '') : '' }}" maxlength="100" placeholder="{{ __('product_requests.procurement.sku_value_price_placeholder') }}">
                         <input class="form-control link-sku-value-input" type="text" name="sku_values[{{ $sku }}][weight]" value="{{ is_array($sv) ? ($sv['weight'] ?? '') : '' }}" maxlength="100" placeholder="{{ __('product_requests.procurement.sku_value_weight_placeholder') }}">
+                        <output class="link-sku-cost" aria-label="{{ __('product_requests.link_skus.sku_total_cost') }}">—</output>
                     </div>
                 @endforeach
             </div>
@@ -68,7 +74,7 @@
 </form>
 <style>
     .link-sku-value-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
-    .link-sku-value-item { display: flex; align-items: center; gap: 8px; }
+    .link-sku-value-item { display: flex; align-items: center; gap: 8px; min-width: 560px; }
     .link-sku-image-list { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
     .link-sku-image-item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
     .link-sku-image-item img { width: 72px; height: 72px; object-fit: cover; border: 1px solid #ddd; border-radius: 4px; }
@@ -78,4 +84,10 @@
     .link-sku-value-head { margin-bottom: -2px; }
     .link-sku-value-head-spacer { flex: 1 1 auto; }
     .link-sku-value-head-label { width: 120px; flex: 0 0 120px; font-size: 12px; color: #7c96ab; text-align: center; line-height: 18px; }
+    .link-sku-value-item .link-sku-cost { flex: 0 0 164px; text-align: center; }
+    .link-sku-value-head .link-sku-cost { position: relative; white-space: nowrap; }
+    .link-sku-cost-info { padding: 0 2px; border: 0; background: transparent; color: #298bc2; vertical-align: middle; line-height: 18px; }
+    #link-sku-cost-formula { display: none; position: absolute; top: 100%; right: 0; z-index: 2; padding: 7px 10px; border-radius: 5px; color: white; background: #16344a; font-size: 12px; pointer-events: none; }
+    .link-sku-cost-info:is(:hover, :focus-visible) + #link-sku-cost-formula { display: block; }
+    .link-sku-value-item output.link-sku-cost { padding: 0; color: #196894; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 </style>

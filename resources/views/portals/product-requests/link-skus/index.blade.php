@@ -24,7 +24,7 @@
 @endpush
 @push('scripts')
 <script>window.ErpProductRequestConfig = @json($clientConfig);</script>
-<script src="{{ $portalOrigin }}/assets/erp/product-requests.js?v=20261125-01"></script>
+<script src="{{ $portalOrigin }}/assets/erp/product-requests.js?v=20261218-01"></script>
 <script src="{{ $portalOrigin }}/js/assistant-filter-multiselect.js?v=20261124-2"></script>
 @endpush
 

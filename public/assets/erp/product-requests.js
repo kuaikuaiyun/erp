@@ -238,6 +238,28 @@
         return wrapper;
     }
 
+    function initializeSkuCosts(root) {
+        root.querySelectorAll('.link-sku-value-item output.link-sku-cost').forEach(function (output) {
+            if (output.dataset.costReady) return;
+            var row = output.closest('.link-sku-value-item');
+            var price = row.querySelector('input[name$="[price]"]');
+            var weight = row.querySelector('input[name$="[weight]"]');
+            if (!price || !weight) return;
+            output.dataset.costReady = '1';
+
+            function updateCost() {
+                var rmb = price.value.trim();
+                var grams = weight.value.trim();
+                var decimal = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+                output.value = decimal.test(rmb) && decimal.test(grams)
+                    ? '$' + ((Number(rmb) + Number(grams) / 1000 * 80) / 6.5).toFixed(2)
+                    : '—';
+            }
+            row.addEventListener('input', updateCost);
+            updateCost();
+        });
+    }
+
     function initializeRunnableToggle(root) {
         var select = root.querySelector('#is_runnable');
         var wrap = root.querySelector('#not-runnable-reason-wrap');
@@ -1455,6 +1477,11 @@
             initializeRunnableToggle(root);
         } catch (error) {
             reportInitializationError('runnable toggle initializer failed', error);
+        }
+        try {
+            initializeSkuCosts(root);
+        } catch (error) {
+            reportInitializationError('sku cost initializer failed', error);
         }
         try {
             initializeSkuBuilder(root);
