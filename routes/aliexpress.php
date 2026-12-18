@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('operation/overseas-catalog')->name('operation.aliexpress-product-library.')
     ->controller(OperationAliExpressProductLibraryController::class)->group(function (): void {
         Route::get('/', 'index')->name('index');
+        Route::get('media/{token}', 'image')->where('token', '[A-Za-z0-9_-]+')->name('image');
         Route::get('{product}/{mode}', 'dialog')->whereNumber('product')->whereIn('mode', ['detail', 'publish'])->name('dialog');
         Route::post('{product}/preview', 'preview')->whereNumber('product')->name('preview');
         Route::post('{product}/review', 'review')->whereNumber('product')->name('review');

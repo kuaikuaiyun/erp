@@ -11,7 +11,7 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ request()->getSchemeAndHttpHost() }}/css/frontend-list-template.css?v=20261125-1">
-    <link rel="stylesheet" href="{{ asset('css/procurement-configuration.css') }}?v=20261218">
+    <link rel="stylesheet" href="{{ asset('css/procurement-configuration.css') }}?v=20261218-2">
 @endpush
 
 @section('content')

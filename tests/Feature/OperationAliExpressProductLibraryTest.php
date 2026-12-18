@@ -11,6 +11,7 @@ use App\Models\OperationAliExpressPublication;
 use App\Models\Portal;
 use App\Portals\AliExpress\DropshipApiClient;
 use App\Portals\Logistics\ShopifyOrderSyncService;
+use App\Portals\Operation\AliExpressProductImageProxy;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -91,7 +92,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
         $list = $this->get(self::URL)->assertOk()->assertSee('海外货盘')
             ->assertSee('保温水杯')->assertSee('SMT-1001-Black')->assertSee('4 个规格')->assertSee('展开全部规格')
             ->assertDontSee('参考页')->assertSee('/operation/overseas-catalog', false)
-            ->assertSee('https://ae01.alicdn.com/main.jpg')->assertSeeInOrder(['ae-group-grid" hidden', 'SMT-1001-Green'], false)
+            ->assertSee('/operation/overseas-catalog/media/', false)->assertSeeInOrder(['ae-group-grid" hidden', 'SMT-1001-Green'], false)
             ->assertDontSee('停用产品')->assertViewHas('products', fn ($p) => $p->total() === 1 && $p->perPage() === 50);
         $detail = $this->get(self::URL.'/1/detail')->assertOk()->assertSee('SMT-1001-Green')
             ->assertSee('创建时间')->assertDontSee('data-copy-material', false);
@@ -99,7 +100,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
             ->assertSee('复制选中 SKU')->assertSee('复制上架资料')->assertSee('data-all-variants', false);
         foreach ([$list, $detail, $publish] as $response) {
             $response->assertDontSee('Hidden')->assertDontSee('internal-note')
-                ->assertDontSee('速卖通')->assertDontSee('原链接')->assertDontSee('aliexpress.com')
+                ->assertDontSee('速卖通')->assertDontSee('原链接')->assertDontSee('aliexpress.com')->assertDontSee('alicdn.com')
                 ->assertDontSee('supplier-secret')->assertDontSee('718.91');
         }
         $this->get(self::URL.'?keyword=Hidden')->assertViewHas('products', fn ($p) => $p->total() === 0);
@@ -153,7 +154,25 @@ class OperationAliExpressProductLibraryTest extends TestCase
         $product = $this->product(1001, '保温水杯');
         $product->update(['supplier_url' => 'https://example.org/item/1001.html']);
         $product->skus()->update(['supplier_product_image_url' => null]);
-        $this->get(self::URL)->assertSee('https://ae01.alicdn.com/Black.jpg')->assertDontSee('example.org');
+        $list = $this->get(self::URL)->assertSee('/operation/overseas-catalog/media/')->assertDontSee('alicdn.com')->assertDontSee('example.org');
+        $imageUrl = 'http://yunying.erp.test'.$list->viewData('products')->first()['image'];
+        $pixel = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aW4sAAAAASUVORK5CYII=');
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://ae01.alicdn.com/Black.jpg' => Http::sequence()
+                ->push($pixel, 200, ['Content-Type' => 'image/png'])
+                ->push($pixel, 200, ['Content-Type' => 'image/png'])
+                ->push('', 302, ['Location' => 'https://example.org/image.jpg'])
+                ->push('<svg xmlns="http://www.w3.org/2000/svg"/>', 200, ['Content-Type' => 'image/svg+xml']),
+        ]);
+        for ($times = 0; $times < 2; $times++) {
+            $response = $this->get($imageUrl)->assertOk()->assertHeader('Content-Type', 'image/png')->assertContent($pixel);
+            $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        }
+        $this->get($imageUrl)->assertStatus(502)->assertHeaderMissing('Location');
+        $this->get($imageUrl)->assertStatus(502);
+        $this->get(self::URL.'/media/invalid-token')->assertNotFound();
+        Http::assertSentCount(4);
         $product->skus()->update(['supplier_image_url' => 'https://example.org/image.jpg']);
         $this->get(self::URL.'/1/detail')->assertSee('暂无图片')->assertDontSee('example.org');
     }
@@ -166,6 +185,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
         $this->assertSame('/operation/overseas-catalog', $menu->path);
         $this->assertDatabaseHas('admin_permissions', ['name' => '[运营系统] 海外货盘']);
         $auth = app(\App\Portal\Services\PortalMenuAuthorizationService::class);
+        $imageUrl = 'http://yunying.erp.test'.AliExpressProductImageProxy::url('https://ae01.alicdn.com/Black.jpg');
         $other = new AdminUser();
         $other->forceFill(['username' => 'other', 'name' => 'Other', 'password' => 'unused', 'status' => 1])->save();
         $other->departments()->attach(Department::where('slug', 'operations')->firstOrFail()->id, ['position' => 'member', 'is_primary' => true]);
@@ -181,6 +201,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
             foreach (['', '/1/detail', '/1/publish'] as $suffix) {
                 $this->get(self::URL.$suffix)->assertForbidden();
             }
+            $this->get($imageUrl)->assertForbidden();
             foreach (['preview', 'review', 'shopify'] as $action) {
                 $this->postJson(self::URL.'/1/'.$action)->assertForbidden();
             }
@@ -331,7 +352,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
         $preview = $page->viewData('preview');
         $this->simulateShopify();
         $ticket = $this->postJson(self::URL.'/1/review', [
-            'token' => $preview['token'], 'title' => 'Shop title', 'description' => $preview['description'],
+            'token' => $preview['token'], 'title' => 'Shop title',
             'stores' => [1], 'currency' => 'USD', 'status' => 'DRAFT', 'gallery' => [1, 0],
             'variants' => [['id' => 1, 'price' => $page->viewData('costs')[1]['prefill'], 'quantity' => 1]],
         ])->assertOk()->json('ticket');
@@ -351,6 +372,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
             ->assertSee('SMT-Edited-MiXeD-001')->assertSee('Color2')->assertSee('属性不匹配')->assertSee('库存不足')
             ->assertDontSee('718.91')->assertDontSee('9901')->assertDontSee('Color5')->assertDontSee('Color6')
             ->assertDontSee('invalid.test')->assertDontSee('token123')->assertDontSee('onclick')
+            ->assertSee('/operation/overseas-catalog/media/')->assertDontSee('alicdn.com')->assertDontSee('data-description', false)
             ->assertSee('store1.example')->assertDontSee('store8.example')->assertDontSee('store9.example')->assertDontSee('store10.example');
         if ($conflictingNames) {
             $page->assertDontSee('store7.example');
@@ -499,7 +521,10 @@ class OperationAliExpressProductLibraryTest extends TestCase
         $input = $this->previewInput();
         $this->simulateShopify();
         $review = $this->postJson(self::URL.'/1/review', $input)->assertOk()->json();
-        $this->assertSame('<p>Hello 海外货盘</p><img src="https://ae01.alicdn.com/body.jpg">', $review['description']);
+        $this->assertMatchesRegularExpression('#^<p>Hello 海外货盘</p><img src="/operation/overseas-catalog/media/[A-Za-z0-9_-]+" loading="lazy">$#', $review['description']);
+        foreach ($review['images'] as $image) {
+            $this->assertStringStartsWith('/operation/overseas-catalog/media/', $image);
+        }
         $this->shopErrors[2] = 'currency';
         $args = ['store' => 1, 'ticket' => $review['ticket']];
         $first = $this->submit($args);

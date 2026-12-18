@@ -111,7 +111,6 @@
         let busy = false;
         let ticket;
         let editorPosition = 0;
-        let allowedImages = new Set();
         const manualPrices = new WeakMap();
         const currency = () => one('[data-currency]').value.toUpperCase();
 
@@ -264,41 +263,6 @@
             return template.content;
         }
 
-        // Reconstruct the unsaved preview without attaching any user-supplied node or attribute.
-        function previewDescription(show) {
-            const field = one('[data-description]');
-            one('[data-html-edit]').setAttribute('aria-pressed', String(!show));
-            one('[data-html-preview]').setAttribute('aria-pressed', String(show));
-            one('[data-html-output]').hidden = !show;
-            field.hidden = show;
-            if (!show) return;
-            const safe = new Set('p br h2 h3 h4 ul ol li b strong em i div table thead tbody tr th td'.split(' '));
-            const discard = new Set('script style iframe object embed form svg video noscript template a'.split(' '));
-            const output = one('[data-local-preview]');
-            output.replaceChildren();
-            function append(parent, source, depth) {
-                if (depth > 80) return;
-                for (const child of source.childNodes) {
-                    if (child.nodeType === Node.TEXT_NODE) {
-                        parent.append(child.textContent);
-                    } else if (child.nodeType === Node.ELEMENT_NODE) {
-                        const tag = child.localName;
-                        if (discard.has(tag)) continue;
-                        if (tag === 'img') {
-                            const src = child.getAttribute('src');
-                            if (allowedImages.has(src)) parent.append(image(src));
-                            continue;
-                        }
-                        const target = safe.has(tag) ? node(tag) : parent;
-                        if (target !== parent) parent.append(target);
-                        append(target, child, depth + 1);
-                    }
-                }
-            }
-            append(output, parseDescription(field.value), 0);
-            if (!output.textContent.trim() && !output.querySelector('img')) output.textContent = t.empty_description;
-        }
-
         async function preview() {
             if (busy) return;
             busy = refresh.disabled = true;
@@ -313,14 +277,8 @@
                 template.innerHTML = html;
                 if (!template.content.firstElementChild?.matches('[data-editor]')) throw new Error(t.failed);
                 workspace.replaceChildren(template.content);
-                const field = one('[data-description]');
-                if (field) {
-                    const original = parseDescription(field.defaultValue);
-                    allowedImages = new Set(Array.from(original.querySelectorAll('img[src]'), img => img.getAttribute('src')));
-                    field.addEventListener('invalid', () => previewDescription(false));
-                }
                 synchronize();
-                if (field) updateCurrency();
+                if (one('[data-form]')) updateCurrency();
                 stage(0);
             } catch (error) {
                 if (!signal.aborted) message(error instanceof PublishError ? error.message : t.failed, true);
@@ -480,7 +438,7 @@
             }));
             const data = {
                 token: event.target.dataset.token, stores: stores.map(box => Number(box.value)), variants, gallery,
-                title: one('[data-title]').value, description: one('[data-description]').value,
+                title: one('[data-title]').value,
                 currency: one('[data-currency]').value.toUpperCase(), status: one('[data-mode]').value,
             };
             busy = refresh.disabled = workspace.inert = true;
@@ -581,7 +539,6 @@
             const button = event.target.closest('button');
             if (!button || busy || button.disabled) return;
             if (button === refresh) preview();
-            if (button.matches('[data-html-edit],[data-html-preview]')) previewDescription(button.matches('[data-html-preview]'));
             if (button.matches('[data-more-images]')) {
                 const extra = one('[data-extra-images]');
                 extra.hidden = !extra.hidden;
@@ -590,8 +547,8 @@
                 button.textContent = extra.hidden ? '+' + extra.childElementCount : t.hide_images;
             }
             if (button.matches('[data-restore]')) {
-                all('[data-title],[data-description]').forEach(field => field.value = field.defaultValue);
-                previewDescription(one('[data-description]').hidden);
+                const title = one('[data-title]');
+                title.value = title.defaultValue;
             }
             if (button.matches('[data-restore-price]')) {
                 const input = button.parentElement.querySelector('[data-price]');

@@ -9,7 +9,7 @@
 
 @push('styles')
     <link rel="stylesheet" href="/css/frontend-list-template.css?v=20261125-1">
-    <link rel="stylesheet" href="/css/operation-aliexpress-product-library.css?v=20261218-1">
+    <link rel="stylesheet" href="/css/operation-aliexpress-product-library.css?v=20261218-2">
 @endpush
 
 @section('content')
@@ -195,5 +195,5 @@
 @endsection
 
 @push('scripts')
-    <script src="/js/operation-aliexpress-product-library.js?v=20261216-5"></script>
+    <script src="/js/operation-aliexpress-product-library.js?v=20261218-2"></script>
 @endpush

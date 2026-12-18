@@ -24,7 +24,7 @@ class AliExpressProductDetailService
     public static function catalogText(string $text): string
     {
         $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $text = preg_replace('~(?:(?:https?:)?//)?(?:[\w-]+\.)*(?:aliexpress\.[a-z.]+|ali\.ski|aliex\.press)(?:[/?#][^\s<>"，。]*)?~iu', '', $text);
+        $text = preg_replace('~(?:(?:https?:)?//)?(?:[\w-]+\.)*(?:aliexpress\.[a-z.]+|alicdn\.com|aliexpress-media\.com|ali\.ski|aliex\.press)(?:[/?#][^\s<>"，。]*)?~iu', '', $text);
 
         return trim(self::replaceBrand($text));
     }
@@ -67,11 +67,15 @@ class AliExpressProductDetailService
         $title = Str::limit(self::catalogText(strip_tags((string) ($base['subject'] ?? '')))
             ?: self::catalogText($product->name) ?: __(self::LANG.'title'), 255, '');
         $expires = now()->addMinutes(10)->timestamp;
-        $snapshot = compact('number', 'gallery', 'variants', 'inline', 'expires');
+        $snapshot = compact('number', 'gallery', 'variants', 'inline', 'description', 'expires');
         $token = $this->remember($actor, $product, 'preview', $snapshot);
 
-        return compact('token', 'title', 'description', 'gallery', 'expires') + [
-            'variants' => array_values(array_map(fn ($row) => array_diff_key($row, ['mapping' => true]), $variants)),
+        return compact('token', 'title', 'expires') + [
+            'description' => $this->previewDescription($description, $inline),
+            'gallery' => array_map([AliExpressProductImageProxy::class, 'url'], $gallery),
+            'variants' => array_values(array_map(fn (array $row) => array_replace(array_diff_key($row, ['mapping' => true]), [
+                'image' => AliExpressProductImageProxy::url($row['image']),
+            ]), $variants)),
         ];
     }
 
@@ -178,8 +182,11 @@ class AliExpressProductDetailService
             $variants[] = $row + ['quantity' => (int) $item['quantity'], 'price' => number_format((float) $item['price'], 2, '.', '')];
         }
 
-        $inline = [];
-        $description = $this->clean($input['description'], $inline, $snapshot['inline']);
+        if (!array_key_exists('description', $snapshot)) {
+            $this->reject('expired');
+        }
+        $description = $snapshot['description'];
+        $inline = $snapshot['inline'];
         $title = self::catalogText(strip_tags($input['title']));
         if (mb_strlen($title) > 255) {
             $this->reject('invalid_input');
@@ -198,7 +205,10 @@ class AliExpressProductDetailService
         $this->assertCurrent($product, $draft);
         $ticket = $this->remember($actor, $product, 'review', $draft);
 
-        return compact('ticket', 'title', 'description', 'images');
+        return compact('ticket', 'title') + [
+            'description' => $this->previewDescription($description, $inline),
+            'images' => array_map([AliExpressProductImageProxy::class, 'url'], $images),
+        ];
     }
 
     public function reviewed(AliExpressSelectionProduct $product, AdminUser $actor, string $ticket): array
@@ -229,8 +239,18 @@ class AliExpressProductDetailService
         return $state;
     }
 
+    private function previewDescription(string $description, array $images): string
+    {
+        $sources = [];
+        foreach (array_unique($images) as $image) {
+            $sources['src="'.e($image).'"'] = 'src="'.e(AliExpressProductImageProxy::url($image)).'" loading="lazy"';
+        }
+
+        return strtr($description, $sources);
+    }
+
     // Rebuild from text and allowed elements. No input attributes survive except approved image sources.
-    private function clean(string $html, array &$images, ?array $allowed = null): string
+    private function clean(string $html, array &$images): string
     {
         if (strlen($html) > self::LIMIT) {
             $this->reject('long_description');
@@ -238,10 +258,10 @@ class AliExpressProductDetailService
         $dom = new DOMDocument();
         $dom->loadHTML('<!doctype html><html><head><meta charset="utf-8"></head><body>'.$html.'</body></html>',
             LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
-        $walk = function (DOMNode $node) use (&$walk, &$images, $allowed): string {
+        $walk = function (DOMNode $node) use (&$walk, &$images): string {
             if ($node->nodeType === XML_TEXT_NODE) {
                 $text = $node->textContent;
-                if (preg_match('~https?://|www\.|aliexpress\.|ali\.ski|aliex\.press|whats\s*app|wechat|telegram|[\w.+-]+@[\w.-]+\.\w+~iu', $text)) {
+                if (preg_match('~https?://|www\.|aliexpress\.|alicdn\.com|aliexpress-media\.com|ali\.ski|aliex\.press|whats\s*app|wechat|telegram|[\w.+-]+@[\w.-]+\.\w+~iu', $text)) {
                     return '';
                 }
 
@@ -255,7 +275,7 @@ class AliExpressProductDetailService
             $tag = $node->nodeName;
             if ($tag === 'img') {
                 $url = AliExpressSelectionSku::supplierImageUrl($node->getAttribute('src') ?: $node->getAttribute('data-src'));
-                if (!$url || ($allowed !== null && !in_array($url, $allowed, true))) {
+                if (!$url) {
                     return '';
                 }
                 $images[] = $url;

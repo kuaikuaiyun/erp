@@ -95,16 +95,14 @@
                     @endforelse
                 </div>
                 <div class="ae-bar ae-subhead">
-                    <strong>{{ $t('shop_description') }}</strong>
-                    <div class="ae-switch ae-end">
-                        <button type="button" data-html-edit aria-pressed="true">{{ $t('edit_html') }}</button>
-                        <button type="button" data-html-preview aria-pressed="false">{{ $t('preview_html') }}</button>
-                    </div>
+                    <strong id="ae-description-preview-label">{{ $t('shop_description') }}</strong>
                 </div>
-                <textarea data-description required maxlength="200000" rows="5" aria-label="{{ $t('shop_description') }}">{{ $preview['description'] }}</textarea>
-                <div data-html-output hidden>
-                    <p class="ae-hint">{{ $t('preview_note') }}</p>
-                    <div class="ae-rendered" data-local-preview></div>
+                <div class="ae-rendered ae-description-preview" role="region" tabindex="0" aria-labelledby="ae-description-preview-label">
+                    @if ($preview['description'] === '')
+                        {{ $t('empty_description') }}
+                    @else
+                        {!! $preview['description'] !!}
+                    @endif
                 </div>
             </section>
             <section class="ae-section">

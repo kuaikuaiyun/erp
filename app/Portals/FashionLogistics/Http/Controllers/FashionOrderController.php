@@ -77,9 +77,13 @@ class FashionOrderController extends Controller
                 'status', 'customer_name', 'customer_email', 'customer_phone', 'payment_method', 'payment_method_title',
                 'currency', 'total_amount', 'discount_amount', 'source_order_created_at', 'source_order_timezone', 'order_created_at',
             ])
-            ->with(['items' => static fn ($items) => $items
-                ->select(['id', 'fashion_logistics_order_id', 'product_name', 'sku', 'quantity'])
-                ->orderBy('id')->limit(2)])
+            ->with([
+                'items' => static fn ($items) => $items
+                    ->select(['id', 'fashion_logistics_order_id', 'product_name', 'sku', 'quantity'])
+                    ->orderBy('id')->limit(2),
+                'store:id,shop_name,domain,shop_login_url,owner_user_id,user_name,team',
+                'store.ownerUser:id,name,username',
+            ])
             ->withCount('items')
             ->where('source_platform', 'xshoppy')
             ->whereHas('store', function (Builder $stores) use ($user): void {

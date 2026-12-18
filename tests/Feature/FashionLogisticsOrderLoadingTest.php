@@ -111,6 +111,15 @@ class FashionLogisticsOrderLoadingTest extends TestCase
     public function test_list_only_loads_product_summaries_and_can_search_later_items(string $platform, string $page, string $controller): void
     {
         $match = $this->makeOrder($platform, 'first');
+        $match->update(['source_domain' => 'order-platform.example.test']);
+        $match->store->update([
+            'shop_name' => 'Store profile name',
+            'domain' => 'store-profile.example.test',
+            'shop_login_url' => 'https://store-login.example.test/admin',
+            'user_name' => 'Store user',
+            'team' => ['Store Team A', 'Store Team B'],
+        ]);
+        AdminUser::query()->insert(['id' => 1, 'name' => 'Store owner', 'username' => 'store-owner']);
         $this->makeOrder($platform, 'second');
         $controller = $this->app->make($controller);
         $path = '/fashion-logistics/'.$page;
@@ -132,6 +141,15 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         $this->assertStringNotContainsString('raw-detail-marker', $html);
         $this->assertStringNotContainsString('detail-address-marker', $html);
         $this->assertStringNotContainsString('detail-image-', $html);
+        $this->assertStringContainsString('店铺信息', $html);
+        preg_match_all('~<td class="fashion-order-store-info">(.*?)</td>~s', $html, $storeCells);
+        $this->assertCount(2, $storeCells[1]);
+        [$blankStoreCell, $filledStoreCell] = $storeCells[1];
+        $this->assertSame(4, substr_count($blankStoreCell, '>—</span>'));
+        foreach (['Store profile name', 'store-profile.example.test', 'https://store-login.example.test/admin', 'Store owner', 'Store user', 'Store Team A / Store Team B'] as $value) {
+            $this->assertStringContainsString($value, $filledStoreCell);
+        }
+        $this->assertStringNotContainsString('order-platform.example.test', $html);
         if ($platform === 'shopline') {
             $this->assertStringNotContainsString('id="shopline-sync-modal"', $html);
         }

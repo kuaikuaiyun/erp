@@ -26,7 +26,7 @@
 .nbc-muted{color:#7890a2;font-size:11px}
 .nbc-money .nbc-muted{margin-top:6px}
 </style>
-<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=5">
+<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=20261218-2">
 @endpush
 @section('content')
 @php
@@ -67,11 +67,12 @@
             <div class="flt-toolbar-actions"><button type="button" class="flt-btn flt-primary" data-toggle="modal" data-target="#nbc-sync-modal"><i class="fa fa-refresh" aria-hidden="true"></i> {{ $t('sync_title') }}</button></div>
         </div>
         <div class="flt-table-region" id="fashion-order-region">
-        <div class="flt-table-scroll fashion-order-scroll{{ $orders->count() === 0 ? ' is-empty' : '' }}"><table class="fashion-order-table"><thead><tr><th class="flt-check" scope="col"><input type="checkbox" data-fashion-select-all aria-label="{{ $listText('check_page') }}" @disabled($orders->count() === 0)></th>@foreach(['order_info','logistics_info','customer_info','marketing_source','products','amount','actions'] as $key)<th scope="col">{{ $t($key) }}</th>@endforeach</tr></thead><tbody>
+        <div class="flt-table-scroll fashion-order-scroll{{ $orders->count() === 0 ? ' is-empty' : '' }}"><table class="fashion-order-table"><thead><tr><th class="flt-check" scope="col"><input type="checkbox" data-fashion-select-all aria-label="{{ $listText('check_page') }}" @disabled($orders->count() === 0)></th>@foreach(['order_info','store_info','logistics_info','customer_info','marketing_source','products','amount','actions'] as $key)<th scope="col">{{ $key === 'store_info' ? $listText($key) : $t($key) }}</th>@endforeach</tr></thead><tbody>
         @foreach($orders as $order)
             <tr>
                 <td class="flt-check"><input type="checkbox" data-fashion-select-order aria-label="{{ $listText('check_order', ['order' => $order->order_number ?: $order->external_order_id]) }}"></td>
-                <td>@foreach(['date' => $order->order_created_at?->format('Y-m-d H:i:s'), 'platform' => $t('platforms.'.$order->source_platform), 'store' => $order->store_name, 'domain' => $order->source_domain, 'owner' => ($order->store?->ownerUser?->name ?: $order->store?->ownerUser?->username), 'user' => $order->store?->user_name, 'team' => implode(' / ', $order->store?->team ?? []), 'order_number' => $order->order_number, 'external_id' => $order->external_order_id] as $key => $value)<div class="nbc-field"><small>{{ $t($key) }}:</small><span class="nbc-field-value{{ in_array($key, ['order_number', 'store'], true) ? ' fashion-order-emphasis' : '' }}" title="{{ $value ?: '—' }}">{{ $value ?: '—' }}</span></div>@endforeach</td>
+                <td>@foreach(['date' => $order->order_created_at?->format('Y-m-d H:i:s'), 'platform' => $t('platforms.'.$order->source_platform), 'order_number' => $order->order_number, 'external_id' => $order->external_order_id] as $key => $value)<div class="nbc-field"><small>{{ $t($key) }}:</small><span class="nbc-field-value{{ $key === 'order_number' ? ' fashion-order-emphasis' : '' }}" title="{{ $value ?: '—' }}">{{ $value ?: '—' }}</span></div>@endforeach</td>
+                @include('portals.fashion-logistics.partials.order-list-store-info')
                 <td class="nbc-status"><div class="nbc-field"><small>{{ $t('order_status') }}:</small><span class="nbc-field-value">{{ $orderLabels[$order->status] ?? $t('unknown') }}</span></div><div class="nbc-field"><small>{{ $t('payment_status') }}:</small><span class="nbc-field-value">{{ $t('payments.230') }}</span></div><div class="nbc-field"><small>{{ $t('fulfillment_status') }}:</small><span class="nbc-field-value">{{ $fulfillmentLabels[$order->fulfillment_status] ?? $t('unknown') }}</span></div></td>
                 <td>@foreach(['customer' => $order->customer_name, 'email' => $order->customer_email, 'phone' => $order->customer_phone] as $key => $value)<div class="nbc-field"><small>{{ $t($key) }}:</small><span class="nbc-field-value" title="{{ $value ?: '—' }}">{{ $value ?: '—' }}</span></div>@endforeach</td>
                 <td>{{ $sourceLabels[$order->marketing_source] ?? $t('unknown') }}</td>

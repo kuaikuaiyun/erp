@@ -40,22 +40,23 @@
 }
 
 .fashion-order-list .fashion-order-table {
-    min-width: 1120px;
+    min-width: 1340px;
     margin: 0;
 }
 
 .fashion-order-list--sl .fashion-order-table,
 .fashion-order-list--nbc .fashion-order-table {
-    min-width: 1240px;
+    min-width: 1460px;
 }
 
 .fashion-order-list .fashion-order-table th.flt-check { width: 44px; }
-.fashion-order-list .fashion-order-table th:nth-child(2) { width: 23%; }
-.fashion-order-list .fashion-order-table th:nth-child(3) { width: 13%; }
-.fashion-order-list .fashion-order-table th:nth-child(4) { width: 13%; }
-.fashion-order-list .fashion-order-table th:nth-child(5) { width: 10%; }
-.fashion-order-list .fashion-order-table th:nth-child(6) { width: 21%; }
-.fashion-order-list .fashion-order-table th:nth-child(7) { width: 9%; }
+.fashion-order-list .fashion-order-table th:nth-child(2) { width: 15%; }
+.fashion-order-list .fashion-order-table th:nth-child(3) { width: 21%; }
+.fashion-order-list .fashion-order-table th:nth-child(4) { width: 11%; }
+.fashion-order-list .fashion-order-table th:nth-child(5) { width: 12%; }
+.fashion-order-list .fashion-order-table th:nth-child(6) { width: 9%; }
+.fashion-order-list .fashion-order-table th:nth-child(7) { width: 16%; }
+.fashion-order-list .fashion-order-table th:nth-child(8) { width: 7%; }
 .fashion-order-list .fashion-order-table th:last-child { width: 6%; }
 
 .fashion-order-list .fashion-order-table td {
@@ -70,7 +71,7 @@
     text-align: center;
 }
 
-.fashion-order-table :is(.xsl-field-line, .sl-field-line, .sl-status-line, .nbc-field) {
+.fashion-order-table :is(.xsl-field-line, .sl-field-line, .sl-status-line, .nbc-field, .fashion-order-store-field) {
     display: flex;
     align-items: baseline;
     gap: 5px;
@@ -79,18 +80,22 @@
     white-space: normal;
 }
 
-.fashion-order-table :is(.xsl-field-label, .sl-field-label, .nbc-field > small) {
+.fashion-order-table :is(.xsl-field-label, .sl-field-label, .nbc-field > small, .fashion-order-store-label) {
     flex: none;
     color: #627e92;
     font-size: 11px;
     white-space: nowrap;
 }
 
-.fashion-order-table :is(.xsl-field-value, .sl-field-value, .nbc-field-value, .sl-status-value) {
+.fashion-order-table :is(.xsl-field-value, .sl-field-value, .nbc-field-value, .sl-status-value, .fashion-order-store-value) {
     min-width: 0;
     overflow: visible;
     overflow-wrap: anywhere;
     white-space: normal;
+}
+
+.fashion-order-store-label {
+    width: 6em;
 }
 
 .fashion-order-table .fashion-order-emphasis,

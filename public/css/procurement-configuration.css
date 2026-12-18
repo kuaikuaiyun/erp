@@ -20,9 +20,12 @@
 .ae-configuration .ac-search { display:grid; grid-template-columns:minmax(180px,360px) 148px auto auto 1fr; align-items:center; gap:10px; padding:16px 22px; }
 .ae-configuration .ac-search small { text-align:right; }
 .ae-configuration .flt-table-scroll table { min-width:760px; table-layout:fixed; }
-.ae-configuration .flt-table-scroll :is(th,td) { text-align:left; padding:14px 20px; width:auto; white-space:normal; overflow-wrap:anywhere; }
-.ae-configuration .flt-table-scroll :is(th,td):nth-last-child(2) { width:116px; }
-.ae-configuration .flt-table-scroll :is(th,td):last-child { width:98px; text-align:center; }
+.ae-configuration .flt-table-scroll :is(th,td) { text-align:left; padding:14px 18px; white-space:nowrap; }
+.ae-configuration .flt-table-scroll td:first-child { white-space:normal; overflow-wrap:anywhere; }
+.ae-configuration .flt-table-scroll th:nth-child(2),
+.ae-configuration .flt-table-scroll th:nth-child(3) { width:24%; }
+.ae-configuration .flt-table-scroll :is(th,td):nth-last-child(2) { width:14%; text-align:center; }
+.ae-configuration .flt-table-scroll :is(th,td):last-child { width:12%; text-align:center; }
 .ae-configuration .flt-table-scroll small { display:block; margin-top:5px; font-variant-numeric:tabular-nums; }
 .ae-configuration .ac-state { font-weight:600; }
 .ae-configuration .ac-ok { color:#087b61; }

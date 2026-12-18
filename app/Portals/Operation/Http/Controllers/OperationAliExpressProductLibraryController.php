@@ -8,6 +8,7 @@ use App\Models\AliExpressSelectionProduct;
 use App\Models\AliExpressSelectionSku;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Operation\AliExpressProductDetailService;
+use App\Portals\Operation\AliExpressProductImageProxy;
 use App\Portals\Operation\AliExpressShopifyPublisher;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -83,6 +84,16 @@ class OperationAliExpressProductLibraryController extends Controller
         return view(self::VIEW.'index', $context + compact('products', 'filters', 'perPage'));
     }
 
+    public function image(Request $request, string $token, AliExpressProductImageProxy $images): Response
+    {
+        $context = $this->context($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+
+        return $images->respond($token);
+    }
+
     public function dialog(Request $request, int $product, string $mode): Response
     {
         $context = $this->context($request);
@@ -139,7 +150,6 @@ class OperationAliExpressProductLibraryController extends Controller
             'stores' => ['required', 'array', 'list', 'min:1', 'max:6'],
             'stores.*' => ['required', 'integer', 'min:1', 'distinct'],
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['required', 'string', 'max:200000'],
             'status' => ['required', 'in:DRAFT,ACTIVE'],
             'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/D'],
             'gallery' => ['required', 'array', 'list', 'min:1', 'max:250'],
@@ -318,9 +328,11 @@ class OperationAliExpressProductLibraryController extends Controller
             'number' => $product->supplier_product_id,
             'quote' => $product->quote_state,
             'ranges' => $ranges,
-            'image' => $image ?? $fallback,
-            'fallback' => $image ? $fallback : null,
-            'variants' => $variants,
+            'image' => AliExpressProductImageProxy::url($image ?? $fallback),
+            'fallback' => AliExpressProductImageProxy::url($image ? $fallback : null),
+            'variants' => $variants->map(fn (array $variant) => array_replace($variant, [
+                'image' => AliExpressProductImageProxy::url($variant['image']),
+            ])),
             'created' => $product->created_at?->timezone(self::TIMEZONE)->format('Y-m-d H:i:s'),
             'updated' => $product->library_updated_at?->timezone(self::TIMEZONE)->format('Y-m-d H:i:s'),
         ];
