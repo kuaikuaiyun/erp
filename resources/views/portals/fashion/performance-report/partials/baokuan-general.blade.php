@@ -1,5 +1,6 @@
 @php
     $copy = 'baokuan_general_performance_report.';
+    $usesTransactionAmount = \App\Models\FashionLogisticsOrder::usesNbcTransactionAmount($operationProject['code']);
     $reportUrl = route($operationRoute.'.index');
     $query = array_filter($filters, static fn ($value) => $value !== '');
     $operatorNames = $operators->mapWithKeys(fn ($operator) => [(int) $operator->id => $operator->name ?: $operator->username]);
@@ -101,7 +102,7 @@
         </summary>
         <ul class="flt-guidance-items">
             <li>{{ __($copy.($operationProject['code'] === 'fuzhuang' ? 'fashion_order_rule' : 'order_rule')) }}</li>
-            @if($operationProject['code'] === 'danbao-general')
+            @if($usesTransactionAmount)
                 <li>{{ __($copy.'transaction_rule') }}</li>
             @endif
             <li>{{ __($copy.'advertising_rule') }}</li>
@@ -222,7 +223,7 @@
                         <div class="flt-table-scroll bg-performance-order-scroll" tabindex="0" role="region" aria-labelledby="bg-performance-order-title" data-order-table>
                             <table><thead><tr>
                                 @foreach(['order_number', 'created_at', 'paid_at', 'customer', 'products', 'payment_method', 'order_status', 'amount'] as $column)
-                                    <th scope="col">{{ __($copy.($column === 'amount' && $operationProject['code'] === 'danbao-general' ? 'report_amount' : $column)) }}</th>
+                                    <th scope="col">{{ __($copy.($column === 'amount' && $usesTransactionAmount ? 'report_amount' : $column)) }}</th>
                                 @endforeach
                             </tr></thead><tbody data-order-rows></tbody></table>
                         </div>
