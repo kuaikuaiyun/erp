@@ -84,11 +84,16 @@
                 </div>
                 @if($skus !== [])
                 <h6 class="product-request-detail-subtitle">采购价 / 重量</h6>
-                <div class="link-sku-value-table">
+                <div @class(["link-sku-value-table", "with-sku-cost" => $showSkuCost])>
                     <div class="link-sku-value-row link-sku-value-head">
                         <span class="link-sku-value-cell link-sku-value-cell-sku">SKU</span>
                         <span class="link-sku-value-cell link-sku-value-cell-price">采购价</span>
                         <span class="link-sku-value-cell link-sku-value-cell-weight">重量</span>
+                        @if($showSkuCost)
+                            <span class="link-sku-value-cell link-sku-cost">
+                                @include('portals.product-requests.partials.sku-cost-header')
+                            </span>
+                        @endif
                     </div>
                     @foreach($skus as $sku)
                         @php($sv = $skuValues[$sku] ?? [])
@@ -96,6 +101,9 @@
                             <span class="link-sku-value-cell link-sku-value-cell-sku"><span class="product-request-sku-tag">{{ $sku }}</span></span>
                             <span class="link-sku-value-cell link-sku-value-cell-price">{{ $sv['price'] ?? '—' }}</span>
                             <span class="link-sku-value-cell link-sku-value-cell-weight">{{ $sv['weight'] ?? '—' }}</span>
+                            @if($showSkuCost)
+                                <output class="link-sku-value-cell link-sku-cost" data-sku-price="{{ $sv['price'] ?? '' }}" data-sku-weight="{{ $sv['weight'] ?? '' }}" aria-label="{{ __('product_requests.link_skus.sku_total_cost') }}">—</output>
+                            @endif
                         </div>
                     @endforeach
                 </div>
@@ -138,4 +146,8 @@
     .link-sku-value-cell-sku { flex: 1 1 auto; min-width: 0; }
     .link-sku-value-cell-price, .link-sku-value-cell-weight { flex: 0 0 100px; justify-content: center; color: #334e67; }
     .link-sku-value-head .link-sku-value-cell-price, .link-sku-value-head .link-sku-value-cell-weight { color: #6b8194; }
+    .with-sku-cost { overflow-x: auto; }
+    .with-sku-cost .link-sku-value-row { min-width: 540px; }
+    .with-sku-cost .link-sku-cost { flex: 0 0 180px; justify-content: center; gap: 3px; }
+    .with-sku-cost output.link-sku-cost { color: #196894; font-weight: 600; font-variant-numeric: tabular-nums; }
 </style>

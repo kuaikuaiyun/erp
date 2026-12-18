@@ -238,7 +238,17 @@
         return wrapper;
     }
 
+    function skuCost(rmb, grams) {
+        var decimal = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+        return decimal.test(rmb) && decimal.test(grams)
+            ? '$' + ((Number(rmb) + Number(grams) / 1000 * 80) / 6.5).toFixed(2)
+            : '—';
+    }
+
     function initializeSkuCosts(root) {
+        root.querySelectorAll('output[data-sku-price][data-sku-weight]').forEach(function (output) {
+            output.value = skuCost(output.dataset.skuPrice.trim(), output.dataset.skuWeight.trim());
+        });
         root.querySelectorAll('.link-sku-value-item output.link-sku-cost').forEach(function (output) {
             if (output.dataset.costReady) return;
             var row = output.closest('.link-sku-value-item');
@@ -250,10 +260,7 @@
             function updateCost() {
                 var rmb = price.value.trim();
                 var grams = weight.value.trim();
-                var decimal = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
-                output.value = decimal.test(rmb) && decimal.test(grams)
-                    ? '$' + ((Number(rmb) + Number(grams) / 1000 * 80) / 6.5).toFixed(2)
-                    : '—';
+                output.value = skuCost(rmb, grams);
             }
             row.addEventListener('input', updateCost);
             updateCost();

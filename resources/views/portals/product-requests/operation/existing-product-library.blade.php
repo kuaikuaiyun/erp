@@ -15,7 +15,7 @@
 </style>
 @endpush
 @push('scripts')
-<script src="{{ $portalOrigin }}/assets/erp/product-requests.js?v=20261018-20"></script>
+<script src="{{ $portalOrigin }}/assets/erp/product-requests.js?v=20261218-02"></script>
 <script defer src="{{ $portalOrigin }}/assets/erp/existing-product-library.js?v=20261217-1"></script>
 <script>
 document.addEventListener('DOMContentLoaded',function(){

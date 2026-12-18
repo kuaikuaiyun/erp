@@ -2017,6 +2017,7 @@ class ProductRequestController extends Controller
                 ->value('standard_chinese_name');
 
         return view('portals.product-requests.operation.existing-product-library-detail', [
+            'showSkuCost' => $context['portal']->code === 'yunying',
             'linkSku' => $linkSku,
             'pcl' => $pcl,
             'productName' => $productName,
