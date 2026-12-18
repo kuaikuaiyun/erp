@@ -102,6 +102,11 @@ Schedule::command('fashion-logistics:sync-orders --days=60')
     ->withoutOverlapping(10)
     ->runInBackground();
 
+Schedule::command('uppay:match-disputes')
+    ->everyTenMinutes()
+    ->withoutOverlapping(30)
+    ->runInBackground();
+
 for ($shard = 0; $shard < ShoplineSyncShards::count(); $shard++) {
     Schedule::command('fashion-logistics:sync-shopline-shard '.$shard)
         ->everyMinute()

@@ -228,6 +228,38 @@
         return card;
     }
 
+    function nbcMoney(value, currency) {
+        if (typeof value !== 'number' && typeof value !== 'string') return '—';
+        var raw = String(value).trim();
+        if (!/^-?\d+(\.\d+)?$/.test(raw)) return '—';
+        var parts = raw.split('.');
+        var fraction = (parts[1] || '').replace(/0+$/, '').padEnd(2, '0');
+        return (currency ? currency + ' ' : '') + parts[0] + '.' + fraction;
+    }
+
+    function nbcPaymentFields(order) {
+        var source = order.source_payload || {};
+        var transaction = source.transaction || {};
+        var currency = order.currency || source.currency_code;
+        var labels = nbcText.payment_breakdown;
+        var rows = [
+            [labels.goods, nbcMoney(source.current_subtotal_price, currency)],
+            [labels.shipping, nbcMoney(source.current_shipping_price ?? order.shipping_amount, currency)],
+            [labels.tax, nbcMoney(source.current_tax_price ?? order.tax_amount, currency)],
+            [labels.insurance, nbcMoney(source.current_insurance_price, currency)],
+            [labels.discount, nbcMoney(order.discount_amount, currency)]
+        ];
+        [
+            [labels.tip, source.current_tip_price],
+            [labels.offer, source.current_offer_price],
+            [labels.refund, source.refund_price]
+        ].forEach(function (entry) {
+            if (Number(entry[1])) rows.push([entry[0], nbcMoney(entry[1], currency)]);
+        });
+        rows.push([labels.transaction, nbcMoney(transaction.amount, transaction.currency_code || currency)]);
+        return rows;
+    }
+
     function renderDetail(order, items) {
         var platformName = isNbc
             ? platformLabel(nbcText.platforms, order.source_platform, display(order.source_platform))
@@ -297,13 +329,16 @@
         var amount = node('div', 'fashion-detail-amount');
         amount.append(
             node('span', null, text.amount),
-            node('strong', null, display(order.currency) + ' ' + display(order.total_amount))
+            node('strong', null, isNbc ? nbcMoney(order.total_amount, order.currency)
+                : display(order.currency) + ' ' + display(order.total_amount))
         );
         var paymentFields = [
             [text.payment_method, order.payment_method_title || order.payment_method],
             [isNbc ? nbcText.transaction_id : text.transaction, order.transaction_id]
         ];
-        if (isXShoppy) {
+        if (isNbc) {
+            paymentFields = nbcPaymentFields(order).concat(paymentFields);
+        } else if (isXShoppy) {
             paymentFields.push([text.shipping_discount_tax, [order.shipping_amount, order.discount_amount, order.tax_amount].map(display).join(' / ')]);
         }
         payment.append(amount, fields(paymentFields));

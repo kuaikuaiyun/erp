@@ -30,6 +30,7 @@ return [
     'dispute_status' => 'Dispute status',
     'registered_at' => 'Registered at',
     'imported_by' => 'Registered by',
+    'finance_importer' => 'Finance integration',
     'account_id' => 'Account ID :id',
     'not_registered' => 'Not registered',
     'detail_empty' => 'No orders match this selection.',

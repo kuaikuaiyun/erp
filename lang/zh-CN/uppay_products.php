@@ -30,6 +30,7 @@ return [
     'dispute_status' => '争议状态',
     'registered_at' => '登记时间',
     'imported_by' => '登记人',
+    'finance_importer' => '财务回传',
     'account_id' => '账号 ID :id',
     'not_registered' => '未登记',
     'detail_empty' => '当前范围内暂无订单。',

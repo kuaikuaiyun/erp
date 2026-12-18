@@ -549,11 +549,28 @@ final class ProductAnalysisStore
         $importers = $disputes && $page->isNotEmpty()
             ? AdminUser::query()->whereKey($page->pluck('imported_by')->unique()->all())->pluck('name', 'id')
             : collect();
+        $importers->put(DisputeInbox::FINANCE_IMPORTER, __('uppay_products.finance_importer'));
         $stores = AssistantDomainStore::query()->with('ownerUser:id,name,username')
             ->whereKey($page->pluck('assistant_domain_store_id')->unique()->all())
             ->get(['id', 'shop_name', 'domain', 'owner_user_id', 'team'])->keyBy('id');
 
         return ['rows' => $page, 'skus' => $skus, 'importers' => $importers, 'stores' => $stores];
+    }
+
+    /** Use the same project and payment scope as the product report. */
+    public function financeCandidates(array $shoplineIds, array $numbers): Collection
+    {
+        $db = $this->db();
+
+        return $this->orders(false)
+            ->where(function (Builder $query) use ($db, $shoplineIds, $numbers) {
+                $query->where(fn (Builder $q) => $q->where('orders.source_platform', 'shopline')
+                    ->whereIn($db->raw('LOWER(TRIM(orders.external_order_id))'), $shoplineIds))
+                    ->orWhere(fn (Builder $q) => $q->whereIn('orders.source_platform', ['nbc', 'xshoppy'])
+                        ->whereIn($db->raw('LOWER(TRIM(orders.order_number))'), $numbers));
+            })
+            ->get(['orders.id', 'orders.assistant_domain_store_id', 'orders.source_platform',
+                'orders.external_order_id', 'orders.order_number']);
     }
 
     public function matches(array $numbers): Collection
