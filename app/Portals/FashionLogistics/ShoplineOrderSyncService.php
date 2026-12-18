@@ -239,7 +239,7 @@ class ShoplineOrderSyncService
             throw new RuntimeException('Shopline 接口返回 HTTP '.$response->status().'：'.Str::limit($response->body(), 500), $response->status());
         }
 
-        $data = $response->json();
+        $data = $response->json(flags: JSON_BIGINT_AS_STRING);
         if (! is_array($data) || ! is_array($data['orders'] ?? null)) {
             throw new RuntimeException('Shopline 订单接口返回格式异常，未找到 orders 数组。');
         }

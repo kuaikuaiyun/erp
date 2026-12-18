@@ -201,7 +201,9 @@
         var group = node('dl', 'fashion-detail-fields ' + (grid ? 'is-grid' : 'is-stacked'));
         entries.forEach(function (entry) {
             var field = node('div');
-            field.append(node('dt', null, entry[0]), node('dd', null, display(entry[1])));
+            var multiple = Array.isArray(entry[1]);
+            var value = multiple ? entry[1].map(display).join('\n') : entry[1];
+            field.append(node('dt', null, entry[0]), node('dd', multiple ? 'fashion-detail-field-lines' : null, display(value)));
             group.append(field);
         });
         return group;
@@ -364,6 +366,11 @@
             paymentFields = nbcPaymentFields(order).concat(paymentFields);
         } else if (isXShoppy) {
             paymentFields.push([text.shipping_discount_tax, [order.shipping_amount, order.discount_amount, order.tax_amount].map(display).join(' / ')]);
+        } else {
+            var paymentReferences = order.shopline_payment_references || {};
+            Object.entries(text.shopline_payment.references).forEach(function (entry) {
+                paymentFields.push([entry[1], paymentReferences[entry[0]] || []]);
+            });
         }
         payment.append(amount, fields(paymentFields));
 

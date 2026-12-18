@@ -10,6 +10,7 @@ use App\Models\FashionLogisticsSyncState;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\FashionLogistics\FashionLogisticsPortalService;
 use App\Portals\FashionLogistics\FashionOrderExportService;
+use App\Portals\FashionLogistics\ShoplinePaymentReferences;
 use App\Portals\FashionLogistics\ShoplineSyncShards;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -66,6 +67,7 @@ class ShoplineOrderController extends Controller
                 'store_name', 'source_domain', 'status', 'payment_status', 'fulfillment_status', 'marketing_source',
                 'customer_name', 'customer_email', 'customer_phone', 'currency', 'total_amount', 'discount_amount',
             ])
+            ->selectRaw("CASE WHEN JSON_VALID(source_payload) THEN JSON_EXTRACT(source_payload, '$.payment_details') END AS shopline_payment_details")
             ->with([
                 'items' => static fn ($items) => $items
                     ->select(['id', 'fashion_logistics_order_id', 'product_name', 'sku', 'quantity'])
@@ -276,6 +278,8 @@ class ShoplineOrderController extends Controller
             403,
         );
         $order->load(['items', 'store']);
+        $payload = json_decode((string) $order->getRawOriginal('source_payload'), true, 512, JSON_BIGINT_AS_STRING);
+        $order->shopline_payment_references = ShoplinePaymentReferences::fromDetails($payload['payment_details'] ?? null);
 
         return response()->json([
             'order' => $order,

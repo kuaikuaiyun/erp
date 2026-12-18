@@ -70,6 +70,14 @@ return [
     'contact' => '联系方式',
     'platform' => '建站系统',
     'payment_method' => '支付方式',
+    'shopline_payment' => [
+        'title' => '支付信息',
+        'references' => [
+            'pay_channel_deal_id' => '支付渠道交易号',
+            'pay_seq' => '支付流水号',
+            'pay_merchant_order_id' => '商户支付订单号',
+        ],
+    ],
     'product' => '商品',
     'sku' => 'SKU',
     'unnamed_product' => '未命名商品',

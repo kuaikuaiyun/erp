@@ -268,7 +268,7 @@ class XShoppyOrderTimezoneSyncTest extends TestCase
             'assistant_domain_store_id' => $store->getKey(),
             'last_cursor_at' => '2026-11-10 02:31:52',
         ]);
-        Http::fake(fn () => Http::response(['orders' => [[
+        $payload = json_encode(['orders' => [[
             'id' => 'shopline-order-1',
             'name' => '1001',
             'status' => 'open',
@@ -279,7 +279,9 @@ class XShoppyOrderTimezoneSyncTest extends TestCase
             'processed_at' => '2026-11-09T21:45:37-05:00',
             'updated_at' => '2026-11-09T21:45:39-05:00',
             'line_items' => [],
-        ]]], 200));
+            'payment_details' => [['pay_seq' => 'long-payment-reference']],
+        ]]], JSON_THROW_ON_ERROR);
+        Http::fake(fn () => Http::response(str_replace('"long-payment-reference"', '23078392492633432208847254', $payload), 200));
 
         app(ShoplineOrderSyncService::class)->syncStore($store);
 
@@ -291,6 +293,7 @@ class XShoppyOrderTimezoneSyncTest extends TestCase
         });
         $order = FashionLogisticsOrder::query()->where('source_platform', 'shopline')->sole();
         $this->assertSame('2026-11-10 10:45:37', $order->paid_at_utc?->format('Y-m-d H:i:s'));
+        $this->assertSame('23078392492633432208847254', $order->source_payload['payment_details'][0]['pay_seq']);
     }
 
     public function test_shopline_resumes_a_partial_window_before_advancing_the_cursor(): void

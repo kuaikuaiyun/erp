@@ -240,6 +240,51 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         }
     }
 
+    public function test_shopline_payment_references_are_preserved_in_the_list_detail_and_excel(): void
+    {
+        config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        $firstPayment = ['pay_channel_deal_id' => '392236957150871552', 'pay_seq' => '23078392492633432208847254',
+            'pay_merchant_order_id' => '2407839247925662227254-601'];
+        $secondPayment = ['pay_channel_deal_id' => '00001234', 'pay_merchant_order_id' => '00000002-01'];
+        $order = $this->makeOrder('shopline', 'paid-order');
+        $order->update(['transaction_id' => 'original-transaction', 'source_payload' => [
+            'payment_details' => [$firstPayment, $secondPayment], 'marker' => 'private-order-marker',
+        ]]);
+        $singlePayment = $this->makeOrder('shopline', 'single-payment');
+        $singlePayment->update(['source_payload' => ['payment_details' => '{"pay_seq":23078392492633432208847255}']]);
+        $missing = $this->makeOrder('shopline', 'no-payment-refs');
+        $path = '/fashion-logistics/shopline-orders';
+
+        $data = $this->app->make(ShoplineOrderController::class)->index(Request::create($path))->getData();
+        $data['errors'] = new ViewErrorBag;
+        $source = file_get_contents(resource_path('views/portals/fashion-logistics/shopline-orders/index.blade.php'));
+        $source = str_replace("@extends('portal.layout')", '', $source)."\n@yield('content')";
+        $html = Blade::render($source, $data, true);
+        $this->assertStringContainsString('支付信息', $html);
+        foreach ($firstPayment + ['second_channel' => '00001234', 'single_seq' => '23078392492633432208847255'] as $value) {
+            $this->assertStringContainsString($value, $html);
+        }
+        $this->assertStringNotContainsString('private-order-marker', $html);
+
+        $this->getJson($path.'/'.$order->id)->assertOk()
+            ->assertJsonPath('order.transaction_id', 'original-transaction')
+            ->assertJsonPath('order.shopline_payment_references.pay_channel_deal_id', ['392236957150871552', '00001234'])
+            ->assertJsonPath('order.shopline_payment_references.pay_seq', ['23078392492633432208847254', null])
+            ->assertJsonPath('order.shopline_payment_references.pay_merchant_order_id', ['2407839247925662227254-601', '00000002-01']);
+        $this->getJson($path.'/'.$missing->id)->assertOk()->assertJsonPath('order.shopline_payment_references.pay_seq', []);
+
+        $export = $this->post($path.'/export', ['export_scope' => 'selected', 'selected_ids' => [$order->id]]);
+        $export->assertOk();
+        $xml = $this->workbookSheet($export->streamedContent());
+        foreach (['支付渠道交易号', '支付流水号', '商户支付订单号'] as $label) {
+            $this->assertStringContainsString($label, $xml);
+        }
+        $this->assertStringContainsString("t=\"inlineStr\"><is><t xml:space=\"preserve\">392236957150871552\n00001234</t>", $xml);
+        $this->assertStringContainsString("23078392492633432208847254\n</t>", $xml);
+        $this->assertStringContainsString("2407839247925662227254-601\n00000002-01</t>", $xml);
+        $this->assertStringNotContainsString('private-order-marker', $xml);
+    }
+
     public function test_xshoppy_detail_route_only_serves_visible_orders_to_permitted_users(): void
     {
         config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);

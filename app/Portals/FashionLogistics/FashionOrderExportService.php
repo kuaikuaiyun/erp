@@ -53,16 +53,23 @@ class FashionOrderExportService
             function () use ($orders, $columns, $platform, $regions, $transactionMoney): iterable {
                 foreach ($orders->lazyByIdDesc(200) as $order) {
                     $row = $this->row($order, $platform, $regions, $transactionMoney);
+                    $wrapFields = ['product', 'sku', 'quantity', ...ShoplinePaymentReferences::FIELDS];
+                    $lineCount = 1;
                     $cells = [];
                     foreach (array_keys($columns) as $key) {
+                        $value = $row[$key] ?? null;
+                        $wrap = in_array($key, $wrapFields, true);
+                        if ($wrap) {
+                            $lineCount = max($lineCount, substr_count((string) $value, "\n") + 1);
+                        }
                         $cells[] = [
-                            'value' => $row[$key] ?? null,
+                            'value' => $value,
                             'type' => in_array($key, ['amount', 'shipping', 'discount', 'tax', 'actual_amount', 'goods', 'insurance', 'tip', 'offer', 'refund', 'items_count'], true) ? 'decimal' : 'text',
-                            'wrap' => in_array($key, ['product', 'sku', 'quantity'], true),
+                            'wrap' => $wrap,
                         ];
                     }
 
-                    yield ['cells' => $cells, 'height' => min(120, max(18, $order->items->count() * 18))];
+                    yield ['cells' => $cells, 'height' => min(120, $lineCount * 18)];
                 }
             },
         );
@@ -87,6 +94,11 @@ class FashionOrderExportService
             'customer' => ['customer', 24], 'email' => ['detail_email', 28], 'phone' => ['detail_phone', 22],
             'payment_method' => ['payment_method', 22], 'transaction_id' => ['transaction', 28],
         ];
+        if ($platform === 'shopline') {
+            foreach (ShoplinePaymentReferences::FIELDS as $field) {
+                $columns[$field] = ['shopline_payment.references.'.$field, 30];
+            }
+        }
         if ($platform === 'nbc') {
             $columns += ['actual_currency' => ['export_transaction_currency', 16], 'actual_amount' => ['nbc_orders.payment_breakdown.transaction', 18]];
         }
@@ -151,6 +163,9 @@ class FashionOrderExportService
                 'tip' => $source['current_tip_price'] ?? null, 'offer' => $source['current_offer_price'] ?? null, 'refund' => $source['refund_price'] ?? null,
             ];
         } elseif ($platform === 'shopline') {
+            foreach (ShoplinePaymentReferences::fromDetails($order->shopline_payment_details) as $field => $values) {
+                $row[$field] = implode("\n", $values);
+            }
             $fulfillment = strtolower(trim((string) $order->fulfillment_status));
             if ($fulfillment === '' || $fulfillment === 'null') {
                 $fulfillment = 'unshipped';

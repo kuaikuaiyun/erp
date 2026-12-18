@@ -59,6 +59,17 @@
 .fashion-order-list .fashion-order-table th:nth-child(8) { width: 7%; }
 .fashion-order-list .fashion-order-table th:last-child { width: 6%; }
 
+.fashion-order-list--sl .fashion-order-scroll:not(.is-empty) .fashion-order-table { min-width: 1700px; }
+.fashion-order-list--sl .fashion-order-table th:nth-child(2) { width: 12%; }
+.fashion-order-list--sl .fashion-order-table th:nth-child(3) { width: 17%; }
+.fashion-order-list--sl .fashion-order-table th:nth-child(4) { width: 10%; }
+.fashion-order-list--sl .fashion-order-table th:nth-child(5) { width: 15%; }
+.fashion-order-list--sl .fashion-order-table th:nth-child(6) { width: 11%; }
+.fashion-order-list--sl .fashion-order-table th:nth-child(7) { width: 8%; }
+.fashion-order-list--sl .fashion-order-table th:nth-child(8) { width: 13%; }
+.fashion-order-list--sl .fashion-order-table th:nth-child(9) { width: 7%; }
+.fashion-order-list--sl .fashion-order-table th:last-child { width: 4%; }
+
 .fashion-order-list .fashion-order-table td {
     padding: 13px 11px;
     text-align: left;
@@ -423,6 +434,22 @@
 .fashion-detail-fields dd {
     margin: 2px 0 0;
     font-weight: 600;
+}
+
+.shopline-payment-references {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+}
+
+.shopline-payment-references dd {
+    margin: 0;
+}
+
+.shopline-payment-references dd,
+.fashion-detail-fields .fashion-detail-field-lines {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
 }
 
 .fashion-detail-fields.is-grid {

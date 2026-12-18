@@ -46,7 +46,7 @@
 .shopline-orders-page .sl-status-value.fulfillment{color:#a16a16}
 .shopline-orders-page .sl-logistics-body{display:block}
 </style>
-<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=20261218-3">
+<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.css?v=20261218-4">
 @endpush
 
 @section('content')
@@ -99,7 +99,7 @@
             </div>
         </div>
         <div class="flt-table-region" id="fashion-order-region">
-        <div class="flt-table-scroll fashion-order-scroll{{ $orders->count() === 0 ? ' is-empty' : '' }}"><table class="fashion-order-table"><thead><tr><th class="flt-check" scope="col"><input type="checkbox" data-fashion-select-all aria-label="{{ $listText('check_page') }}" @disabled($orders->count() === 0)></th><th scope="col">{{ $listText('order_info') }}</th><th class="fashion-order-store-heading" scope="col">{{ $listText('store_info') }}</th><th scope="col">{{ $listText('logistics_info') }}</th><th scope="col">{{ $listText('customer_info') }}</th><th scope="col">{{ $listText('marketing_source') }}</th><th scope="col">{{ $listText('products') }}</th><th scope="col">{{ $listText('amount') }}</th><th scope="col">{{ $listText('actions') }}</th></tr></thead><tbody>
+        <div class="flt-table-scroll fashion-order-scroll{{ $orders->count() === 0 ? ' is-empty' : '' }}"><table class="fashion-order-table"><thead><tr><th class="flt-check" scope="col"><input type="checkbox" data-fashion-select-all aria-label="{{ $listText('check_page') }}" @disabled($orders->count() === 0)></th><th scope="col">{{ $listText('order_info') }}</th><th class="fashion-order-store-heading" scope="col">{{ $listText('store_info') }}</th><th scope="col">{{ $listText('logistics_info') }}</th><th scope="col">{{ $listText('shopline_payment.title') }}</th><th scope="col">{{ $listText('customer_info') }}</th><th scope="col">{{ $listText('marketing_source') }}</th><th scope="col">{{ $listText('products') }}</th><th scope="col">{{ $listText('amount') }}</th><th scope="col">{{ $listText('actions') }}</th></tr></thead><tbody>
         @foreach($orders as $order)
             @php
                 $fulfillmentStatus = strtolower(trim((string) $order->fulfillment_status));
@@ -109,6 +109,16 @@
                 <td class="sl-order-information"><div class="sl-info-block"><div class="sl-field-line"><span class="sl-field-label">{{ $listText('date') }}：</span><span class="sl-field-value">{{ $order->order_created_at?->format('Y-m-d') ?: '—' }}</span></div><div class="sl-field-line"><span class="sl-field-label">{{ $listText('time') }}：</span><span class="sl-field-value muted">{{ $order->order_created_at?->format('H:i:s') ?: '—' }}</span></div></div><div class="sl-info-block"><div class="sl-field-line"><span class="sl-field-label">{{ $listText('order_number') }}：</span><span class="sl-field-value sl-order-no">{{ $order->order_number ?: $order->external_order_id }}</span></div><div class="sl-field-line"><span class="sl-field-label">{{ $listText('id') }}：</span><span class="sl-field-value muted">{{ $order->external_order_id }}</span></div></div></td>
                 @include('portals.fashion-logistics.partials.order-list-store-info')
                 <td class="sl-logistics-information"><div class="sl-logistics-body"><div class="sl-status-stack"><div class="sl-status-line"><span class="sl-field-label">{{ $listText('order_status') }}：</span><span class="sl-status-value order">{{ $orderLabels[$order->status] ?? ($order->status ?: $listText('unknown')) }}</span></div><div class="sl-status-line"><span class="sl-field-label">{{ $listText('payment_status') }}：</span><span class="sl-status-value payment">{{ $paymentLabels[$order->payment_status] ?? ($order->payment_status ?: $listText('unknown_payment')) }}</span></div><div class="sl-status-line"><span class="sl-field-label">{{ $listText('fulfillment_status') }}：</span><span class="sl-status-value fulfillment">{{ ($fulfillmentStatus === '' || $fulfillmentStatus === 'null') ? $fulfillmentLabels['unshipped'] : ($fulfillmentLabels[$fulfillmentStatus] ?? $order->fulfillment_status) }}</span></div></div></div></td>
+                <td>
+                    <dl class="shopline-payment-references">
+                        @foreach (\App\Portals\FashionLogistics\ShoplinePaymentReferences::fromDetails($order->shopline_payment_details) as $field => $values)
+                            <div>
+                                <dt class="sl-field-label">{{ $listText('shopline_payment.references.'.$field) }}</dt>
+                                <dd>{{ implode("\n", array_map(static fn ($value) => $value ?? '—', $values ?: [null])) }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                </td>
                 <td class="sl-customer-information"><div class="sl-field-line"><span class="sl-field-label">{{ $listText('customer') }}：</span><span class="sl-field-value" title="{{ $order->customer_name }}">{{ $order->customer_name ?: '—' }}</span></div><div class="sl-field-line"><span class="sl-field-label">{{ $listText('contact') }}：</span><span class="sl-field-value muted" title="{{ $order->customer_email ?: $order->customer_phone }}">{{ $order->customer_email ?: $order->customer_phone ?: '—' }}</span></div></td>
                 <td><div class="sl-field-line"><span class="sl-field-label">{{ $listText('source') }}：</span><span class="sl-field-value">{{ $marketingSourceLabels[$order->marketing_source] ?? $listText('unknown_source') }}</span></div></td>
                 <td class="sl-products">
@@ -219,5 +229,5 @@
 @endsection
 
 @push('scripts')
-<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261218-3"></script>
+<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261218-4"></script>
 @endpush
