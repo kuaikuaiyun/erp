@@ -1,0 +1,55 @@
+/* Keep the label, sort control and formula together as columns are toggled. */
+table thead th.report-formula-heading,
+table.fap-columns-customized thead th.report-formula-heading {
+    white-space: nowrap !important;
+    overflow-wrap: normal;
+}
+table.ap-main-table.ap-columns-customized,
+table.fap-main-table.fap-columns-customized {
+    table-layout: auto !important;
+}
+.report-formula-caption:has(> .report-formula-icon) {
+    display: flex;
+    align-items: center;
+    max-width: 100%;
+}
+.report-formula-heading > .report-formula-icon,
+.report-formula-caption > .report-formula-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 13px;
+    height: 13px;
+    flex: none;
+    margin: 0 0 0 3px;
+    vertical-align: middle;
+    border: 1px solid #6097b9;
+    border-radius: 50%;
+    color: #286993;
+    background: #f6fbff;
+    font: bold 10px/1 Arial, sans-serif;
+}
+.report-formula-icon::before { content: "i"; }
+.report-formula-icon:is(:hover, :focus, :focus-visible) {
+    color: white;
+    background: #257caf;
+    border-color: #257caf;
+}
+@media print { .report-formula-icon, #report-calculation-tip { display: none !important; } }
+#report-calculation-tip {
+    position: fixed;
+    z-index: 100000;
+    width: max-content;
+    max-width: min(400px, calc(100vw - 24px));
+    padding: 11px 15px;
+    border-radius: 8px;
+    background: #16344a;
+    color: #f0f7fc;
+    box-shadow: 0 5px 20px #102d4633;
+    font: 13px/1.7 "Microsoft YaHei", sans-serif;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+#report-calculation-tip strong { display: block; color: #93ddff; margin-bottom: 4px; }

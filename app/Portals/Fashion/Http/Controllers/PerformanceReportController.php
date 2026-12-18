@@ -47,7 +47,8 @@ class PerformanceReportController extends Controller
             'site_builder' => ['nullable', Rule::in(array_keys($siteBuilderOptions))],
             'operator_id' => ['nullable', 'integer'],
             'per_page' => ['nullable', 'integer', 'in:20,50,100'],
-        ]);
+            'exchange_rate' => [Rule::excludeIf($this->project['code'] !== 'danbao-general'), 'nullable', 'numeric', 'decimal:0,6', 'between:0.000001,999999'],
+        ], ['exchange_rate.*' => '请输入大于 0 且不超过 999999 的汇率，最多保留 6 位小数。']);
 
         $timezone = (string) ($validated['timezone'] ?? '-08:00');
         $month = now($timezone);
@@ -190,6 +191,12 @@ class PerformanceReportController extends Controller
             ->whereIn('submitter_id', $scopeOperatorIds)
             ->with('adSpendEntries')->get();
         $performanceFormula = OperationProjectCatalog::performanceFormula($this->project['code']);
+        $customRate = $this->project['code'] === 'danbao-general' && isset($validated['exchange_rate'])
+            ? (float) $validated['exchange_rate'] : null;
+        if ($customRate !== null) {
+            $performanceFormula['usd_to_rmb_rate'] = $customRate;
+            $performanceFormula['misc_exchange_rate'] = $customRate;
+        }
         $reportsByOperatorDate = $approvedReports->groupBy(fn (FashionAdvertisingReport $report) => (int) $report->submitter_id.'|'.$report->report_date->format('Y-m-d'));
         $miscFeesByOperatorDate = $this->miscFeesByOperatorDate($scopeOperatorIds, $dateFrom, $dateTo);
         $rows->setCollection($rows->getCollection()->map(function ($row) use ($operatorProfiles, $operatorDailyRevenue, $reportsByOperatorDate, $performanceFormula, $miscFeesByOperatorDate): object {
@@ -213,6 +220,10 @@ class PerformanceReportController extends Controller
             $row->hire_days = $profile?->hired_at ? max(1, (int) $profile->hired_at->diffInDays(CarbonImmutable::parse($row->report_date)) + 1) : null;
             $row->media_metrics = $media;
             $row->misc_fee_detail = $this->miscFeeDetail($miscFee, $dailyReports->flatMap->adSpendEntries);
+            if (isset($performanceFormula['misc_exchange_rate'])) {
+                $row->misc_fee_detail['exchange_rate'] = $performanceFormula['misc_exchange_rate'];
+                $row->misc_fee_detail['amount_usd'] = $financials['misc_fee_usd'];
+            }
             foreach ($financials as $key => $value) $row->{$key} = $value;
 
             return $row;
@@ -239,6 +250,7 @@ class PerformanceReportController extends Controller
                 'timezone' => $timezone,
                 'site_builder' => $validated['site_builder'] ?? '',
                 'operator_id' => $selectedOperatorId ?? '',
+                'exchange_rate' => $customRate !== null ? $validated['exchange_rate'] : '',
                 'per_page' => (int) ($validated['per_page'] ?? 20),
             ],
             'summary' => [
@@ -428,8 +440,13 @@ class PerformanceReportController extends Controller
             : collect($miscFees)->filter();
         $hasAssistantFees = $fees->isNotEmpty();
         $miscFeeRmb = round($hasAssistantFees ? (float) $fees->sum('amount_rmb') : (float) $entries->sum('misc_fee_rmb'), 2);
-        $rate = (float) (OperationProjectCatalog::usdToRmbRate($this->project['code']) ?? 0);
-        $miscFeeUsd = round($hasAssistantFees ? (float) $fees->sum('amount_usd') : ($rate > 0 ? $miscFeeRmb / $rate : 0), 2);
+        $rate = (float) ($formula['misc_exchange_rate'] ?? OperationProjectCatalog::usdToRmbRate($this->project['code']) ?? 0);
+        if ($hasAssistantFees && isset($formula['misc_exchange_rate'])) {
+            // Round each operator-day before summing, as in the detail rows.
+            $miscFeeUsd = round($fees->sum(fn ($fee) => round((float) $fee['amount_rmb'] / $rate, 2)), 2);
+        } else {
+            $miscFeeUsd = round($hasAssistantFees ? (float) $fees->sum('amount_usd') : ($rate > 0 ? $miscFeeRmb / $rate : 0), 2);
+        }
         $totalCostUsd = round($actualAdSpend + $miscFeeUsd, 2);
         if ($formula === null) {
             return [

@@ -245,3 +245,5 @@ add.addEventListener('click',function(){var i=Date.now(),tr=document.createEleme
 })();
 </script>
 @endpush
+
+@include('portals.partials.report-calculations', ['calculationConfig' => ['kind'=>'subscription']])

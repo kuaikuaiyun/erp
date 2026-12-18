@@ -762,3 +762,5 @@
 })(jQuery);
 </script>
 @endpush
+
+@include('portals.partials.report-calculations', ['calculationConfig' => ['kind'=>'subscription-dashboard', 'roiRevenue'=>$totals['first_roi_revenue'] ?? null, 'coefficient'=>$profitCoefficient ?? null]])

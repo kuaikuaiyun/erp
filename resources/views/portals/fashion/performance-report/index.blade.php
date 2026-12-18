@@ -9,7 +9,7 @@
 @if($usesBaokuanPerformanceTemplate)
     @push('styles')
         <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
-        <link rel="stylesheet" href="{{ asset('css/baokuan-general-performance-report.css') }}?v=20261218-3">
+        <link rel="stylesheet" href="{{ asset('css/baokuan-general-performance-report.css') }}?v=20261218-6">
     @endpush
 @else
 @push('styles')
@@ -112,3 +112,10 @@
 </script>
 @endpush
 @endunless
+
+@include('portals.partials.report-calculations', ['calculationConfig' => [
+    'kind' => 'performance',
+    'formula' => $performanceFormula,
+    'misc' => true,
+    'transaction' => \App\Models\FashionLogisticsOrder::usesNbcTransactionAmount($operationProject['code']),
+]])

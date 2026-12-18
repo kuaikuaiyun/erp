@@ -82,3 +82,5 @@
     </div>
 </section>
 @endsection
+
+@include('portals.partials.report-calculations', ['calculationConfig' => ['kind'=>'applovin-personal']])

@@ -501,3 +501,5 @@ $(function(){
 </script>
 @endif
 @endpush
+
+@include('portals.partials.report-calculations', ['calculationConfig' => ['kind'=>'fashion-dashboard', 'formula'=>$generalFormula, 'misc'=>$supportsMiscFee, 'transaction'=>$usesTransactionAmount, 'coefficient'=>$filters['profit_coefficient'] ?? null]])

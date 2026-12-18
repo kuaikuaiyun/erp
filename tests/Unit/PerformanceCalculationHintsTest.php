@@ -3,11 +3,32 @@
 namespace Tests\Unit;
 
 use App\Portals\Fashion\OperationProjectCatalog;
+use App\Portals\Fashion\Http\Controllers\PerformanceReportController;
 use App\Portals\Fashion\PerformanceCalculationHints;
 use PHPUnit\Framework\TestCase;
 
 class PerformanceCalculationHintsTest extends TestCase
 {
+    public function test_manual_rate_recalculates_profit_and_daily_misc_without_changing_revenue(): void
+    {
+        $controller = (new \ReflectionClass(PerformanceReportController::class))->newInstanceWithoutConstructor();
+        $calculate = new \ReflectionMethod($controller, 'performanceFinancials');
+        $formula = OperationProjectCatalog::performanceFormula('danbao-general');
+        $formula['usd_to_rmb_rate'] = $formula['misc_exchange_rate'] = 7.25;
+        $entries = collect([['book_spend_usd' => 18, 'actual_spend_usd' => 20]]);
+        $fees = [['amount_rmb' => 14.50, 'amount_usd' => 2.23]];
+        $result = $calculate->invoke($controller, 100.0, $entries, $formula, $fees);
+
+        self::assertSame(2.0, $result['misc_fee_usd']);
+        self::assertSame(100 / 22, $result['total_roi']);
+        self::assertSame(286.38, $result['profit_rmb']);
+        $hints = PerformanceCalculationHints::financials($result + [
+            'revenue' => 100, 'misc_fee_detail' => ['source' => 'assistant', 'exchange_rate' => 7.25],
+        ], $formula, '运营当日');
+        self::assertStringContainsString('¥14.50 ÷ 7.25 = $2.00', $hints['misc_fee']);
+        self::assertStringContainsString('× 7.25 − ¥14.50 = ¥286.38', $hints['profit']);
+    }
+
     public function test_daily_hints_use_all_stores_and_include_misc_in_roi(): void
     {
         $formula = OperationProjectCatalog::performanceFormula('danbao-general');

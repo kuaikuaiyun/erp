@@ -46,7 +46,8 @@ final class PerformanceCalculationHints
             ? "按运营人员和日期汇总杂费，共 {$misc}，逐笔折合后合计 {$miscUsd}。"
             : ($detail['source'] === 'assistant' ? '助理录入' : '历史广告费提报').' · '.$misc;
         if ($detail && $detail['exchange_rate'] > 0) {
-            $miscNote .= "\n人民币 ÷ 记录汇率 = 美元\n{$misc} ÷ {$detail['exchange_rate']} = {$miscUsd}";
+            $label = isset($formula['misc_exchange_rate']) ? '本次汇率' : ($detail['source'] === 'assistant' ? '记录汇率' : '项目汇率');
+            $miscNote .= "\n人民币 ÷ {$label} = 美元\n{$misc} ÷ {$detail['exchange_rate']} = {$miscUsd}";
         }
 
         return [

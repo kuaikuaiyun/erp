@@ -191,3 +191,5 @@
 })();
 </script>
 @endpush
+
+@include('portals.partials.report-calculations', ['calculationConfig' => ['kind'=>'applovin-subscription']])
