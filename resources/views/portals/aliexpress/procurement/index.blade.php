@@ -38,6 +38,8 @@
         .ae-procurement .ae-purchase-order-status { margin-top: 3px; }
         .ae-procurement .ae-purchase-order-status dl + dl { border-top: 1px dashed #d8e4ef; margin-top: 5px; padding-top: 5px; }
         .ae-procurement .ae-purchase-order-id { display: block; font-variant-numeric: tabular-nums; }
+        .ae-procurement .ae-memo-history summary { cursor:pointer; color:#126ba2; margin-top:6px; }
+        .ae-procurement .ae-memo-history div, .ae-purchase-dialog .ae-memo-text { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.55; }
         .ae-procurement .ae-purchase-information .ae-shopify-push-status { grid-template-columns: max-content minmax(0, 1fr); }
         .ae-procurement .ae-purchase-information .ae-shopify-push-error { color: #982e22; }
         .ae-procurement .ae-shopify-push-reason { display: block; margin-top: 2px; white-space: normal; overflow-wrap: anywhere; }
@@ -208,6 +210,12 @@
                                         @include('portals.aliexpress.procurement.order-status')
                                     </div>
                                 @endif
+                                @if ($item->order_memo !== null)
+                                    <details class="ae-memo-history">
+                                        <summary>{{ __('aliexpress.purchase.memo_snapshot') }}</summary>
+                                        <div>{{ $item->order_memo }}</div>
+                                    </details>
+                                @endif
                             </td>
                             <td class="ae-purchase-information" data-order-fees>
                                 @if ($purchased)
@@ -317,6 +325,10 @@
                         </dl>
                         <p class="ae-delivery-hint">{{ __('aliexpress.purchase.delivery_hint') }}</p>
                     </section>
+                    <section class="ae-purchase-section" aria-labelledby="ae-memo-section">
+                        <h4 id="ae-memo-section">{{ __('aliexpress.purchase.order_memo') }}</h4>
+                        <div class="ae-memo-text" data-purchase-field="order_memo" data-empty="{{ __('aliexpress.purchase.memo_disabled') }}"></div>
+                    </section>
                 </div>
                 <div class="ae-purchase-result" data-purchase-result hidden>
                     <dl class="ae-purchase-grid ae-result-grid">
@@ -350,5 +362,5 @@
 
 @push('scripts')
     <script src="{{ request()->getSchemeAndHttpHost() }}/assets/erp/shopify-orders-filters.js?v=20261123-19"></script>
-    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-procurement.js?v=20261216-1" defer></script>
+    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-procurement.js?v=20261218-1" defer></script>
 @endpush

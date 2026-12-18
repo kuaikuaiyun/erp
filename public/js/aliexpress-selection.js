@@ -104,6 +104,7 @@
                 closeButton.focus({ preventScroll: true });
             } else {
                 if (panel.querySelector('[data-ae-rows]')) initializeEditor(panel);
+                if (panel.querySelector('[data-memo-stats]')) initializeMemo(panel);
                 (panel.elements.name || panel.querySelector('[autofocus]'))?.focus();
             }
         } catch (_) {
@@ -250,6 +251,22 @@
             showFormErrors(form, errors);
         }
     });
+
+    function initializeMemo(form) {
+        const {order_memo_enabled: toggle, order_memo_en: en, order_memo_zh: zh} = form.elements;
+        const stats = form.querySelector('[data-memo-stats]');
+        const refresh = () => {
+            const enabled = toggle.value === '1';
+            en.required = zh.required = enabled;
+            const memo = enabled ? en.value.trim() + '\n\n' + zh.value.trim() : '';
+            stats.textContent = stats.dataset.memoStats.replace(':chars', Array.from(memo).length)
+                .replace(':bytes', new TextEncoder().encode(memo).length);
+        };
+        toggle.addEventListener('change', refresh);
+        en.addEventListener('input', refresh);
+        zh.addEventListener('input', refresh);
+        refresh();
+    }
 
     function validateSupplierLink(form) {
         const supplier = form.elements.supplier_url;

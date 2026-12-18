@@ -180,7 +180,7 @@
             const data = await post(button.dataset.previewUrl);
             if (active !== current || !dialog.open) return;
             dialog.querySelectorAll('[data-purchase-field]').forEach((field) => {
-                field.textContent = data[field.dataset.purchaseField] || dialog.dataset.blank;
+                field.textContent = data[field.dataset.purchaseField] || field.dataset.empty || dialog.dataset.blank;
             });
             for (const row of addressRows) {
                 const input = row.querySelector('input');

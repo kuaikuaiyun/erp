@@ -22,6 +22,9 @@
         .ae-configuration .ae-dialog-status { text-align: center; }
         .ae-configuration .flt-dialog .flt-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .ae-configuration .flt-dialog .ae-full-width { grid-column: 1 / -1; }
+        .ae-configuration .flt-dialog textarea { display:block; width:100%; padding:8px; border:1px solid #cadbed; border-radius:5px; resize:vertical; font-weight:400; line-height:1.5; }
+        .ae-configuration .ae-app-values details { max-width:760px; margin-bottom:8px; }
+        .ae-configuration .ae-app-values summary { cursor:pointer; color:#126ba2; }
         @media (max-width: 620px) {
             .ae-configuration .flt-dialog .flt-filter-grid { grid-template-columns: 1fr; }
         }
@@ -47,6 +50,12 @@
             @endforeach
             <p><strong>{{ __('aliexpress.configuration.fields.reference_tax_rate') }}</strong>
                 {{ $application?->reference_tax_rate ?? \App\Models\AliExpressProcurementApp::DEFAULT_REFERENCE_TAX_RATE }}%</p>
+            @if ($application)
+                <details>
+                    <summary>{{ __('aliexpress.configuration.fields.order_memo_enabled') }} · {{ __('aliexpress.configuration.'.($application->order_memo_enabled ? 'enabled' : 'disabled')) }}</summary>
+                    <div class="ae-credential">{{ $application->orderMemo() ?? __('aliexpress.purchase.memo_disabled') }}</div>
+                </details>
+            @endif
             <small>{{ __('aliexpress.configuration.test_credentials') }}</small>
         </div>
     </section>
@@ -154,5 +163,5 @@
 
 @push('scripts')
     <script src="{{ request()->getSchemeAndHttpHost() }}/assets/erp/shopify-orders-filters.js?v=20261123-19"></script>
-    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=3"></script>
+    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=18"></script>
 @endpush

@@ -71,6 +71,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         (require database_path('migrations/2026_12_11_000105_add_aliexpress_purchase_submission.php'))->up();
         (require database_path('migrations/2026_12_11_000106_create_aliexpress_procurement_order_updates.php'))->up();
         (require database_path('migrations/2026_12_16_000001_add_fees_to_aliexpress_procurement_order_updates.php'))->up();
+        (require database_path('migrations/2026_12_18_000001_add_procurement_order_memos.php'))->up();
         (require database_path('migrations/2026_12_14_000000_add_shopify_fulfillment_to_aliexpress_procurement_items.php'))->up();
         (require database_path('migrations/2026_12_14_000001_add_aliexpress_shopify_tracking_queue.php'))->up();
 
@@ -371,7 +372,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $submitted = 0;
         $availableStock = 8;
         Http::preventStrayRequests();
-        Http::fake(['https://api-sg.aliexpress.com/sync' => function ($request) use (&$submitted, &$availableStock) {
+        Http::fake(['https://api-sg.aliexpress.com/sync' => function ($request) use (&$submitted, &$availableStock, $direct) {
             return match ($request['method']) {
                 'aliexpress.ds.product.get' => Http::response(['result' => [
                     'ae_item_base_info_dto' => ['product_id' => '1005007770001', 'currency_code' => 'USD'],
@@ -381,19 +382,21 @@ class AliExpressSelectionAndMatchingTest extends TestCase
                 ]]),
                 'aliexpress.trade.buy.placeorder' => ++$submitted === 1
                     ? Http::response(['aliexpress_trade_buy_placeorder_response' => ['result' => ['is_success' => true, 'order_list' => ['12345678901234567890']]]])
-                    : Http::failedConnection(),
+                    : ($direct ? Http::response(['error_response' => ['sub_msg' => 'order_memo is too long']]) : Http::failedConnection()),
             };
         }]);
         $confirmation = $this->postJson($itemUrl.'/preview')->assertOk()
+            ->assertJsonPath('order_memo', AliExpressProcurementApp::DEFAULT_MEMO_EN."\n\n".AliExpressProcurementApp::DEFAULT_MEMO_ZH)
             ->assertJsonPath('address.contact_person', 'Test Recipient')->assertJsonPath('country_name', 'United States')
             ->assertExactJsonStructure([
                 'address' => ['contact_person', 'mobile_no', 'country', 'province', 'city', 'address', 'address2', 'zip', 'full_name'],
-                'country_name', 'address_problems', 'sku', 'quantity', 'supplier_sku', 'sku_attr', 'account', 'confirmation',
+                'country_name', 'address_problems', 'sku', 'quantity', 'supplier_sku', 'sku_attr', 'account', 'confirmation', 'order_memo',
             ])->assertJsonPath('address_problems', ['country_code' => '缺少收货国家代码', 'address' => '缺少街道门牌', 'zip' => '缺少邮编'])
             ->assertJsonPath('supplier_sku', '12000050882519282')->assertJsonPath('sku_attr', '14:3')->json('confirmation');
         Http::assertNothingSent();
         $this->assertFalse(Route::has('aliexpress.procurement.freight'));
-        $this->get($url)->assertOk()->assertDontSee('发货测试')->assertDontSee('发货国家代码');
+        $this->get($url)->assertOk()->assertDontSee('发货测试')->assertDontSee('发货国家代码')
+            ->assertSee('data-purchase-field="order_memo"', false)->assertDontSee('name="order_memo"', false);
 
         $input = ['confirmation' => $confirmation, 'address' => ['contact_person' => 'Test Recipient', 'mobile_no' => '+12025550100',
             'country' => 'US', 'city' => 'Washington', 'province' => 'District of Columbia', 'address' => 'Test Street', 'zip' => '20001']];
@@ -409,6 +412,15 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $payload['lineItems']['nodes'][0]['sku'] = $sku;
         $sourceOrder->update(['shopify_payload' => json_encode($payload)]);
         Http::assertNothingSent();
+        $app = AliExpressProcurementApp::query()->sole();
+        $app->update(['order_memo_en' => 'Neutral packaging.', 'order_memo_zh' => '中性包装。']);
+        $this->postJson($itemUrl.'/purchase', $input)->assertUnprocessable()
+            ->assertJsonPath('errors.purchase.0', __('aliexpress.purchase.confirmation_changed'));
+        Http::assertNothingSent();
+        $expectedMemo = "Neutral packaging.\n\n中性包装。";
+        $input['confirmation'] = $this->postJson($itemUrl.'/preview')->assertOk()
+            ->assertJsonPath('order_memo', $expectedMemo)->json('confirmation');
+        $input['order_memo'] = 'unauthorized note';
         $availableStock = 1;
         $this->postJson($itemUrl.'/purchase', $input)->assertUnprocessable()
             ->assertJsonPath('errors.purchase.0', __('aliexpress.purchase.variant_changed'));
@@ -422,7 +434,8 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->assertDatabaseHas('aliexpress_procurement_items', ['logistics_order_id' => $order, 'shopify_line_item_id' => '700', 'purchase_account_id' => $account->id, 'purchase_order_ids' => '["12345678901234567890"]']);
         $this->assertNotNull(AliExpressProcurementOrderUpdate::query()->findOrFail('12345678901234567890')->next_sync_at);
         $this->assertSame($payload, json_decode(DB::table('logistics_orders')->where('id', $order)->value('shopify_payload'), true));
-        Http::assertSent(function ($request) {
+        $this->assertDatabaseHas('aliexpress_procurement_items', ['shopify_line_item_id' => '700', 'order_memo' => $expectedMemo]);
+        Http::assertSent(function ($request) use ($expectedMemo) {
             if ($request['method'] !== 'aliexpress.trade.buy.placeorder') return false;
             $payload = json_decode($request['param_place_order_request4_open_api_d_t_o'], true);
             return data_get($payload, 'logistics_address.address') === 'Test Street'
@@ -430,12 +443,19 @@ class AliExpressSelectionAndMatchingTest extends TestCase
                 && data_get($payload, 'logistics_address.mobile_no') === '2025550100'
                 && data_get($payload, 'product_items.0.sku_attr') === '14:3'
                 && data_get($payload, 'product_items.0.product_count') === 2
+                && data_get($payload, 'product_items.0.order_memo') === $expectedMemo
                 && !array_key_exists('logistics_service_name', $payload['product_items'][0]);
         });
 
-        $input['confirmation'] = $this->postJson($secondUrl.'/preview')->assertOk()->json('confirmation');
+        $app->update(['order_memo_enabled' => $direct, 'order_memo_en' => 'Updated']);
+        $input['confirmation'] = $this->postJson($secondUrl.'/preview')->assertOk()
+            ->assertJsonPath('order_memo', $direct ? "Updated\n\n中性包装。" : null)->json('confirmation');
         $this->postJson($secondUrl.'/purchase', $input)->assertUnprocessable()
-            ->assertJsonPath('errors.purchase.0', __('aliexpress.purchase.pending_review'));
+            ->assertJsonPath('errors.purchase.0', __($direct ? 'aliexpress.purchase.memo_rejected' : 'aliexpress.purchase.pending_review'));
+        if (!$direct) {
+            Http::assertSent(fn ($request) => $request['method'] === 'aliexpress.trade.buy.placeorder'
+                && !array_key_exists('order_memo', json_decode($request['param_place_order_request4_open_api_d_t_o'], true)['product_items'][0]));
+        }
         $this->postJson($secondUrl.'/purchase', $input)->assertUnprocessable();
         $this->assertSame(2, $submitted);
         $unconfirmed = AliExpressProcurementItem::query()->where('logistics_order_id', $order)->where('shopify_line_item_id', '701')->sole();
@@ -444,6 +464,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->get(self::HOST.'/aliexpress/procurement?status=pending_review')->assertOk()
             ->assertSee('待核对')->assertSee('采购信息')->assertDontSee('测试账号')->assertDontSee('物流单号：');
         $this->get(self::HOST.'/aliexpress/procurement?status=purchased')->assertOk()
+            ->assertSee('查看下单备注')->assertSee($expectedMemo)
             ->assertSeeInOrder(['采购信息', '采购账号：', '测试账号', '海外货盘单号：', '12345678901234567890', '付款状态：', '待付款', '物流单号：', '待回传', '已采购']);
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '.myshopify.com')
             || ($request['method'] ?? null) === 'aliexpress.logistics.buyer.freight.calculate');
@@ -758,9 +779,14 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->get($url)->assertOk()->assertSeeInOrder(['海外货盘', '选品维护', '选品查看', '待采购', '采购配置'])
             ->assertSee('参考税率（%）')->assertDontSee('美国参考税率');
         $this->get($url.'/application/edit', self::AJAX)->assertOk()->assertSee('data-ae-editor', false)->assertSee('value="7.00"', false)
+            ->assertSee('自动附带采购备注')->assertSee(AliExpressProcurementApp::DEFAULT_MEMO_ZH)->assertSee('data-memo-stats', false)
             ->assertSee('参考税率（%）')->assertDontSee('美国参考税率');
         $this->putJson($url.'/application', ['app_key' => 'test-key', 'app_secret' => 'plain-secret'])->assertOk();
         $this->assertSame('7.00', AliExpressProcurementApp::query()->sole()->reference_tax_rate);
+        $memoConfig = ['app_key' => 'test-key', 'app_secret' => 'plain-secret', 'order_memo_enabled' => '1', 'order_memo_en' => 'Neutral'];
+        $this->putJson($url.'/application', $memoConfig)->assertUnprocessable()->assertJsonValidationErrors('order_memo_zh');
+        $this->putJson($url.'/application', $memoConfig + ['order_memo_zh' => '中性包装'])->assertOk();
+        $this->assertSame("Neutral\n\n中性包装", AliExpressProcurementApp::query()->sole()->orderMemo());
         $this->putJson($url.'/application', ['app_key' => 'test-key', 'app_secret' => 'plain-secret', 'reference_tax_rate' => '100.01'])
             ->assertUnprocessable()->assertJsonValidationErrors('reference_tax_rate');
         $this->putJson($url.'/application', ['app_key' => 'test-key', 'app_secret' => 'plain-secret', 'reference_tax_rate' => '8.25'])->assertOk();
@@ -797,7 +823,10 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->get(self::HOST.'/aliexpress/procurement')->assertOk()->assertDontSee('采购配置');
         $this->get($url)->assertForbidden();
         $this->get($url.'/application/edit', self::AJAX)->assertForbidden();
-        $this->putJson($url.'/application', [])->assertForbidden();
+        $this->putJson($url.'/application', [
+            'app_key' => 'key', 'app_secret' => 'secret', 'order_memo_enabled' => '0',
+        ])->assertForbidden();
+        $this->assertDatabaseCount('aliexpress_procurement_apps', 0);
         $this->get($url.'/accounts/create', self::AJAX)->assertForbidden();
         $this->postJson($url.'/accounts', [])->assertForbidden();
         $this->get($url.'/accounts/1/edit', self::AJAX)->assertForbidden();

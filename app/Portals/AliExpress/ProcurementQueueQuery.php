@@ -55,7 +55,7 @@ class ProcurementQueueQuery
         ])->selectRaw("CASE WHEN orders.procurement_channel = ? AND records.purchased_at IS NULL
             AND records.purchase_started_at IS NULL THEN 'line_changed' ELSE records.source_issue END AS source_issue", [LogisticsOrder::PROCUREMENT_ALIEXPRESS])
             ->addSelect([
-            'records.order_created_at', 'records.purchased_at', 'records.purchase_started_at', 'records.purchase_account_id', 'records.purchase_order_ids',
+            'records.order_created_at', 'records.purchased_at', 'records.purchase_started_at', 'records.purchase_account_id', 'records.purchase_order_ids', 'records.order_memo',
             'records.shopify_fulfillment_id', 'records.shopify_fulfillment_queued_at', 'records.shopify_fulfillment_started_at', 'records.shopify_fulfillment_error',
         ]);
         $drafts = $db->table('logistics_orders as orders')
@@ -72,7 +72,7 @@ class ProcurementQueueQuery
                 orders.source_shop_domain AS shop_domain, orders.store_name,
                 orders.shopify_order_id, orders.shopify_order_number, $lineId AS shopify_line_item_id,
                 TRIM($source) AS sku, $skuKey AS sku_key, lines.product_title, $quantity AS quantity, $sourceIssue AS source_issue,
-                orders.order_created_at, NULL AS purchased_at, NULL AS purchase_started_at, NULL AS purchase_account_id, NULL AS purchase_order_ids,
+                orders.order_created_at, NULL AS purchased_at, NULL AS purchase_started_at, NULL AS purchase_account_id, NULL AS purchase_order_ids, NULL AS order_memo,
                 NULL AS shopify_fulfillment_id, NULL AS shopify_fulfillment_queued_at, NULL AS shopify_fulfillment_started_at, NULL AS shopify_fulfillment_error");
 
         return AliExpressProcurementItem::query()

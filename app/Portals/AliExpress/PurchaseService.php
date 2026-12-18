@@ -3,6 +3,7 @@
 namespace App\Portals\AliExpress;
 
 use App\Models\AliExpressProcurementAccount;
+use App\Models\AliExpressProcurementApp;
 use App\Models\AliExpressProcurementItem;
 use App\Models\AliExpressProcurementOrderUpdate;
 use App\Models\AliExpressSelectionProduct;
@@ -34,6 +35,7 @@ class PurchaseService
             'address' => $address, 'country_name' => $countryName, 'address_problems' => $problems,
             'sku' => $item->sku, 'quantity' => $item->quantity,
             'supplier_sku' => $product['supplier_sku'], 'sku_attr' => $product['sku_attr'],
+            'order_memo' => $product['order_memo'] ?? null,
             'confirmation' => null,
         ];
         if (!$matches) {
@@ -102,7 +104,7 @@ class PurchaseService
             'product_items' => [$orderProduct],
         ])];
 
-        $id = $this->claim($item, $account);
+        $id = $this->claim($item, $account, $orderProduct['order_memo'] ?? null);
 
         try {
             $reply = $this->api->call('aliexpress.trade.buy.placeorder', $arguments, $account);
@@ -115,6 +117,10 @@ class PurchaseService
             ->filter(fn ($value) => (is_int($value) || is_string($value)) && preg_match('/^[1-9]\d*$/', (string) $value))
             ->map(fn ($value) => (string) $value)->unique()->values()->all();
         if (!in_array($result['is_success'] ?? null, [true, 'true', 1, '1'], true) || $ids === []) {
+            $errors = $this->encode([$reply['error_response'] ?? [], $result]);
+            if (isset($orderProduct['order_memo']) && preg_match('/order[ _-]?memo|remark|留言|备注/i', $errors)) {
+                $this->fail('memo_rejected');
+            }
             $this->fail('pending_review');
         }
 
@@ -130,11 +136,16 @@ class PurchaseService
         return $ids;
     }
 
-    private function claim(AliExpressProcurementItem $item, AliExpressProcurementAccount $account): int
+    private function claim(AliExpressProcurementItem $item, AliExpressProcurementAccount $account, ?string $memo): int
     {
-        return $item->getConnection()->transaction(function () use ($item, $account): int {
+        return $item->getConnection()->transaction(function () use ($item, $account, $memo): int {
+            // The stock request may have taken several seconds since the fingerprint check.
+            $app = AliExpressProcurementApp::query()->sharedLock()->find(AliExpressProcurementApp::CONFIGURATION_ID);
+            if (!$app || $app->orderMemo() !== $memo) {
+                $this->fail('confirmation_changed');
+            }
             $query = AliExpressProcurementItem::query()->where('source_key', $item->source_key);
-            $changes = ['purchase_started_at' => now(), 'purchase_account_id' => $account->id];
+            $changes = ['purchase_started_at' => now(), 'purchase_account_id' => $account->id, 'order_memo' => $memo];
             if ($item->id === null) {
                 AliExpressProcurementItem::query()->insertOrIgnore($item->getAttributes());
                 $changes += array_diff_key($item->getAttributes(), ['source_key' => true, 'created_at' => true]);
@@ -191,9 +202,11 @@ class PurchaseService
     {
         $variant = AliExpressSelectionSku::query()->where('sku_key', $item->sku_key)->where('is_enabled', true)->first();
         $productId = (string) ($variant ? AliExpressSelectionProduct::query()->whereKey($variant->product_id)->value('supplier_product_id') : null);
+        $memo = AliExpressProcurementApp::query()->find(AliExpressProcurementApp::CONFIGURATION_ID)?->orderMemo();
         return [
             'product_id' => $productId, 'product_count' => $item->quantity,
             'supplier_sku' => $variant?->supplier_sku, 'sku_attr' => $variant?->supplier_sku_attr,
+            ...($memo !== null ? ['order_memo' => $memo] : []),
         ];
     }
 

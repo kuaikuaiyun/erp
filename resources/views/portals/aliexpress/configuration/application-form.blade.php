@@ -15,6 +15,19 @@
                 <input type="number" name="reference_tax_rate" min="0" max="100" step="0.01" required
                     value="{{ $application?->reference_tax_rate ?? \App\Models\AliExpressProcurementApp::DEFAULT_REFERENCE_TAX_RATE }}">
             </label>
+            <label>{{ __('aliexpress.configuration.fields.order_memo_enabled') }}
+                <select name="order_memo_enabled">
+                    <option value="1" @selected($application?->order_memo_enabled ?? true)>{{ __('aliexpress.configuration.enabled') }}</option>
+                    <option value="0" @selected($application?->order_memo_enabled === false)>{{ __('aliexpress.configuration.disabled') }}</option>
+                </select>
+            </label>
+            <label class="ae-full-width">{{ __('aliexpress.configuration.fields.order_memo_en') }}
+                <textarea name="order_memo_en" lang="en" rows="4" maxlength="8192">{{ $application?->order_memo_en ?? \App\Models\AliExpressProcurementApp::DEFAULT_MEMO_EN }}</textarea>
+            </label>
+            <label class="ae-full-width">{{ __('aliexpress.configuration.fields.order_memo_zh') }}
+                <textarea name="order_memo_zh" lang="zh-CN" rows="3" maxlength="8192">{{ $application?->order_memo_zh ?? \App\Models\AliExpressProcurementApp::DEFAULT_MEMO_ZH }}</textarea>
+            </label>
+            <small class="ae-full-width" data-memo-stats="{{ __('aliexpress.configuration.memo_stats') }}" aria-live="polite"></small>
         </div>
     </div>
     <footer>

@@ -77,6 +77,9 @@ class ProcurementConfigurationController extends Controller
             'app_key' => ['required', 'string', 'max:191'],
             'app_secret' => ['required', 'string', 'max:8192'],
             'reference_tax_rate' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'between:0,100'],
+            'order_memo_enabled' => ['required_with:order_memo_en,order_memo_zh', 'boolean'],
+            'order_memo_en' => [Rule::requiredIf($request->boolean('order_memo_enabled')), 'nullable', 'string', 'max:8192'],
+            'order_memo_zh' => [Rule::requiredIf($request->boolean('order_memo_enabled')), 'nullable', 'string', 'max:8192'],
         ], [], __('aliexpress.configuration.fields'));
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
