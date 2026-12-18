@@ -1258,6 +1258,7 @@ return [
         'details' => 'Operations breakdown',
         'person' => 'Operator information',
         'scope' => 'Order performance includes all orders from linked stores, regardless of payment status. Ad spend includes approved and rejected submissions. Submissions awaiting review are excluded.',
+        'general_scope' => 'Linked store orders are grouped by payment time. Only paid NBC / ShopYY orders count. Revenue uses the transaction amount without deducting discounts again. Orders without a valid transaction amount count toward volume only. Ad spend includes approved and rejected submissions and excludes pending ones.',
         'cost_with_misc' => 'Assistant staff enter miscellaneous fees in RMB at :rate RMB per USD. Total ROI = revenue ÷ (ad spend + miscellaneous fees in USD).',
         'cost_without_misc' => 'Total ROI = revenue ÷ actual ad spend.',
         'roi_legend' => 'ROI colors',

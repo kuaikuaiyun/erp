@@ -3,6 +3,8 @@
 @php
     $useFashionTemplate = !$isDashboard && $portal->code === \App\Portals\Assistant\AssistantPortalAuthorizationService::PORTAL_CODE;
     $isSingleGeneral = $reportProject['code'] === 'danbao-general' && !$isPersonalMode;
+    $usesTransactionAmount = \App\Models\FashionLogisticsOrder::usesNbcTransactionAmount($reportProject['code']);
+    $reportScope = __('assistant.fashion_operation_report.'.($usesTransactionAmount ? 'general_scope' : 'scope'));
     $showGeneralFees = $generalFormula && !$isSingleGeneral;
     $useSingleReportLayout = $isSingleGeneral || ($reportProject['code'] === 'fuzhuang' && !$isPersonalMode);
     $canImportLegacyPerformance = $useFashionTemplate && $reportProject['code'] === 'danbao-general' && $user->isAdministrator();
@@ -131,7 +133,7 @@
 @endif
 @if ($useFashionTemplate)
     <div class="flt-guidance fashion-report-guidance">
-        <div><i class="fa fa-info-circle" aria-hidden="true"></i> {{ __('assistant.fashion_operation_report.scope') }}
+        <div><i class="fa fa-info-circle" aria-hidden="true"></i> {{ $reportScope }}
             @if ($supportsMiscFee)
                 {{ __('assistant.fashion_operation_report.cost_with_misc', ['rate' => number_format($miscExchangeRate, 2)]) }}
             @else
@@ -146,7 +148,7 @@
         </div>
     </div>
 @else
-<div class="report-note"><i class="fa fa-info-circle"></i> 订单业绩来自运营绑定店铺的所有订单，不限制付款状态；广告费统计审核通过和审核不通过的广告费提报，待审核数据暂不计入。@if($supportsMiscFee)杂费由助理按人民币录入，按 1 美元={{ number_format($miscExchangeRate,2) }} 元人民币折算；总 ROI＝总业绩÷（实际广告费＋杂费美元）。@else 总 ROI＝总业绩÷全部实际广告费。@endif</div>
+<div class="report-note"><i class="fa fa-info-circle"></i> {{ $reportScope }}@if($supportsMiscFee)杂费由助理按人民币录入，按 1 美元={{ number_format($miscExchangeRate,2) }} 元人民币折算；总 ROI＝总业绩÷（实际广告费＋杂费美元）。@else 总 ROI＝总业绩÷全部实际广告费。@endif</div>
 <div class="report-note"><b>ROI 颜色：</b><span class="roi-tier roi-excellent">＞1.8 优秀</span> <span class="roi-tier roi-good">1.6～1.8 不错</span> <span class="roi-tier roi-warning">1.4～1.6 警戒</span> <span class="roi-tier roi-poor">1.2～1.4 较差</span> <span class="roi-tier roi-danger">＜1.2 高危</span></div>
 @endif
 @if($showGeneralFees)
@@ -312,7 +314,8 @@ $(function(){
     $imageRows = $rows->map(function (array $row, int $index) use ($imageTeamMode, $teamBands): array {
         $row['_team_band'] = $imageTeamMode ? (int) ($teamBands[$index] ?? 0) : null;
         return $row;
-    })->reject(fn (array $row): bool => abs((float) $row['revenue']) < 0.000001
+    })->reject(fn (array $row): bool => (! $usesTransactionAmount || (int) $row['order_count'] === 0)
+        && abs((float) $row['revenue']) < 0.000001
         && abs((float) $row['ad_spend']) < 0.000001
         && (! $generalFormula || (abs((float) $row['misc_fee_rmb']) < 0.000001 && abs((float) $row['service_fee']) < 0.000001)))->values();
     $imageRevenue = (float) $imageRows->sum('revenue');
