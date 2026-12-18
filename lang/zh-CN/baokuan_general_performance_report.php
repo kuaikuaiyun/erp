@@ -32,6 +32,8 @@ return [
     'order_unit' => '单',
     'store_unit' => '个',
     'rules' => '统计口径',
+    'transaction_rule' => 'NBC / ShopYY 按实际交易金额统计营业额，优惠不再重复扣减。缺少有效交易金额的订单只计单量，明细金额显示为「—」。',
+    'report_amount' => '计入营业额',
     'order_rule' => '业绩按本项目店铺中已同步且有付款时间的订单统计。ShopYY 和 NBC 还需符合已付款状态。业绩日期按所选时区归属。',
     'fashion_order_rule' => '业绩按绑定的 XShoppy、Shopline 店铺接口原始付款时间统计，仅计入有付款时间的订单。业绩日期按所选时区归属。',
     'advertising_rule' => '广告费仅统计本项目审核通过的广告费提报。',

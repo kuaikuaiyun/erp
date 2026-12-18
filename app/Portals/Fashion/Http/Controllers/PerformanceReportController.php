@@ -145,8 +145,9 @@ class PerformanceReportController extends Controller
             });
         }
 
+        $revenueSql = FashionLogisticsOrder::reportRevenueSql($this->project['code'], aliased: true);
         $summary = (clone $base)->selectRaw(
-            'COUNT(*) as order_count, COALESCE(SUM(orders.total_amount), 0) as revenue, COUNT(DISTINCT stores.id) as store_count'
+            "COUNT(*) as order_count, COALESCE(SUM({$revenueSql}), 0) as revenue, COUNT(DISTINCT stores.id) as store_count"
         )->first();
 
         // The offset is restricted by timezoneOptions(), so it is safe to embed. Using two
@@ -164,7 +165,7 @@ class PerformanceReportController extends Controller
                 'owners.username as owner_username',
             ])
             ->selectRaw($resolvedOwnerSql.' as owner_user_id')
-            ->selectRaw('COUNT(*) as order_count, COALESCE(SUM(orders.total_amount), 0) as revenue')
+            ->selectRaw("COUNT(*) as order_count, COALESCE(SUM({$revenueSql}), 0) as revenue")
             ->groupByRaw($reportDateSql.', stores.id, stores.shop_name, stores.domain, stores.site_builder, '.$resolvedOwnerSql.', owners.name, owners.username')
             ->orderByDesc('report_date')
             ->orderBy('owner_name')
@@ -173,7 +174,7 @@ class PerformanceReportController extends Controller
             ->withQueryString();
 
         $operatorDailyRevenue = (clone $base)
-            ->selectRaw($reportDateSql.' as report_date, '.$resolvedOwnerSql.' as owner_user_id, COALESCE(SUM(orders.total_amount),0) revenue')
+            ->selectRaw($reportDateSql.' as report_date, '.$resolvedOwnerSql." as owner_user_id, COALESCE(SUM({$revenueSql}),0) revenue")
             ->whereRaw($resolvedOwnerSql.' IS NOT NULL')
             ->groupByRaw($reportDateSql.', '.$resolvedOwnerSql)
             ->get()->keyBy(fn ($item) => (int) $item->owner_user_id.'|'.$item->report_date);
@@ -586,8 +587,10 @@ class PerformanceReportController extends Controller
             ->whereNotNull('paid_at_utc')
             ->whereBetween(DB::raw($orderTimestampSql), [$storageFrom, $storageTo])
             ->when(in_array($sourcePlatform, ['nbc', 'shopyy'], true), fn ($query) => $query->where('payment_status', '230'));
-        $amount = (float) (clone $ordersQuery)->sum('total_amount');
+        $revenueSql = FashionLogisticsOrder::reportRevenueSql($this->project['code']);
+        $amount = (float) (clone $ordersQuery)->sum(DB::raw($revenueSql));
         $orders = $ordersQuery
+            ->select('*')->selectRaw($revenueSql.' as report_total')
             ->with(['items:id,fashion_logistics_order_id,product_name,sku,quantity,total'])
             ->orderByRaw($orderTimestampSql.' desc')->orderByDesc('id')->paginate(20);
 
@@ -609,7 +612,7 @@ class PerformanceReportController extends Controller
                 'order_number' => (string) ($order->order_number ?: $order->external_order_id),
                 'status' => (string) ($order->status ?: '—'),
                 'currency' => (string) ($order->currency ?: 'USD'),
-                'total_amount' => (float) $order->total_amount,
+                'total_amount' => $order->report_total === null ? null : (float) $order->report_total,
                 'customer_name' => (string) ($order->customer_name ?: '—'),
                 'customer_email' => (string) ($order->customer_email ?: '—'),
                 'payment_method' => (string) ($order->payment_method_title ?: $order->payment_method ?: '—'),

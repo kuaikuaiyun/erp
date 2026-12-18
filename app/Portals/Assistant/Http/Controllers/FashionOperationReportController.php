@@ -340,13 +340,14 @@ class FashionOperationReportController extends Controller
                 }
             })
             ->whereNotNull('paid_at_utc');
-        $metricsByTimezone = collect($timezoneDecisions)->pluck('calculation_timezone')->unique()->mapWithKeys(function (string $metricTimezone) use ($ordersQuery, $dateFrom, $dateTo): array {
+        $revenueSql = FashionLogisticsOrder::reportRevenueSql($projectCode);
+        $metricsByTimezone = collect($timezoneDecisions)->pluck('calculation_timezone')->unique()->mapWithKeys(function (string $metricTimezone) use ($ordersQuery, $dateFrom, $dateTo, $revenueSql): array {
             $metricFrom = CarbonImmutable::parse($dateFrom.' 00:00:00', $metricTimezone)->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
             $metricTo = CarbonImmutable::parse($dateTo.' 23:59:59', $metricTimezone)->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
             $timezoneMinutes = $this->timezoneOffsetMinutes($metricTimezone);
             $dateExpression = sprintf('DATE(DATE_ADD(paid_at_utc, INTERVAL %d MINUTE))', $timezoneMinutes - 480);
             $metrics = (clone $ordersQuery)->whereBetween('paid_at_utc', [$metricFrom, $metricTo])
-                ->selectRaw("assistant_domain_store_id, {$dateExpression} report_date, COUNT(*) order_count, COALESCE(SUM(total_amount),0) revenue")
+                ->selectRaw("assistant_domain_store_id, {$dateExpression} report_date, COUNT(*) order_count, COALESCE(SUM({$revenueSql}),0) revenue")
                 ->groupBy('assistant_domain_store_id')->groupByRaw($dateExpression)->get()
                 ->keyBy(fn (FashionLogisticsOrder $order): string => (int) $order->assistant_domain_store_id.'|'.$order->report_date);
 
