@@ -767,7 +767,7 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         ]);
     }
 
-    public function test_administrator_can_save_and_edit_plaintext_procurement_configuration(): void
+    public function test_administrator_can_manage_credentials_without_exposing_them_on_the_list(): void
     {
         $admin = new AdminUser();
         $admin->forceFill(['username' => 'administrator', 'name' => 'Administrator', 'password' => 'unused', 'status' => 1])->save();
@@ -793,7 +793,9 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $this->putJson($url.'/application', ['app_key' => 'test-key', 'app_secret' => 'updated-secret'])->assertOk();
         $this->assertDatabaseCount('aliexpress_procurement_apps', 1);
         $this->assertDatabaseHas('aliexpress_procurement_apps', ['app_secret' => 'updated-secret']);
-        $this->get($url)->assertOk()->assertSee('8.25%');
+        $this->get($url)->assertOk()->assertSee('8.25%')->assertSee('预览备注')->assertDontSee('updated-secret');
+        $this->get($url.'/application/edit', self::AJAX)->assertOk()->assertSee('type="password"', false)
+            ->assertSee('data-secret-toggle', false)->assertSee('data-memo-live', false);
 
         $this->get($url.'/accounts/create', self::AJAX)->assertOk()->assertSee('data-ae-editor', false);
         $data = ['name' => 'Buyer One', 'buyer_identifier' => '10001', 'access_token' => 'plain-token',
@@ -808,8 +810,13 @@ class AliExpressSelectionAndMatchingTest extends TestCase
         $edit = $this->get($url.'/accounts/'.$id.'/edit', self::AJAX)->assertOk()->assertSee('plain-token')->assertSee('2026-12-11T16:20');
         $this->assertStringContainsString('no-store', $edit->headers->get('Cache-Control'));
         $this->putJson($url.'/accounts/'.$id, array_replace($data, ['access_token' => 'new-token', 'is_enabled' => false]))->assertOk();
-        $this->get($url.'?status=disabled')->assertOk()->assertSee('updated-secret')->assertSee('Buyer One')->assertSee('new-token')
-            ->assertSee('plain-refresh')->assertSee('2026-12-11 16:20')->assertDontSee('Buyer Two');
+        $this->get($url.'?status=disabled')->assertOk()->assertDontSee('updated-secret')->assertSee('Buyer One')->assertDontSee('new-token')
+            ->assertDontSee('plain-refresh')->assertSee('2026-12-11 16:20')->assertDontSee('Buyer Two')->assertSee('未设置到期时间');
+        $this->travel(10)->days();
+        $this->get($url.'?keyword=Buyer%20One')->assertOk()->assertSee('7 天内到期')->assertDontSee('Buyer Two');
+        $this->travel(7)->days();
+        $this->get($url)->assertOk()->assertSee('已过期');
+        $this->get($url.'?keyword=missing')->assertOk()->assertSee('清除筛选');
     }
 
     public function test_other_administrators_cannot_view_or_change_procurement_configuration(): void

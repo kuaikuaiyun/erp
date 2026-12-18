@@ -42,6 +42,47 @@
     let pendingForm;
     let saving = false;
     let previousDetails;
+    const configuration = root.classList.contains('ae-configuration');
+    const notice = root.querySelector('[data-save-notice]');
+    if (notice) {
+        notice.querySelector('button').onclick = () => notice.remove();
+        setTimeout(() => notice.remove(), 4000);
+    }
+    const previewToggle = root.querySelector('[data-preview-toggle]');
+    previewToggle?.addEventListener('click', () => {
+        const preview = document.getElementById(previewToggle.getAttribute('aria-controls'));
+        preview.hidden = !preview.hidden;
+        previewToggle.setAttribute('aria-expanded', String(!preview.hidden));
+        previewToggle.textContent = preview.hidden ? '预览备注' : '收起备注';
+    });
+
+    function initializeCredentials(panel) {
+        for (const group of panel.querySelectorAll('.ac-secret')) {
+            const input = group.querySelector('input');
+            const toggle = group.querySelector('[data-secret-toggle]');
+            const copyButton = group.querySelector('[data-secret-copy]');
+            const reveal = visible => {
+                input.type = visible ? 'text' : 'password';
+                toggle.textContent = visible ? '隐藏' : '显示';
+                toggle.setAttribute('aria-pressed', String(visible));
+            };
+            toggle.onclick = () => reveal(input.type === 'password');
+            group.addEventListener('focusout', event => {
+                if (!group.contains(event.relatedTarget)) reveal(false);
+            });
+            copyButton.onclick = async () => {
+                try {
+                    if (input.value) await copy(input.value);
+                    copyButton.textContent = input.value ? '已复制' : '暂无内容';
+                } catch {
+                    copyButton.textContent = '复制失败';
+                }
+                setTimeout(() => copyButton.textContent = '复制', 1800);
+            };
+        }
+        const initial = new URLSearchParams(new FormData(panel)).toString();
+        panel.hasChanges = () => new URLSearchParams(new FormData(panel)).toString() !== initial;
+    }
 
     function showStatus(text = '', loading = false, retryUrl = '', panelType = 'editor') {
         message.textContent = text;
@@ -63,8 +104,9 @@
         }
     }
 
-    function closeDialog() {
+    function closeDialog(saved = false) {
         if (saving) return;
+        if (!saved && content.firstElementChild?.hasChanges?.() && !window.confirm('修改尚未保存，确定放弃吗？')) return;
         pendingForm?.abort();
         pendingForm = null;
         showStatus();
@@ -105,6 +147,7 @@
             } else {
                 if (panel.querySelector('[data-ae-rows]')) initializeEditor(panel);
                 if (panel.querySelector('[data-memo-stats]')) initializeMemo(panel);
+                if (configuration) initializeCredentials(panel);
                 (panel.elements.name || panel.querySelector('[autofocus]'))?.focus();
             }
         } catch (_) {
@@ -214,6 +257,10 @@
         if (form.elements.supplier_url && !validateSupplierLink(form)) return;
 
         const data = new FormData(form);
+        if (configuration) {
+            form.querySelectorAll('[aria-invalid="true"]').forEach(field => field.removeAttribute('aria-invalid'));
+            form.querySelectorAll('.ac-field-error').forEach(node => node.remove());
+        }
         const submit = form.querySelector('[type=submit]');
         form.querySelector('[data-ae-form-errors]').hidden = true;
         saving = true;
@@ -232,6 +279,17 @@
             const result = await response.json();
             saved = response.ok && result.saved === true;
             if (response.status === 422 && result.errors) {
+                if (configuration) {
+                    for (const [name, reasons] of Object.entries(result.errors)) {
+                        const field = form.elements.namedItem(name);
+                        if (!field || !Array.isArray(reasons)) continue;
+                        field.setAttribute('aria-invalid', 'true');
+                        const error = document.createElement('small');
+                        error.className = 'ac-field-error';
+                        error.textContent = reasons.join(' ');
+                        (field.closest('.ac-secret, .ac-memo-heading') || field).after(error);
+                    }
+                }
                 const validationErrors = Object.values(result.errors).flat().filter(text => typeof text === 'string');
                 if (validationErrors.length) errors = validationErrors;
             }
@@ -245,20 +303,32 @@
         }
 
         if (saved) {
-            closeDialog();
+            closeDialog(true);
             window.location.reload();
         } else {
             showFormErrors(form, errors);
+            if (configuration) form.querySelector('[aria-invalid="true"]')?.focus();
         }
     });
 
     function initializeMemo(form) {
         const {order_memo_enabled: toggle, order_memo_en: en, order_memo_zh: zh} = form.elements;
         const stats = form.querySelector('[data-memo-stats]');
+        const preview = form.querySelector('[data-memo-live]');
+        preview?.addEventListener('toggle', () => {
+            if (preview.open) preview.scrollIntoView({block: 'nearest'});
+        });
         const refresh = () => {
             const enabled = toggle.value === '1';
             en.required = zh.required = enabled;
+            en.closest('label').hidden = zh.closest('label').hidden = !enabled;
+            if (preview) preview.hidden = !enabled;
             const memo = enabled ? en.value.trim() + '\n\n' + zh.value.trim() : '';
+            if (preview) preview.querySelector('.ac-preview').textContent = memo;
+            if (!enabled) {
+                stats.textContent = '下单时不发送备注，已填写的模板将保留。';
+                return;
+            }
             stats.textContent = stats.dataset.memoStats.replace(':chars', Array.from(memo).length)
                 .replace(':bytes', new TextEncoder().encode(memo).length);
         };

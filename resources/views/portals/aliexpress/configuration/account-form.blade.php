@@ -12,9 +12,7 @@
                 </label>
             @endforeach
             @foreach (['access_token', 'refresh_token'] as $field)
-                <label class="ae-full-width">{{ __('aliexpress.configuration.fields.'.$field) }}
-                    <textarea name="{{ $field }}" rows="2" maxlength="8192" spellcheck="false" @required($field === 'access_token')>{{ $account->{$field} }}</textarea>
-                </label>
+                @include('portals.aliexpress.configuration.credential', ['value' => $account->{$field}])
             @endforeach
             @foreach ($expiryFields as $field)
                 <label>{{ __('aliexpress.configuration.fields.'.$field) }}

@@ -9,7 +9,7 @@
 
 @push('styles')
     <link rel="stylesheet" href="/css/frontend-list-template.css?v=20261125-1">
-    <link rel="stylesheet" href="/css/operation-aliexpress-product-library.css?v=20261216-5">
+    <link rel="stylesheet" href="/css/operation-aliexpress-product-library.css?v=20261218-1">
 @endpush
 
 @section('content')
@@ -20,6 +20,19 @@
     @if (session('library_error'))
         <div class="alert alert-danger" role="alert">{{ session('library_error') }}</div>
     @endif
+    <section class="ae-placement-notice" aria-labelledby="ae-placement-notice-title">
+        <h2 id="ae-placement-notice-title">{{ $t('placement_notice.title') }}</h2>
+        <p>{{ $t('placement_notice.description') }}</p>
+        <ul class="ae-placement-regions">
+            @foreach ($t('placement_notice.regions') as $code => $region)
+                <li>
+                    <strong>{{ $region['name'] }}</strong>
+                    <span lang="en">{{ $region['english'] }}</span>
+                    <span class="ae-placement-region-code">{{ $code }}</span>
+                </li>
+            @endforeach
+        </ul>
+    </section>
     <form class="flt-card flt-filters" method="get" action="{{ $action }}" data-loading="region" data-loading-target="#ae-records">
         <input type="hidden" name="per_page" value="{{ $perPage }}">
         <div class="flt-filter-grid">
