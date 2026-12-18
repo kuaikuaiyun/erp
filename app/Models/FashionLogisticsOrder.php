@@ -38,11 +38,16 @@ class FashionLogisticsOrder extends Model
         return $this->belongsTo(AssistantDomainStore::class, 'assistant_domain_store_id');
     }
 
-    /** 单包百货的 NBC / ShopYY 订单总额可能未扣优惠。缺少交易金额时保留订单，不计入营业额。 */
+    public static function usesNbcTransactionAmount(string $projectCode): bool
+    {
+        return in_array($projectCode, ['danbao-general', 'baokuan-general'], true);
+    }
+
+    /** 百货项目的 NBC / ShopYY 订单总额可能未扣优惠。缺少交易金额时保留订单，不计入营业额。 */
     public static function reportRevenueSql(string $projectCode, bool $aliased = false): string
     {
         $prefix = $aliased ? 'orders.' : '';
-        if ($projectCode !== 'danbao-general') {
+        if (! self::usesNbcTransactionAmount($projectCode)) {
             return $prefix.'total_amount';
         }
 

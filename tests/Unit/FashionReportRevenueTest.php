@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 
 class FashionReportRevenueTest extends TestCase
 {
-    public function test_only_danbao_general_nbc_and_shopyy_use_the_transaction_amount(): void
+    public function test_both_general_projects_use_transaction_amount_only_for_nbc_and_shopyy(): void
     {
         $db = new PDO('sqlite::memory:');
         // SQLite JSON_EXTRACT already returns unquoted strings.
@@ -29,12 +29,14 @@ class FashionReportRevenueTest extends TestCase
             $insert->execute($row);
         }
 
-        $sql = FashionLogisticsOrder::reportRevenueSql('danbao-general', aliased: true);
-        self::assertSame([43.87, 43.87, 0, null, null, null, 80.86, 80.86],
-            $db->query("SELECT {$sql} FROM orders ORDER BY rowid")->fetchAll(PDO::FETCH_COLUMN));
-        $sql = FashionLogisticsOrder::reportRevenueSql('danbao-general');
-        self::assertSame([8, 249.46], $db->query("SELECT COUNT(*), ROUND(SUM({$sql}), 2) FROM orders")->fetch(PDO::FETCH_NUM));
-        foreach (['baokuan-general', 'fuzhuang', 'baokuan-fashion'] as $project) {
+        foreach (['danbao-general', 'baokuan-general'] as $project) {
+            $sql = FashionLogisticsOrder::reportRevenueSql($project, aliased: true);
+            self::assertSame([43.87, 43.87, 0, null, null, null, 80.86, 80.86],
+                $db->query("SELECT {$sql} FROM orders ORDER BY rowid")->fetchAll(PDO::FETCH_COLUMN));
+            $sql = FashionLogisticsOrder::reportRevenueSql($project);
+            self::assertSame([8, 249.46], $db->query("SELECT COUNT(*), ROUND(SUM({$sql}), 2) FROM orders")->fetch(PDO::FETCH_NUM));
+        }
+        foreach (['fuzhuang', 'baokuan-fashion'] as $project) {
             self::assertSame('orders.total_amount', FashionLogisticsOrder::reportRevenueSql($project, aliased: true));
         }
     }
