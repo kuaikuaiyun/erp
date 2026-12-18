@@ -92,7 +92,6 @@
     }
 
 
-    const cards = '.flt-stat,.performance-card,.report-card,.report-kpi,.op-kpi,.monthly-kpi,.weekly-kpi,.detail-kpi,.ap-kpi,.fap-kpi,.aps-kpi';
     const tables = [
         '.report-table', '.fashion-report-table', '.ap-table', '.fap-table', '.aps-table',
         '.op-table', '.weekly-table', '.monthly-table', '.media-roi-table', '.performance-table',
@@ -100,8 +99,7 @@
         '.detail-item-table', '.ad-table',
     ].join(',');
 
-    function formulaFor(title, key, card) {
-        if (title.dataset.formulaDescription) return title.dataset.formulaDescription;
+    function formulaFor(title, key) {
         let text = rules.get(key);
         if (!text) return '';
         if (key === '实际广告费' && title.closest('.ad-table,.detail-ad')) return '账面广告费 + 手续费';
@@ -111,17 +109,17 @@
         }
         if (dashboard && key === '总ROI') text += '\n汇总时只计入总成本大于 0 的人员营业额。';
         if (dashboard && ['店铺手续费','盈利'].includes(key)) text += '\n汇总时按人员分别计算后相加。';
-        if (!card && kind === 'performance' && ['店铺手续费','盈利','总ROI'].includes(key)) {
+        if (kind === 'performance' && ['店铺手续费','盈利','总ROI'].includes(key)) {
             text += '\n按该运营当日符合条件的全部店铺汇总。';
         }
         return text;
     }
 
-    function decorate(title, card = false) {
+    function decorate(title) {
         if (!title || title.querySelector('.report-formula-icon')) return;
         const label = title.textContent.trim().replace(/\s+/g, ' ');
         const key = normalize(label);
-        const description = formulaFor(title, key, card);
+        const description = formulaFor(title, key);
         if (!description) return;
         const icon = document.createElement('i');
         icon.className = 'report-formula-icon';
@@ -129,17 +127,14 @@
         icon.setAttribute('aria-label', label + '计算说明');
         icon.dataset.label = label;
         icon.dataset.formula = description;
-        title.classList.add(card ? 'report-formula-caption' : 'report-formula-heading');
+        title.classList.add('report-formula-heading');
         title.append(icon);
     }
 
     function decorateTable(table) {
         if (!table?.matches(tables)) return;
-        table.tHead?.querySelectorAll('th').forEach(th => decorate(th));
+        table.tHead?.querySelectorAll(':scope > tr > th').forEach(decorate);
     }
-    document.querySelectorAll(cards).forEach(card => {
-        decorate(card.querySelector('h3, :scope > span:not(.flt-stat-icon)'), true);
-    });
     document.querySelectorAll(tables).forEach(decorateTable);
 
     // Details and enlarged reports may be inserted after the initial render.

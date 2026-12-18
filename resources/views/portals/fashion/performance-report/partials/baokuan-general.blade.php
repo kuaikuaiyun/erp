@@ -2,12 +2,8 @@
     $copy = 'baokuan_general_performance_report.';
     $usesTransactionAmount = \App\Models\FashionLogisticsOrder::usesNbcTransactionAmount($operationProject['code']);
     $isSingleGeneral = $operationProject['code'] === 'danbao-general';
-    $summaryHints = [];
     if ($isSingleGeneral) {
         $appliedRate = $filters['exchange_rate'] ?: $performanceFormula['usd_to_rmb_rate'];
-        $summaryHints = \App\Portals\Fashion\PerformanceCalculationHints::sales($summary['revenue'], $summary['order_count'], '全部筛选结果')
-            + \App\Portals\Fashion\PerformanceCalculationHints::financials($summary, $performanceFormula, '全部筛选结果')
-            + ['stores' => "出单店铺\n按店铺 ID 去重，同一店铺多日出单只计 1 家。共 ".number_format($summary['store_count']).' 家。'];
     }
     $reportUrl = route($operationRoute.'.index');
     $query = array_filter($filters, static fn ($value) => $value !== '');
@@ -104,7 +100,7 @@
                 @foreach($cards as [$key, $value, $unit, $icon, $tone])
                     <article class="flt-stat" data-stat-tone="{{ $tone }}">
                         <span class="flt-stat-icon"><i class="fa fa-{{ $icon }}" aria-hidden="true"></i></span>
-                        <div><h3 @isset($summaryHints[$key]) data-formula-description="{{ $summaryHints[$key] }}" @endisset>{{ __($copy.$key) }}</h3><p>
+                        <div><h3>{{ __($copy.$key) }}</h3><p>
                             <strong @class(['bg-performance-negative' => $key === 'profit' && $summary['profit_rmb'] < 0])>{{ $value }}</strong>
                             @if($unit)<span>{{ __($copy.$unit) }}</span>@endif
                         </p></div>

@@ -8,13 +8,7 @@ table.ap-main-table.ap-columns-customized,
 table.fap-main-table.fap-columns-customized {
     table-layout: auto !important;
 }
-.report-formula-caption:has(> .report-formula-icon) {
-    display: flex;
-    align-items: center;
-    max-width: 100%;
-}
-.report-formula-heading > .report-formula-icon,
-.report-formula-caption > .report-formula-icon {
+.report-formula-heading > .report-formula-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
