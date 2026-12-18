@@ -206,6 +206,8 @@ class PerformanceReportController extends Controller
                     return ['name' => $name, 'spend' => $spend];
                 })->sortKeys()->values();
             $financials = $this->performanceFinancials($dailyRevenue, $dailyReports->flatMap->adSpendEntries, $performanceFormula, $miscFee);
+            // 同一运营当天可能有店铺分布在其他分页，提示沿用计算业绩时的完整营业额。
+            $row->operator_daily_revenue = $dailyRevenue;
             $row->department_name = (string) ($department?->name ?: '未分配部门');
             $row->hired_at = $profile?->hired_at?->format('Y-m-d');
             $row->hire_days = $profile?->hired_at ? max(1, (int) $profile->hired_at->diffInDays(CarbonImmutable::parse($row->report_date)) + 1) : null;
@@ -480,6 +482,7 @@ class PerformanceReportController extends Controller
                 'amount_usd' => (float) $fee->amount_usd,
                 'remark' => trim((string) $fee->remark),
                 'source' => 'assistant',
+                'exchange_rate' => (float) $fee->exchange_rate,
             ];
         }
 
@@ -492,6 +495,7 @@ class PerformanceReportController extends Controller
             'amount_usd' => $rate > 0 ? round($amountRmb / $rate, 2) : 0.0,
             'remark' => $amountRmb > 0 ? '历史广告费提报杂费' : '',
             'source' => 'legacy',
+            'exchange_rate' => $rate,
         ];
     }
 

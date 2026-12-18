@@ -1,6 +1,16 @@
 @php
     $copy = 'baokuan_general_performance_report.';
     $usesTransactionAmount = \App\Models\FashionLogisticsOrder::usesNbcTransactionAmount($operationProject['code']);
+    $showCalculations = $operationProject['code'] === 'danbao-general';
+    $hint = static fn (?string $text) => (new \Illuminate\View\ComponentAttributeBag)->merge(
+        $text ? ['data-calculation' => '1', 'title' => $text, 'tabindex' => '0'] : []
+    );
+    $summaryHints = [];
+    if ($showCalculations) {
+        $summaryHints = \App\Portals\Fashion\PerformanceCalculationHints::sales($summary['revenue'], $summary['order_count'], '全部筛选结果')
+            + \App\Portals\Fashion\PerformanceCalculationHints::financials($summary, $performanceFormula, '全部筛选结果')
+            + ['stores' => "出单店铺\n按店铺 ID 去重，同一店铺多日出单只计 1 家。共 ".number_format($summary['store_count']).' 家。'];
+    }
     $reportUrl = route($operationRoute.'.index');
     $query = array_filter($filters, static fn ($value) => $value !== '');
     $operatorNames = $operators->mapWithKeys(fn ($operator) => [(int) $operator->id => $operator->name ?: $operator->username]);
@@ -41,7 +51,13 @@
     };
 @endphp
 
-<section class="content-header"><h1>{{ __($copy.'title') }}</h1></section>
+<section class="content-header">
+    <h1>{{ __($copy.'title') }}
+        @if($showCalculations)
+            <small><i class="fa fa-info-circle" aria-hidden="true"></i> 悬停或点击带虚线的数字查看计算过程，点击订单数查看明细</small>
+        @endif
+    </h1>
+</section>
 <section class="content flt bg-performance" data-bg-performance>
     <form class="flt-card flt-filters" method="get" action="{{ $reportUrl }}" data-performance-filter data-loading="region" data-loading-target="#bg-performance-records">
         <input type="hidden" name="per_page" value="{{ $rows->perPage() }}">
@@ -87,7 +103,7 @@
                     <article class="flt-stat" data-stat-tone="{{ $tone }}">
                         <span class="flt-stat-icon"><i class="fa fa-{{ $icon }}" aria-hidden="true"></i></span>
                         <div><h3>{{ __($copy.$key) }}</h3><p>
-                            <strong @class(['bg-performance-negative' => $key === 'profit' && $summary['profit_rmb'] < 0])>{{ $value }}</strong>
+                            <strong {{ $hint($summaryHints[$key] ?? null) }} @class(['bg-performance-negative' => $key === 'profit' && $summary['profit_rmb'] < 0])>{{ $value }}</strong>
                             @if($unit)<span>{{ __($copy.$unit) }}</span>@endif
                         </p></div>
                     </article>
@@ -107,7 +123,7 @@
             @endif
             <li>{{ __($copy.'advertising_rule') }}</li>
             @if($performanceFormula)
-                <li>{{ __($copy.'fee_rule', ['fee' => $percent($performanceFormula['store_fee_rate'])]) }}</li>
+                <li>{{ __($copy.($showCalculations ? 'general_fee_rule' : 'fee_rule'), ['fee' => $percent($performanceFormula['store_fee_rate'])]) }}</li>
                 <li>{{ __($copy.'profit_rule', ['margin' => $percent($performanceFormula['gross_margin_rate']), 'rate' => number_format($performanceFormula['usd_to_rmb_rate'], 1)]) }}</li>
             @else
                 <li>{{ __($copy.'actual_roi_rule') }}</li>
@@ -131,41 +147,53 @@
                     @foreach($groups as $group)
                         <tbody class="bg-performance-group">
                             @foreach($group as $row)
+                                @php
+                                    $storeHints = $dailyHints = [];
+                                    if ($showCalculations) {
+                                        $storeHints = \App\Portals\Fashion\PerformanceCalculationHints::sales((float) $row->revenue, (int) $row->order_count, '本店当日');
+                                        if ($loop->first) {
+                                            $dailyHints = \App\Portals\Fashion\PerformanceCalculationHints::financials((array) $row, $performanceFormula, '运营当日 · 全部符合条件的店铺');
+                                            if ($row->hire_days !== null) {
+                                                $dailyHints['hire'] = "入职天数\n报表日期与入职日期相差天数 + 1（最少 1 天）\n{$row->report_date} 与 {$row->hired_at}，共 {$row->hire_days} 天";
+                                            }
+                                        }
+                                    }
+                                @endphp
                                 <tr>
                                     @if($loop->first)
                                         <th scope="rowgroup" rowspan="{{ $group->count() }}" class="bg-performance-owner">
                                             <strong>{{ $row->owner_name ?: $row->owner_username ?: __($copy.'unbound') }}</strong>
                                             <small>{{ $row->department_name }}</small>
                                             <time datetime="{{ $row->report_date }}">{{ $row->report_date }}</time>
-                                            <small>{{ __($copy.'hire_days') }} · {{ $row->hire_days === null ? '—' : __($copy.'days', ['count' => $row->hire_days]) }}</small>
+                                            <small {{ $hint($dailyHints['hire'] ?? null) }}>{{ __($copy.'hire_days') }} · {{ $row->hire_days === null ? '—' : __($copy.'days', ['count' => $row->hire_days]) }}</small>
                                         </th>
                                     @endif
                                     <td class="flt-name"><strong>{{ $row->shop_name ?: $row->domain }}</strong><small>{{ $row->domain ?: '—' }}</small><small>{{ $platformLabel($row->site_builder) }}</small></td>
-                                    <td><button type="button" class="flt-row-action bg-performance-order-link" aria-haspopup="dialog" data-order-date="{{ $row->report_date }}" data-store-id="{{ $row->store_id }}" data-store-name="{{ $row->shop_name ?: $row->domain }}">{{ $row->order_count }}</button></td>
-                                    <td class="bg-performance-money">{{ $money($row->revenue) }}</td>
-                                    <td class="bg-performance-money">{{ $row->order_count > 0 ? $money($row->revenue / $row->order_count) : '—' }}</td>
+                                    <td><button type="button" class="flt-row-action bg-performance-order-link" {{ $hint($storeHints['orders'] ?? null) }} aria-haspopup="dialog" data-order-date="{{ $row->report_date }}" data-store-id="{{ $row->store_id }}" data-store-name="{{ $row->shop_name ?: $row->domain }}">{{ $row->order_count }}</button></td>
+                                    <td class="bg-performance-money"><span {{ $hint($storeHints['revenue'] ?? null) }}>{{ $money($row->revenue) }}</span></td>
+                                    <td class="bg-performance-money"><span {{ $hint($storeHints['average'] ?? null) }}>{{ $row->order_count > 0 ? $money($row->revenue / $row->order_count) : '—' }}</span></td>
                                     @if($loop->first)
                                         <td rowspan="{{ $group->count() }}" class="bg-performance-media">
                                             @forelse($row->media_metrics as $medium)
-                                                <div><span>{{ $medium['name'] }}</span><span class="bg-performance-money">{{ $money($medium['spend']) }}</span></div>
+                                                <div><span>{{ $medium['name'] }}</span><span class="bg-performance-money" {{ $hint($showCalculations ? "运营当日 · ".$medium['name']."\n该媒体审核通过的账面广告费合计 ".$money($medium['spend']) : null) }}>{{ $money($medium['spend']) }}</span></div>
                                             @empty
                                                 <small>{{ __($copy.'no_advertising') }}</small>
                                             @endforelse
                                         </td>
-                                        <td class="bg-performance-money" rowspan="{{ $group->count() }}">{{ $money($row->book_ad_spend) }}</td>
+                                        <td class="bg-performance-money" rowspan="{{ $group->count() }}"><span {{ $hint($dailyHints['book_spend'] ?? null) }}>{{ $money($row->book_ad_spend) }}</span></td>
                                         @if($performanceFormula)
-                                            <td class="bg-performance-money" rowspan="{{ $group->count() }}">{{ $money($row->service_fee) }}</td>
-                                            <td class="bg-performance-money" rowspan="{{ $group->count() }}">{{ $money($row->store_fee) }}</td>
+                                            <td class="bg-performance-money" rowspan="{{ $group->count() }}"><span {{ $hint($dailyHints['service_fee'] ?? null) }}>{{ $money($row->service_fee) }}</span></td>
+                                            <td class="bg-performance-money" rowspan="{{ $group->count() }}"><span {{ $hint($dailyHints['store_fee'] ?? null) }}>{{ $money($row->store_fee) }}</span></td>
                                         @endif
                                         <td class="bg-performance-money bg-performance-misc" rowspan="{{ $group->count() }}">
-                                            <strong>{{ $yuan($row->misc_fee_rmb) }}</strong>
-                                            <small>折合 {{ $money($row->misc_fee_usd) }}</small>
+                                            <strong {{ $hint($dailyHints['misc_fee'] ?? null) }}>{{ $yuan($row->misc_fee_rmb) }}</strong>
+                                            <small {{ $hint($dailyHints['misc_fee'] ?? null) }}>折合 {{ $money($row->misc_fee_usd) }}</small>
                                             @if($row->misc_fee_detail['date'])<small>{{ $row->misc_fee_detail['date'] }}</small>@endif
                                             @if($row->misc_fee_detail['remark'])<span title="{{ $row->misc_fee_detail['remark'] }}">{{ $row->misc_fee_detail['remark'] }}</span>@endif
                                         </td>
-                                        <td rowspan="{{ $group->count() }}">{{ $row->total_roi === null ? '—' : number_format($row->total_roi, 2) }}</td>
+                                        <td rowspan="{{ $group->count() }}"><span {{ $hint($dailyHints['roi'] ?? null) }}>{{ $row->total_roi === null ? '—' : number_format($row->total_roi, 2) }}</span></td>
                                         @if($performanceFormula)
-                                            <td @class(['bg-performance-money', 'bg-performance-negative' => $row->profit_rmb < 0]) rowspan="{{ $group->count() }}">{{ $yuan($row->profit_rmb) }}</td>
+                                            <td @class(['bg-performance-money', 'bg-performance-negative' => $row->profit_rmb < 0]) rowspan="{{ $group->count() }}"><span {{ $hint($dailyHints['profit'] ?? null) }}>{{ $yuan($row->profit_rmb) }}</span></td>
                                         @endif
                                     @endif
                                 </tr>
@@ -246,5 +274,5 @@
 
 @push('scripts')
     <script src="{{ asset('js/baokuan-general-list-controls.js') }}?v=20261126-1" defer></script>
-    <script src="{{ asset('js/baokuan-general-performance-report.js') }}?v=20261218-1" defer></script>
+    <script src="{{ asset('js/baokuan-general-performance-report.js') }}?v=20261218-3" defer></script>
 @endpush
