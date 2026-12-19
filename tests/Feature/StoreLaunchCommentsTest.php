@@ -8,6 +8,8 @@ use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\DailyReportDepartmentScopeService;
+use App\Portals\Assistant\Http\Controllers\StoreLaunchReviewController;
+use Illuminate\Http\Request;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -26,6 +28,8 @@ class StoreLaunchCommentsTest extends TestCase
         Schema::connection('launch_test')->create('daily_store_launches', function (Blueprint $table) {
             $table->id();
             $table->integer('operation_department_id');
+            $table->string('operation_department_name')->nullable();
+            $table->string('operator_name')->nullable();
             $table->integer('operator_user_id');
             $table->integer('processed_by');
             $table->string('status');
@@ -46,8 +50,34 @@ class StoreLaunchCommentsTest extends TestCase
         $user->forceFill(['id' => $id, 'name' => '用户'.$id, 'username' => 'user'.$id]);
         $user->shouldReceive('isAdministrator')->andReturn(false);
         $this->mock(PortalEntryController::class)->shouldReceive('portalContext')->andReturn([
-            'user' => $user, 'portal' => (new Portal)->forceFill(['code' => $code]),
+            'user' => $user, 'portal' => (new Portal)->forceFill(['code' => $code])->setRelation('menus', collect()),
         ]);
+    }
+
+    public function test_department_options_follow_visible_matching_launches_before_department_selection(): void
+    {
+        $this->asPortal('zhuli', 19);
+        $this->mock(DailyReportDepartmentScopeService::class)->shouldReceive('visibleIdsForReview')->andReturn([7, 8, 9, 10, 11]);
+        $this->launch->update(['operation_department_name' => '旧名称', 'operator_name' => '小明']);
+        foreach ([
+            [7, '一部', '小明', 'processing'],
+            [8, '二部', '小明', 'processing'],
+            [9, '三部', '小明', 'processed'],
+            [10, '四部', '小红', 'processing'],
+            [12, '无权限', '小明', 'processing'],
+        ] as [$id, $name, $operator, $status]) {
+            DailyStoreLaunch::create([
+                'operation_department_id' => $id, 'operation_department_name' => $name,
+                'operator_name' => $operator, 'status' => $status, 'operator_user_id' => 15, 'processed_by' => 18,
+            ]);
+        }
+
+        $request = Request::create('/assistant/daily-submissions/store-launches', 'GET', [
+            'operator' => '明', 'status' => 'processing', 'operation_department_ids' => ['8', '12'],
+        ]);
+        $data = app(StoreLaunchReviewController::class)->index($request)->getData();
+        $this->assertSame([7 => '一部', 8 => '二部'], $data['departments']->pluck('name', 'id')->sortKeys()->all());
+        $this->assertSame([8], $data['submissions']->pluck('operation_department_id')->all());
     }
 
     public function test_discussion_is_shared_and_does_not_change_processing_or_result(): void

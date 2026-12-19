@@ -7,7 +7,6 @@ use App\Models\DailyStoreLaunch;
 use App\Portals\Operation\SubmissionProgressDiscussion;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
-use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\DailyReportDepartmentScopeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,16 +15,34 @@ use Symfony\Component\HttpFoundation\Response;
 
 class StoreLaunchReviewController extends Controller
 {
-    public function __construct(private readonly PortalEntryController $portalEntries, private readonly AssistantPortalAuthorizationService $authorization, private readonly AssistantStoreOwnerService $storeOwners, private readonly DailyReportDepartmentScopeService $departmentScopes) {}
+    public function __construct(private readonly PortalEntryController $portalEntries, private readonly AssistantPortalAuthorizationService $authorization, private readonly DailyReportDepartmentScopeService $departmentScopes) {}
 
     public function index(Request $request): Response|View
     {
         $context=$this->context($request); if($context instanceof Response)return $context;
         $filters=$request->validate(['operation_department_ids'=>['nullable','array'],'operation_department_ids.*'=>['integer','distinct'],'status'=>['nullable','in:pending,processing,processed,rejected'],'operator'=>['nullable','string','max:100'],'per_page'=>['nullable','integer','in:20,50,100']]);
-        $query=DailyStoreLaunch::with('latestComment')->withCount('comments'); $all=$this->storeOwners->boundBusinessDepartments(); $visible=null;
-        $visible=$this->departmentScopes->visibleIdsForReview($context['user']);if($visible!==null){$visible===[]?$query->whereRaw('1=0'):$query->whereIn('operation_department_id',$visible);}
-        $departments=$visible===null?$all:$all->whereIn('id',$visible)->values();
-        $query->when($filters['operation_department_ids']??[],fn($q,$ids)=>$q->whereIn('operation_department_id',$ids))->when($filters['status']??null,fn($q,$v)=>$q->where('status',$v))->when($filters['operator']??null,fn($q,$v)=>$q->where('operator_name','like','%'.$v.'%'));
+        $query = DailyStoreLaunch::query();
+        $visible = $this->departmentScopes->visibleIdsForReview($context['user']);
+        if ($visible !== null) {
+            $query->whereIn('operation_department_id', $visible);
+        }
+        $query->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
+            ->when(filled($filters['operator'] ?? null), fn ($q) => $q->where('operator_name', 'like', '%'.$filters['operator'].'%'));
+
+        // 先取全部匹配记录中的部门，再应用部门多选。部门改名时采用最近一次提报的名称。
+        $departments = (clone $query)->toBase()
+            ->whereNotNull('operation_department_id')
+            ->whereNotNull('operation_department_name')
+            ->where('operation_department_name', '<>', '')
+            ->select('operation_department_id as id', 'operation_department_name as name')
+            ->groupBy('operation_department_id', 'operation_department_name')
+            ->selectRaw('MAX(id) as latest_id')
+            ->orderByDesc('latest_id')
+            ->get()->unique('id')->sortBy('name')->values();
+
+        $query->with('latestComment')->withCount('comments')
+            ->when($filters['operation_department_ids'] ?? [], fn ($q, $ids) => $q->whereIn('operation_department_id', $ids));
+
         return view('portals.assistant.daily-submissions.store-launch',['portal'=>$context['portal']->loadMissing('menus'),'user'=>$context['user'],'filters'=>$filters,'departments'=>$departments,'submissions'=>$query->orderByRaw("CASE WHEN status IN ('pending', 'processing') THEN 0 ELSE 1 END")->latest('id')->paginate((int)($filters['per_page']??20))->withQueryString()]);
     }
 
