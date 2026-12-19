@@ -60,7 +60,7 @@
                     </div>
                     @if(in_array($item->status, ['pending', 'processing'], true))
                         <div class="dr-actions">
-                            @if($kind === 'launch')
+                            @if(in_array($kind, ['launch', 'opening'], true))
                                 @include('portals.shared.store-launch-comments', ['commentRoute' => $reviewRoute.'.comments'])
                             @endif
                             @if($item->status === 'pending')

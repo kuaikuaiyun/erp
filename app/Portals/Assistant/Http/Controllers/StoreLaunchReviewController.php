@@ -4,7 +4,7 @@ namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\DailyStoreLaunch;
-use App\Portals\Operation\StoreLaunchDiscussion;
+use App\Portals\Operation\SubmissionProgressDiscussion;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
@@ -29,7 +29,7 @@ class StoreLaunchReviewController extends Controller
         return view('portals.assistant.daily-submissions.store-launch',['portal'=>$context['portal']->loadMissing('menus'),'user'=>$context['user'],'filters'=>$filters,'departments'=>$departments,'submissions'=>$query->orderByRaw("CASE WHEN status IN ('pending', 'processing') THEN 0 ELSE 1 END")->latest('id')->paginate((int)($filters['per_page']??20))->withQueryString()]);
     }
 
-    public function comments(Request $request, DailyStoreLaunch $submission, StoreLaunchDiscussion $discussion): Response
+    public function comments(Request $request, DailyStoreLaunch $submission, SubmissionProgressDiscussion $discussion): Response
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;

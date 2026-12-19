@@ -25,7 +25,7 @@
     @endpush
 @endonce
 <button type="button" class="btn lc-open" data-discussion="{{ route($commentRoute, $item) }}"
-        data-subject="{{ $item->operator_name }} · {{ $item->project_name }} / {{ $item->website_system_name }} #{{ $item->id }}">
+        data-subject="{{ $item->operator_name }} · {{ $item->project_name }} / {{ $item->website_system_name ?? $item->media }} #{{ $item->id }}">
     <i class="fa fa-comments-o" aria-hidden="true"></i> 进度留言 <b>{{ $item->comments_count }}</b>
     <span>@if($item->latestComment){{ $item->latestComment->author_name }}：{{ Str::limit($item->latestComment->body, 45) }}@endif</span>
 </button>

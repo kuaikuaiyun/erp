@@ -3,17 +3,19 @@
 namespace App\Portals\Operation;
 
 use App\Models\AdminUser;
+use App\Models\DailyAccountOpening;
+use App\Models\DailyAccountOpeningComment;
 use App\Models\DailyStoreLaunch;
 use App\Models\DailyStoreLaunchComment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
-class StoreLaunchDiscussion
+class SubmissionProgressDiscussion
 {
-    public function respond(Request $request, DailyStoreLaunch $submission, AdminUser $author, string $side): JsonResponse
+    public function respond(Request $request, DailyStoreLaunch|DailyAccountOpening $submission, AdminUser $author, string $side): JsonResponse
     {
-        $closed = ['body' => '该下店需求已处理或已驳回，进度留言已关闭，请刷新页面。'];
+        $closed = ['body' => '该需求已处理或已驳回，进度留言已关闭，请刷新页面。'];
         if (!$submission->canDiscussProgress()) {
             throw ValidationException::withMessages($closed);
         }
@@ -40,7 +42,7 @@ class StoreLaunchDiscussion
             });
         }
 
-        $comments = $submission->comments()->oldest('id')->get()->map(fn (DailyStoreLaunchComment $comment) => [
+        $comments = $submission->comments()->oldest('id')->get()->map(fn (DailyStoreLaunchComment|DailyAccountOpeningComment $comment) => [
             'name' => $comment->author_name,
             'role' => $comment->side === 'assistant' ? '助理' : '运营',
             'time' => $comment->created_at->timezone('Asia/Shanghai')->format('Y-m-d H:i'),

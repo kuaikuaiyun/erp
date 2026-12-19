@@ -9,6 +9,9 @@
         <div><small>广告代理 / 社媒</small>{{ $item->agency_name ?: '—' }} · <strong>{{ $item->media }}</strong></div>
         <div><small>数量</small><b class="dr-quantity">{{ $item->quantity }}</b></div>
         <div><small>邮箱</small>{{ $item->email ?: '—' }}</div>
+        @if(filled($item->domain))
+            <div><small>域名</small><span style="overflow-wrap:anywhere">{{ $item->domain }}</span></div>
+        @endif
         <div><small>BCID</small>{{ $item->bcid ?: '—' }}</div>
         @if(filled($item->profile_link))
             <div class="dr-wide"><small>个号链接</small><div class="dr-text">{{ $item->profile_link }}</div></div>

@@ -8,7 +8,7 @@ use App\Models\AdminUser;
 use App\Models\DailyAdvertisingRecharge;
 use App\Models\DailyAccountOpening;
 use App\Models\DailyStoreLaunch;
-use App\Portals\Operation\StoreLaunchDiscussion;
+use App\Portals\Operation\SubmissionProgressDiscussion;
 use App\Models\DailyAdvertisingAccountAuthorization;
 use App\Models\DailyAccountStoreTransfer;
 use App\Models\DailyPurchaseRenewal;
@@ -206,7 +206,8 @@ class DailySubmissionController extends Controller
             'project_id' => ['required', 'integer', Rule::in($projects->keys()->all())],
             'agency_id' => ['required', 'integer', Rule::in($agencies->keys()->all())],
             'quantity' => ['required', 'integer', 'min:1', 'max:10000'],
-            'email' => [Rule::requiredIf(in_array($mediaType, ['facebook', 'email'], true)), 'nullable', 'string', 'max:191'],
+            'email' => [Rule::requiredIf(in_array($mediaType, ['facebook', 'email', 'google'], true)), 'nullable', 'string', 'max:191'],
+            'domain' => [Rule::excludeIf($mediaType !== 'google'), 'nullable', 'string', 'max:253'],
             'profile_link' => [Rule::requiredIf($mediaType === 'facebook'), 'nullable', 'string', 'max:2000'],
             'bcid' => [Rule::requiredIf($mediaType === 'tiktok'), 'nullable', 'string', 'max:191'],
             'remark' => ['nullable', 'string', 'max:2000'],
@@ -237,6 +238,7 @@ class DailySubmissionController extends Controller
             'media' => (string) $selectedAgency->advertisingMedia?->name,
             'quantity' => (int) $validated['quantity'],
             'email' => isset($validated['email']) ? trim((string) $validated['email']) : null,
+            'domain' => $validated['domain'] ?? null,
             'profile_link' => isset($validated['profile_link']) ? trim((string) $validated['profile_link']) : null,
             'bcid' => isset($validated['bcid']) ? trim((string) $validated['bcid']) : null,
             'remark' => isset($validated['remark']) && trim((string) $validated['remark']) !== ''
@@ -251,7 +253,16 @@ class DailySubmissionController extends Controller
         ])->with('success', '开户需求已提交。');
     }
 
-    public function storeLaunchComments(Request $request, DailyStoreLaunch $submission, StoreLaunchDiscussion $discussion): Response
+    public function accountOpeningComments(Request $request, DailyAccountOpening $submission, SubmissionProgressDiscussion $discussion): Response
+    {
+        $user = $this->operationContext($request)['user'];
+        abort_unless($submission->operator_user_id === (int) $user->getKey()
+            || ($this->isBoss($user) && $this->operatorOptions()->contains('id', $submission->operator_user_id)), 403);
+
+        return $discussion->respond($request, $submission, $user, 'operation');
+    }
+
+    public function storeLaunchComments(Request $request, DailyStoreLaunch $submission, SubmissionProgressDiscussion $discussion): Response
     {
         $user = $this->operationContext($request)['user'];
         abort_unless($submission->operator_user_id === (int) $user->getKey()
@@ -483,6 +494,13 @@ class DailySubmissionController extends Controller
             ? $this->assistantStoreOwners->assistantDepartmentIdsForOperationDepartment((int) $operationDepartment->getKey())
             : ($user->isAdministrator() ? null : []);
 
+        $groups = AssistantAdvertisingAgency::enabledGroups($assistantDepartmentIds);
+        foreach ($groups as $agency => $options) {
+            foreach ($options as $index => $option) {
+                $groups[$agency][$index]['openingType'] = $this->accountOpeningMediaType($option['media']);
+            }
+        }
+
         return view('portals.operation.daily-submissions.account-opening', [
             'portal' => $context['portal']->loadMissing('menus'),
             'user' => $user,
@@ -492,8 +510,8 @@ class DailySubmissionController extends Controller
             'projects' => AssistantProject::query()->where('is_enabled', true)
                 ->when($assistantDepartmentIds !== null, fn ($query) => $query->whereIn('assistant_department_id', $assistantDepartmentIds))
                 ->orderBy('sort')->orderBy('id')->get(),
-            'advertisingAgencyGroups' => AssistantAdvertisingAgency::enabledGroups($assistantDepartmentIds),
-            'history' => DailyAccountOpening::query()->where('operator_user_id', $operator->getKey())->latest('id')->paginate($this->historyPerPage($request))->withQueryString(),
+            'advertisingAgencyGroups' => $groups,
+            'history' => DailyAccountOpening::with('latestComment')->withCount('comments')->where('operator_user_id', $operator->getKey())->latest('id')->paginate($this->historyPerPage($request))->withQueryString(),
         ]);
     }
 
@@ -577,7 +595,8 @@ class DailySubmissionController extends Controller
         $normalized = mb_strtolower((string) preg_replace('/[\s_-]+/u', '', trim($media)));
         if (str_contains($normalized, 'facebook') || str_contains($normalized, '脸书')) return 'facebook';
         if (str_contains($normalized, 'tiktok') || str_contains($normalized, '抖音')) return 'tiktok';
-        if (str_contains($normalized, 'google') || str_contains($normalized, '谷歌') || str_contains($normalized, 'bigo') || str_contains($normalized, 'mediago') || str_contains($normalized, 'applovin')) return 'email';
+        if (str_contains($normalized, 'google') || str_contains($normalized, '谷歌')) return 'google';
+        if (str_contains($normalized, 'bigo') || str_contains($normalized, 'mediago') || str_contains($normalized, 'applovin')) return 'email';
         return 'other';
     }
 
