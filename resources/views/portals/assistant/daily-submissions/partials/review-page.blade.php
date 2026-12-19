@@ -58,9 +58,13 @@
                     <div class="dr-info">
                         @include('portals.assistant.daily-submissions.partials.review-fields')
                     </div>
-                    @if(in_array($item->status, ['pending', 'processing'], true))
+                    @php
+                        $canProcess = in_array($item->status, ['pending', 'processing'], true);
+                        $canDiscuss = in_array($kind, ['launch', 'opening'], true) && $item->canDiscussProgress();
+                    @endphp
+                    @if($canProcess || $canDiscuss)
                         <div class="dr-actions">
-                            @if(in_array($kind, ['launch', 'opening'], true))
+                            @if($canDiscuss)
                                 @include('portals.shared.store-launch-comments', ['commentRoute' => $reviewRoute.'.comments'])
                             @endif
                             @if($item->status === 'pending')
@@ -72,15 +76,17 @@
                                     </button>
                                 </form>
                             @endif
-                            <form method="post" action="{{ route($reviewRoute.'.process', $item) }}" class="daily-response-form"
-                                  data-loading="off" data-context="{{ $item->operator_name }} · {{ $submitted }} · {{ $subject }}">
-                                @csrf
-                                @method('PATCH')
-                                <input type="hidden" name="decision" value="">
-                                <input type="hidden" name="response_text" value="">
-                                <button type="button" class="btn dr-complete daily-response-trigger" data-decision="processed"><i class="fa fa-check"></i> 回复并标记已处理</button>
-                                <button type="button" class="btn dr-reject daily-response-trigger" data-decision="rejected"><i class="fa fa-times"></i> 驳回</button>
-                            </form>
+                            @if($canProcess)
+                                <form method="post" action="{{ route($reviewRoute.'.process', $item) }}" class="daily-response-form"
+                                      data-loading="off" data-context="{{ $item->operator_name }} · {{ $submitted }} · {{ $subject }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="decision" value="">
+                                    <input type="hidden" name="response_text" value="">
+                                    <button type="button" class="btn dr-complete daily-response-trigger" data-decision="processed"><i class="fa fa-check"></i> 回复并标记已处理</button>
+                                    <button type="button" class="btn dr-reject daily-response-trigger" data-decision="rejected"><i class="fa fa-times"></i> 驳回</button>
+                                </form>
+                            @endif
                         </div>
                     @endif
                 </div>

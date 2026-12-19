@@ -80,17 +80,36 @@ class StoreLaunchCommentsTest extends TestCase
         $this->assertSame(0, $this->launch->comments()->count());
     }
 
-    public function test_closed_requests_hide_history_and_reject_new_messages_on_both_sides(): void
+    public function test_processed_requests_allow_follow_up_without_changing_the_result(): void
     {
         $this->asPortal('daily-report', 15);
         $this->postJson($this->operation, ['body' => '原留言'])->assertOk();
-        foreach (['processed', 'rejected'] as $status) {
-            $this->launch->update(['status' => $status]);
-            foreach (['daily-report' => $this->operation, 'zhuli' => $this->assistant] as $code => $url) {
-                $this->asPortal($code, $code === 'zhuli' ? 19 : 15);
-                $this->getJson($url)->assertUnprocessable()->assertDontSee('原留言');
-                $this->postJson($url, ['body' => '追加'])->assertUnprocessable();
-            }
+        $this->launch->update(['status' => 'processed', 'response_text' => '已完成']);
+
+        $this->asPortal('zhuli', 19);
+        $this->getJson($this->assistant)->assertOk()->assertJsonPath('comments.0.body', '原留言');
+        $this->postJson($this->assistant, ['body' => '请确认'])->assertOk();
+        $this->asPortal('daily-report', 15);
+        $this->getJson($this->operation)->assertOk()->assertJsonPath('comments.1.body', '请确认');
+        $this->postJson($this->operation, ['body' => '已确认'])->assertOk();
+        $this->asPortal('zhuli', 19);
+        $this->getJson($this->assistant)->assertOk()->assertJsonPath('comments.2.body', '已确认');
+
+        $row = $this->launch->refresh();
+        $this->assertSame('processed', $row->status);
+        $this->assertSame(18, $row->processed_by);
+        $this->assertSame('已完成', $row->response_text);
+    }
+
+    public function test_rejected_requests_hide_history_and_reject_new_messages_on_both_sides(): void
+    {
+        $this->asPortal('daily-report', 15);
+        $this->postJson($this->operation, ['body' => '原留言'])->assertOk();
+        $this->launch->update(['status' => 'rejected']);
+        foreach (['daily-report' => $this->operation, 'zhuli' => $this->assistant] as $code => $url) {
+            $this->asPortal($code, $code === 'zhuli' ? 19 : 15);
+            $this->getJson($url)->assertUnprocessable()->assertDontSee('原留言');
+            $this->postJson($url, ['body' => '追加'])->assertUnprocessable();
         }
         $this->assertSame(['原留言'], $this->launch->comments()->pluck('body')->all());
     }

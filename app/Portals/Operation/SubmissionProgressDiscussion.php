@@ -15,7 +15,7 @@ class SubmissionProgressDiscussion
 {
     public function respond(Request $request, DailyStoreLaunch|DailyAccountOpening $submission, AdminUser $author, string $side): JsonResponse
     {
-        $closed = ['body' => '该需求已处理或已驳回，进度留言已关闭，请刷新页面。'];
+        $closed = ['body' => '该需求已驳回，进度留言已关闭，请刷新页面。'];
         if (!$submission->canDiscussProgress()) {
             throw ValidationException::withMessages($closed);
         }

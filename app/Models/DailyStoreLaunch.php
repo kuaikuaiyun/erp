@@ -10,7 +10,7 @@ class DailyStoreLaunch extends Model
 {
     public function canDiscussProgress(): bool
     {
-        return in_array($this->status, [self::STATUS_PENDING, self::STATUS_PROCESSING], true);
+        return in_array($this->status, [self::STATUS_PENDING, self::STATUS_PROCESSING, self::STATUS_PROCESSED], true);
     }
 
     public function comments(): HasMany
