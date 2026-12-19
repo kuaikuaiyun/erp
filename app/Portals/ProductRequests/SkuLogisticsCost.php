@@ -4,6 +4,8 @@ namespace App\Portals\ProductRequests;
 
 final class SkuLogisticsCost
 {
+    private const HANDLING_FEE_RMB = 20;
+
     public static function display(array $values): string
     {
         return self::format(self::calculate($values));
@@ -26,7 +28,7 @@ final class SkuLogisticsCost
             $grams === '' => '缺重量',
             !is_numeric($price) || $price < 0 => '采购价异常',
             !is_numeric($grams) || $grams < 0 => '重量异常',
-            default => round(($price + $grams / 1000 * 80) / 6.5, 2),
+            default => round(($price + $grams / 1000 * 80 + self::HANDLING_FEE_RMB) / 6.5, 2),
         };
     }
 }

@@ -23,8 +23,10 @@
 <link rel="stylesheet" href="{{ $portalOrigin }}/css/product-request-link-sku-template.css?v=20261125-2">
 @endpush
 @push('scripts')
+    @include('portals.product-requests.partials.sku-cost-tooltip')
+
 <script>window.ErpProductRequestConfig = @json($clientConfig);</script>
-<script src="{{ $portalOrigin }}/assets/erp/product-requests.js?v=20261218-01"></script>
+<script src="{{ $portalOrigin }}/assets/erp/product-requests.js?v=20261219-01"></script>
 <script src="{{ $portalOrigin }}/js/assistant-filter-multiselect.js?v=20261124-2"></script>
 <script>
     (function () {

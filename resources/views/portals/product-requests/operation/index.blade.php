@@ -42,6 +42,8 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/css/operation-product-request-list.css?v=20261219-1">
 @endpush
 @push('scripts')
+    @include('portals.product-requests.partials.sku-cost-tooltip')
+
     <script>window.ErpProductRequestConfig = @json($clientConfig);</script>
     <script src="{{ $portalOrigin }}/assets/erp/product-requests.js?v=20261124-03"></script>
     <script>
@@ -152,7 +154,7 @@
                 <tr>
                     <th>{{ $t('table.product') }} / {{ $t('table.report_no') }}</th>
                     <th>{{ $t('table.operation_supplier_url') }} / SKU</th>
-                    <th>{{ $t('link_skus.sku_total_cost') }} <i class="fa fa-info-circle" tabindex="0" title="{{ $t('link_skus.sku_total_cost_formula') }}" aria-label="{{ $t('link_skus.sku_total_cost_formula') }}"></i></th>
+                    <th>@include('portals.product-requests.partials.sku-cost-header')</th>
                     <th>{{ $t('table.staff_status') }}</th>
                     <th>{{ $t('table.review_status') }}</th>
                     <th>{{ $t('table.seller_images') }}</th>
@@ -211,7 +213,7 @@
                         @if($hasSkuChanged)<span class="flt-status" data-status="pending" title="{{ $t('operation.sku_changed_hint', ['operation' => $productRequest->skus ?: $t('common.not_available'), 'procurement' => $productRequest->procurement_skus]) }}">SKU 有变动</span>@else<span class="flt-status" data-status="enabled">{{ $t('operation.sku_normal') }}</span>@endif
                     </td>
                     <td>
-                        <span class="pr-mobile-label">{{ $t('link_skus.sku_total_cost') }}</span>
+                        <span class="pr-mobile-label">@include('portals.product-requests.partials.sku-cost-header')</span>
                         @include('portals.product-requests.operation.partials.sku-costs', [
                             'skus' => $procurementSkuSet ?: $operationSkuSet,
                             'values' => $productRequest->procurement_sku_values ?? [],

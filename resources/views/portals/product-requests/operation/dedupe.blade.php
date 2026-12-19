@@ -44,7 +44,9 @@
 @media (max-width: 768px){.dedupe-form-grid{grid-template-columns:1fr}.dedupe-card-row{flex-direction:column}}
 </style>
 @endpush
-@push('scripts')<script>$(function(){ $(document).on('click', '[data-product-request-image-preview]', function(e){ e.preventDefault(); var src = $(this).attr('src'); if(src){ window.open(src, '_blank'); } }); });</script>@endpush
+@push('scripts')
+    @include('portals.product-requests.partials.sku-cost-tooltip')
+<script>$(function(){ $(document).on('click', '[data-product-request-image-preview]', function(e){ e.preventDefault(); var src = $(this).attr('src'); if(src){ window.open(src, '_blank'); } }); });</script>@endpush
 
 @section('content')
 <section class="content product-request-page">
@@ -159,7 +161,7 @@
                                             <span class="dedupe-sku-values">
                                                 @if(filled($price))<span class="dedupe-sku-pill dedupe-sku-price" title="采购价（人民币）"><i>RMB</i>¥{{ $price }}</span>@endif
                                                 @if(filled($weight))<span class="dedupe-sku-pill dedupe-sku-weight" title="发货重量（克）"><i>重量</i>{{ $weight }}g</span>@endif
-                                                <span class="dedupe-sku-pill dedupe-sku-price"><i title="{{ $t('link_skus.sku_total_cost_formula') }}">{{ $t('link_skus.sku_total_cost') }} ⓘ</i>{{ \App\Portals\ProductRequests\SkuLogisticsCost::display($sv) }}</span>
+                                                <span class="dedupe-sku-pill dedupe-sku-price">@include('portals.product-requests.partials.sku-cost-header') {{ \App\Portals\ProductRequests\SkuLogisticsCost::display($sv) }}</span>
                                             </span>
                                         @else
                                             <span class="dedupe-sku-pill dedupe-sku-pill-empty">未录入价格/重量</span>

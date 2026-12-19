@@ -26,6 +26,8 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/product-requests.css?v=20261022-01">
 @endpush
 @push('scripts')
+    @include('portals.product-requests.partials.sku-cost-tooltip')
+
     <script src="{{ $portalOrigin }}/assets/erp/product-requests.js?v=20261018-20"></script>
 @endpush
 

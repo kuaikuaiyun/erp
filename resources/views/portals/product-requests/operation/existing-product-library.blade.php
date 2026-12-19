@@ -15,6 +15,8 @@
 </style>
 @endpush
 @push('scripts')
+    @include('portals.product-requests.partials.sku-cost-tooltip')
+
 <script src="{{ $portalOrigin }}/assets/erp/product-requests.js?v=20261218-02"></script>
 <script defer src="{{ $portalOrigin }}/assets/erp/existing-product-library.js?v=20261217-1"></script>
 <script>

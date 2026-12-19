@@ -239,9 +239,10 @@
     }
 
     function skuCost(rmb, grams) {
+        var handlingFeeRmb = 20;
         var decimal = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
         return decimal.test(rmb) && decimal.test(grams)
-            ? '$' + ((Number(rmb) + Number(grams) / 1000 * 80) / 6.5).toFixed(2)
+            ? '$' + ((Number(rmb) + Number(grams) / 1000 * 80 + handlingFeeRmb) / 6.5).toFixed(2)
             : '—';
     }
 
