@@ -1418,8 +1418,9 @@ class ProductLibraryController extends Controller
         }
 
         abort_unless($this->canViewProduct($context['user'], $product), 403);
-        $file = $this->referencePreviewContent->materialize($this->referencePreviewFile($product));
-        return response()->stream(function () use ($file): void {
+        $source = $this->referencePreviewFile($product);
+        $file = $this->referencePreviewContent->materialize($source);
+        $response = response()->stream(function () use ($file): void {
             $stream = Storage::disk($file['disk'])->readStream($file['path']);
             abort_unless(is_resource($stream), 404);
             try {
@@ -1482,13 +1483,14 @@ HTML;
         }, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
             'Content-Disposition' => 'inline; filename="preview.html"',
-            'Cache-Control' => 'private, max-age=3600, must-revalidate',
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'no-referrer',
             'Permissions-Policy' => 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
             'X-Robots-Tag' => 'noindex, nofollow, noarchive',
             'Content-Security-Policy' => "sandbox allow-scripts allow-modals allow-downloads; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src 'none'; connect-src https: http:; frame-src https:; worker-src blob:; form-action 'none'; frame-ancestors 'self'",
         ]);
+
+        return $this->referencePreviewContent->revalidate($request, $response, $source);
     }
 
     public function updateProductReferencePreviewContent(Request $request, AikaipinProduct $product): JsonResponse|Response

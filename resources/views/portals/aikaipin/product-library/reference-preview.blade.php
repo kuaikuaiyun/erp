@@ -32,8 +32,37 @@
                 <h1 class="aikaipin-reference-preview__title">{{ $product->name }}</h1>
                 <p class="aikaipin-reference-preview__notice">{{ __('aikaipin.reference_preview.notice') }}</p>
             </div>
+            @if($deferArchives ?? false)
+                <button type="button" id="reference-full" class="aikaipin-reference-preview__back" style="display:none">加载完整资源包</button>
+            @endif
             <a class="aikaipin-reference-preview__back" href="{{ $libraryUrl }}">{{ __('aikaipin.reference_preview.back_to_library') }}</a>
         </header>
+        @if($deferArchives ?? false)
+            <script>
+                (function () {
+                    const button = document.getElementById('reference-full');
+                    function loadFull() {
+                        if (button.disabled) return;
+                        const frame = document.getElementById('aikaipin-reference-frame');
+                        const url = new URL(frame.src);
+                        url.searchParams.delete('light');
+                        button.disabled = true;
+                        button.textContent = '正在加载资源包…';
+                        frame.addEventListener('load', function () {
+                            button.textContent = '请点击页内资源包下载';
+                        }, {once:true});
+                        frame.src = url.href;
+                    }
+                    button.addEventListener('click', loadFull);
+                    window.addEventListener('message', function (event) {
+                        const frame = document.getElementById('aikaipin-reference-frame');
+                        if (!frame || event.source !== frame.contentWindow || event.origin !== 'null') return;
+                        if (event.data === 'erp-reference-archive-deferred') button.style.display = 'inline-flex';
+                        if (event.data === 'erp-reference-load-archive' && navigator.userActivation?.isActive) loadFull();
+                    });
+                })();
+            </script>
+        @endif
         <iframe
             id="aikaipin-reference-frame"
             class="aikaipin-reference-preview__frame"

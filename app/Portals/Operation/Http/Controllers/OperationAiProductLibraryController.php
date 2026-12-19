@@ -563,9 +563,19 @@ class OperationAiProductLibraryController extends Controller
         ]);
     }
 
-    public function referencePreview(Request $request, AikaipinProduct $product): Response|View
+    private function previewProduct(string $id): AikaipinProduct
     {
-        $context = $this->portalContext($request);
+        abort_unless(ctype_digit($id), 404);
+
+        return AikaipinProduct::query()
+            ->select(['id', 'name', 'reference_file', 'source_platform', 'is_published'])
+            ->findOrFail($id);
+    }
+
+    public function referencePreview(Request $request, string $product): Response|View
+    {
+        $product = $this->previewProduct($product);
+        $context = $this->portalContext($request, $product);
         if ($context instanceof Response) {
             return $context;
         }
@@ -573,7 +583,11 @@ class OperationAiProductLibraryController extends Controller
 
         return view('portals.aikaipin.product-library.reference-preview', [
             'product' => $product,
-            'contentUrl' => route($this->libraryRoutePrefix($request).'.reference-preview.content', ['product' => $product, 'embedded' => 1, 'viewer' => $this->referencePreviewContent->version($file)]),
+            'contentUrl' => route($this->libraryRoutePrefix($request).'.reference-preview.content', [
+                'product' => $product, 'embedded' => 1, 'viewer' => $this->referencePreviewContent->version($file),
+                'light' => 1,
+            ]),
+            'deferArchives' => true,
             'libraryUrl' => route($this->libraryRoutePrefix($request).'.index'),
         ]);
     }
@@ -770,17 +784,19 @@ class OperationAiProductLibraryController extends Controller
         ]);
     }
 
-    public function referencePreviewContent(Request $request, AikaipinProduct $product): Response
+    public function referencePreviewContent(Request $request, string $product): Response
     {
+        $product = $this->previewProduct($product);
         if (! $request->boolean('embedded')) {
             return redirect()->route($this->libraryRoutePrefix($request).'.reference-preview', ['product' => $product]);
         }
-        $context = $this->portalContext($request);
+        $context = $this->portalContext($request, $product);
         if ($context instanceof Response) {
             return $context;
         }
-        $file = $this->referencePreviewContent->materialize($this->referencePreviewFile($product));
-        return response()->stream(function () use ($file): void {
+        $source = $this->referencePreviewFile($product);
+        $file = $this->referencePreviewContent->materialize($source, $request->boolean('light'));
+        $response = response()->stream(function () use ($file): void {
             $stream = Storage::disk($file['disk'])->readStream($file['path']);
             abort_unless(is_resource($stream), 404);
             try {
@@ -795,13 +811,14 @@ class OperationAiProductLibraryController extends Controller
         }, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
             'Content-Disposition' => 'inline; filename="preview.html"',
-            'Cache-Control' => 'private, max-age=3600, must-revalidate',
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'no-referrer',
             'Permissions-Policy' => 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
             'X-Robots-Tag' => 'noindex, nofollow, noarchive',
             'Content-Security-Policy' => "sandbox allow-scripts allow-modals allow-downloads; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src 'none'; connect-src https: http:; frame-src https:; worker-src blob:; form-action 'none'; frame-ancestors 'self'",
         ]);
+
+        return $this->referencePreviewContent->revalidate($request, $response, $source);
     }
 
     public function publishForm(Request $request, AikaipinProduct $product): Response|View
