@@ -771,6 +771,7 @@ class OperationReportDashboardController extends Controller
                 $periodProfit = round((float) $days->sum('first_total_revenue') / $profitCoefficient - (float) $days->sum('ad_spend'), 2);
 
                 return [
+                    'operator_user_id' => $row['operator_user_id'],
                     'operation_department_name' => $row['operation_department_name'], 'operator_name' => $row['operator_name'],
                     'is_resigned' => $row['is_resigned'] ?? false, 'calculation_days' => $row['calculation_days'],
                     'first_subscription_orders' => (int) $row['daily_first_subscription_orders'], 'first_total_orders' => (int) $row['daily_first_total_orders'],
@@ -821,6 +822,7 @@ class OperationReportDashboardController extends Controller
             'timezoneOptions' => $this->timezoneOptions(),
             'calculationMode' => $calculationMode,
             'isTimezoneRoiMode' => $isTimezoneRoiMode,
+            'timezoneDecisions' => $isTimezoneRoiMode ? $timezoneDecisions : [],
             'departments' => $departments,
             'selectedDepartmentIds' => $selectedDepartmentIds->all(),
             'operatorOptions' => $operatorOptions,

@@ -657,6 +657,7 @@ class FashionOperationReportController extends Controller
                 'exclude_resigned' => $excludeResigned, 'personal_range' => $personalRangeMode, 'profit_coefficient' => $profitCoefficient,
                 'department_ids' => $selectedDepartmentIds, 'sort_by' => $sortBy, 'sort_order' => $sortOrder, 'display_mode' => $selectedDataMode],
             'isTimezoneRoiMode' => $isTimezoneRoiMode,
+            'timezoneDecisions' => $isTimezoneRoiMode ? $timezoneDecisions : [],
             'summary' => ['people' => $rows->count(), 'stores' => $rows->sum(fn ($row) => count($row['stores'])),
                 'service_fee' => $rows->sum('service_fee'), 'store_fee' => $rows->sum('store_fee'), 'profit_rmb' => $rows->sum('profit_rmb'),
                 'orders' => $rows->sum('order_count'), 'revenue' => $summaryRevenue, 'ad_spend' => $summarySpend,

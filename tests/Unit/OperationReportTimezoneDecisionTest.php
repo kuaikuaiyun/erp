@@ -9,6 +9,32 @@ use Tests\TestCase;
 
 class OperationReportTimezoneDecisionTest extends TestCase
 {
+    public function test_single_day_only_displays_the_current_operators_timezone(): void
+    {
+        $this->view('portals.assistant.partials.roi-statistics-timezone', [
+            'operatorId' => 1, 'from' => '2026-12-18', 'to' => '2026-12-18', 'fallback' => '-04:00',
+            'timezoneDecisions' => [
+                '1|2026-12-17' => ['timezone' => '-03:00'],
+                '1|2026-12-18' => ['timezone' => '+08:00'],
+                '2|2026-12-18' => ['timezone' => '-05:00'],
+            ],
+        ])->assertSee('UTC+08:00')->assertDontSee('UTC-')->assertDontSee('按日查看');
+    }
+
+    public function test_multiple_days_group_contiguous_offsets_and_label_order_fallback(): void
+    {
+        $this->view('portals.assistant.partials.roi-statistics-timezone', [
+            'operatorId' => 1, 'from' => '2026-12-16', 'to' => '2026-12-19', 'fallback' => '-08:00',
+            'timezoneDecisions' => [
+                '1|2026-12-16' => ['timezone' => '-08:00'],
+                '1|2026-12-17' => ['timezone' => '-08:00'],
+                '1|2026-12-18' => ['timezone' => '+00:00'],
+                '1|2026-12-19' => ['timezone' => null, 'missing' => true],
+            ],
+        ])->assertSeeInOrder(['按日查看', '2026-12-16 至 2026-12-17', 'UTC-08:00',
+            '2026-12-18', 'UTC+00:00', '2026-12-19', 'UTC-08:00（订单备用）']);
+    }
+
     public function test_it_uses_the_highest_spend_accounts_timezone(): void
     {
         $decision = $this->decision([
