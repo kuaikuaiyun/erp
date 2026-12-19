@@ -17,6 +17,7 @@ use App\Models\OperationAiProductReferenceVideo;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Aikaipin\AikaipinPortalAuthorizationService;
 use App\Portals\Aikaipin\AikaipinProductLibraryStorageService;
+use App\Portals\Aikaipin\ProductThumbnail;
 use App\Portals\Aikaipin\AikaipinSelectionProposalStorageService;
 use App\Portals\Operation\ShopifyProductCsvImporter;
 use App\Services\AiProductListingPushService;
@@ -38,8 +39,6 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Intervention\Image\Drivers\Gd\Driver as GdDriver;
-use Intervention\Image\ImageManager;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -1278,25 +1277,9 @@ class ProductLibraryController extends Controller
         abort_unless($file !== null, 404);
 
         if ($request->boolean('thumb')) {
-            try {
-                $cacheKey = $file['sha256'] ?: sha1($file['path'].'|'.$file['size'].'|'.($product->updated_at?->getTimestamp() ?? 0));
-                $thumbnailPath = 'aikaipin/product-thumbnails/'.$product->getKey().'/'.$imageIndex.'-'.$cacheKey.'.webp';
-                $thumbnailDisk = Storage::disk('local');
-                if (! $thumbnailDisk->exists($thumbnailPath)) {
-                    $source = Storage::disk($file['disk'])->get($file['path']);
-                    $image = (new ImageManager(new GdDriver()))->read($source);
-                    $image->scaleDown(width: 180, height: 180);
-                    $thumbnailDisk->put($thumbnailPath, (string) $image->toWebp(78));
-                }
-
-                return response($thumbnailDisk->get($thumbnailPath), 200, [
-                    'Content-Type' => 'image/webp',
-                    'Cache-Control' => 'private, max-age=604800, immutable',
-                    'ETag' => '"'.$cacheKey.'"',
-                    'X-Content-Type-Options' => 'nosniff',
-                ]);
-            } catch (Throwable $exception) {
-                report($exception);
+            $thumbnail = ProductThumbnail::response($product, $imageIndex, $file);
+            if ($thumbnail !== null) {
+                return $thumbnail;
             }
         }
 

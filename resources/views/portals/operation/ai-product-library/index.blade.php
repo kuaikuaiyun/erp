@@ -208,7 +208,7 @@
                             <td class="aikaipin-image-cell">
                                 <span class="aikaipin-product-image">
                                     @if ($images !== [])
-                                        <img src="{{ route($libraryRoutePrefix.'.images.show', ['product' => $product, 'imageIndex' => 0]) }}" alt="{{ $product->name }}" loading="lazy">
+                                        <img src="{{ route($libraryRoutePrefix.'.images.show', ['product' => $product, 'imageIndex' => 0, 'thumb' => 1, 'v' => \App\Portals\Aikaipin\ProductThumbnail::version($product, $images[0])]) }}" alt="{{ $product->name }}" loading="lazy" decoding="async" fetchpriority="low">
                                     @else
                                         <i class="fa fa-picture-o" aria-hidden="true"></i>
                                     @endif
@@ -224,7 +224,7 @@
                                     </span>
                                 @endif
                                 @if($product->hasShopifyData())
-                                    <span class="label label-success" style="display:inline-block;margin-top:5px;">产品页资料 {{ max(1, (int) ($product->product_pages_count ?? 0)) }} 份</span>
+                                    <span class="label label-success" style="display:inline-block;margin-top:5px;">产品页资料 {{ max(1, (int) $product->productPages->count()) }} 份</span>
                                 @endif
                                 @if($product->productPages->isNotEmpty())
                                     <div class="operation-ai-product-pages">
@@ -554,11 +554,12 @@
         var landing = data.landing_page_url
             ? '<a class="operation-ai-detail-link" href="' + escapeHtml(data.landing_page_url) + '" target="_blank" rel="noopener noreferrer"><i class="fa fa-external-link"></i>' + escapeHtml(data.landing_page_url) + '</a>'
             : escapeHtml(labels.empty);
+        var previews = data.thumbnails || data.images;
         var images = data.images && data.images.length
-            ? '<div class="operation-ai-detail-images">' + data.images.map(function (url) { return '<button type="button" class="operation-ai-detail-image" onclick="window.erpZoomOpen && window.erpZoomOpen(this.querySelector(\'img\').src)"><img src="' + escapeHtml(url) + '" alt=""></button>'; }).join('') + '</div>'
+            ? '<div class="operation-ai-detail-images">' + data.images.map(function (url, index) { return '<button type="button" class="operation-ai-detail-image" data-original="' + escapeHtml(url) + '" onclick="window.erpZoomOpen && window.erpZoomOpen(this.dataset.original)"><img loading="lazy" decoding="async" src="' + escapeHtml(previews[index]) + '" alt=""></button>'; }).join('') + '</div>'
             : escapeHtml(labels.empty);
         var heroImage = data.images && data.images.length
-            ? '<img src="' + escapeHtml(data.images[0]) + '" alt="">'
+            ? '<img src="' + escapeHtml(previews[0]) + '" alt="">'
             : '<i class="fa fa-picture-o"></i>';
         var hero = '<div class="operation-ai-detail-hero"><div class="operation-ai-detail-hero-thumb">' + heroImage +
             '</div><div class="operation-ai-detail-hero-main"><h4>' + escapeHtml(data.name) + '</h4><span class="operation-ai-detail-code">' + escapeHtml(data.product_code) + '</span></div></div>';
@@ -582,12 +583,17 @@
             item(labels.updated_at, value(data.updated_at));
         loading.hidden = true; error.hidden = true; content.hidden = false;
     }
+    var detailRequest;
     function loadDetail(url) {
+        if (detailRequest) detailRequest.abort();
+        var request = detailRequest = new AbortController();
         loading.hidden = false; error.hidden = true; content.hidden = true; content.innerHTML = '';
-        return fetch(url, {headers:{'X-Requested-With':'XMLHttpRequest','Accept':'application/json'}})
+        return fetch(url, {signal:request.signal, priority:'high', headers:{'X-Requested-With':'XMLHttpRequest','Accept':'application/json'}})
             .then(function (response) { return response.json().then(function (data) { if (!response.ok) throw new Error(data.message || labels.load_failed); return data; }); })
-            .then(render)
-            .catch(function (exception) { loading.hidden = true; error.textContent = exception.message || labels.load_failed; error.hidden = false; });
+            .then(function (data) { if (!request.signal.aborted) render(data); })
+            .catch(function (exception) {
+                if (request.signal.aborted) return;
+                loading.hidden = true; error.textContent = exception.message || labels.load_failed; error.hidden = false; });
     }
     document.addEventListener('click', function (event) {
         var videoTrigger = event.target.closest('[data-operation-ai-video-preview]');

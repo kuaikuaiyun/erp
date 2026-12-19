@@ -14,6 +14,7 @@ use App\Models\OperationAiProductReferenceVideo;
 use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Aikaipin\AikaipinProductLibraryStorageService;
+use App\Portals\Aikaipin\ProductThumbnail;
 use App\Portals\Fashion\OperationProjectCatalog;
 use App\Portals\Operation\XShoppyProductCsv;
 use App\Portals\Operation\AiProductShoplinePublisher;
@@ -67,7 +68,11 @@ class OperationAiProductLibraryController extends Controller
         return view('portals.operation.ai-product-library.index', [
             'portal' => $context['portal']->loadMissing('menus'),
             'user' => $context['user'],
-            'products' => $this->productQuery($filters)->paginate($filters['per_page'])->withQueryString(),
+            'products' => $this->productQuery($filters)
+                ->select(['id', 'product_code', 'name', 'sku', 'categories', 'images', 'reference_file',
+                    'source_platform', 'product_type', 'updated_at'])
+                ->selectRaw("CASE WHEN shopify_data IS NULL OR shopify_data IN ('[]', '{}', 'null') THEN 0 ELSE 1 END AS has_shopify_data")
+                ->paginate($filters['per_page'])->withQueryString(),
             'filters' => $filters,
             'categories' => $this->categoryOptions($filters['sources']),
             'canPushProducts' => $this->listingPush->canPushFromLibrary($context['user']),
@@ -274,14 +279,25 @@ class OperationAiProductLibraryController extends Controller
         ]);
     }
 
-    public function image(Request $request, AikaipinProduct $product, int $imageIndex): Response
+    public function image(Request $request, string $product, int $imageIndex): Response
     {
-        $context = $this->portalContext($request);
+        abort_unless(ctype_digit($product), 404);
+        $product = AikaipinProduct::query()
+            ->select(['id', 'images', 'updated_at', 'source_platform', 'is_published'])
+            ->findOrFail($product);
+        $context = $this->portalContext($request, $product);
         if ($context instanceof Response) {
             return $context;
         }
         $file = $product->imageFiles()[$imageIndex] ?? null;
         abort_unless(is_array($file), 404);
+
+        if ($request->boolean('thumb')) {
+            $thumbnail = ProductThumbnail::response($product, $imageIndex, $file);
+            if ($thumbnail !== null) {
+                return $thumbnail;
+            }
+        }
 
         $disk = (string) ($file['disk'] ?? 'local');
         $path = (string) ($file['path'] ?? '');
@@ -302,6 +318,10 @@ class OperationAiProductLibraryController extends Controller
 
         $product->loadMissing('productPages');
 
+        $files = $product->imageFiles();
+        $imageRoute = $this->libraryRoutePrefix($request).'.images.show';
+        $shopifyData = $product->shopifyData();
+
         return response()->json([
             'id' => (int) $product->getKey(),
             'product_code' => (string) $product->product_code,
@@ -314,8 +334,13 @@ class OperationAiProductLibraryController extends Controller
             'type_label' => (string) __('aikaipin.upload.type_options.'.$product->product_type),
             'landing_page_url' => $product->landing_page_url,
             'images' => array_map(
-                fn (int $index): string => route($this->libraryRoutePrefix($request).'.images.show', ['product' => $product, 'imageIndex' => $index]),
-                array_keys($product->imageFiles()),
+                fn (int $index): string => route($imageRoute, ['product' => $product, 'imageIndex' => $index]),
+                array_keys($files),
+            ),
+            'thumbnails' => array_map(
+                fn (int $index): string => route($imageRoute, ['product' => $product, 'imageIndex' => $index,
+                    'thumb' => 1, 'v' => ProductThumbnail::version($product, $files[$index])]),
+                array_keys($files),
             ),
             'reference_file_name' => $product->referenceFilePayload()['original_name'] ?? null,
             'package_file_name' => $product->packageFilePayload()['original_name'] ?? null,
@@ -324,12 +349,12 @@ class OperationAiProductLibraryController extends Controller
                 : null,
             'created_by_name' => $product->created_by_name,
             'updated_by_name' => $product->updated_by_name,
-            'shopify_data' => $product->hasShopifyData() ? [
-                'title' => (string) data_get($product->shopifyData(), 'title'),
-                'vendor' => (string) data_get($product->shopifyData(), 'vendor'),
-                'product_type' => (string) data_get($product->shopifyData(), 'product_type'),
-                'variant_count' => count((array) data_get($product->shopifyData(), 'variants', [])),
-                'image_count' => count((array) data_get($product->shopifyData(), 'images', [])),
+            'shopify_data' => ($product->productPages->isNotEmpty() || $shopifyData !== []) ? [
+                'title' => (string) data_get($shopifyData, 'title'),
+                'vendor' => (string) data_get($shopifyData, 'vendor'),
+                'product_type' => (string) data_get($shopifyData, 'product_type'),
+                'variant_count' => count((array) data_get($shopifyData, 'variants', [])),
+                'image_count' => count((array) data_get($shopifyData, 'images', [])),
             ] : null,
             'product_pages' => $product->productPages->map(static function (AikaipinProductPage $page): array {
                 $shopify = $page->shopifyData();
@@ -1306,7 +1331,7 @@ class OperationAiProductLibraryController extends Controller
     }
 
     /** @return array{portal:Portal,user:AdminUser}|Response */
-    private function portalContext(Request $request): array|Response
+    private function portalContext(Request $request, ?AikaipinProduct $product = null): array|Response
     {
         $context = $this->portalEntries->portalContext($request);
         if ($context instanceof Response) {
@@ -1317,7 +1342,7 @@ class OperationAiProductLibraryController extends Controller
         $this->access->assertPortal($context['portal'], $expectedPortal);
         abort_unless($this->access->canViewOperationAiProductLibrary($context['user']), 404);
 
-        $product = $request->route('product');
+        $product ??= $request->route('product');
         if ($product instanceof AikaipinProduct) {
             abort_unless($product->is_published && in_array($product->source_platform, $this->librarySources($request), true), 404);
         }
