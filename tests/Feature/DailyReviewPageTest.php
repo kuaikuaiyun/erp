@@ -7,6 +7,7 @@ use App\Models\DailyAccountStoreTransfer;
 use App\Models\DailyAdvertisingAccountAuthorization;
 use App\Models\DailyPurchaseRenewal;
 use App\Models\DailyStoreLaunch;
+use App\Models\DailyShoplineRenewal;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\ViewErrorBag;
 use Tests\TestCase;
@@ -18,6 +19,7 @@ class DailyReviewPageTest extends TestCase
         $pages = [
             'opening' => [DailyAccountOpening::class, 'account-openings'],
             'launch' => [DailyStoreLaunch::class, 'store-launches'],
+            'shopline' => [DailyShoplineRenewal::class, 'shopline-renewals'],
             'purchase' => [DailyPurchaseRenewal::class, 'purchase-renewals'],
             'auth' => [DailyAdvertisingAccountAuthorization::class, 'advertising-account-authorizations'],
             'transfer' => [DailyAccountStoreTransfer::class, 'account-store-transfers'],

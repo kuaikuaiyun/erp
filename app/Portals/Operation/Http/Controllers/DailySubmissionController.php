@@ -12,12 +12,15 @@ use App\Portals\Operation\SubmissionProgressDiscussion;
 use App\Models\DailyAdvertisingAccountAuthorization;
 use App\Models\DailyAccountStoreTransfer;
 use App\Models\DailyPurchaseRenewal;
+use App\Models\DailyShoplineRenewal;
+use App\Models\AssistantDomainStore;
 use App\Models\OperationReport;
 use App\Models\AssistantProject;
 use App\Models\AssistantWebsiteSystem;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\ProductRequests\ProductRequestAccessService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -35,6 +38,7 @@ class DailySubmissionController extends Controller
         'store-launch' => ['title' => '下店需求', 'icon' => 'fa-shopping-bag'],
         'advertising-account-authorization' => ['title' => '广告账号授权', 'icon' => 'fa-key'],
         'account-store-transfer' => ['title' => '账号/店铺弃用转让', 'icon' => 'fa-exchange'],
+        'shopline-renewal' => ['title' => 'shopline套餐续费和佣金支付', 'icon' => 'fa-credit-card'],
         'purchase-renewal' => ['title' => '采购/续费', 'icon' => 'fa-shopping-cart'],
     ];
 
@@ -70,8 +74,8 @@ class DailySubmissionController extends Controller
         if ($type === 'account-store-transfer') {
             return $this->accountStoreTransfer($request, $context);
         }
-        if ($type === 'purchase-renewal') {
-            return $this->purchaseRenewal($request, $context);
+        if (in_array($type, ['purchase-renewal', 'shopline-renewal'], true)) {
+            return $this->renewalForm($request, $context, $type);
         }
 
         return view('portals.operation.daily-submissions.index', [
@@ -393,7 +397,7 @@ class DailySubmissionController extends Controller
         return redirect()->route('operation.daily-submissions.index', ['type' => 'account-store-transfer', 'operator_user_id' => $isBoss ? $operator->id : null])->with('success', '账号/店铺弃用转让需求已提交。');
     }
 
-    public function storePurchaseRenewal(Request $request): RedirectResponse
+    private function renewalSubmissionContext(Request $request): array
     {
         $context = $this->operationContext($request);
         $user = $context['user'];
@@ -412,6 +416,62 @@ class DailySubmissionController extends Controller
             ->when($assistantIds !== null, fn ($query) => $query->whereIn('assistant_department_id', $assistantIds))
             ->get()->keyBy('id');
 
+        return [$operator, $department, $projects, $isBoss];
+    }
+
+    private function shoplineStores(AdminUser $operator): Builder
+    {
+        return AssistantDomainStore::query()
+            ->select(['id', 'shop_name', 'domain', 'project', 'shop_status'])
+            ->where('owner_user_id', $operator->getKey())
+            ->where('site_builder', 'shopline')
+            ->where('shop_name', '<>', '')
+            ->where('domain', '<>', '');
+    }
+
+    public function storeShoplineRenewal(Request $request): RedirectResponse
+    {
+        [$operator, $department, $projects, $isBoss] = $this->renewalSubmissionContext($request);
+        $data = $request->validate([
+            'assistant_project_id' => ['required', 'integer', Rule::in($projects->keys()->all())],
+            'item_name' => ['required', Rule::in(DailyShoplineRenewal::ITEMS)],
+            'store_id' => ['required', 'integer', 'min:1'],
+            'remark' => ['nullable', 'string', 'max:2000'],
+        ], [], [
+            'assistant_project_id' => '所属项目', 'item_name' => '续费内容',
+            'store_id' => '店铺', 'remark' => '备注',
+        ]);
+
+        $store = $this->shoplineStores($operator)->find($data['store_id']);
+        if (!$store) {
+            throw ValidationException::withMessages(['store_id' => '店铺已不可用，请刷新后重新选择自己的 shopline 店铺。']);
+        }
+        $project = $projects->get((int) $data['assistant_project_id']);
+        if (filled($store->project) && trim($store->project) !== trim($project->name)) {
+            throw ValidationException::withMessages(['assistant_project_id' => '店铺所属项目与所选项目不一致，请核对店铺归属。']);
+        }
+        unset($data['store_id']);
+
+        DailyShoplineRenewal::create([
+            'store_name' => $store->shop_name,
+            'domain' => $store->domain,
+            ...$data,
+            'operator_user_id' => $operator->id,
+            'operator_name' => $operator->name ?: $operator->username,
+            'operation_department_id' => $department?->id,
+            'operation_department_name' => $department?->name,
+            'project_name' => $project->name,
+            'status' => DailyShoplineRenewal::STATUS_PENDING,
+        ]);
+
+        return redirect()->route('operation.daily-submissions.index', [
+            'type' => 'shopline-renewal', 'operator_user_id' => $isBoss ? $operator->id : null,
+        ])->with('success', 'shopline需求已提交。');
+    }
+
+    public function storePurchaseRenewal(Request $request): RedirectResponse
+    {
+        [$operator, $department, $projects, $isBoss] = $this->renewalSubmissionContext($request);
         $requestType = (string) $request->input('request_type');
         $allowedItems = $requestType === DailyPurchaseRenewal::TYPE_RENEWAL
             ? DailyPurchaseRenewal::RENEWAL_ITEMS
@@ -557,7 +617,7 @@ class DailySubmissionController extends Controller
         ]);
     }
 
-    private function purchaseRenewal(Request $request, array $context): View
+    private function renewalForm(Request $request, array $context, string $type): View
     {
         $user = $context['user'];
         $isBoss = $this->isBoss($user);
@@ -572,13 +632,18 @@ class DailySubmissionController extends Controller
             ->when($assistantIds !== null, fn ($query) => $query->whereIn('assistant_department_id', $assistantIds))
             ->orderBy('sort')->orderBy('id')->get();
 
-        return view('portals.operation.daily-submissions.purchase-renewal', [
+        $shopline = $type === 'shopline-renewal';
+        $history = $shopline ? DailyShoplineRenewal::query() : DailyPurchaseRenewal::query();
+
+        return view('portals.operation.daily-submissions.'.$type, [
             'portal' => $context['portal']->loadMissing('menus'), 'user' => $user, 'isBoss' => $isBoss,
             'operatorOptions' => $operatorOptions, 'selectedOperator' => $operator,
             'projects' => $projects,
             'purchaseItems' => DailyPurchaseRenewal::PURCHASE_ITEMS,
             'renewalItems' => DailyPurchaseRenewal::RENEWAL_ITEMS,
-            'history' => DailyPurchaseRenewal::query()->where('operator_user_id', $operator->id)
+            'shoplineItems' => DailyShoplineRenewal::ITEMS,
+            'shoplineStores' => $shopline ? $this->shoplineStores($operator)->orderBy('shop_name')->get() : null,
+            'history' => $history->where('operator_user_id', $operator->id)
                 ->latest('id')->paginate($this->historyPerPage($request))->withQueryString(),
         ]);
     }

@@ -1,4 +1,10 @@
 @switch($kind)
+    @case('shopline')
+        <div><small>续费内容</small><strong>{{ $item->item_name }}</strong></div>
+        <div><small>店铺</small>{{ $item->store_name }}</div>
+        <div><small>域名</small><span style="overflow-wrap:anywhere">{{ $item->domain }}</span></div>
+        <div><small>所属项目</small>{{ $item->project_name }}</div>
+        @break
     @case('purchase')
         <div><small>需求类型</small><span class="dr-tag {{ $item->request_type }}"><i class="fa {{ $item->request_type === 'renewal' ? 'fa-refresh' : 'fa-shopping-cart' }}"></i>{{ $item->typeLabel() }}</span></div>
         <div><small>采购/续费内容</small><strong>{{ $item->item_name }}</strong></div>

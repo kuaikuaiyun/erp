@@ -40,6 +40,7 @@ use App\Portals\Assistant\Http\Controllers\OperationDashboardDepartmentScopeCont
 use App\Portals\Assistant\Http\Controllers\OperationReportReviewController;
 use App\Portals\Assistant\Http\Controllers\OperationMiscFeeController;
 use App\Portals\Assistant\Http\Controllers\PurchaseRenewalReviewController;
+use App\Portals\Assistant\Http\Controllers\ShoplineRenewalReviewController;
 use App\Portals\Assistant\Http\Controllers\ShopifyAnalyticsController;
 use App\Portals\Assistant\Http\Controllers\StoreLaunchReviewController;
 use App\Portals\Assistant\Http\Controllers\StoreEmailPurchaseReminderController;
@@ -271,7 +272,7 @@ Route::delete('/operation/ai-product-library/placement-evaluations/{evaluation}'
 Route::get('/operation/reports', [OperationReportDashboardController::class, 'index'])->name('operation.reports.index');
 Route::get('/operation/weekly-reports', [OperationReportController::class, 'weekly'])->name('operation.weekly-reports.index');
 Route::get('/operation/daily-submissions/{type}', [DailySubmissionController::class, 'index'])
-    ->whereIn('type', ['advertising-recharge', 'account-opening', 'store-launch', 'advertising-account-authorization', 'account-store-transfer', 'purchase-renewal'])
+    ->whereIn('type', ['advertising-recharge', 'account-opening', 'store-launch', 'advertising-account-authorization', 'account-store-transfer', 'purchase-renewal', 'shopline-renewal'])
     ->name('operation.daily-submissions.index');
 Route::post('/operation/daily-submissions/advertising-recharge', [DailySubmissionController::class, 'storeAdvertisingRecharge'])
     ->name('operation.daily-submissions.advertising-recharge.store');
@@ -289,6 +290,8 @@ Route::post('/operation/daily-submissions/account-store-transfer', [DailySubmiss
     ->name('operation.daily-submissions.account-store-transfer.store');
 Route::post('/operation/daily-submissions/purchase-renewal', [DailySubmissionController::class, 'storePurchaseRenewal'])
     ->name('operation.daily-submissions.purchase-renewal.store');
+Route::post('/operation/daily-submissions/shopline-renewal', [DailySubmissionController::class, 'storeShoplineRenewal'])
+    ->name('operation.daily-submissions.shopline-renewal.store');
 Route::prefix('fashion/operation-tasks')->name('operation-tasks.')->controller(OperationTaskController::class)->group(function (): void {
     Route::get('/recaps', 'recaps')->name('recaps.index');
     Route::post('/recaps', 'storeRecap')->name('recaps.store');
@@ -369,6 +372,12 @@ Route::patch('/assistant/daily-submissions/purchase-renewals/{submission}/proces
     ->whereNumber('submission')->name('assistant.daily-submissions.purchase-renewals.process');
 Route::patch('/assistant/daily-submissions/purchase-renewals/{submission}/processing', [PurchaseRenewalReviewController::class, 'markProcessing'])
     ->whereNumber('submission')->name('assistant.daily-submissions.purchase-renewals.processing');
+Route::get('/assistant/daily-submissions/shopline-renewals', [ShoplineRenewalReviewController::class, 'index'])
+    ->name('assistant.daily-submissions.shopline-renewals.index');
+Route::patch('/assistant/daily-submissions/shopline-renewals/{submission}/process', [ShoplineRenewalReviewController::class, 'process'])
+    ->whereNumber('submission')->name('assistant.daily-submissions.shopline-renewals.process');
+Route::patch('/assistant/daily-submissions/shopline-renewals/{submission}/processing', [ShoplineRenewalReviewController::class, 'markProcessing'])
+    ->whereNumber('submission')->name('assistant.daily-submissions.shopline-renewals.processing');
 Route::get('/operation/daily-submissions/applovin-spends', [AppLovinSpendController::class, 'index'])
     ->name('operation.applovin-spends.index');
 Route::get('/operation/daily-submissions/applovin-spends/pending-count', [AppLovinSpendController::class, 'pendingCount'])

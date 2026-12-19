@@ -36,6 +36,7 @@
             @php
                 $submitted = $item->created_at?->copy()->timezone('Asia/Shanghai')->format('Y-m-d H:i');
                 $subject = match ($kind) {
+                    'shopline' => $item->item_name.' · '.$item->store_name.' / '.$item->domain,
                     'purchase' => $item->project_name.' / '.$item->typeLabel().' · '.$item->item_name,
                     'opening' => $item->project_name.' / '.$item->media.' × '.$item->quantity,
                     'launch' => $item->project_name.' / '.$item->website_system_name,
