@@ -1,0 +1,24 @@
+button.lc-open { min-width: 116px; max-width: 210px; color: #16699a; font-size: 12px; background: #f4f9ff; border: 1px solid #cce2f6; border-radius: 6px; }
+button.lc-open:hover, button.lc-open:focus { color: #09578b; background: #e3f2ff; }
+.lc-open b { padding: 1px 6px; background: #ddecfa; border-radius: 12px; }
+.lc-open span:not(:empty) { display: block; margin-top: 4px; max-width: 175px; overflow: hidden; text-overflow: ellipsis; color: #51697d; white-space: nowrap; }
+#launch-chat { width: min(540px, 94vw); max-height: 88vh; margin: auto; padding: 0; color: #203d56; border: none; border-radius: 14px; box-shadow: 0 18px 70px #10283c4d; }
+#launch-chat[open] { display: flex; flex-direction: column; }
+#launch-chat, #launch-chat * { box-sizing: border-box; min-width: 0; }
+#launch-chat footer button { flex-shrink: 0; white-space: nowrap; }
+#launch-chat::backdrop { background: #162c4273; }
+#launch-chat header, #launch-chat footer { display: flex; align-items: center; gap: 12px; }
+#launch-chat header { padding: 16px 20px 4px; font-size: 17px; }
+#launch-chat header button { border: none; background: none; color: #176ca4; font-size: 13px; }
+#launch-chat [data-refresh] { margin-left: auto; }
+#launch-chat [data-close] { color: #657889; font-size: 22px; line-height: 1; }
+#launch-chat .lc-subject { padding: 0 20px 14px; color: #62798f; overflow-wrap: anywhere; }
+.lc-thread { background: #f3f7fb; padding: 16px 20px; min-height: 85px; max-height: 43vh; overflow-y: auto; }
+.lc-thread article + article { margin-top: 14px; }
+.lc-thread small { display: block; margin-bottom: 4px; color: #526d82; }
+.lc-thread article div { background: white; padding: 9px 12px; border-radius: 0 9px 9px 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lc-thread article.lc-assistant div { background: #e0efff; }
+#launch-chat form { margin: 0; padding: 16px 20px; }
+#launch-chat textarea { width: 100%; padding: 10px; border: 1px solid #cadbe9; border-radius: 7px; resize: vertical; }
+#launch-chat footer { margin-top: 10px; justify-content: space-between; font-size: 12px; color: #607689; }
+#launch-chat [role=alert] { margin: 6px 0; color: #b42318; }

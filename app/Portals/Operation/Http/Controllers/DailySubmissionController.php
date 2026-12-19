@@ -8,6 +8,7 @@ use App\Models\AdminUser;
 use App\Models\DailyAdvertisingRecharge;
 use App\Models\DailyAccountOpening;
 use App\Models\DailyStoreLaunch;
+use App\Portals\Operation\StoreLaunchDiscussion;
 use App\Models\DailyAdvertisingAccountAuthorization;
 use App\Models\DailyAccountStoreTransfer;
 use App\Models\DailyPurchaseRenewal;
@@ -248,6 +249,15 @@ class DailySubmissionController extends Controller
             'type' => 'account-opening',
             'operator_user_id' => $isBoss ? $operator->getKey() : null,
         ])->with('success', '开户需求已提交。');
+    }
+
+    public function storeLaunchComments(Request $request, DailyStoreLaunch $submission, StoreLaunchDiscussion $discussion): Response
+    {
+        $user = $this->operationContext($request)['user'];
+        abort_unless($submission->operator_user_id === (int) $user->getKey()
+            || ($this->isBoss($user) && $this->operatorOptions()->contains('id', $submission->operator_user_id)), 403);
+
+        return $discussion->respond($request, $submission, $user, 'operation');
     }
 
     public function storeStoreLaunch(Request $request): RedirectResponse
@@ -502,7 +512,7 @@ class DailySubmissionController extends Controller
         return view('portals.operation.daily-submissions.store-launch', [
             'portal'=>$context['portal']->loadMissing('menus'),'user'=>$user,'isBoss'=>$isBoss,
             'operatorOptions'=>$operatorOptions,'selectedOperator'=>$operator,'projects'=>$projects,
-            'history'=>DailyStoreLaunch::query()->where('operator_user_id',$operator->id)->latest('id')->paginate($this->historyPerPage($request))->withQueryString(),
+            'history'=>DailyStoreLaunch::with('latestComment')->withCount('comments')->where('operator_user_id',$operator->id)->latest('id')->paginate($this->historyPerPage($request))->withQueryString(),
         ]);
     }
 

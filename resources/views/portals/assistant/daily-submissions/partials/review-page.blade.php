@@ -60,6 +60,9 @@
                     </div>
                     @if(in_array($item->status, ['pending', 'processing'], true))
                         <div class="dr-actions">
+                            @if($kind === 'launch')
+                                @include('portals.shared.store-launch-comments', ['commentRoute' => $reviewRoute.'.comments'])
+                            @endif
                             @if($item->status === 'pending')
                                 <form method="post" action="{{ route($reviewRoute.'.processing', $item) }}" class="mark-processing-form">
                                     @csrf

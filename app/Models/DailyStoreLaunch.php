@@ -3,9 +3,26 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class DailyStoreLaunch extends Model
 {
+    public function canDiscussProgress(): bool
+    {
+        return in_array($this->status, [self::STATUS_PENDING, self::STATUS_PROCESSING], true);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(DailyStoreLaunchComment::class);
+    }
+
+    public function latestComment(): HasOne
+    {
+        return $this->hasOne(DailyStoreLaunchComment::class)->latestOfMany();
+    }
+
     public const STATUS_PENDING = 'pending';
     public const STATUS_PROCESSING = 'processing';
     public const STATUS_PROCESSED = 'processed';

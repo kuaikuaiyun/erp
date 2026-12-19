@@ -279,6 +279,8 @@ Route::post('/operation/daily-submissions/account-opening', [DailySubmissionCont
     ->name('operation.daily-submissions.account-opening.store');
 Route::post('/operation/daily-submissions/store-launch', [DailySubmissionController::class, 'storeStoreLaunch'])
     ->name('operation.daily-submissions.store-launch.store');
+Route::match(['get', 'post'], '/operation/daily-submissions/store-launch/{submission}/comments', [DailySubmissionController::class, 'storeLaunchComments'])
+    ->whereNumber('submission')->name('operation.daily-submissions.store-launch.comments');
 Route::post('/operation/daily-submissions/advertising-account-authorization', [DailySubmissionController::class, 'storeAdvertisingAccountAuthorization'])
     ->name('operation.daily-submissions.advertising-account-authorization.store');
 Route::post('/operation/daily-submissions/account-store-transfer', [DailySubmissionController::class, 'storeAccountStoreTransfer'])
@@ -335,6 +337,8 @@ Route::patch('/assistant/daily-submissions/account-openings/{submission}/process
     ->whereNumber('submission')->name('assistant.daily-submissions.account-openings.processing');
 Route::get('/assistant/daily-submissions/store-launches', [StoreLaunchReviewController::class, 'index'])
     ->name('assistant.daily-submissions.store-launches.index');
+Route::match(['get', 'post'], '/assistant/daily-submissions/store-launches/{submission}/comments', [StoreLaunchReviewController::class, 'comments'])
+    ->whereNumber('submission')->name('assistant.daily-submissions.store-launches.comments');
 Route::patch('/assistant/daily-submissions/store-launches/{submission}/process', [StoreLaunchReviewController::class, 'process'])
     ->whereNumber('submission')->name('assistant.daily-submissions.store-launches.process');
 Route::patch('/assistant/daily-submissions/store-launches/{submission}/processing', [StoreLaunchReviewController::class, 'markProcessing'])
