@@ -104,19 +104,7 @@
                             <span class="link-sku-value-cell link-sku-value-cell-price">{{ $sv['price'] ?? '—' }}</span>
                             <span class="link-sku-value-cell link-sku-value-cell-weight">{{ $sv['weight'] ?? '—' }}</span>
                             @if($showSkuCost)
-                                @php
-                                    $price = trim((string) ($sv['price'] ?? ''));
-                                    $grams = trim((string) ($sv['weight'] ?? ''));
-                                    $cost = match (true) {
-                                        $price === '' && $grams === '' => '缺采购价和重量',
-                                        $price === '' => '缺采购价',
-                                        $grams === '' => '缺重量',
-                                        !is_numeric($price) || $price < 0 => '采购价异常',
-                                        !is_numeric($grams) || $grams < 0 => '重量异常',
-                                        default => '$'.number_format(($price + $grams / 1000 * 80) / 6.5, 2, '.', ''),
-                                    };
-                                @endphp
-                                <output class="link-sku-value-cell link-sku-cost" aria-label="{{ __('product_requests.link_skus.sku_total_cost') }}">{{ $cost }}</output>
+                                <output class="link-sku-value-cell link-sku-cost" aria-label="{{ __('product_requests.link_skus.sku_total_cost') }}">{{ \App\Portals\ProductRequests\SkuLogisticsCost::display($sv) }}</output>
                             @endif
                         </div>
                     @endforeach
