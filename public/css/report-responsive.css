@@ -1,0 +1,271 @@
+/* Loaded only by report views. Keep mouse/trackpad layouts and print untouched. */
+@media screen and (pointer: coarse) and (hover: none) and (max-width: 1200px), screen and (horizontal-viewport-segments: 2) {
+    #pjax-container > .content {
+        min-width: 0;
+        padding: 12px !important;
+        --report-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+        --report-fields: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+    }
+
+    #pjax-container > .content-header h1 {
+        font-size: 19px;
+        line-height: 1.35;
+    }
+
+    #pjax-container > .content-header h1 small {
+        display: block;
+        margin: 4px 0 0;
+        padding: 0;
+        line-height: 1.45;
+    }
+
+    #pjax-container .content :is(.flt-filter-grid, .weekly-filter-grid, .op-toolbar,
+        .report-template-filter, .performance-filter, .ap-filter, .fap-filter, .aas-filter,
+        .aps-filter, .statistics-filter-grid, .analysis-toolbar, .ad-summary-toolbar,
+        .applovin-spend-filter-bar, .spend-box .form-inline, .ot-dashboard-filter .ot-filters, .paypal-risk-filter-form,
+        .payment-account-filter-form, .payment-product-metric-filter-grid, .risk-check-bar) {
+        display: grid !important;
+        grid-template-columns: var(--report-fields) !important;
+        gap: 10px !important;
+        align-items: end;
+    }
+
+    #pjax-container .content :is(.form-group, .flt-filter-grid > *, .weekly-filter-grid > *,
+        .statistics-filter-field, .payment-account-filter-field, .paypal-risk-filter-field) {
+        min-width: 0 !important;
+        max-width: 100%;
+        grid-column: auto !important;
+    }
+
+    #pjax-container .content :is(.flt-filter-actions, .report-filter-actions, .weekly-filter-actions,
+        .assistant-review-filter-actions, .payment-account-filter-actions, .risk-filter-actions,
+        .bg-performance-filter-foot, .bg-performance-dates, .assistant-subscription-shortcuts,
+        .assistant-subscription-submit, .flt-toolbar, .flt-toolbar-actions, .flt-selection,
+        .box-header, .ap-column-toolbar, .fap-column-toolbar, .dashboard-mode-switch,
+        .performance-pagination, .detail-head, .pagination, .spend-range-inputs,
+        .flt-time-range, .payment-account-date-range, .stats-page-head) {
+        grid-column: 1 / -1 !important;
+        flex-wrap: wrap !important;
+        min-width: 0;
+        max-width: 100%;
+        row-gap: 8px;
+        white-space: normal;
+    }
+
+    #pjax-container .content :is(.flt-filters, .performance-filter) {
+        padding: 12px;
+    }
+
+    #pjax-container .content form:is([method="get" i], .flt-filters) :is(.form-control, input[type=date],
+        input[type=number], .select2-container, .weekly-picker, .flt-picker) {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+    }
+
+    #pjax-container .content form:is([method="get" i], .flt-filters) :is(input:not([type=checkbox],[type=radio],[type=hidden]), select, .flt-btn, .btn) {
+        min-height: 40px;
+        font-size: 16px;
+    }
+
+    #pjax-container .content :is(.flt-time-range, .spend-range-inputs, .payment-account-date-range) {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    #pjax-container .content :is(.flt-time-range, .spend-range-inputs, .payment-account-date-range) > :is(input, .form-group) {
+        flex: 1 1 135px;
+    }
+
+    #pjax-container .content :is(.ap-column-menu, .fap-column-menu, .flt-picker-panel) {
+        max-width: calc(100vw - 52px) !important;
+    }
+
+    #pjax-container .content :is(.flt-stat-grid, .performance-cards, .report-summary,
+        .report-kpis, .weekly-kpis, .monthly-kpis, .op-kpis, .detail-kpis, .ap-kpis,
+        .fap-kpis, .aas-kpis, .aad-summary, .aps-kpis, .analysis-kpis, .statistics-summary,
+        .paypal-risk-kpis, .payment-kpi-grid, .ot-dashboard-stats, .payment-method-rate-grid, .payment-day-grid) {
+        display: grid !important;
+        grid-template-columns: var(--report-columns) !important;
+        gap: 8px !important;
+    }
+
+    #pjax-container .content :is(.flt-stat, .performance-card, .report-card, .report-kpi,
+        .weekly-kpi, .monthly-kpi, .op-kpi, .detail-kpi, .ap-kpi, .fap-kpi, .aas-kpi,
+        .aad-card, .aps-kpi, .analysis-kpi, .statistics-card, .ot-dashboard-stats .ot-stat) {
+        min-width: 0;
+        padding: 12px 10px !important;
+        height: auto;
+        overflow-wrap: anywhere;
+        white-space: normal;
+        font-variant-numeric: tabular-nums;
+    }
+
+    #pjax-container .content :is(.flt-stat-icon, .statistics-card-icon, .payment-kpi-icon, .paypal-risk-kpi-icon) { display: none; }
+    #pjax-container .content .flt-stat p { flex-wrap: wrap; gap: 4px; }
+    #pjax-container .content :is(.flt-stat, .performance-card, .report-card, .report-kpi,
+        .weekly-kpi, .monthly-kpi, .op-kpi, .detail-kpi, .ap-kpi, .fap-kpi, .aas-kpi,
+        .aad-card, .aps-kpi, .analysis-kpi, .statistics-card) strong {
+        font-size: clamp(15px, 4vw, 18px) !important;
+        line-height: 1.3;
+        white-space: normal;
+    }
+
+    /* Scroll the table inside its existing wrapper, keeping controls and totals on screen. */
+    #pjax-container .content :is(.table-responsive, .flt-table-scroll, .report-table-wrap,
+        .monthly-table-wrap, .op-table-wrap, .detail-table-wrap, .statistics-table-wrap,
+        .finance-table-wrap, .paypal-risk-detail-scroll, .personal-detail-table-wrap, .missing-guide-wrap, .order-detail-wrap) {
+        min-width: 0;
+        max-width: 100%;
+        overflow-x: auto !important;
+        overscroll-behavior-x: contain;
+    }
+
+    #pjax-container .content :is(.flt-table-scroll, .table-responsive, .report-table-wrap,
+        .monthly-table-wrap, .op-table-wrap, .detail-table-wrap, .statistics-table-wrap)
+        > table > :is(thead, tbody, tfoot) > tr > :is(th, td) {
+        /* Multiple frozen columns otherwise cover the whole phone. Keep vertical sticky headers. */
+        left: auto !important;
+        right: auto !important;
+    }
+
+    #pjax-container .content :is(.analysis-grid, .cycle-metrics, .payment-dashboard-grid, .paypal-risk-card-grid, .payment-merchant-grid) {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)) !important;
+    }
+}
+
+/* A continuous folding display shares the full table width below the two panels. */
+@media screen and (pointer: coarse) and (hover: none) and (min-width: 640px) and (max-width: 1200px),
+       screen and (horizontal-viewport-segments: 2) {
+    /* Only split pages with both panels. An optional timezone note stays full width. */
+    #pjax-container .content > .payment-collection,
+    #pjax-container > .content:has(> section > .bg-performance-stats, > .payment-account-filter-box,
+        > .flt-filters ~ .payment-kpi-grid, > :is(.weekly-kpis, .monthly-kpis, .assistant-subscription-overview,
+        .report-kpis, .fashion-report-overview, .report-summary, .performance-cards, .ap-kpis,
+        .fap-kpis, .aas-kpis, .aps-kpis, .analysis-kpis, .statistics-summary, .uppay-product-summary,
+        .product-statistics-stat-grid, .ot-dashboard-stats, .paypal-risk-kpis)) {
+        display: grid;
+        grid-template-columns: var(--report-panels, repeat(2, minmax(0, 1fr)));
+        column-gap: var(--report-gutter, 12px);
+        grid-auto-flow: row dense;
+        align-items: start;
+        align-content: start;
+    }
+
+    #pjax-container .content > .payment-collection > *,
+    #pjax-container > .content > * {
+        min-width: 0;
+        grid-column: 1 / -1;
+    }
+
+    #pjax-container .content > .payment-collection > .flt-filters,
+    #pjax-container > .content > :is(.weekly-filter, .filter-box, .assistant-report-filter,
+        .fashion-report-filter, .performance-box:has(.performance-filter), .ap-filter-card,
+        .fap-filter-card, .aas-filter-box, .aps-filter-box, .analysis-filter, .flt-filters,
+        .product-statistics-filter-section, .ot-dashboard-filter, .payment-account-filter-box,
+        .paypal-risk-filter-box) {
+        grid-column: 1;
+    }
+
+    #pjax-container .content > .payment-collection > .payment-summary,
+    #pjax-container > .content > :is(.weekly-kpis, .monthly-kpis, .assistant-subscription-overview,
+        .report-kpis, .fashion-report-overview, .report-summary, .performance-cards, .ap-kpis,
+        .fap-kpis, .aas-kpis, .aps-kpis, .analysis-kpis, .statistics-summary, .uppay-product-summary,
+        .product-statistics-stat-grid, .ot-dashboard-stats, .payment-kpi-grid, .paypal-risk-kpis,
+        section:has(> .bg-performance-stats)) {
+        grid-column: 2;
+        margin-top: 0 !important;
+    }
+
+    #pjax-container > .bg-performance > .flt-filters { grid-row: span 2; }
+}
+
+/* Reserve the physical hinge. The navigation sidebar consumes space on the left screen. */
+@media screen and (horizontal-viewport-segments: 2) {
+    #pjax-container > .content {
+        --report-panels: minmax(0, 1fr) calc(env(viewport-segment-width 1 0) - 24px);
+        --report-gutter: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 24px);
+    }
+}
+
+.report-phone-preview { display: none; }
+@media screen and (pointer: coarse) and (hover: none) and (max-width: 639px) {
+    #pjax-container .content .rp-source {
+        height: 0 !important;
+        min-height: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: hidden !important;
+        border: 0 !important;
+        clip-path: inset(100%);
+    }
+    #pjax-container .report-phone-preview {
+        display: block;
+        background: white;
+        color: #153b56;
+        font-size: 14px;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
+    }
+    .report-phone-preview > div:first-child,
+    .report-phone-preview article footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .report-phone-preview > div:first-child {
+        padding: 6px 12px;
+        background: #f0f6fb;
+        border-block: 1px solid #dce8f2;
+    }
+    .report-phone-preview button {
+        padding: 0 10px;
+        min-height: 38px;
+        border-radius: 7px;
+        background: #fff;
+        border: 1px solid #c4daeb;
+        color: #146da1;
+        font-size: 13px;
+        font-weight: 600;
+    }
+    .report-phone-preview article {
+        container-type: inline-size;
+        padding: 14px 12px;
+        border-bottom: 1px solid #d9e5ef;
+        content-visibility: auto;
+        contain-intrinsic-size: auto 240px;
+    }
+    .report-phone-preview article:nth-child(even) { background: #f7fbff; }
+    .report-phone-preview article.rp-total { background: #e6f3fd; border-top: 2px solid #3290c5; }
+    .report-phone-preview article header {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        font-size: 16px;
+        line-height: 1.45;
+    }
+    .report-phone-preview header span { font-size: 13px; color: #526f86; }
+    .report-phone-preview article dl {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin: 10px 0 0;
+        gap: 0 10px;
+    }
+    @container (min-width: 330px) {
+        .report-phone-preview article dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .report-phone-preview dl > div { padding: 8px 0; border-top: 1px dashed #d6e4ef; }
+    .report-phone-preview dl > .rp-context { order: -2; }
+    .report-phone-preview dl > .rp-key { order: -1; }
+    .report-phone-preview dl > .rp-wide { grid-column: 1 / -1; }
+    .report-phone-preview dt { color: #526f87; font-size: 12px; font-weight: 400; line-height: 1.4; }
+    .report-phone-preview dt small { display: block; color: #946117; font-size: 11px; }
+    .report-phone-preview dd { margin: 3px 0 0; font-size: 14px; line-height: 1.4; white-space: pre-line; }
+    .report-phone-preview .rp-key dd { color: #095e94; font-size: 16px; font-weight: 600; }
+    .report-phone-preview article footer { justify-content: flex-end; }
+}

@@ -230,3 +230,5 @@
         @endif
     </section>
 @endsection
+
+@include('portals.partials.report-responsive')

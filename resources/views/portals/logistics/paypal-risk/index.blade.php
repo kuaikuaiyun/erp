@@ -340,3 +340,5 @@
     <script src="{{ $portalOrigin }}/assets/erp/paypal-risk.js?v=20261106-4"></script>
     <script src="{{ $portalOrigin }}/assets/erp/logistics-order-detail.js?v=20261014-1"></script>
 @endpush
+
+@include('portals.partials.report-responsive')

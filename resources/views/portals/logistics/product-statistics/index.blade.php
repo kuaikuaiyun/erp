@@ -279,3 +279,5 @@
     <script src="{{ $portalOrigin }}/assets/erp/product-statistics.js?v=20261214-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/logistics-order-detail.js?v=20261014-2"></script>
 @endpush
+
+@include('portals.partials.report-responsive')

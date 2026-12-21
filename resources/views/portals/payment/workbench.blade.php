@@ -99,3 +99,5 @@
     <script>window.PaymentPortal = { actionTitle: @json(__('payment.common.mock_action_title')), actionMessage: @json(__('payment.common.mock_action_message')), quickSearchUrl: @json(route('payment.orders.index')) };</script>
     <script src="{{ $portalOrigin }}/assets/erp/payment-portal.js?v=20261026-1"></script>
 @endpush
+
+@include('portals.partials.report-responsive')

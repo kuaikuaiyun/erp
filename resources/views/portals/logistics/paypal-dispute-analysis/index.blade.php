@@ -426,3 +426,5 @@
     }());
 </script>
 @endpush
+
+@include('portals.partials.report-responsive')

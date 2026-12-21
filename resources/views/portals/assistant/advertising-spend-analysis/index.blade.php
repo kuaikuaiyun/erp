@@ -52,3 +52,5 @@
 @push('scripts')
 <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261124-1"></script>
 @endpush
+
+@include('portals.partials.report-responsive')

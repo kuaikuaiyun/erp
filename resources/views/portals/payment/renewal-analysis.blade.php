@@ -67,3 +67,5 @@
 <script src="{{ $portalOrigin }}/assets/erp/payment-renewal-details.js?v=20261125-8"></script>
 <script src="{{ $portalOrigin }}/assets/erp/payment-portal.js?v=20261117-1"></script>
 @endpush
+
+@include('portals.partials.report-responsive')

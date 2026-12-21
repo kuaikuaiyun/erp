@@ -250,3 +250,5 @@
 <script src="{{ $portalOrigin }}/assets/erp/payment-portal.js?v=20261125-risk-filters"></script>
 <script src="{{ $portalOrigin }}/assets/erp/logistics-order-detail.js?v=20261015-2"></script>
 @endpush
+
+@include('portals.partials.report-responsive')

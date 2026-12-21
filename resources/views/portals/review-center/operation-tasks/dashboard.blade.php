@@ -125,3 +125,5 @@
 
 <script src="{{ asset('assets/erp/operation-tasks-dashboard.js') }}" defer></script>
 @endsection
+
+@include('portals.partials.report-responsive')

@@ -17,3 +17,5 @@
     <dialog class="risk-task-dialog" aria-labelledby="uppay-risk-detail-title" data-risk-dialog></dialog>
 </section>
 @endsection
+
+@include('portals.partials.report-responsive')
