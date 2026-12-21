@@ -35,6 +35,34 @@ class LogisticsProductStatisticsService
      */
     private const CREDIT_CARD_ALERT_REASON_KEYWORDS = LogisticsCreditCardRefundReason::ALERT;
 
+    /** Warehouse rows need SKU metadata, not payment, refund or dispute metrics. */
+    public function warehousePage(array $filters): array
+    {
+        if (!$this->canUseLightweightPageQuery($filters)) {
+            return $this->page($filters, includeSummary: false);
+        }
+
+        $candidates = $this->lightweightProductCandidates($filters);
+        $total = $candidates->count();
+        $perPage = (int) ($filters['per_page'] ?? 10);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, (int) ($filters['page'] ?? 1)), $lastPage);
+        $offset = ($page - 1) * $perPage;
+        $rows = $this->sortLightweightCandidates($candidates, $filters['sort'] ?? '', $filters['direction'] ?? '')
+            ->slice($offset, $perPage)->values();
+        $this->hydrateTongtuProductMetadata($rows);
+        $products = $rows->map(fn (object $row) => $this->productIdentity($row))->all();
+        $this->fillVariantSkuWeights($products);
+
+        return [
+            'products' => $products,
+            'pagination' => [
+                'current_page' => $page, 'per_page' => $perPage, 'total' => $total, 'last_page' => $lastPage,
+                'from' => $total ? $offset + 1 : 0, 'to' => min($offset + $perPage, $total),
+            ],
+        ];
+    }
+
     /** @var list<string> */
     private const CREDIT_CARD_CUSTOMER_SERVICE_REASON_KEYWORDS = LogisticsCreditCardRefundReason::CUSTOMER_SERVICE;
 
@@ -655,7 +683,11 @@ class LogisticsProductStatisticsService
         if (!empty($filters['skip_product_store_aggregates'])) {
             $keyFilters['skip_product_store_aggregates'] = true;
         }
+        // An empty review-status match means no products, unlike an unfiltered list.
         $keyFilters['include_product_codes'] = array_values($filters['include_product_codes'] ?? []);
+        if (isset($filters['include_product_codes']) && $filters['include_product_codes'] === []) {
+            $keyFilters['empty_inclusion'] = true;
+        }
         $keyFilters['exclude_product_codes'] = array_values($filters['exclude_product_codes'] ?? []);
 
         return 'logistics.product-statistics.'.$segment.'.'.sha1(json_encode($keyFilters));
@@ -1722,6 +1754,95 @@ class LogisticsProductStatisticsService
             });
     }
 
+    public function warehouseDetail(array $filters, string $productId, array $options): ?array
+    {
+        $key = $this->decodeProductId($productId);
+        if ($key === null) {
+            return null;
+        }
+        // Resolve the original (possibly padded) SKU strings using the covering SKU index.
+        // Keep the full product-key predicate below to verify the mapping and all list filters.
+        if (str_starts_with($key, 'tongtu-product-code:') || str_starts_with($key, 'shopify-sku:')) {
+            $lookup = $this->database()->table('logistics_order_items')->distinct();
+            $normalized = DB::raw('LOWER(TRIM(shopify_sku))');
+            if (str_starts_with($key, 'tongtu-product-code:')) {
+                $mapped = $this->database()->table('logistics_tongtu_sku_mappings')
+                    ->where('status', LogisticsTongtuSkuMapping::STATUS_MATCHED)
+                    ->whereRaw('LOWER(TRIM(tongtu_product_code)) = ?', [substr($key, strlen('tongtu-product-code:'))])
+                    ->pluck('shopify_sku');
+                $lookup->whereIn($normalized, $mapped);
+            } else {
+                $lookup->where($normalized, substr($key, strlen('shopify-sku:')));
+            }
+            $filters['warehouse_item_skus'] = $lookup->pluck('shopify_sku')->all();
+        }
+        $row = $this->lightweightProductCandidateQuery($filters, false, [$key])->first();
+        if (!$row) {
+            return null;
+        }
+        $this->hydrateTongtuProductMetadata(collect([$row]));
+        $query = $this->baseItemQuery($filters)
+            ->whereRaw($this->productKeyExpression('items', 'sku_mappings', $filters).' = ?', [$key])
+            ->select(['items.id', 'items.tongtu_sku', 'items.shopify_sku', 'items.tongtu_product_name',
+                'items.tongtu_product_code', 'items.product_image_url', 'items.sale_weight_gram'])
+            ->selectRaw($this->detailVariantKeyExpression('items').' as variant_key');
+        $this->applyDetailTextFilter($query, $options, ['items.tongtu_sku', 'items.shopify_sku',
+            'items.tongtu_product_name', 'items.product_title', 'orders.store_name']);
+        $query->orderBy('variant_key', ($options['direction'] ?? '') === 'asc' ? 'asc' : 'desc')->orderBy('items.id');
+
+        $variants = $this->warehouseVariantRows($query->cursor());
+        $total = count($variants);
+        $perPage = max(1, (int) ($options['per_page'] ?? 10));
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, (int) ($options['page'] ?? 1)), $lastPage);
+        $offset = ($page - 1) * $perPage;
+        $rows = array_values(array_slice($variants, $offset, $perPage));
+        foreach ($rows as $index => $variant) {
+            $rows[$index]['shopify_skus'] = collect($variant['shopify_skus'])->sort()->values()->all();
+        }
+        $this->fillRowWeightsFromMappings($rows);
+
+        return [
+            'tab' => 'variants',
+            'product' => $this->productIdentity($row),
+            'detail' => [
+                'rows' => $rows, 'options' => [],
+                'pagination' => [
+                    'current_page' => $page, 'per_page' => $perPage, 'total' => $total, 'last_page' => $lastPage,
+                    'from' => $total ? $offset + 1 : 0, 'to' => min($offset + $perPage, $total),
+                ],
+            ],
+        ];
+    }
+
+    /** @param iterable<object> $items */
+    private function warehouseVariantRows(iterable $items): array
+    {
+        // Keep only one entry per variant and unique Shopify SKU, even for high-volume products.
+        $variants = [];
+        foreach ($items as $item) {
+            $id = $item->variant_key;
+            $variants[$id] ??= [
+                'tongtu_sku' => trim((string) $item->tongtu_sku) ?: __('logistics.common.not_available'),
+                'shopify_skus' => [],
+                'tongtu_product_name' => trim((string) $item->tongtu_product_name) ?: __('logistics.common.not_available'),
+                'tongtu_product_code' => trim((string) $item->tongtu_product_code),
+                'product_image_url' => null,
+                'sale_weight_gram' => 0.0,
+            ];
+            $sku = trim((string) $item->shopify_sku);
+            if ($sku) {
+                $variants[$id]['shopify_skus'][$sku] = $sku;
+            }
+            $variants[$id]['product_image_url'] ??= trim((string) $item->product_image_url) ?: null;
+            if (!$variants[$id]['sale_weight_gram'] && $item->sale_weight_gram > 0) {
+                $variants[$id]['sale_weight_gram'] = (float) $item->sale_weight_gram;
+            }
+        }
+
+        return $variants;
+    }
+
     /**
      * @param array<string,mixed> $filters
      * @param array<string,mixed> $options
@@ -2058,9 +2179,9 @@ class LogisticsProductStatisticsService
      *
      * @param array<string,mixed> $filters
      */
-    private function lightweightProductCandidateQuery(array $filters, bool $omitVariantDetails = false): Builder
+    private function lightweightProductCandidateQuery(array $filters, bool $omitVariantDetails = false, ?array $productKeys = null): Builder
     {
-        $itemStatistics = $this->itemAggregateQuery($filters, omitVariantDetails: $omitVariantDetails);
+        $itemStatistics = $this->itemAggregateQuery($filters, $productKeys, $omitVariantDetails);
 
         return $this->database()->query()
             ->fromSub($itemStatistics, 'item_statistics')
@@ -2558,6 +2679,9 @@ class LogisticsProductStatisticsService
             ->leftJoin('logistics_tongtu_sku_mappings as sku_mappings', DB::raw('LOWER(TRIM(items.shopify_sku))'), '=', 'sku_mappings.shopify_sku')
             ->whereNotNull('items.line_revenue_usd')
             ->whereRaw('NOT ('.$this->shippingInsuranceExpression('items').')');
+        if (isset($filters['warehouse_item_skus'])) {
+            $query->whereIn('items.shopify_sku', $filters['warehouse_item_skus']);
+        }
         $this->applyBaseFilters($query, $filters, 'items', 'orders', 'sku_mappings');
 
         return $query;
@@ -2674,7 +2798,7 @@ class LogisticsProductStatisticsService
         ];
     }
 
-    private function listProduct(object $row): array
+    private function productIdentity(object $row): array
     {
         $stores = array_values(array_filter(explode("\x1F", (string) ($row->store_names ?? ''))));
         $stores = array_map(static fn (string $store): string => $store === '__unassigned__' ? __('logistics.common.unassigned_store') : $store, $stores);
@@ -2683,11 +2807,10 @@ class LogisticsProductStatisticsService
         $shopifySku = trim((string) ($row->shopify_sku ?? ''));
         $tongtuSku = trim((string) ($row->tongtu_sku ?? ''));
         $fallbackSku = $shopifySku !== '' ? $shopifySku : $tongtuSku;
-        $refunds = round((float) $row->paypal_refund_amount + (float) $row->credit_card_refund_amount, 4);
         $matchStatus = (string) ($row->match_status ?? ($tongtuProductCode !== '' ? LogisticsTongtuSkuMapping::STATUS_MATCHED : LogisticsTongtuSkuMapping::STATUS_UNMATCHED));
         $productCode = $aliExpressProductId ?? ($tongtuProductCode !== '' ? $tongtuProductCode : null);
 
-        $product = [
+        return [
             'id' => $this->productId((string) $row->product_key),
             'name' => trim((string) ($aliExpressProductId !== null ? $row->product_title : ($row->tongtu_product_name ?: $row->product_title))) ?: __('logistics.product_statistics.unnamed_product'),
             'matched_name' => $aliExpressProductId !== null ? null : $this->matchedChineseProductName(
@@ -2714,6 +2837,14 @@ class LogisticsProductStatisticsService
             'shop_count' => (int) $row->shop_count,
             'sales' => round((float) $row->sales, 4),
             'revenue' => round((float) $row->revenue, 4),
+        ];
+    }
+
+    private function listProduct(object $row): array
+    {
+        $refunds = round((float) $row->paypal_refund_amount + (float) $row->credit_card_refund_amount, 4);
+        $product = [
+            ...$this->productIdentity($row),
             'refunds' => $refunds,
             'actual_refunds' => $refunds,
             'paypal_refund_amount' => round((float) $row->paypal_refund_amount, 4),

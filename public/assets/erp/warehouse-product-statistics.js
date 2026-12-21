@@ -21,7 +21,7 @@
     var fillPasteTimer = null;
     var rejectReasons = config.rejectReasons || {};
     var IMAGE_MIMES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-    var IMAGES_URL = config.linkSkuImagesUrl || '';
+    var fillRequest = 0;
     var IMAGE_UPLOAD_URL = config.linkSkuImageUploadUrl || '';
     var IMAGE_DELETE_URL = config.linkSkuImageDeleteUrl || '';
 
@@ -67,8 +67,8 @@
         document.body.classList.remove('modal-open');
     }
 
-    /** 抓取某一页规格数据；detail 接口会顺带调通途刷新重量 */
-    function fetchDetailPage(productId, page) {
+    /** 仓库只读详情取 20 条，反馈一次获取原先最多 5 页的规格和实拍图 */
+    function fetchDetailPage(productId, perPage) {
         var url = config.detailUrl;
         var sep = url.indexOf('?') >= 0 ? '&' : '?';
         var params = new URLSearchParams(window.location.search);
@@ -77,8 +77,8 @@
             if (params.get(k)) qs.set(k, params.get(k));
         });
         qs.set('product_id', productId);
-        qs.set('detail_page', String(page || 1));
-        qs.set('detail_per_page', '20');
+        qs.set('detail_page', '1');
+        qs.set('detail_per_page', String(perPage));
 
         return fetch(url + sep + qs.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (res) {
@@ -89,27 +89,6 @@
                 }
                 return res.json();
             });
-    }
-
-    /** 拉全该产品的所有规格（规格数超过单页上限时按页追加）+ 已填异常记录 */
-    function fetchAllVariants(productId) {
-        var all = [];
-        var product = null;
-        var existing = null;
-
-        function walk(page) {
-            return fetchDetailPage(productId, page).then(function (data) {
-                if (data && data.product) product = data.product;
-                if (page === 1 && data && data.existing_exceptions) existing = data.existing_exceptions;
-                var rows = (data && data.detail && data.detail.rows) ? data.detail.rows : [];
-                all = all.concat(rows);
-                var lastPage = (data && data.detail && data.detail.pagination) ? Number(data.detail.pagination.last_page || 1) : 1;
-                if (page < lastPage && page < 5) return walk(page + 1);
-                return { product: product, rows: all, existing: existing || {} };
-            });
-        }
-
-        return walk(1);
     }
 
     function identityHtml(product) {
@@ -210,12 +189,14 @@
         // 先打开弹窗显示 loading，再发请求，避免用户以为没反应
         openModal($modal, modal);
 
-        fetchDetailPage(productId, 1)
+        fetchDetailPage(productId, 20)
             .then(function (data) {
+                if (currentProductId !== productId) return;
                 setIdentity(data && data.product ? data.product : null);
                 renderVariants(data && data.detail && data.detail.rows ? data.detail.rows : []);
             })
             .catch(function (err) {
+                if (currentProductId !== productId) return;
                 showError(err && err.message ? err.message : '加载失败');
             });
     }
@@ -342,19 +323,23 @@
     }
 
     function loadFill(productId) {
+        var request = ++fillRequest;
         fillProductId = productId;
+        fillPclCode = '';
+        syncFillRealImages({});
         fillProduct = null;
         fillRows = [];
         showFillLoading();
         openModal($fillModal, fillModal);
 
-        fetchAllVariants(productId)
+        fetchDetailPage(productId, 100)
             .then(function (result) {
+                if (request !== fillRequest) return;
                 fillProduct = result.product || null;
                 document.getElementById('warehouse-fill-identity').innerHTML = identityHtml(fillProduct);
                 // 把已填异常合并进 rows，让 buildFillRow 能回填
-                var existing = result.existing || {};
-                var merged = (result.rows || []).map(function (variant) {
+                var existing = result.existing_exceptions || {};
+                var merged = (result.detail.rows || []).map(function (variant) {
                     var sku = (variant.tongtu_sku || '').trim();
                     if (existing[sku]) {
                         variant._existing_exception = existing[sku];
@@ -365,32 +350,15 @@
 
                 // 加载实拍图（PCL 级别）
                 fillPclCode = (fillProduct && fillProduct.product_code) ? String(fillProduct.product_code) : '';
-                loadFillRealImages();
+                syncFillRealImages(result.warehouse_images || {});
             })
             .catch(function (err) {
+                if (request !== fillRequest) return;
                 showFillError(err && err.message ? err.message : '加载失败');
             });
     }
 
     /** 实拍图模块（PCL 级别，挂在 fill modal 顶部） */
-    function loadFillRealImages() {
-        fillRealImages = [];
-        renderFillRealImages();
-        if (!fillPclCode || !IMAGES_URL) return;
-        var sep = IMAGES_URL.indexOf('?') >= 0 ? '&' : '?';
-        fetch(IMAGES_URL + sep + 'pcl_code=' + encodeURIComponent(fillPclCode), {
-            headers: { 'X-Requested-With': 'XMLHttpRequest' }
-        }).then(function (res) {
-            return res.json().then(function (data) {
-                if (!res.ok) throw new Error(data.message || '加载失败');
-                return data;
-            });
-        }).then(function (data) {
-            fillRealImages = buildRealEntries(data.images || [], data.link_sku_id || 0);
-            renderFillRealImages();
-        }).catch(function () { /* 静默忽略 */ });
-    }
-
     function buildRealEntries(paths, linkSkuId) {
         if (!paths || !paths.length) return [];
         return paths.map(function (path, idx) {
@@ -462,8 +430,10 @@
             return f && IMAGE_MIMES.indexOf(f.type) !== -1;
         });
         if (!arr.length) { alert('请选择 jpg/png/webp 图片'); return; }
+        var request = fillRequest;
         function recurse(file) {
             uploadFillReal(file).then(function (data) {
+                if (request !== fillRequest) return;
                 syncFillRealImages(data);
                 if (arr.length) recurse(arr.shift());
             }).catch(function (err) { alert('上传失败：' + (err.message || '未知错误')); });
@@ -801,7 +771,10 @@
                 ev.preventDefault();
                 var idx = parseInt(realDelBtn.getAttribute('data-real-index') || '0', 10);
                 if (!confirm('确认删除该图片？')) return;
-                deleteFillReal(idx).then(syncFillRealImages).catch(function (err) {
+                var deleteRequest = fillRequest;
+                deleteFillReal(idx).then(function (data) {
+                    if (deleteRequest === fillRequest) syncFillRealImages(data);
+                }).catch(function (err) {
                     alert('删除失败：' + (err.message || '未知错误'));
                 });
                 return;

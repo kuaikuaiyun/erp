@@ -64,15 +64,11 @@
             @endphp
             <tr id="pr-row-{{ $link->id }}">
                 <td class="product-request-sticky-left product-request-image-cell">
-                    @if($link->product_image)
-                        @php($imageUrl = route('product-requests.link-skus.product-image', $link).'?v='.md5($link->product_image))
-                        <img class="product-request-thumbnail" data-sku-thumbnail="{{ $imageUrl }}&amp;w=120"
-                             width="46" height="46" loading="lazy" decoding="async" alt="{{ $t('link_skus.product_image_label') }}"
-                             data-product-request-image-preview data-product-request-image-url="{{ $imageUrl }}"
-                             data-product-request-image-alt="{{ $t('link_skus.product_image_label') }}">
-                    @else
-                        {{ $t('common.not_available') }}
-                    @endif
+                    @php($imageUrl = route('product-requests.link-skus.product-image', $link).'?v='.$link->updated_at?->getTimestamp())
+                    <img class="product-request-thumbnail" data-sku-thumbnail="{{ $imageUrl }}&amp;w=120"
+                         width="46" height="46" loading="lazy" decoding="async" alt="{{ $t('link_skus.product_image_label') }}"
+                         data-product-request-image-preview data-product-request-image-url="{{ $imageUrl }}"
+                         data-product-request-image-alt="{{ $t('link_skus.product_image_label') }}">
                 </td>
                 <td class="product-request-image-cell-multi">
                     @forelse($linkImages as $imageIndex => $imagePath)

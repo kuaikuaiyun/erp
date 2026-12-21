@@ -202,3 +202,5 @@
 <script src="{{ $portalOrigin }}/assets/erp/payment-portal.js?v=20261026-1"></script>
 <script src="{{ $portalOrigin }}/assets/erp/payment-product-alerts.js?v=1"></script>
 @endpush
+
+@include('portals.partials.report-responsive')

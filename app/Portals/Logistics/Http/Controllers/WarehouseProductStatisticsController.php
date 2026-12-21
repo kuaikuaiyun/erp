@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * 仓库系统（cangku portal）下的出单产品。
  *
- * 数据源完全复用 LogisticsProductStatisticsService，仅在仓库门户上下文内可用，
+ * 数据源复用 LogisticsProductStatisticsService 的仓库轻量查询，仅在仓库门户上下文内可用，
  * 列表视图只保留产品信息 / 产品编号 / 规格信息 / 查看按钮四个关键区域。
  * 重量直接取 DB（logistics_order_items.sale_weight_gram）中已同步的值，
  * 不再额外调通途 API。
@@ -43,7 +43,7 @@ class WarehouseProductStatisticsController extends Controller
 
         $filters = $this->filters($request);
         $filters = $this->applyWarehouseReviewFilter($filters);
-        $data = $this->statistics->page($filters);
+        $data = $this->statistics->warehousePage($filters);
 
         // 批量匹配 PCL SKU 管理（product_request_link_skus）中的实拍图
         $this->enrichLinkSkuImages($data['products']);
@@ -51,7 +51,6 @@ class WarehouseProductStatisticsController extends Controller
         return view('portals.warehouse.product-statistics.index', [
             ...$this->viewContext($context),
             'products' => $data['products'],
-            'productSummary' => $data['summary'],
             'productPagination' => $data['pagination'],
             'stores' => [], // 仓库视图已移去店铺筛选
             'filters' => $filters,
@@ -71,23 +70,19 @@ class WarehouseProductStatisticsController extends Controller
             'product_id' => ['required', 'string', 'max:512'],
             ...$this->filterRules(false),
             'detail_page' => ['nullable', 'integer', 'min:1'],
-            'detail_per_page' => ['nullable', 'integer', Rule::in([5, 10, 20])],
+            'detail_per_page' => ['nullable', 'integer', Rule::in([5, 10, 20, 100])],
             'detail_sort' => ['nullable', 'string', 'max:64'],
             'detail_direction' => ['nullable', Rule::in(['', 'asc', 'desc'])],
             'detail_keyword' => ['nullable', 'string', 'max:191'],
         ]);
 
         $filters = $this->normaliseFilters($validated);
-        $detail = $this->statistics->detailPage(
+        $detail = $this->statistics->warehouseDetail(
             $filters,
             (string) $validated['product_id'],
             [
-                'tab' => 'variants',
                 'page' => max(1, (int) ($validated['detail_page'] ?? 1)),
-                'per_page' => in_array((int) ($validated['detail_per_page'] ?? 10), [5, 10, 20], true)
-                    ? (int) ($validated['detail_per_page'] ?? 10)
-                    : 10,
-                'sort' => trim((string) ($validated['detail_sort'] ?? '')),
+                'per_page' => (int) ($validated['detail_per_page'] ?? 10),
                 'direction' => trim((string) ($validated['detail_direction'] ?? '')),
                 'keyword' => trim((string) ($validated['detail_keyword'] ?? '')),
             ],
@@ -127,6 +122,7 @@ class WarehouseProductStatisticsController extends Controller
         return response()->json([
             ...$detail,
             'existing_exceptions' => $existingExceptions,
+            'warehouse_images' => $this->warehouseImagesForCode((string) ($detail['product']['product_code'] ?? '')),
         ]);
     }
 
@@ -622,17 +618,25 @@ class WarehouseProductStatisticsController extends Controller
         $validated = $request->validate([
             'pcl_code' => ['required', 'string', 'max:255'],
         ]);
-        $pclCode = mb_strtolower(trim((string) $validated['pcl_code']));
+        return response()->json($this->warehouseImagesForCode($validated['pcl_code']));
+    }
+
+    private function warehouseImagesForCode(string $code): array
+    {
+        $pclCode = mb_strtolower(trim($code));
+        if ($pclCode === '') {
+            return ['link_sku_id' => null, 'pcl_product_no' => '', 'images' => []];
+        }
 
         $linkSku = ProductRequestLinkSku::query()
             ->whereRaw('LOWER(TRIM(pcl_product_no)) = ?', [$pclCode])
             ->first(['id', 'pcl_product_no', 'warehouse_images']);
 
-        return response()->json([
+        return [
             'link_sku_id' => $linkSku?->getKey(),
-            'pcl_product_no' => $linkSku?->pcl_product_no ?? trim((string) $validated['pcl_code']),
+            'pcl_product_no' => $linkSku?->pcl_product_no ?? trim($code),
             'images' => $linkSku ? array_values(array_filter((array) ($linkSku->warehouse_images ?? []))) : [],
-        ]);
+        ];
     }
 
     /** 上传实拍图（POST multipart）：追加到 images 数组；若无 link_sku 记录则自动创建 */

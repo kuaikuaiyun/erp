@@ -264,3 +264,5 @@
 <script src="{{ $origin }}/assets/erp/shopify-orders-filters.js?v=7" defer></script>
 <script src="{{ $origin }}/assets/erp/credit-card-analysis.js?v=20261123-1"></script>
 @endpush
+
+@include('portals.partials.report-responsive')

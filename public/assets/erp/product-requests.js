@@ -430,9 +430,10 @@
         }
 
         function applyRecord(record) {
+            if (reuseForm.erpClearSkuSelection) { reuseForm.erpClearSkuSelection(); }
             ['standard_chinese_name', 'pcl_product_no'].forEach(function (field) {
                 var input = reuseForm.querySelector('[name="' + field + '"]');
-                if (input && record[field]) { input.value = record[field]; }
+                if (input) { input.value = record[field] || ''; }
             });
             renderReusedImages(record.seller_images);
             // 先带入来源按 SKU 存储的采购价/重量，再把来源系统 SKU 并入右栏（渲染时读取初始值）
@@ -447,7 +448,7 @@
                 // 链接 SKU 库来源没有提报编号，名称模糊查询会返回多条，用「名称 · 链接」区分
                 var sourceLabel = record.id
                     ? (record.report_no || '')
-                    : [record.standard_chinese_name, record.supplier_url].filter(Boolean).join(' · ');
+                    : [record.standard_chinese_name, record.pcl_product_no, record.supplier_url].filter(Boolean).join(' · ');
                 selectedText.hidden = false;
                 selectedText.textContent = (config.reuseSelected || '').replace(':report_no', sourceLabel || record.report_no || '');
             }
@@ -521,7 +522,7 @@
             var content = document.createElement('div');
             content.className = 'product-request-reuse-content';
             var name = document.createElement('strong');
-            name.textContent = record.standard_chinese_name || '';
+            name.textContent = [record.standard_chinese_name, record.pcl_product_no].filter(Boolean).join(' · ');
             var detail = document.createElement('span');
             detail.textContent = record.supplier_url || '';
             content.appendChild(name);
@@ -684,6 +685,8 @@
         var reusedSkuValues = {};
         var extraItems = [];
         var reuseSelectionActive = false;
+        var pclInput = form.querySelector('[name="pcl_product_no"]');
+        var suggestionVersion = 0;
 
         // 运营 SKU 编辑框内容实时渲染为标签，便于逐行查看
         function renderSkuPreview() {
@@ -920,7 +923,8 @@
             if (!items.length) {
                 var empty = document.createElement('span');
                 empty.className = 'sku-suggestion-empty';
-                empty.textContent = emptyText || '该链接在系统中暂无已录入 SKU';
+                syncSystemSkuSelection();
+                empty.textContent = emptyText || '该商品在系统中暂无已录入 SKU';
                 list.appendChild(empty);
                 panel.hidden = false;
                 if (linkSkusInput) { linkSkusInput.value = ''; }
@@ -987,6 +991,7 @@
                 if (value === '' || added.indexOf(value) !== -1) { return; }
                 added.push(value);
             });
+            suggestionVersion++;
             reuseSelectionActive = true;
             fetchedItems = [];
             extraItems = added.length ? [{ id: null, report_no: reportNo || null, skus: added }] : [];
@@ -1005,15 +1010,18 @@
                 if (linkSkusInput) { linkSkusInput.value = ''; }
                 return;
             }
-            var query = '?supplier_url=' + encodeURIComponent(value) + (currentId ? '&current_id=' + encodeURIComponent(currentId) : '');
+            var version = ++suggestionVersion;
+            var query = '?supplier_url=' + encodeURIComponent(value) + '&pcl_product_no=' + encodeURIComponent(pclInput ? pclInput.value.trim() : '') + (currentId ? '&current_id=' + encodeURIComponent(currentId) : '');
             fetch(url + query, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(function (response) { return response.ok ? response.json() : { items: [] }; })
                 .then(function (payload) {
+                    if (version !== suggestionVersion) { return; }
                     fetchedItems = payload.items || [];
                     fetchedSkuValues = Object.assign({}, payload.values || {}, reusedSkuValues);
-                    render();
+                    render(payload.multiple ? '该链接有多个 PCL，请在查重结果中选择需要复用的商品。' : '');
                 })
                 .catch(function () {
+                    if (version !== suggestionVersion) { return; }
                     fetchedItems = [];
                     fetchedSkuValues = Object.assign({}, reusedSkuValues);
                     render();
@@ -1028,11 +1036,23 @@
                 fetchSuggestions();
             });
         }
-        input.addEventListener('input', function () {
+        function clearProductSelection() {
+            suggestionVersion++;
             reuseSelectionActive = false;
             extraItems = [];
+            fetchedItems = [];
+            fetchedSkuValues = {};
             reusedSkuValues = {};
-        });
+            var source = form.querySelector('[name="reuse_source_id"]');
+            var selected = form.querySelector('[data-product-request-reuse-selected]');
+            if (source) { source.value = ''; }
+            if (selected) { selected.hidden = true; }
+            form.querySelectorAll('[data-reused-preview]').forEach(function (node) { node.remove(); });
+            render('商品编号或链接已更改，请重新查重复用。');
+        }
+        input.addEventListener('input', clearProductSelection);
+        if (pclInput) { pclInput.addEventListener('input', clearProductSelection); }
+        form.erpClearSkuSelection = clearProductSelection;
         form.erpSkuSuggestions = fetchSuggestions;
         // 只有当前链接没有系统 SKU 时，才要求勾选至少一个运营 SKU（审核不通过除外）。
         if (form.dataset.skuSubmitValidationReady !== '1') {
@@ -1052,7 +1072,7 @@
             }, true);
         }
         // 进入表单只展示左侧运营 SKU；右侧系统已录入 SKU 在点击查重复用后再加载显示
-        render('点击「品名和 1688 查重」复用后，此处显示同 1688 链接已录入的 SKU');
+        render('点击「品名和 1688 查重」复用后，此处显示所选商品的 SKU');
         if (draftData && draftData.system_skus && draftData.system_skus.length) {
             extraItems = [{ id: null, report_no: draftData.report_no || null, skus: draftData.system_skus }];
             render();

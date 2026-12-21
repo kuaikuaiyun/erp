@@ -3,24 +3,15 @@
         <div class="flt-table-region"><div class="flt-table-scroll product-request-table-scroll"><table class="product-request-table product-request-link-sku-table"><thead><tr><th class="product-request-sticky-left product-request-image-cell">商品</th><th>商品名称</th><th>PCL 编号</th><th class="product-request-sku-cell">SKU</th><th>是否可跑</th><th>不可跑原因</th><th>1688 链接</th><th>创建时间</th><th class="product-request-sticky-right">操作</th></tr></thead><tbody>
         @forelse($links as $link)
             @php
-                $imageUrl = null;
-                if ($link->product_image) {
-                    $imageUrl = route('product-requests.link-skus.product-image', $link);
-                } elseif ($link->images) {
-                    $imageUrl = route('product-requests.link-skus.image', [$link, 0]);
-                }
+                $imageUrl = route('product-requests.link-skus.product-image', $link);
                 $version = $link->updated_at?->getTimestamp();
             @endphp
             <tr>
                 <td class="product-request-sticky-left product-request-image-cell">
-                    @if($imageUrl)
                         <img class="product-request-thumbnail" src="{{ $imageUrl }}?w=120&amp;v={{ $version }}"
                              width="46" height="46" loading="lazy" decoding="async" alt="商品图片"
                              data-product-request-image-preview data-product-request-image-url="{{ $imageUrl }}?v={{ $version }}"
                              data-product-request-image-alt="商品图片">
-                    @else
-                        暂无图片
-                    @endif
                 </td>
                 <td class="product-request-name-cell" title="{{ $link->product_name }}">{{ filled($link->product_name) ? $link->product_name : '未填写' }}</td>
                 <td>{{ filled($link->pcl_product_no) ? $link->pcl_product_no : '未填写' }}</td>

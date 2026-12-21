@@ -45,3 +45,5 @@
 <script src="{{ asset('vendor/laravel-admin/AdminLTE/plugins/select2/select2.full.min.js') }}"></script>
 <script>$(function(){$('.js-store-binding').select2({width:'100%',allowClear:true,placeholder:'输入域名或店铺名搜索',language:{noResults:function(){return '没有找到对应运营的店铺'},searching:function(){return '搜索中…'}}});$(document).on('click','.js-account-status-edit',function(){var button=$(this);$('#account-status-number').val(button.data('account-number')||'');$('#account-status-account').text((button.data('account-name')||'—')+'（'+(button.data('account-number')||'—')+'）');$('#account-status-note').val(button.attr('data-account-status-note')||'');});});</script>
 @endpush
+
+@include('portals.partials.report-responsive')

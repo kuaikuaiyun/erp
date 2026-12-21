@@ -40,3 +40,5 @@
 </div>
 </section>
 @endsection
+
+@include('portals.partials.report-responsive')

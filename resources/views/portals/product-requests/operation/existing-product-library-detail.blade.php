@@ -30,11 +30,10 @@
                 <div class="product-request-detail-modal-image-panel">
                     <span class="product-request-detail-label">商品主图</span>
                     <div class="product-request-image-grid">
-                        @if($linkSku->product_image)
-                            <a href="{{ route('product-requests.link-skus.product-image', $linkSku) }}" data-product-request-image-preview data-product-request-image-alt="商品主图"><img loading="lazy" decoding="async" src="{{ route('product-requests.link-skus.product-image', $linkSku) }}" alt="商品主图"></a>
-                        @else
-                            <span class="text-muted" style="font-size:12px;">暂无图片</span>
-                        @endif
+                        @php
+                            $coverUrl = route('product-requests.link-skus.product-image', $linkSku).'?v='.$linkSku->updated_at?->getTimestamp();
+                        @endphp
+                        <a href="{{ $coverUrl }}" data-product-request-image-preview data-product-request-image-alt="商品主图"><img loading="lazy" decoding="async" src="{{ $coverUrl }}" alt="商品主图"></a>
                     </div>
                 </div>
                 <div class="product-request-detail-modal-grid">

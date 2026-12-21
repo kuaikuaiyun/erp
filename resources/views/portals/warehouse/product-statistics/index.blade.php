@@ -10,7 +10,6 @@
         'detailUrl' => route('warehouse.product-statistics.detail'),
         'fillUrl' => route('warehouse.product-statistics.fill-weight-exceptions'),
         'refreshWeightUrl' => route('warehouse.product-statistics.refresh-weights'),
-        'linkSkuImagesUrl' => route('warehouse.product-statistics.link-sku-images'),
         'linkSkuImageUploadUrl' => route('warehouse.product-statistics.link-sku-images.upload'),
         'linkSkuImageDeleteUrl' => route('warehouse.product-statistics.link-sku-images.delete'),
         'approveUrl' => route('warehouse.product-statistics.approve'),
@@ -611,7 +610,7 @@
     <script>
         window.__warehouseProductStatisticsConfig = @json($warehouseProductStatisticsConfig);
     </script>
-    <script src="{{ $portalOrigin }}/assets/erp/warehouse-product-statistics.js?v=20261028-2"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/warehouse-product-statistics.js?v=20261221-1"></script>
     <script>
         // 审核通过
         (function () {
@@ -665,3 +664,5 @@
         })();
     </script>
 @endpush
+
+@include('portals.partials.report-responsive')

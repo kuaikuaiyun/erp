@@ -16,3 +16,5 @@
 </tbody></table></div>@include('portals.assistant.partials.advertising-template-pagination', ['paginator' => $accounts, 'unit' => '个账号'])</div>
 </section>
 @endsection
+
+@include('portals.partials.report-responsive')
