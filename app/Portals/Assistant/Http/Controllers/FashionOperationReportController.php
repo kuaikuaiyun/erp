@@ -169,7 +169,7 @@ class FashionOperationReportController extends Controller
             ]);
         }
         $request->query->remove('_report_async');
-        $timezone = (string) ($validated['timezone'] ?? '-08:00');
+        $timezone = (string) ($validated['timezone'] ?? OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE);
         $excludeResigned = (bool) ($validated['exclude_resigned'] ?? false);
         $selectedDataMode = (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
         $isTimezoneRoiMode = ! $isDashboard && $selectedDataMode === 'timezone_roi';
@@ -723,7 +723,7 @@ class FashionOperationReportController extends Controller
         $options = [];
         for ($offset = -12; $offset <= 14; $offset++) {
             $value = sprintf('%s%02d:00', $offset < 0 ? '-' : '+', abs($offset));
-            $options[$value] = 'UTC'.($offset >= 0 ? '+' : '').$offset.($offset === -8 ? '（默认）' : ($offset === 8 ? '（北京时间）' : ''));
+            $options[$value] = 'UTC'.($offset >= 0 ? '+' : '').$offset.($value === OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE ? '（默认）' : ($offset === 8 ? '（北京时间）' : ''));
         }
 
         return $options;

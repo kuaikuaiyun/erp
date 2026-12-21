@@ -50,7 +50,7 @@ class PerformanceReportController extends Controller
             'exchange_rate' => [Rule::excludeIf($this->project['code'] !== 'danbao-general'), 'nullable', 'numeric', 'decimal:0,6', 'between:0.000001,999999'],
         ], ['exchange_rate.*' => '请输入大于 0 且不超过 999999 的汇率，最多保留 6 位小数。']);
 
-        $timezone = (string) ($validated['timezone'] ?? '-08:00');
+        $timezone = (string) ($validated['timezone'] ?? OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE);
         $month = now($timezone);
         $dateFrom = $validated['date_from'] ?? $month->copy()->startOfMonth()->toDateString();
         $dateTo = $validated['date_to'] ?? $month->copy()->endOfMonth()->toDateString();
@@ -565,7 +565,7 @@ class PerformanceReportController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
             'timezone' => ['nullable', Rule::in(array_keys($this->timezoneOptions()))],
         ]);
-        $timezone = (string) ($validated['timezone'] ?? '-08:00');
+        $timezone = (string) ($validated['timezone'] ?? OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE);
         if ($this->project['code'] === 'kunpeng-shopify') {
             return $this->shopifyOrders($context, $validated, $timezone);
         }
@@ -882,7 +882,7 @@ class PerformanceReportController extends Controller
         for ($offset = -12; $offset <= 14; $offset++) {
             $value = sprintf('%s%02d:00', $offset < 0 ? '-' : '+', abs($offset));
             $label = 'UTC'.($offset >= 0 ? '+' : '').$offset;
-            if ($value === '-08:00') {
+            if ($value === OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE) {
                 $label .= '（默认）';
             }
             if ($value === '+08:00') {
