@@ -10,6 +10,7 @@ use App\Models\FashionLogisticsSyncState;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\FashionLogistics\FashionLogisticsPortalService;
 use App\Portals\FashionLogistics\FashionOrderExportService;
+use App\Portals\FashionLogistics\FashionOrderListFilters;
 use App\Portals\FashionLogistics\XShoppyOrderSyncService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -66,6 +67,7 @@ class FashionOrderController extends Controller
             'status' => ['nullable', 'string', 'in:completed,processing'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
+            ...FashionOrderListFilters::rules(),
             'per_page' => ['nullable', 'integer', 'in:20,50,100'],
         ]);
 
@@ -125,8 +127,7 @@ class FashionOrderController extends Controller
             });
         }
         $query->when($selectedStatus !== '', fn ($orders) => $orders->where('status', $selectedStatus));
-        $query->when($validated['date_from'] ?? null, fn ($query, $date) => $query->where('order_created_at', '>=', $date.' 00:00:00'));
-        $query->when($validated['date_to'] ?? null, fn ($query, $date) => $query->where('order_created_at', '<=', $date.' 23:59:59'));
+        FashionOrderListFilters::apply($query, $validated);
 
         if ($request->routeIs('fashion-logistics.orders.export')) {
             abort_unless($user->can('portal.fuzhuangwuliu.orders'), 403, __('fashion_logistics_order_list.export_forbidden'));

@@ -47,9 +47,7 @@
         @foreach(['status' => ['order_status', $orderLabels], 'fulfillment_status' => ['fulfillment_status', $fulfillmentLabels], 'marketing_source' => ['marketing_source', $sourceLabels]] as $name => [$label, $options])
             <div class="form-group"><label for="nbc-{{ $name }}">{{ $t($label) }}</label><select id="nbc-{{ $name }}" class="form-control" name="{{ $name }}"><option value="">{{ $t('all') }}</option>@foreach($options as $value => $text)<option value="{{ $value }}" @selected((string)($filters[$name] ?? '') === (string)$value)>{{ $text }}</option>@endforeach</select></div>
         @endforeach
-        <div class="flt-time-range" role="group" aria-label="{{ $listText('date_range') }}">
-        @foreach(['date_from', 'date_to'] as $name)<div class="form-group"><label for="nbc-{{ $name }}">{{ $t($name) }}</label><input id="nbc-{{ $name }}" class="form-control" type="date" name="{{ $name }}" value="{{ $filters[$name] ?? '' }}"></div>@endforeach
-        </div>
+        @include('portals.fashion-logistics.partials.order-list-region-time-filters', ['filterPrefix' => 'nbc'])
         </div>
         <div class="flt-filter-actions">
             <button class="flt-btn flt-primary" type="submit"><i class="fa fa-search" aria-hidden="true"></i> {{ $listText('query') }}</button>

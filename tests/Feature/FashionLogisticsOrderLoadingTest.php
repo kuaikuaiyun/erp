@@ -220,6 +220,45 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         $this->post($path, ['export_scope' => 'filtered'])->assertForbidden();
     }
 
+    #[DataProvider('lists')]
+    public function test_region_and_payment_date_filters_use_the_selected_timezone_for_lists_and_exports(string $platform, string $page, string $controller): void
+    {
+        config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        foreach ([
+            'before-start' => ['shenzhen', '2026-12-15 15:59:59', 1],
+            'at-start' => ['shenzhen', '2026-12-15 16:00:00', 1],
+            'before-end' => ['shenzhen', '2026-12-16 15:59:59', 1],
+            'at-end' => ['shenzhen', '2026-12-16 16:00:00', 1],
+            'other-region' => ['xiamen', '2026-12-15 18:00:00', 1],
+            'unset-region' => [null, '2026-12-15 18:00:00', 1],
+            'no-payment' => ['shenzhen', null, 1],
+            'outside-owner' => ['shenzhen', '2026-12-15 18:00:00', 2],
+        ] as $number => [$region, $paidAt, $owner]) {
+            $order = $this->makeOrder($platform, $number, $owner);
+            $order->store->forceFill(['region' => $region])->save();
+            $order->update(['paid_at_utc' => $paidAt]);
+        }
+
+        $path = '/fashion-logistics/'.$page;
+        $controller = $this->app->make($controller);
+        $filters = ['region' => 'shenzhen', 'date_from' => '2026-12-15', 'date_to' => '2026-12-15'];
+        $orderNumbers = static fn (array $query) => $controller->index(Request::create($path, 'GET', $query))
+            ->getData()['orders']->pluck('order_number')->all();
+
+        $this->assertEqualsCanonicalizing(['before-start', 'at-start'], $orderNumbers($filters));
+        $this->assertSame(['unset-region'], $orderNumbers(array_replace($filters, ['region' => 'unset'])));
+
+        $filters['timezone'] = '-08:00';
+        $this->assertEqualsCanonicalizing(['at-start', 'before-end'], $orderNumbers($filters));
+
+        $response = $this->post($path.'/export', [...$filters, 'export_scope' => 'filtered']);
+        $response->assertOk();
+        $xml = $this->workbookSheet($response->streamedContent());
+        $this->assertSame(3, substr_count($xml, '<row r='));
+        $this->assertStringContainsString('>at-start<', $xml);
+        $this->assertStringContainsString('>before-end<', $xml);
+    }
+
     private function workbookSheet(string $content): string
     {
         $path = tempnam(sys_get_temp_dir(), 'fashion-export-test-');

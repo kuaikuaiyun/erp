@@ -10,6 +10,7 @@ use App\Models\FashionLogisticsSyncState;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\FashionLogistics\FashionLogisticsPortalService;
 use App\Portals\FashionLogistics\FashionOrderExportService;
+use App\Portals\FashionLogistics\FashionOrderListFilters;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,6 +48,7 @@ class NbcOrderController extends Controller
             'marketing_source' => ['nullable', 'in:google_ads,tiktok,meta,other_utm,external_referral,direct_or_unknown'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('date_from') ? ['after_or_equal:date_from'] : [])],
+            ...FashionOrderListFilters::rules(),
             'per_page' => ['nullable', 'integer', 'in:20,50,100'],
         ], __('nbc_orders.validation'), __('nbc_orders.attributes'));
 
@@ -97,8 +99,7 @@ class NbcOrderController extends Controller
         $query->when(($validated['status'] ?? '') !== '', fn ($orders) => $orders->where('status', $validated['status']));
         $query->when($validated['fulfillment_status'] ?? null, fn ($orders, $status) => $orders->where('fulfillment_status', $status));
         $query->when($validated['marketing_source'] ?? null, fn ($orders, $source) => $orders->where('marketing_source', $source));
-        $query->when($validated['date_from'] ?? null, fn ($orders, $date) => $orders->where('order_created_at', '>=', $date.' 00:00:00'));
-        $query->when($validated['date_to'] ?? null, fn ($orders, $date) => $orders->where('order_created_at', '<=', $date.' 23:59:59'));
+        FashionOrderListFilters::apply($query, $validated);
 
         $selectedOperator = isset($validated['operator_id']) ? AdminUser::query()->find((int) $validated['operator_id']) : null;
         if ($user->isAdministrator() && $selectedOperator) {

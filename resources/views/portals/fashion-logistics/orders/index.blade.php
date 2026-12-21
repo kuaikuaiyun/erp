@@ -50,10 +50,7 @@
         <div class="form-group"><label for="xsl-list-operator_id">{{ $listText('operator') }}</label><select data-fashion-searchable class="form-control" id="xsl-list-operator_id" name="operator_id"><option value="">{{ $listText('all_operators') }}</option>@foreach($operators as $operator)<option value="{{ $operator->id }}" @selected((string)($filters['operator_id'] ?? '') === (string)$operator->id)>{{ $operator->name ?: $operator->username }}</option>@endforeach</select></div>
         <div class="form-group"><label for="xsl-list-status">{{ $listText('order_status') }}</label><select class="form-control" id="xsl-list-status" name="status"><option value="" @selected(($filters['status'] ?? '') === '')>{{ $listText('all_order_statuses') }}</option><option value="completed" @selected(($filters['status'] ?? '') === 'completed')>{{ $statusLabels['completed'] }}</option><option value="processing" @selected(($filters['status'] ?? '') === 'processing')>{{ $statusLabels['processing'] }}</option></select></div>
         <div class="form-group"><label for="xsl-list-store_keyword">{{ $listText('store_keyword') }}</label><input class="form-control" id="xsl-list-store_keyword" name="store_keyword" value="{{ $filters['store_keyword'] ?? '' }}" placeholder="{{ $listText('store_keyword_hint') }}"></div>
-        <div class="flt-time-range" role="group" aria-label="{{ $listText('date_range') }}">
-        <div class="form-group"><label for="xsl-list-date_from">{{ $listText('date_from') }}</label><input class="form-control" type="date" id="xsl-list-date_from" name="date_from" value="{{ $filters['date_from'] ?? '' }}"></div>
-        <div class="form-group"><label for="xsl-list-date_to">{{ $listText('date_to') }}</label><input class="form-control" type="date" id="xsl-list-date_to" name="date_to" value="{{ $filters['date_to'] ?? '' }}"></div>
-        </div>
+        @include('portals.fashion-logistics.partials.order-list-region-time-filters', ['filterPrefix' => 'xsl-list'])
         </div>
         <div class="flt-filter-actions">
             <button class="flt-btn flt-primary" type="submit"><i class="fa fa-search" aria-hidden="true"></i> {{ $listText('query') }}</button>

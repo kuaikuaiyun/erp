@@ -72,10 +72,7 @@
         <div class="form-group"><label for="sl-list-payment_status">{{ $listText('payment_status') }}</label><select class="form-control" id="sl-list-payment_status" name="payment_status"><option value="">{{ $listText('all_payment_statuses') }}</option>@foreach($paymentLabels as $key => $label)<option value="{{ $key }}" @selected(($filters['payment_status'] ?? '') === $key)>{{ $label }}</option>@endforeach</select></div>
         <div class="form-group"><label for="sl-list-fulfillment_status">{{ $listText('fulfillment_status') }}</label><select class="form-control" id="sl-list-fulfillment_status" name="fulfillment_status"><option value="">{{ $listText('all_fulfillment_statuses') }}</option>@foreach($fulfillmentFilterLabels as $key => $label)<option value="{{ $key }}" @selected(($filters['fulfillment_status'] ?? '') === $key)>{{ $label }}</option>@endforeach</select></div>
         <div class="form-group"><label for="sl-list-marketing_source">{{ $listText('marketing_source') }}</label><select class="form-control" id="sl-list-marketing_source" name="marketing_source"><option value="">{{ $listText('all_marketing_sources') }}</option>@foreach($marketingSourceLabels as $key => $label)<option value="{{ $key }}" @selected(($filters['marketing_source'] ?? '') === $key)>{{ $label }}</option>@endforeach</select></div>
-        <div class="flt-time-range" role="group" aria-label="{{ $listText('date_range') }}">
-        <div class="form-group"><label for="sl-list-date_from">{{ $listText('date_from') }}</label><input class="form-control" type="date" id="sl-list-date_from" name="date_from" value="{{ $filters['date_from'] ?? '' }}"></div>
-        <div class="form-group"><label for="sl-list-date_to">{{ $listText('date_to') }}</label><input class="form-control" type="date" id="sl-list-date_to" name="date_to" value="{{ $filters['date_to'] ?? '' }}"></div>
-        </div>
+        @include('portals.fashion-logistics.partials.order-list-region-time-filters', ['filterPrefix' => 'sl-list'])
         </div>
         <div class="flt-filter-actions">
             <button class="flt-btn flt-primary" type="submit"><i class="fa fa-search" aria-hidden="true"></i> {{ $listText('query') }}</button>
