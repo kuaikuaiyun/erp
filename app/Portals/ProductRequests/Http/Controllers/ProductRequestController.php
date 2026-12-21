@@ -81,7 +81,6 @@ class ProductRequestController extends Controller
 
         $keyword = trim((string) $request->input('keyword', ''));
         $supplierUrl = trim((string) $request->input('supplier_url', ''));
-        $results = [];
         $matchType = null;
 
         // 链接与品名不分优先级：两者都填时各自查询，并把结果合并展示
@@ -91,26 +90,15 @@ class ProductRequestController extends Controller
             $normalizedUrl = $this->workflow->normalizeSupplierUrl($supplierUrl);
             $hash = $this->workflow->supplierUrlHash($normalizedUrl);
 
-            $linkSku = ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)->first();
-            if ($linkSku) {
+            foreach (ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)->get() as $linkSku) {
                 $linkResults[] = $this->linkSkuReusePayload($linkSku);
             }
         }
 
         $keywordResults = $keyword !== '' ? $this->dedupeKeywordResults($keyword) : [];
 
-        // 合并去重：同一 1688 链接只展示一条，链接命中的排在前面
-        $seenUrls = [];
-        foreach (array_merge($linkResults, $keywordResults) as $item) {
-            $key = (string) ($item['supplier_url'] ?? '');
-            if ($key !== '') {
-                if (isset($seenUrls[$key])) {
-                    continue;
-                }
-                $seenUrls[$key] = true;
-            }
-            $results[] = $item;
-        }
+        // 同一链接下的不同 PCL 必须分别展示。
+        $results = collect(array_merge($linkResults, $keywordResults))->unique('link_sku_id')->values()->all();
 
         if ($linkResults !== [] && $keywordResults !== []) {
             $matchType = 'mixed';
@@ -179,7 +167,7 @@ class ProductRequestController extends Controller
             return sprintf('%d-%03d-%012d', $row->name_priority, $score, (int) $row->getKey());
         })->values();
 
-        return $rows->unique('supplier_url_hash')->take($limit)->values();
+        return $rows->take($limit)->values();
     }
 
     /** 把关键词拆成用于关联匹配的片段：中文按单字，英文按整词 */
@@ -704,11 +692,8 @@ class ProductRequestController extends Controller
         try {
             DB::connection($connection)->transaction(function () use ($groups, &$linkCount, &$skuCount): void {
                 foreach ($groups as $group) {
-                    $linkSku = ProductRequestLinkSku::query()->firstOrNew(['supplier_url_hash' => $group['hash']]);
+                    $linkSku = ProductRequestLinkSku::query()->firstOrNew(['supplier_url_hash' => $group['hash'], 'pcl_product_no' => $group['pcl']]);
                     $linkSku->supplier_url = $group['url'];
-                    if ($group['pcl'] !== '') {
-                        $linkSku->pcl_product_no = $group['pcl'];
-                    }
                     if (trim((string) ($group['name'] ?? '')) !== '') {
                         $linkSku->product_name = mb_substr(trim((string) $group['name']), 0, 191);
                     }
@@ -732,7 +717,7 @@ class ProductRequestController extends Controller
                         $ext = strtolower((string) ($importImage['ext'] ?: 'jpg'));
                         $path = 'link-skus/'.$linkSku->getKey().'/product-'.Str::uuid().'.'.$ext;
                         Storage::disk('local')->put($path, $importImage['bytes']);
-                        if ($linkSku->product_image && $linkSku->product_image !== $path) {
+                        if (str_starts_with((string) $linkSku->product_image, 'link-skus/'.$linkSku->getKey().'/') && $linkSku->product_image !== $path) {
                             Storage::disk('local')->delete($linkSku->product_image);
                         }
                         $linkSku->forceFill(['product_image' => $path])->save();
@@ -788,7 +773,7 @@ class ProductRequestController extends Controller
                 $disk->delete($imagePath);
             }
         }
-        if (is_string($linkSku->product_image) && $linkSku->product_image !== '') {
+        if (str_starts_with((string) $linkSku->product_image, 'link-skus/'.$linkSku->getKey().'/')) {
             $disk->delete($linkSku->product_image);
         }
         $linkSku->delete();
@@ -891,21 +876,22 @@ class ProductRequestController extends Controller
 
             $normalized = $this->workflow->normalizeSupplierUrl($url);
             $hash = $this->workflow->supplierUrlHash($normalized);
-            if (!isset($groups[$hash])) {
-                $groups[$hash] = ['url' => $normalized, 'hash' => $hash, 'pcl' => $pcl !== '' ? $pcl : null, 'name' => $name, 'skus' => [], 'values' => [], 'images' => []];
+            $groupKey = $hash.':'.mb_strtolower($pcl);
+            if (!isset($groups[$groupKey])) {
+                $groups[$groupKey] = ['url' => $normalized, 'hash' => $hash, 'pcl' => $pcl !== '' ? $pcl : null, 'name' => $name, 'skus' => [], 'values' => [], 'images' => []];
             }
-            if (!in_array($sku, $groups[$hash]['skus'], true)) {
-                $groups[$hash]['skus'][] = $sku;
+            if (!in_array($sku, $groups[$groupKey]['skus'], true)) {
+                $groups[$groupKey]['skus'][] = $sku;
             }
-            $groups[$hash]['values'][$sku] = ['price' => $price, 'weight' => $weight];
+            $groups[$groupKey]['values'][$sku] = ['price' => $price, 'weight' => $weight];
 
             // 收集产品主图：WPS DISPIMG 按图片 ID 解析，标准嵌入图片按行号匹配，均按图源去重
             if (preg_match('/DISPIMG\("([^"]+)"/i', $imageRef, $matches) && isset($cellImages[$matches[1]])) {
                 $image = $cellImages[$matches[1]];
-                $groups[$hash]['images'][$image['key']] = $image;
+                $groups[$groupKey]['images'][$image['key']] = $image;
             }
             foreach ($drawingImages[$row] ?? [] as $image) {
-                $groups[$hash]['images'][$image['key']] = $image;
+                $groups[$groupKey]['images'][$image['key']] = $image;
             }
         }
 
@@ -1495,25 +1481,16 @@ class ProductRequestController extends Controller
             $submittedLinkSkus = $this->splitSkus((string) ($data['link_skus'] ?? ''));
             // 面板左列可临时修正运营 SKU，仅用于本次勾选与链接级 SKU 处理；
             // 需求记录保留运营原始提交的 skus，采购确认值写入 procurement_skus，运营端据此提示 SKU 有变动
-            // 右侧系统 SKU 是同一 1688 链接的历史主数据，当前检验只能追加，不能删除或覆盖。
+            // 右侧系统 SKU 是同一 1688 链接和 PCL 编号的历史主数据，当前检验只能追加，不能删除或覆盖。
             $skuValueMap = $this->parseProcurementSkuValues((string) ($data['sku_value_rows'] ?? ''), $checkedSkus);
             $systemSkuValueMap = $this->parseProcurementSkuValues((string) ($data['system_sku_value_rows'] ?? ''), $selectedSystemSkus);
             unset($data['skus'], $data['reuse_source_id'], $data['seller_images'], $data['selected_skus'], $data['system_skus'], $data['link_skus'], $data['sku_value_rows'], $data['system_sku_value_rows'], $data['removed_seller_images'], $data['inspection_reject_reason']);
 
-            // 先锁定 PCL SKU 管理中的目标记录。除了标准化链接完全一致外，同一个 PCL 商品编号
-            // 也必须视为同一条主数据；链接参数或链接地址变化时，原有系统 SKU 仍然只增不减。
-            $pclNo = trim((string) ($data['pcl_product_no'] ?? $locked->pcl_product_no));
-            $linkSku = ProductRequestLinkSku::query()
-                ->where('supplier_url_hash', $linkHash)
-                ->lockForUpdate()
-                ->first();
-            if (!$linkSku && $pclNo !== '') {
-                $linkSku = ProductRequestLinkSku::query()
-                    ->where('pcl_product_no', $pclNo)
-                    ->orderByDesc('id')
-                    ->lockForUpdate()
-                    ->first();
-            }
+            // 同链接不同 PCL、同 PCL 不同链接均独立维护。
+            $pclNo = trim((string) $data['pcl_product_no']);
+            $identity = ['supplier_url_hash' => $linkHash, 'pcl_product_no' => $pclNo];
+            $data['pcl_product_no'] = $pclNo;
+            $linkSku = ProductRequestLinkSku::query()->where($identity)->lockForUpdate()->first();
             $storedLinkSkus = $this->splitSkus((string) ($linkSku?->skus ?? ''));
             $storedLinkSkuValues = collect((array) ($linkSku?->sku_values ?? []))
                 ->filter(fn (mixed $row, mixed $sku): bool => trim((string) $sku) !== '' && is_array($row))
@@ -1527,14 +1504,15 @@ class ProductRequestController extends Controller
             // 本次勾选的运营 SKU 则追加到主数据中。
             $linkSkus = array_values(array_unique(array_merge(
                 $storedLinkSkus,
-                $this->splitSkus($this->linkSkuSet($linkHash, $locked->getKey())),
+                $this->splitSkus($this->linkSkuSet($linkHash, $pclNo, $locked->getKey())),
                 $submittedLinkSkus,
                 $selectedSystemSkus,
                 $checkedSkus,
             )));
+            $this->validateSystemSkus($linkHash, $pclNo, array_diff($linkSkus, $storedLinkSkus));
             $linkSkuValueMap = array_replace(
                 $storedLinkSkuValues,
-                $this->linkSkuValues($linkHash),
+                $this->linkSkuValues($linkHash, $pclNo),
                 $systemSkuValueMap,
                 $skuValueMap,
             );
@@ -1564,15 +1542,7 @@ class ProductRequestController extends Controller
                     $linkSkuPayload['product_image'] = $linkCover->path;
                 }
 
-                if ($linkSku && (string) $linkSku->supplier_url_hash !== $linkHash) {
-                    // 命中同 PCL 的历史记录（不同链接）：更新链接，但保留上方已合并的历史 SKU。
-                    $linkSkuPayload['supplier_url_hash'] = $linkHash;
-                }
-
-                ProductRequestLinkSku::query()->updateOrCreate(
-                    $linkSku ? ['id' => $linkSku->getKey()] : ['supplier_url_hash' => $linkHash],
-                    $linkSkuPayload,
-                );
+                ProductRequestLinkSku::query()->updateOrCreate($identity, $linkSkuPayload);
             }
             $locked->fill([
                 ...$data,
@@ -1771,24 +1741,18 @@ class ProductRequestController extends Controller
         ]);
         $normalizedUrl = $this->workflow->normalizeSupplierUrl($data['supplier_url']);
         $hash = $this->workflow->supplierUrlHash($normalizedUrl);
-        // 链接与产品名统一只查 product_request_link_skus 表；
-        // 两者不分优先级，各自查询后合并展示（同一链接只保留一条，链接命中的排前面）
-        $linkMatches = collect();
-        $linkSku = ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)->first();
-
-        if ($linkSku && $this->splitSkus((string) $linkSku->skus) !== []) {
-            $linkMatches = collect([$linkSku]);
-        }
+        $linkMatches = ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)->get()
+            ->filter(fn (ProductRequestLinkSku $row): bool => $this->splitSkus((string) $row->skus) !== []);
 
         $keywordMatches = collect();
         $keyword = trim((string) ($data['standard_chinese_name'] ?? ''));
 
-        // 名称模糊查询可能命中多个链接，按链接聚合后全部返回，供采购选择
+        // 名称命中与链接命中按主记录去重。
         if ($keyword !== '') {
             $keywordMatches = $this->linkSkuNameMatches($keyword, 50);
         }
 
-        $linkSkus = $linkMatches->concat($keywordMatches)->unique('supplier_url_hash')->values();
+        $linkSkus = $linkMatches->concat($keywordMatches)->unique('id')->values();
 
         $matchType = 'supplier_url';
         if ($linkMatches->isNotEmpty() && $keywordMatches->isNotEmpty()) {
@@ -1817,15 +1781,23 @@ class ProductRequestController extends Controller
 
         $data = $request->validate([
             'supplier_url' => ['required', 'string', 'max:2048'],
+            'pcl_product_no' => ['nullable', 'string', 'max:255'],
             'current_id' => ['nullable', 'integer'],
         ]);
         $normalizedUrl = $this->workflow->normalizeSupplierUrl($data['supplier_url']);
         $hash = $this->workflow->supplierUrlHash($normalizedUrl);
-        // 右侧始终展示同链接 SKU 库的完整集合；即使与左侧运营 SKU 重复也保留。
-        $skus = $this->splitSkus($this->linkSkuSet($hash));
+        $pcl = trim((string) ($data['pcl_product_no'] ?? ''));
+        if ($pcl === '') {
+            $choices = ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)->limit(2)->pluck('pcl_product_no');
+            if ($choices->count() !== 1) {
+                return response()->json(['items' => [], 'values' => (object) [], 'multiple' => $choices->count() > 1]);
+            }
+            $pcl = $choices->first();
+        }
+        $skus = $this->splitSkus($this->linkSkuSet($hash, $pcl));
 
         // 同链接历史记录按 SKU 保存的采购价/重量（新记录覆盖旧记录），供右栏只读展示
-        $skuValues = $skus === [] ? [] : array_intersect_key($this->linkSkuValues($hash), array_flip($skus));
+        $skuValues = $skus === [] ? [] : array_intersect_key($this->linkSkuValues($hash, $pcl), array_flip($skus));
 
         return response()->json([
             'items' => $skus === [] ? [] : [[
@@ -2005,18 +1977,12 @@ class ProductRequestController extends Controller
             return redirect()->route('product-requests.operation.existing-product-library');
         }
 
-        $pcl = trim((string) $linkSku->pcl_product_no) !== ''
-            ? $linkSku->pcl_product_no
-            : ProductRequest::query()
-                ->where('supplier_url_hash', $linkSku->supplier_url_hash)
-                ->whereNotNull('pcl_product_no')
-                ->where('pcl_product_no', '!=', '')
-                ->orderByDesc('updated_at')
-                ->value('pcl_product_no');
+        $pcl = $linkSku->pcl_product_no;
         $productName = trim((string) $linkSku->product_name) !== ''
             ? $linkSku->product_name
             : ProductRequest::query()
                 ->where('supplier_url_hash', $linkSku->supplier_url_hash)
+                ->where('pcl_product_no', $linkSku->pcl_product_no)
                 ->whereNotNull('standard_chinese_name')
                 ->where('standard_chinese_name', '!=', '')
                 ->orderByDesc('updated_at')
@@ -2028,29 +1994,25 @@ class ProductRequestController extends Controller
             'pcl' => $pcl,
             'productName' => $productName,
             'skus' => $this->splitSkus((string) $linkSku->skus),
-            'skuValues' => $this->linkSkuValues($linkSku->supplier_url_hash),
+            'skuValues' => $this->linkSkuValues($linkSku->supplier_url_hash, $linkSku->pcl_product_no),
         ]);
     }
 
     private function paginateLinkSkus(Request $request, Builder $query, string $keyword, int $perPage, array $columns, bool $sortByCreatedAt = false): LengthAwarePaginator
     {
-        // PCL 与商品名称可能只存在同链接的提报记录中，按链接哈希一并匹配。
+        // PCL 与商品名称可能只存在同链接的提报记录中，按链接和 PCL 编号同时匹配。
         $query
             ->when($keyword !== '', function (Builder $query) use ($keyword): Builder {
-                $matchedHashes = ProductRequest::query()
-                    ->whereNotNull('supplier_url_hash')
-                    ->where(function (Builder $inner) use ($keyword): void {
-                        $inner->where('pcl_product_no', 'like', '%'.$keyword.'%')
-                            ->orWhere('standard_chinese_name', 'like', '%'.$keyword.'%');
-                    })
-                    ->toBase()->pluck('supplier_url_hash')->unique()->values();
-
-                return $query->where(function (Builder $q) use ($keyword, $matchedHashes): void {
+                return $query->where(function (Builder $q) use ($keyword): void {
                     $q->where('supplier_url', 'like', '%'.$keyword.'%')
                         ->orWhere('skus', 'like', '%'.$keyword.'%')
                         ->orWhere('pcl_product_no', 'like', '%'.$keyword.'%')
                         ->orWhere('product_name', 'like', '%'.$keyword.'%')
-                        ->when($matchedHashes->isNotEmpty(), fn (Builder $inner): Builder => $inner->orWhereIn('supplier_url_hash', $matchedHashes));
+                        ->orWhereExists(ProductRequest::query()
+                            ->selectRaw('1')
+                            ->whereColumn('product_requests.supplier_url_hash', 'product_request_link_skus.supplier_url_hash')
+                            ->whereColumn('product_requests.pcl_product_no', 'product_request_link_skus.pcl_product_no')
+                            ->where('standard_chinese_name', 'like', '%'.$keyword.'%')->toBase());
                 });
             })
             ->when($sortByCreatedAt, fn (Builder $q) => $q->orderByDesc('created_at'))
@@ -2073,7 +2035,7 @@ class ProductRequestController extends Controller
         return $links->withQueryString();
     }
 
-    /** PCL 与 SKU 管理列表（按 1688 链接维度） */
+    /** PCL 与 SKU 管理列表（按 1688 链接与 PCL 编号区分） */
     public function linkSkuIndex(Request $request): Response|View
     {
         $context = $this->portalContext($request, ProductRequestAccessService::PROCUREMENT_PORTAL_CODE);
@@ -2133,18 +2095,12 @@ class ProductRequestController extends Controller
             return redirect()->route('product-requests.link-skus.index');
         }
 
-        $pcl = trim((string) $linkSku->pcl_product_no) !== ''
-            ? $linkSku->pcl_product_no
-            : ProductRequest::query()
-                ->where('supplier_url_hash', $linkSku->supplier_url_hash)
-                ->whereNotNull('pcl_product_no')
-                ->where('pcl_product_no', '!=', '')
-                ->orderByDesc('updated_at')
-                ->value('pcl_product_no');
+        $pcl = $linkSku->pcl_product_no;
         $productName = trim((string) $linkSku->product_name) !== ''
             ? $linkSku->product_name
             : ProductRequest::query()
                 ->where('supplier_url_hash', $linkSku->supplier_url_hash)
+                ->where('pcl_product_no', $linkSku->pcl_product_no)
                 ->whereNotNull('standard_chinese_name')
                 ->where('standard_chinese_name', '!=', '')
                 ->orderByDesc('updated_at')
@@ -2155,7 +2111,7 @@ class ProductRequestController extends Controller
             'pcl' => $pcl,
             'productName' => $productName,
             'skus' => $this->splitSkus((string) $linkSku->skus),
-            'skuValues' => $this->linkSkuValues($linkSku->supplier_url_hash),
+            'skuValues' => $this->linkSkuValues($linkSku->supplier_url_hash, $linkSku->pcl_product_no),
         ]);
     }
 
@@ -2195,31 +2151,26 @@ class ProductRequestController extends Controller
             ]);
         }
 
-        // 1688 主链接可编辑：改动后需规范化并重算哈希；若新链接已被其他记录占用则拒绝
         $submittedUrl = trim((string) ($data['supplier_url'] ?? ''));
         if ($submittedUrl !== '') {
-            $normalizedUrl = $this->workflow->normalizeSupplierUrl($submittedUrl);
-            $newHash = $this->workflow->supplierUrlHash($normalizedUrl);
-            if ($newHash !== (string) $linkSku->supplier_url_hash) {
-                $occupied = ProductRequestLinkSku::query()
-                    ->where('supplier_url_hash', $newHash)
-                    ->whereKeyNot($linkSku->getKey())
-                    ->exists();
-                if ($occupied) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
-                        'supplier_url' => '该 1688 链接已存在另一条 SKU 记录，不能重复关联。',
-                    ]);
-                }
-                $linkSku->supplier_url = $normalizedUrl;
-                $linkSku->supplier_url_hash = $newHash;
-            }
+            $linkSku->supplier_url = $this->workflow->normalizeSupplierUrl($submittedUrl);
+            $linkSku->supplier_url_hash = $this->workflow->supplierUrlHash($linkSku->supplier_url);
+        }
+        $newPcl = trim((string) ($data['pcl_product_no'] ?? ''));
+        $linkSku->pcl_product_no = $newPcl === '' ? null : $newPcl;
+        if (ProductRequestLinkSku::query()
+            ->where('supplier_url_hash', $linkSku->supplier_url_hash)
+            ->where('pcl_product_no', $linkSku->pcl_product_no)
+            ->whereKeyNot($linkSku->getKey())->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'pcl_product_no' => '该 1688 链接下已存在相同的 PCL 商品编号。',
+            ]);
         }
 
         // PCL SKU 管理为全量维护：提交内容即最终集合，删除的 SKU 会被移除
         $submitted = $this->splitSkus(str_replace(["\r\n", "\r", "\n"], ',', (string) ($data['skus'] ?? '')));
         $linkSku->forceFill([
             'skus' => implode(',', $submitted),
-            'pcl_product_no' => trim((string) ($data['pcl_product_no'] ?? '')) !== '' ? trim((string) $data['pcl_product_no']) : null,
             'product_name' => trim((string) ($data['product_name'] ?? '')) !== '' ? trim((string) $data['product_name']) : null,
             'is_runnable' => $isRunnable,
             'not_runnable_reason' => $notRunnableReason,
@@ -2244,9 +2195,11 @@ class ProductRequestController extends Controller
 
         // 产品主图编辑：勾选删除 → 删旧图并清空；上传新图 → 覆盖旧图
         $oldProductImage = (string) ($linkSku->product_image ?? '');
+        // 运营提报的原图可能被多个记录引用，仅删除当前 PCL 自有的文件。
+        $ownsProductImage = str_starts_with($oldProductImage, 'link-skus/'.$linkSku->getKey().'/');
         $newProductImage = $oldProductImage;
         if (!empty($data['remove_product_image'])) {
-            if ($oldProductImage !== '') {
+            if ($ownsProductImage) {
                 Storage::disk('local')->delete($oldProductImage);
             }
             $newProductImage = '';
@@ -2256,7 +2209,7 @@ class ProductRequestController extends Controller
             $ext = strtolower((string) ($file->getClientOriginalExtension() ?: 'jpg'));
             $path = 'link-skus/'.$linkSku->getKey().'/product-image.'.$ext;
             Storage::disk('local')->put($path, file_get_contents($file->getRealPath()));
-            if ($oldProductImage !== '' && $oldProductImage !== $path) {
+            if ($ownsProductImage && $oldProductImage !== $path) {
                 Storage::disk('local')->delete($oldProductImage);
             }
             $newProductImage = $path;
@@ -2286,10 +2239,11 @@ class ProductRequestController extends Controller
             $linkSku->forceFill(['images' => $keptImages === [] ? null : $keptImages])->save();
         }
 
-        // 按 SKU 的采购价/重量同步到同链接所有提报记录
+        // 仅同步同链接、同 PCL 的提报记录
         if ($valueRows->isNotEmpty()) {
             ProductRequest::query()
                 ->where('supplier_url_hash', $linkSku->supplier_url_hash)
+                ->where('pcl_product_no', $linkSku->pcl_product_no)
                 ->whereNotNull('procurement_skus')
                 ->get(['id', 'procurement_skus', 'procurement_sku_values'])
                 ->each(function (ProductRequest $record) use ($valueRows): void {
@@ -3114,23 +3068,10 @@ class ProductRequestController extends Controller
                 $this->splitSkus((string) $request->input('system_skus', '')),
                 $this->splitSkus((string) $request->input('link_skus', '')),
             )));
-            if ($supplierUrl !== '' && $productRequest) {
-                $supplierHash = $this->workflow->supplierUrlHash($this->workflow->normalizeSupplierUrl($supplierUrl));
-                $systemSkus = array_values(array_unique(array_merge(
-                    $systemSkus,
-                    $this->splitSkus($this->linkSkuSet($supplierHash, $productRequest->getKey())),
-                )));
-            }
             $pclNo = trim((string) $request->input('pcl_product_no', ''));
-            if ($pclNo !== '') {
-                $pclSkus = ProductRequestLinkSku::query()
-                    ->where('pcl_product_no', $pclNo)
-                    ->orderByDesc('id')
-                    ->value('skus');
-                $systemSkus = array_values(array_unique(array_merge(
-                    $systemSkus,
-                    $this->splitSkus((string) $pclSkus),
-                )));
+            if ($supplierUrl !== '' && $productRequest && $pclNo !== '') {
+                $supplierHash = $this->workflow->supplierUrlHash($this->workflow->normalizeSupplierUrl($supplierUrl));
+                $systemSkus = array_merge($systemSkus, $this->splitSkus($this->linkSkuSet($supplierHash, $pclNo, $productRequest->getKey())));
             }
             if ($checkedSkus->isEmpty() && $systemSkus === []) {
                 $validator->errors()->add('selected_skus', __('product_requests.procurement.sku_check_required'));
@@ -3237,22 +3178,22 @@ class ProductRequestController extends Controller
         ];
     }
 
-    /** 读取 1688 链接对应的唯一一套 SKU（以链接表为准，无记录时回退同链接历史数据） */
-    private function linkSkuSet(string $hash, ?int $excludeId = null): string
+    /** 仅在相同链接和 PCL 范围内读取 SKU，缺失时回退到历史提报 */
+    private function linkSkuSet(string $hash, ?string $pcl, ?int $excludeId = null): string
     {
-        $stored = ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)->value('skus');
+        $stored = ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)->where('pcl_product_no', $pcl)->value('skus');
         if (is_string($stored) && trim($stored) !== '') {
             return implode(',', $this->splitSkus($stored));
         }
 
-        return implode(',', $this->legacyLinkSkus($hash, $excludeId));
+        return implode(',', $this->legacyLinkSkus($hash, $pcl, $excludeId));
     }
 
     /** @return array<string, array{price: string, weight: string}> 同链接按 SKU 保存的采购价/重量（链接表为基础，历史记录新值覆盖） */
-    private function linkSkuValues(string $hash): array
+    private function linkSkuValues(string $hash, ?string $pcl): array
     {
         $skuValues = [];
-        $linkRow = ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)->first(['sku_values']);
+        $linkRow = ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)->where('pcl_product_no', $pcl)->first(['sku_values']);
         foreach ((array) ($linkRow?->sku_values ?? []) as $sku => $row) {
             if (!is_array($row)) {
                 continue;
@@ -3264,6 +3205,7 @@ class ProductRequestController extends Controller
         }
         ProductRequest::query()
             ->where('supplier_url_hash', $hash)
+            ->where('pcl_product_no', $pcl)
             ->whereNotNull('procurement_sku_values')
             ->orderBy('id')
             ->get(['procurement_sku_values'])
@@ -3290,25 +3232,35 @@ class ProductRequestController extends Controller
     }
 
     /** @return list<string> */
-    private function legacyLinkSkus(string $hash, ?int $excludeId = null): array
+    private function legacyLinkSkus(string $hash, ?string $pcl, ?int $excludeId = null): array
     {
         return ProductRequest::query()
             ->where('supplier_url_hash', $hash)
+            ->where('pcl_product_no', $pcl)
             ->when($excludeId, fn (Builder $query, int $id): Builder => $query->where('id', '!=', $id))
             ->get(['skus', 'procurement_skus'])
-            ->flatMap(fn (ProductRequest $record): array => $this->splitSkus((string) $record->skus.','.(string) $record->procurement_skus))
+            ->flatMap(fn (ProductRequest $record): array => $this->splitSkus((string) ($record->procurement_skus ?: $record->skus)))
             ->unique()
             ->values()
             ->all();
     }
 
-    /** @param list<string> $skus */
-    private function persistLinkSkuSet(string $hash, ?string $url, array $skus): void
+    /** 拒绝旧窗口或草稿带入同链接下其他 PCL 的系统 SKU。 */
+    private function validateSystemSkus(string $hash, string $pcl, array $skus): void
     {
-        ProductRequestLinkSku::query()->updateOrCreate(
-            ['supplier_url_hash' => $hash],
-            ['supplier_url' => $url, 'skus' => implode(',', $skus)],
-        );
+        if ($skus === []) {
+            return;
+        }
+        $siblings = ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)
+            ->where(fn (Builder $q) => $q->whereNull('pcl_product_no')->orWhere('pcl_product_no', '<>', $pcl))
+            ->pluck('skus');
+        foreach ($siblings as $stored) {
+            if (array_intersect($skus, $this->splitSkus((string) $stored))) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'pcl_product_no' => '系统 SKU 属于同链接的其他 PCL，请重新查重并选择对应商品。',
+                ]);
+            }
+        }
     }
 
     /**
@@ -3321,7 +3273,7 @@ class ProductRequestController extends Controller
         if ($hash === '') {
             return;
         }
-        $linkSku = ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)->first();
+        $linkSku = ProductRequestLinkSku::query()->where('supplier_url_hash', $hash)->where('pcl_product_no', $productRequest->pcl_product_no)->first();
         if (!$linkSku) {
             return;
         }
@@ -3436,7 +3388,7 @@ class ProductRequestController extends Controller
             'outer_package_size' => $productRequest->outer_package_size,
             'large_volume_weight_g' => $productRequest->large_volume_weight_g,
             'erp_binding_status' => $productRequest->erp_binding_status,
-            'skus' => $this->splitSkus($this->linkSkuSet((string) $productRequest->supplier_url_hash)),
+            'skus' => $this->splitSkus($this->linkSkuSet((string) $productRequest->supplier_url_hash, $productRequest->pcl_product_no)),
             'sku_values' => $productRequest->procurement_sku_values ?: new \stdClass(),
             'seller_images' => $productRequest->attachmentsFor(ProductRequestAttachment::STAGE_PROCUREMENT)
                 ->map(fn (ProductRequestAttachment $attachment): array => [
@@ -3457,6 +3409,7 @@ class ProductRequestController extends Controller
         $hash = (string) $linkSku->supplier_url_hash;
         $latest = ProductRequest::query()
             ->where('supplier_url_hash', $hash)
+            ->where('pcl_product_no', $linkSku->pcl_product_no)
             ->with('attachments')
             ->orderByDesc('updated_at')
             ->first();
@@ -3490,6 +3443,7 @@ class ProductRequestController extends Controller
 
         return [
             'id' => null,
+            'link_sku_id' => $linkSku->getKey(),
             'report_no' => __('product_requests.procurement.dedupe_link_sku_source'),
             'cover_url' => $linkSku->product_image
                 ? route('product-requests.link-skus.product-image', $linkSku)
@@ -3501,8 +3455,8 @@ class ProductRequestController extends Controller
             'estimated_shipping_weight_g' => null,
             'outer_package_size' => null,
             'large_volume_weight_g' => null,
-            'skus' => $this->splitSkus($this->linkSkuSet($hash)),
-            'sku_values' => (object) $this->linkSkuValues($hash),
+            'skus' => $this->splitSkus((string) $linkSku->skus),
+            'sku_values' => (object) $this->linkSkuValues($hash, $linkSku->pcl_product_no),
             'seller_images' => $sellerImages,
             'is_runnable' => (bool) ($linkSku->is_runnable ?? true),
             'not_runnable_reason' => $linkSku->not_runnable_reason,
