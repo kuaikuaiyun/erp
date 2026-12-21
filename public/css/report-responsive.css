@@ -190,7 +190,8 @@
 }
 
 .report-phone-preview { display: none; }
-@media screen and (pointer: coarse) and (hover: none) and (max-width: 639px) {
+@media screen and (pointer: coarse) and (hover: none) and (max-width: 1200px),
+       screen and (horizontal-viewport-segments: 2) {
     #pjax-container .content .rp-source {
         height: 0 !important;
         min-height: 0 !important;
@@ -268,4 +269,26 @@
     .report-phone-preview dd { margin: 3px 0 0; font-size: 14px; line-height: 1.4; white-space: pre-line; }
     .report-phone-preview .rp-key dd { color: #095e94; font-size: 16px; font-weight: 600; }
     .report-phone-preview article footer { justify-content: flex-end; }
+}
+
+/* The same list stays mounted when the outer screen opens onto the inner display. */
+@media screen and (pointer: coarse) and (hover: none) and (min-width: 640px) and (max-width: 1200px),
+       screen and (horizontal-viewport-segments: 2) {
+    .report-phone-preview .rp-list:not([hidden]) {
+        display: grid;
+        grid-template-columns: var(--report-panels, repeat(2, minmax(0, 1fr)));
+        column-gap: var(--report-gutter, 12px);
+        row-gap: 12px;
+        background: #ecf2f8;
+        padding-block: 10px;
+    }
+    .report-phone-preview .rp-list article {
+        min-width: 0;
+        border: 1px solid #d9e5ef;
+        border-radius: 10px;
+    }
+    .report-phone-preview .rp-list article:not(.rp-total) { background: white; }
+    @container (max-width: 235px) {
+        .report-phone-preview article dl { grid-template-columns: minmax(0, 1fr); }
+    }
 }

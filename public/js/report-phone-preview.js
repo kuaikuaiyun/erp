@@ -1,7 +1,10 @@
 (() => {
     'use strict';
 
-    const phone = matchMedia('screen and (pointer: coarse) and (hover: none) and (max-width: 639px)');
+    const cardLayout = matchMedia(
+        'screen and (pointer: coarse) and (hover: none) and (max-width: 1200px), ' +
+        'screen and (horizontal-viewport-segments: 2)'
+    );
     const tables = '.weekly-table, .monthly-table, .op-table, .report-table, .fashion-report-table, ' +
         '.performance-table, .bg-performance-table, .ap-main-table, .fap-main-table, .aas-table, ' +
         '.aad-table, .aps-table, .ad-summary-table, .analysis-table, .statistics-table, .product-statistics-table';
@@ -160,13 +163,13 @@
     function sync() {
         for (const dispose of cleanups) dispose();
         cleanups = [];
-        if (!phone.matches) return;
+        if (!cardLayout.matches) return;
         document.querySelectorAll('#pjax-container .content table').forEach(table => {
             if (table.matches(tables) && !table.closest('.modal,[inert]') && !table.parentElement.closest('table')) {
                 cleanups.push(mount(table));
             }
         });
     }
-    phone.addEventListener('change', sync);
+    cardLayout.addEventListener('change', sync);
     sync();
 })();
