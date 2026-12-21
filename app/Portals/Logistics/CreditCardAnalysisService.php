@@ -68,9 +68,9 @@ class CreditCardAnalysisService
         return $filters;
     }
 
-    public function query(array $f): Builder
+    public function query(array $f, string $paymentType = LogisticsCreditCardRefund::CREDIT_CARD): Builder
     {
-        $q = LogisticsCreditCardRefund::query();
+        $q = LogisticsCreditCardRefund::query()->forAnalysisPaymentType($paymentType);
         if ($f['category'] !== '') {
             $reasons = match ($f['category']) {
                 'alert'=>LogisticsCreditCardRefundReason::ALERT,

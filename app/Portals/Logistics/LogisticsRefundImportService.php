@@ -146,6 +146,7 @@ class LogisticsRefundImportService
 
             $values = [
                 'payment_gateway_order_id' => $gatewayOrderId,
+                'refund_payment_type' => LogisticsCreditCardRefund::APPLE_PAY,
                 'refund_reason' => $data['refund_reason'],
                 'last_updated_by' => $actor->getKey(),
                 'last_updated_by_name' => $actor->name,
@@ -223,35 +224,45 @@ class LogisticsRefundImportService
             throw new RefundImportRowException('reference_number', 'credit_card_bill_is_paypal_order');
         }
 
-        $existing = LogisticsCreditCardRefund::query()
-            ->where('logistics_order_id', $order->getKey())
-            ->where('refund_reference', $data['refund_reference'])
-            ->where('payment_gateway_order_id', '')
-            ->first();
-        $values = [
-            'bill_number' => $data['reference_number'],
-            'refund_amount_usd' => $data['refund_amount_usd'],
-            'refund_reason' => $data['refund_reason'],
-            'occurred_at' => $data['occurred_at'],
-            'last_updated_by' => $actor->getKey(),
-            'last_updated_by_name' => $actor->name,
-            'last_imported_at' => now(),
-        ];
-        if ($existing) {
-            $existing->fill($values)->save();
+        return (new LogisticsCreditCardRefund())->getConnection()->transaction(function () use ($order, $data, $actor): bool {
+            // Serialize both import paths on the same order before resolving an existing refund.
+            $order->newQuery()->lockForUpdate()->findOrFail($order->getKey());
+            $refunds = LogisticsCreditCardRefund::query()
+                ->where('logistics_order_id', $order->getKey())
+                ->where('refund_reference', $data['refund_reference']);
+            $existing = (clone $refunds)->where('payment_gateway_order_id', '')->lockForUpdate()->first();
+            if ($refunds->where(fn (Builder $matches) => $matches->where('bill_number', $data['reference_number'])
+                ->orWhere('id', $existing?->getKey()))
+                ->forAnalysisPaymentType(LogisticsCreditCardRefund::APPLE_PAY)
+                ->exists()) {
+                throw new RefundImportRowException('reference_number', 'credit_card_bill_is_apple_pay');
+            }
+            $values = [
+                'bill_number' => $data['reference_number'],
+                'refund_payment_type' => LogisticsCreditCardRefund::CREDIT_CARD,
+                'refund_amount_usd' => $data['refund_amount_usd'],
+                'refund_reason' => $data['refund_reason'],
+                'occurred_at' => $data['occurred_at'],
+                'last_updated_by' => $actor->getKey(),
+                'last_updated_by_name' => $actor->name,
+                'last_imported_at' => now(),
+            ];
+            if ($existing) {
+                $existing->fill($values)->save();
 
-            return false;
-        }
+                return false;
+            }
 
-        LogisticsCreditCardRefund::query()->create([
-            ...$values,
-            'logistics_order_id' => $order->getKey(),
-            'refund_reference' => $data['refund_reference'],
-            'imported_by' => $actor->getKey(),
-            'imported_by_name' => $actor->name,
-        ]);
+            LogisticsCreditCardRefund::query()->create([
+                ...$values,
+                'logistics_order_id' => $order->getKey(),
+                'refund_reference' => $data['refund_reference'],
+                'imported_by' => $actor->getKey(),
+                'imported_by_name' => $actor->name,
+            ]);
 
-        return true;
+            return true;
+        }, 3);
     }
 
     /** @param array<int|string,array<string,mixed>> $rows

@@ -1,10 +1,11 @@
 @extends('portal.layout')
 
-@section('page_title', __('credit_card_analysis.title'))
+@section('page_title', $pageTitle)
 
 @php
     $origin = rtrim(request()->getSchemeAndHttpHost(), '/');
-    $t = static fn ($key, $replace = []) => __('credit_card_analysis.'.$key, $replace);
+    $t = static fn ($key, $replace = []) => __(\Illuminate\Support\Facades\Lang::has($pageLanguage.'.'.$key)
+        ? $pageLanguage.'.'.$key : 'credit_card_analysis.'.$key, $replace);
     $text = static fn ($value) => filled($value) ? (string) $value : __('credit_card_analysis.unknown');
     $date = static fn ($value) => $value ? $value->copy()->timezone('Asia/Shanghai')->format('Y-m-d H:i:s') : __('credit_card_analysis.unknown');
     $flag = static fn ($value) => __($value === null ? 'credit_card_analysis.unhandled' : ($value ? 'credit_card_analysis.yes' : 'credit_card_analysis.no'));
@@ -37,7 +38,7 @@
 @endpush
 
 @section('content')
-<section class="content-header"><h1>{{ $t('title') }} <small>{{ $t('subtitle') }}</small></h1></section>
+<section class="content-header"><h1>{{ $pageTitle }} <small>{{ $pageSubtitle }}</small></h1></section>
 <section class="content credit-card-analysis-page" data-selected-template="{{ $t('selected_count',['count'=>':count']) }}" data-copied="{{ $t('copied') }}" data-copy-failed="{{ $t('copy_failed') }}" data-invalid-range="{{ $t('invalid_range') }}" data-select-required="{{ $t('validation.select_required') }}" data-handle-id="{{ old('handling_id') }}" data-export-error="{{ $errors->has('scope') || $errors->has('selected_ids') || $errors->has('selected_ids.*') ? '1' : '0' }}">
     @if(session('success'))<div class="alert alert-success"><i class="fa fa-check-circle"></i> {{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
@@ -45,7 +46,7 @@
 <div class="flt-card flt-filter-card logistics-filter-box">
         <div class="box-header with-border"><h3 class="box-title"><i class="fa fa-filter"></i> {{ $t('filters') }}</h3></div>
         <div class="box-body">
-            <form method="get" action="{{ route('logistics.credit-card-analysis.index') }}" data-logistics-filters data-search-options="{{ __('frontend_list_template.search_options') }}" data-no-options="{{ __('frontend_list_template.no_options') }}" data-clear-choice="{{ __('frontend_list_template.clear_choice') }}" data-selected-options="{{ __('frontend_list_template.selected_options', ['names' => '__names__', 'count' => '__count__']) }}" data-loading="region" data-loading-target="#ca-records" class="logistics-filter-form ca-filter-form">
+            <form method="get" action="{{ route($routePrefix . '.index') }}" data-logistics-filters data-search-options="{{ __('frontend_list_template.search_options') }}" data-no-options="{{ __('frontend_list_template.no_options') }}" data-clear-choice="{{ __('frontend_list_template.clear_choice') }}" data-selected-options="{{ __('frontend_list_template.selected_options', ['names' => '__names__', 'count' => '__count__']) }}" data-loading="region" data-loading-target="#ca-records" class="logistics-filter-form ca-filter-form">
                 <input type="hidden" name="per_page" value="{{ $filters['per_page'] }}">
                 <div class="ca-filter-sections">
                     <div class="ca-filter-section"><div class="logistics-filter-grid flt-filter-grid">
@@ -71,7 +72,7 @@
                     </div>
                 </div>
                 <div class="ca-timezone text-muted">{{ $t('timezone') }}</div>
-                <div class="flt-filter-actions"><button class="flt-btn flt-primary" type="submit"><i class="fa fa-search"></i> {{ $t('query') }}</button>@if($hasFilters)<a class="flt-btn" href="{{ route('logistics.credit-card-analysis.index',['per_page'=>$filters['per_page']]) }}">{{ $t('reset') }}</a>@endif</div>
+                <div class="flt-filter-actions"><button class="flt-btn flt-primary" type="submit"><i class="fa fa-search"></i> {{ $t('query') }}</button>@if($hasFilters)<a class="flt-btn" href="{{ route($routePrefix . '.index',['per_page'=>$filters['per_page']]) }}">{{ $t('reset') }}</a>@endif</div>
             </form>
         </div>
     </div>
@@ -175,7 +176,7 @@
             <div class="flt-pagination ca-pagination">
                 <span class="ca-pagination-summary">{{ __('logistics.orders.list.page_summary', ['first' => $records->firstItem() ?? 0, 'last' => $records->lastItem() ?? 0, 'total' => $records->total()]) }}</span>
                 <div class="ca-pagination-actions">
-                    <form method="get" action="{{ route('logistics.credit-card-analysis.index') }}" data-loading="region" data-loading-target="#ca-records">
+                    <form method="get" action="{{ route($routePrefix . '.index') }}" data-loading="region" data-loading-target="#ca-records">
                         @foreach ($filters as $filterName => $filterValue)
                             @if ($filterName !== 'per_page')
                                 @foreach ((array) $filterValue as $value)
@@ -204,7 +205,7 @@
                             <button class="flt-btn" type="button" disabled>{{ __('logistics.orders.list.next') }}</button>
                         @endif
                     </nav>
-                    <form method="get" action="{{ route('logistics.credit-card-analysis.index') }}" data-loading="region" data-loading-target="#ca-records">
+                    <form method="get" action="{{ route($routePrefix . '.index') }}" data-loading="region" data-loading-target="#ca-records">
                         @foreach ($filters as $filterName => $filterValue)
                             @foreach ((array) $filterValue as $value)
                                 <input type="hidden" name="{{ $filterName }}{{ is_array($filterValue) ? '[]' : '' }}" value="{{ $value }}">
@@ -219,7 +220,7 @@
     </div>
 
     <div class="modal fade" id="ca-export-modal" tabindex="-1" role="dialog" aria-labelledby="ca-export-title">
-        <div class="modal-dialog" role="document"><form id="ca-export-form" class="modal-content" method="post" action="{{ route('logistics.credit-card-analysis.export') }}" data-loading="download">@csrf
+        <div class="modal-dialog" role="document"><form id="ca-export-form" class="modal-content" method="post" action="{{ route($routePrefix . '.export') }}" data-loading="download">@csrf
             @foreach ($filters as $key => $filterValue)
                 @foreach ((array) $filterValue as $value)
                     <input type="hidden" name="{{ $key }}{{ is_array($filterValue) ? '[]' : '' }}" value="{{ $value }}">
@@ -236,7 +237,7 @@
 
     @foreach($records as $record)
         @php $reference = $record->refund_reference ?: '#'.$record->id; $oldHandle = (string)old('handling_id') === (string)$record->id; @endphp
-        <div class="modal fade" id="ca-handle-{{ $record->id }}" tabindex="-1" role="dialog" aria-labelledby="ca-handle-title-{{ $record->id }}"><div class="modal-dialog" role="document"><form class="modal-content ca-handle-form" method="post" action="{{ route('logistics.credit-card-analysis.handle',$record) }}" data-logistics-handling-form="{{ $record->id }}">@csrf
+        <div class="modal fade" id="ca-handle-{{ $record->id }}" tabindex="-1" role="dialog" aria-labelledby="ca-handle-title-{{ $record->id }}"><div class="modal-dialog" role="document"><form class="modal-content ca-handle-form" method="post" action="{{ route($routePrefix . '.handle',$record) }}" data-logistics-handling-form="{{ $record->id }}">@csrf
             <input type="hidden" name="return_to" value="{{ request()->fullUrl() }}"><input type="hidden" name="handling_id" value="{{ $record->id }}">
             <div class="modal-header"><button type="button" class="close" data-dismiss="modal" aria-label="{{ $t('close') }}"><span aria-hidden="true">&times;</span></button><h4 class="modal-title" id="ca-handle-title-{{ $record->id }}">{{ $t('handle_title',['reference'=>$reference]) }}</h4></div>
             <div class="modal-body"><p class="text-muted">{{ $t('handling_hint') }}</p>

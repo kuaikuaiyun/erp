@@ -2,6 +2,16 @@
 
 return [
     'menu'=>'信用卡分析', 'title'=>'信用卡分析', 'subtitle'=>'信用卡预警、客服退款、争议与订单物流关联明细',
+    'apple_pay' => [
+        'title' => '苹果支付分析',
+        'subtitle' => '苹果支付预警、客服退款、争议与订单物流关联明细',
+        'empty' => '当前条件下没有苹果支付记录。',
+        'export_title' => '导出苹果支付分析',
+        'handle_title' => '处理苹果支付记录：:reference',
+        'horizontal_scroll' => '横向滚动苹果支付分析列表',
+        'saved' => '苹果支付人工处理信息已保存。',
+        'validation' => ['scope_empty' => '当前导出范围内没有可导出的苹果支付记录。'],
+    ],
     'horizontal_scroll'=>'横向滚动信用卡分析列表',
     'filters'=>'筛选条件', 'query'=>'查询', 'reset'=>'重置', 'all'=>'全部', 'yes'=>'是', 'no'=>'否',
     'unknown'=>'—', 'unmatched'=>'未匹配', 'matched'=>'已匹配', 'unhandled'=>'未处理', 'handled'=>'已处理',

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\{AdminUser,AssistantDomainStore,LogisticsOrder,LogisticsOrderItem,LogisticsCreditCardRefund,LogisticsCreditCardRefundOperation,Portal,PortalMenu};
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Logistics\{CreditCardAnalysisService,CreditCardAnalysisExportService};
+use App\Portals\Logistics\Http\Controllers\ApplePayAnalysisController;
 use App\Portals\Logistics\Http\Controllers\CreditCardAnalysisController;
 use App\Portals\Logistics\LogisticsRefundImportService;
 use Illuminate\Database\Schema\Blueprint;
@@ -31,7 +32,7 @@ class CreditCardAnalysisTest extends TestCase
             Schema::create($model->getTable(), function (Blueprint $table) use ($model): void {
                 $table->increments('id');
                 foreach ($model->getFillable() as $field) {
-                    if ($model instanceof LogisticsCreditCardRefund && $field === 'payment_gateway_order_id') continue;
+                    if ($model instanceof LogisticsCreditCardRefund && in_array($field, ['payment_gateway_order_id', 'refund_payment_type'], true)) continue;
                     if (str_ends_with($field, 'amount_usd')) $table->decimal($field, 16, 4)->nullable();
                     else $table->text($field)->nullable();
                 }
@@ -51,6 +52,13 @@ class CreditCardAnalysisTest extends TestCase
             $table->string('action');
             $table->string('status');
         });
+        Schema::create('logistics_order_payment_references', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('logistics_order_id');
+            $table->string('reference_number');
+            $table->string('reference_type')->default('primary');
+            $table->string('gateway_order_id')->nullable();
+        });
         Schema::create((new AssistantDomainStore())->getTable(),function (Blueprint $table): void {
             $table->increments('id'); $table->string('shop_name'); $table->string('store_prefix')->nullable();
         });
@@ -68,6 +76,7 @@ class CreditCardAnalysisTest extends TestCase
         $this->migration = require database_path('migrations/2026_11_23_000001_install_logistics_credit_card_analysis.php');
         $this->migration->up();
         (require database_path('migrations/2026_12_17_000002_scope_apple_pay_refunds_by_gateway_order_id.php'))->up();
+        (require database_path('migrations/2026_12_21_000001_install_logistics_apple_pay_analysis.php'))->up();
         DB::table((new AssistantDomainStore())->getTable())->insert([['id'=>1,'shop_name'=>'测试甲店','store_prefix'=>'A'],['id'=>2,'shop_name'=>'测试乙店','store_prefix'=>'B']]);
         LogisticsOrder::query()->create(['id'=>1,'assistant_domain_store_id'=>1,'store_name'=>'测试甲店','collection_account'=>'收款A','buyer_email'=>'a@example.com',
             'shopify_order_number'=>'1001','paid_amount_usd'=>'100','order_created_at'=>'2026-11-11 16:00:00','subscription_type'=>'订阅首次购买','is_add_on'=>'已加购',
@@ -86,13 +95,14 @@ class CreditCardAnalysisTest extends TestCase
         return LogisticsCreditCardRefund::query()->create(array_merge([
             'logistics_order_id'=>1,'bill_number'=>'BILL-1','refund_reference'=>'REF-'.LogisticsCreditCardRefund::query()->count(),
             'refund_amount_usd'=>'5.25','refund_reason'=>$reason,'occurred_at'=>'2026-11-12 00:00:00',
+            'refund_payment_type' => LogisticsCreditCardRefund::CREDIT_CARD,
         ],$extra));
     }
 
-    private function ids(array $params = []): array
+    private function ids(array $params = [], string $paymentType = LogisticsCreditCardRefund::CREDIT_CARD): array
     {
         $service = app(CreditCardAnalysisService::class);
-        return $service->query($service->filters(Request::create('/credit-card-analysis','GET',$params)))->orderBy('id')->pluck('id')->all();
+        return $service->query($service->filters(Request::create('/credit-card-analysis','GET',$params)), $paymentType)->orderBy('id')->pluck('id')->all();
     }
 
     private function handle(LogisticsCreditCardRefund $record, array $data = []): mixed
@@ -198,16 +208,19 @@ class CreditCardAnalysisTest extends TestCase
         self::assertSame('8.5000',$r->refund_amount_usd); self::assertSame('取消部分商品',$r->refund_reason);
         self::assertTrue($r->subscription_cancelled); self::assertEquals($first,$r->first_handled_at);
         self::assertCount(1,$r->operations); self::assertSame('已经处理',app(CreditCardAnalysisService::class)->latestNote($r));
+
+        $apple = $this->record('欺诈通知', ['refund_reference'=>'APPLE-REF', 'payment_gateway_order_id'=>'APPLE-GW',
+            'refund_payment_type'=>LogisticsCreditCardRefund::APPLE_PAY]);
+        $csv = "支付方式,对应编号,退款流水号,原因,金额,发生时间\ncredit_card,BILL-1,APPLE-REF,取消订单,2,2026-12-01 12:00:00";
+        $summary = $service->import(UploadedFile::fake()->createWithContent('credit.csv', $csv), $this->context['user']);
+        self::assertSame(1, $summary['invalid']);
+        self::assertSame('该笔退款已识别为苹果支付。', $summary['errors'][0]['reason']);
+        self::assertSame('欺诈通知', $apple->fresh()->refund_reason);
+        self::assertSame(2, LogisticsCreditCardRefund::query()->count());
     }
 
     public function test_apple_pay_import_adds_and_updates_refunds_by_gateway_order_id_and_reference(): void
     {
-        Schema::create('logistics_order_payment_references', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('logistics_order_id');
-            $table->string('reference_number');
-            $table->string('gateway_order_id')->nullable();
-        });
         LogisticsOrder::query()->whereKey(1)->update(['payment_gateway_order_id' => 'MAIN-APPLE', 'bill_number' => 'BILL-MAIN']);
         DB::table('logistics_order_payment_references')->insert([
             ['logistics_order_id' => 1, 'reference_number' => 'BILL-UPSELL', 'gateway_order_id' => 'ADD-APPLE'],
@@ -218,7 +231,7 @@ class CreditCardAnalysisTest extends TestCase
         $upsell = $this->record('质量问题', ['bill_number' => 'BILL-UPSELL', 'refund_reference' => 'REF-ADD']);
         $other = $this->record('质量问题', ['logistics_order_id' => 2, 'refund_reference' => 'REF-ELSEWHERE']);
         $this->record('质量问题', ['bill_number' => 'BILL-MAIN', 'refund_reference' => 'REF-DUPLICATE']);
-        $this->record('部分补偿', ['payment_gateway_order_id' => 'MAIN-APPLE', 'refund_reference' => 'REF-DUPLICATE']);
+        $this->record('部分补偿', ['payment_gateway_order_id' => 'MAIN-APPLE', 'refund_reference' => 'REF-DUPLICATE', 'refund_payment_type' => null]);
 
         $csv = implode("\n", [
             '支付方式,对应编号,退款流水号,原因,金额,发生时间',
@@ -255,7 +268,9 @@ class CreditCardAnalysisTest extends TestCase
         $updated = $upsell->fresh();
         self::assertSame('欺诈通知', $updated->refund_reason);
         self::assertSame('alert', app(CreditCardAnalysisService::class)->category($updated->refund_reason));
-        self::assertSame([$upsell->id], $this->ids(['category' => 'alert']));
+        self::assertSame([$upsell->id], $this->ids(['category' => 'alert'], LogisticsCreditCardRefund::APPLE_PAY));
+        self::assertSame([], $this->ids(['category' => 'alert']));
+        self::assertSame(LogisticsCreditCardRefund::APPLE_PAY, $updated->refund_payment_type);
         self::assertSame($upsell->refund_amount_usd, $updated->refund_amount_usd);
         self::assertSame($upsell->getRawOriginal('occurred_at'), $updated->getRawOriginal('occurred_at'));
         self::assertSame('BILL-UPSELL', $updated->bill_number);
@@ -284,12 +299,93 @@ class CreditCardAnalysisTest extends TestCase
         $portal=(new Portal())->forceFill(['id'=>1,'code'=>'wuliu']);
         $portal->setRelation('menus',collect([(new PortalMenu())->forceFill([
             'id'=>3,'portal_id'=>1,'code'=>'logistics_credit_card_analysis','path'=>'/credit-card-analysis','is_enabled'=>true,'permission_slug'=>'existing.dashboard',
+        ]), (new PortalMenu())->forceFill([
+            'id'=>4,'portal_id'=>1,'code'=>'logistics_apple_pay_analysis','path'=>'/apple-pay-analysis','is_enabled'=>true,'permission_slug'=>'existing.apple',
         ])]));
         $authorization=app(\App\Portal\Services\PortalMenuAuthorizationService::class);
         foreach (['/credit-card-analysis','/credit-card-analysis/export','/credit-card-analysis/123/handle'] as $path) {
             self::assertSame('existing.dashboard',$authorization->menuForRequest($portal,$path)?->permission_slug);
         }
+        foreach (['/apple-pay-analysis','/apple-pay-analysis/export','/apple-pay-analysis/123/handle'] as $path) {
+            self::assertSame('existing.apple',$authorization->menuForRequest($portal,$path)?->permission_slug);
+        }
         self::assertNull($authorization->menuForRequest($portal,'/credit-card-analysis-other'));
+    }
+
+    public function test_historical_payment_assignment_uses_the_refunded_payment_and_keeps_uncertain_rows(): void
+    {
+        LogisticsOrder::query()->whereKey(1)->update([
+            'payment_type' => 'credit_card', 'payment_method' => 'ap', 'bill_number' => 'MIXED-MAIN',
+        ]);
+        LogisticsOrder::query()->whereKey(2)->update([
+            'payment_type' => 'credit_card', 'bill_number' => 'CARD-MAIN',
+        ]);
+        DB::table('logistics_order_payment_references')->insert([
+            ['logistics_order_id'=>1, 'reference_number'=>'MIXED-ADD', 'reference_type'=>'upsell', 'gateway_order_id'=>'ADD-GATEWAY'],
+        ]);
+
+        $appleMain = $this->record('质量问题', ['refund_payment_type'=>null, 'bill_number'=>'MIXED-MAIN']);
+        $appleGateway = $this->record('欺诈通知', ['refund_payment_type'=>null, 'bill_number'=>'MIXED-ADD', 'payment_gateway_order_id'=>'ADD-GATEWAY']);
+        $unknownUpsell = $this->record('质量问题', ['refund_payment_type'=>null, 'bill_number'=>'MIXED-ADD']);
+        $unknownOrder = $this->record('质量问题', ['refund_payment_type'=>null, 'logistics_order_id'=>999]);
+        $cardMain = $this->record('Ethoca', ['refund_payment_type'=>null, 'logistics_order_id'=>2, 'bill_number'=>'CARD-MAIN']);
+        $this->record('Ethoca', ['refund_payment_type'=>null, 'logistics_order_id'=>2, 'bill_number'=>'OTHER-BILL']);
+        $this->record('CDRN', ['refund_payment_type'=>null, 'logistics_order_id'=>1, 'bill_number'=>'OTHER-BILL']);
+        $appleController = app(ApplePayAnalysisController::class);
+        $appleController->handle(Request::create('/apple-pay-analysis/'.$appleMain->id.'/handle', 'POST', ['note'=>'历史备注']), $appleMain);
+
+        self::assertSame([$appleMain->id, $appleGateway->id], $this->ids([], LogisticsCreditCardRefund::APPLE_PAY));
+        self::assertSame([$cardMain->id], $this->ids());
+        $pending = LogisticsCreditCardRefund::query()->pendingAnalysisPaymentType();
+        self::assertSame(4, $pending->count());
+        self::assertSame([$unknownUpsell->id, $unknownOrder->id], (clone $pending)->orderBy('id')->limit(2)->pluck('id')->all());
+        self::assertNull($appleMain->fresh()->refund_payment_type);
+        self::assertSame('历史备注', app(CreditCardAnalysisService::class)->latestNote($appleMain->fresh('operations')));
+
+        // Conflicting order tags alone cannot determine the card refund type.
+        LogisticsOrder::query()->whereKey(2)->update(['shopify_payload'=>json_encode(['tags'=>['ApplePayBySpreedly', 'CreditCardBySpreedly']])]);
+        self::assertSame([], $this->ids());
+        self::assertSame(5, $pending->count());
+    }
+
+    public function test_apple_pay_and_card_routes_keep_lists_exports_and_handling_in_their_own_scope(): void
+    {
+        $apple = $this->record('欺诈通知', ['refund_reference'=>'APPLE-ONLY', 'refund_payment_type'=>LogisticsCreditCardRefund::APPLE_PAY]);
+        $card = $this->record('CDRN', ['refund_reference'=>'CARD-ONLY']);
+        $appleController = app(ApplePayAnalysisController::class);
+        $creditController = app(CreditCardAnalysisController::class);
+        $selectedIds = ['scope'=>'selected', 'selected_ids'=>[$apple->id, $card->id]];
+        foreach ([[$appleController, 'apple-pay-analysis', $apple, $card], [$creditController, 'credit-card-analysis', $card, $apple]] as [$controller, $path, $expected, $excluded]) {
+            $view = $controller->index(Request::create('/'.$path, 'GET', ['payment_type'=>$excluded->refund_payment_type]));
+            self::assertSame([$expected->id], $view->getData()['records']->pluck('id')->all());
+            $response = $controller->export(Request::create('/'.$path.'/export', 'POST', $selectedIds + ['payment_type'=>$excluded->refund_payment_type]));
+            self::assertStringContainsString($path.'-', $response->headers->get('Content-Disposition'));
+            ob_start();
+            $response->sendContent();
+            $csv = ob_get_clean();
+            self::assertStringContainsString($expected->refund_reference, $csv);
+            self::assertStringNotContainsString($excluded->refund_reference, $csv);
+            try {
+                $controller->handle(Request::create('/'.$path.'/'.$excluded->id.'/handle', 'POST', ['note'=>'跨类型处理']), $excluded);
+                self::fail('Refund from another payment type was handled');
+            } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+                self::assertCount(0, $excluded->operations()->get());
+            }
+        }
+
+        $view = $appleController->index(Request::create('/apple-pay-analysis'));
+        $source = str_replace("@extends('portal.layout')", '', file_get_contents(resource_path('views/portals/logistics/credit-card-analysis/index.blade.php')));
+        $html = Blade::render($source.'@yield("content")', [...$view->getData(), 'errors'=>new ViewErrorBag()]);
+        self::assertStringContainsString('苹果支付分析', $html);
+        self::assertStringContainsString('/apple-pay-analysis/export', $html);
+        self::assertStringContainsString('/apple-pay-analysis/'.$apple->id.'/handle', $html);
+        self::assertStringNotContainsString('导出信用卡分析', $html);
+
+        $appleMenu = DB::table('portal_menus')->where('code', 'logistics_apple_pay_analysis')->first();
+        $cardMenu = DB::table('portal_menus')->where('code', 'logistics_credit_card_analysis')->first();
+        self::assertSame($cardMenu->parent_id, $appleMenu->parent_id);
+        self::assertSame($cardMenu->permission_slug, $appleMenu->permission_slug);
+        self::assertSame((int) $cardMenu->sort + 1, (int) $appleMenu->sort);
     }
 
     public function test_menu_migration_is_repeatable_preserves_access_and_keeps_audit_on_rollback(): void

@@ -2,6 +2,7 @@
 
 namespace App\Portals\Logistics;
 
+use App\Models\LogisticsCreditCardRefund;
 use App\Models\LogisticsOrder;
 use Illuminate\Database\Eloquent\Builder;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -10,8 +11,9 @@ class CreditCardAnalysisExportService
 {
     public function __construct(private readonly CreditCardAnalysisService $analysis) {}
 
-    public function download(Builder $query): StreamedResponse
+    public function download(Builder $query, string $paymentType = LogisticsCreditCardRefund::CREDIT_CARD): StreamedResponse
     {
+        $filename = $paymentType === LogisticsCreditCardRefund::APPLE_PAY ? 'apple-pay-analysis' : 'credit-card-analysis';
         $fields = ['store_id','collection_account','refund_reference','bill_number','customer_email','shopify_order_number',
             'date','order_date','refund_amount','order_amount','category','reason','subscription_type','post_upsell','repurchase',
             'subscription_cancelled','add_on_cancelled','logistics_status','manual_delivery','shipped','tracking_number','tongtu_order_number',
@@ -52,7 +54,7 @@ class CreditCardAnalysisExportService
                     }
                 });
             } finally { fclose($output); }
-        },'credit-card-analysis-'.now('Asia/Shanghai')->format('Ymd-His').'.csv',['Content-Type'=>'text/csv; charset=UTF-8']);
+        },$filename.'-'.now('Asia/Shanghai')->format('Ymd-His').'.csv',['Content-Type'=>'text/csv; charset=UTF-8']);
     }
 
     private function date(mixed $value): string { return $value ? $value->copy()->timezone('Asia/Shanghai')->format('Y-m-d H:i:s') : ''; }

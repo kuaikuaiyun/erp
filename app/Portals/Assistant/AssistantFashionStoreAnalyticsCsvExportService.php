@@ -36,7 +36,8 @@ class AssistantFashionStoreAnalyticsCsvExportService
             (clone $stores)->select('assistant_domain_stores.id')->chunkById(100, function (StoreCollection $chunk) use ($output, $stores, $filters, $dates): void {
                 $batch = (clone $stores)->whereIn('assistant_domain_stores.id', $chunk->modelKeys());
                 $rows = $this->analytics->rows($batch, $filters, $dates)
-                    ->orderBy('assistant_domain_stores.id')->orderBy('fashion_metrics.owner_user_id')
+                    ->orderBy('assistant_domain_stores.id')->orderBy('fashion_metrics.last_paid_at')
+                    ->orderBy('fashion_metrics.snapshot_id')
                     ->cursor();
 
                 if ($dates === null) {
@@ -80,6 +81,7 @@ class AssistantFashionStoreAnalyticsCsvExportService
     {
         // A padded day has no payment. Never copy another day's owner or metrics into it.
         $metric = $date === null || $date === $store->report_date ? $store : null;
+        $period = $metric ? $this->analytics->ownershipPeriod($metric, $filters, $date) : null;
         $orders = (int) ($metric?->analytics_orders_count ?? 0);
         $sales = (float) ($metric?->analytics_total_sales ?? 0);
         $owner = $metric !== null || !$store->analytics_orders_count
@@ -92,7 +94,8 @@ class AssistantFashionStoreAnalyticsCsvExportService
             $this->text(AssistantDomainStore::displayMultiValue($store->team)), $this->text($owner), $filters['timezone'],
             (string) $orders, number_format($sales, 2, '.', ''), number_format($orders > 0 ? $sales / $orders : 0, 2, '.', ''),
             $metric?->analytics_last_paid_at ? CarbonImmutable::parse($metric->analytics_last_paid_at, 'UTC')->timezone($filters['timezone'])->format('Y-m-d H:i:s') : '',
-            $metric?->analytics_last_synced_at ? CarbonImmutable::parse($metric->analytics_last_synced_at, 'UTC')->timezone($filters['timezone'])->format('Y-m-d H:i:s') : ''];
+            $metric?->analytics_last_synced_at ? CarbonImmutable::parse($metric->analytics_last_synced_at, 'UTC')->timezone($filters['timezone'])->format('Y-m-d H:i:s') : '',
+            $period['from'] ?? '', $period['to'] ?? ''];
     }
 
     private function text(mixed $value): string

@@ -61,8 +61,11 @@ class FashionStoreAnalyticsController extends Controller
         $sortColumn = $sortColumns[$filters['sort']] ?? $sortColumns['total_sales'];
         $query->orderByRaw("CASE WHEN {$sortColumn} IS NULL THEN 1 ELSE 0 END")
             ->orderBy($sortColumn, $filters['direction'])->orderBy('assistant_domain_stores.id')
-            ->orderBy('fashion_metrics.owner_user_id');
+            ->orderBy('fashion_metrics.last_paid_at')->orderBy('fashion_metrics.snapshot_id');
         $stores = $query->paginate($filters['per_page'], total: (int) $summaryRow->row_count)->withQueryString();
+        $stores->through(fn (AssistantDomainStore $store) => $store->setAttribute(
+            'ownership_period', $this->analytics->ownershipPeriod($store, $filters)
+        ));
 
         $totalSales = (float) ($summaryRow?->total_sales ?? 0);
         $ordersCount = (int) ($summaryRow?->orders_count ?? 0);

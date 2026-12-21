@@ -8,6 +8,7 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\Http\Controllers\FashionStoreAnalyticsController;
 use App\Portals\Fashion\OperationProjectCatalog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -75,9 +76,33 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
             self::assertSame(15.0, $rows['Former']->analytics_average_order_value);
             self::assertSame('2026-12-07 09:32:59', $rows['Former']->analytics_last_paid_at);
             self::assertSame(60, $rows['Current']->analytics_total_sales);
+            self::assertSame([
+                'from' => '2026-11-01 00:00:00', 'to' => '2026-12-07 17:32:59',
+                'original_from' => '2026-01-20 10:29:00', 'original_to' => '2026-12-07 17:32:59',
+            ], $rows['Former']->ownership_period);
+            self::assertSame([
+                'from' => '2026-12-07 17:33:00', 'to' => '2026-12-07 23:59:59',
+                'original_from' => '2026-12-07 17:33:00', 'original_to' => null,
+            ], $rows['Current']->ownership_period);
             self::assertSame(['Former'], $this->report(['project_code' => $code, 'to_date' => '2026-11-30'])['stores']->pluck('owner_name')->all());
             self::assertSame(['Current'], $this->report(['project_code' => $code, 'from_date' => '2026-12-08', 'to_date' => '2026-12-08'])['stores']->pluck('owner_name')->all());
         }
+    }
+
+    public function test_table_shows_clipped_periods_and_original_history_on_hover(): void
+    {
+        $this->pay('2026-12-07 09:32:59', 10);
+        $this->pay('2026-12-07 09:33:00', 20);
+        $data = $this->report(['to_date' => '2026-12-21']);
+        $source = file_get_contents(resource_path('views/portals/assistant/fashion-store-analytics/index.blade.php'));
+        $html = Blade::render(str_replace("@extends('portal.layout')", '', $source).'@yield("content")', $data);
+        self::assertStringContainsString('<th>归属时间段</th>', $html);
+        self::assertStringContainsString('2026-11-01 00:00:00<br>', $html);
+        self::assertStringContainsString('至 2026-12-07 17:32:59', $html);
+        self::assertStringContainsString('2026-12-07 17:33:00<br>', $html);
+        self::assertStringContainsString('至 2026-12-21 23:59:59', $html);
+        self::assertStringContainsString('title="原始归属时间为 2026-01-20 10:29:00 至 2026-12-07 17:32:59（Asia/Shanghai）"', $html);
+        self::assertStringContainsString('title="原始归属自 2026-12-07 17:33:00 生效，未设置结束时间（Asia/Shanghai）"', $html);
     }
 
     public function test_uncovered_and_cleared_payments_never_use_the_current_owner_and_overlaps_do_not_duplicate(): void
@@ -96,10 +121,12 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         self::assertSame(7.0, $assigned['summary']['total_sales']);
         $unassigned = $this->report($params + ['owner_assignment' => 'unassigned']);
         self::assertSame([null], $unassigned['stores']->pluck('owner_name')->all());
+        self::assertNull($unassigned['stores']->first()->ownership_period);
         self::assertSame(14.0, $unassigned['summary']['total_sales']);
         $csv = $this->csv($params + ['owner_assignment' => 'unassigned']);
         self::assertCount(1, $csv);
         self::assertSame(['未归属', 'Asia/Shanghai', '2', '14.00'], array_slice($csv[0], 6, 4));
+        self::assertSame(['', ''], array_slice($csv[0], -2));
     }
 
     public function test_csv_preserves_both_owners_on_handover_day_and_pads_empty_dates_without_reusing_sales(): void
@@ -112,13 +139,19 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         self::assertSame(['Former', 'Current'], array_column($stores, 6));
         self::assertSame(['10.00', '70.00'], array_column($stores, 9));
         self::assertSame(['10.00', '35.00'], array_column($stores, 10));
+        self::assertSame(['2026-12-06 00:00:00', '2026-12-07 17:32:59'], array_slice($stores[0], -2));
+        self::assertSame(['2026-12-07 17:33:00', '2026-12-08 23:59:59'], array_slice($stores[1], -2));
         $daily = $this->csv($params + ['group_by' => 'date']);
         self::assertSame(['2026-12-06', '2026-12-07', '2026-12-07', '2026-12-08'], array_column($daily, 0));
         self::assertSame(['', 'Former', 'Current', 'Current'], array_column($daily, 5));
         self::assertSame(['0.00', '10.00', '30.00', '40.00'], array_column($daily, 8));
         self::assertSame(['', '2026-12-07 17:32:59', '2026-12-07 17:33:00', '2026-12-08 00:00:00'], array_column($daily, 10));
+        self::assertSame(['', '2026-12-07 00:00:00', '2026-12-07 17:33:00', '2026-12-08 00:00:00'], array_column($daily, 12));
+        self::assertSame(['', '2026-12-07 17:32:59', '2026-12-07 23:59:59', '2026-12-08 23:59:59'], array_column($daily, 13));
         $utc = $this->csv($params + ['group_by' => 'date', 'timezone' => 'UTC']);
         self::assertSame(['0.00', '10.00', '70.00', '0.00'], array_column($utc, 8));
+        self::assertSame(['2026-12-07 00:00:00', '2026-12-07 09:32:59'], array_slice($utc[1], -2));
+        self::assertSame(['2026-12-07 09:33:00', '2026-12-07 23:59:59'], array_slice($utc[2], -2));
     }
 
     public function test_store_filters_and_reassignment_do_not_change_the_payment_total(): void
@@ -139,9 +172,38 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         self::assertSame(4724.06, round($data['summary']['total_sales'], 2));
         self::assertSame(34.74, round($data['summary']['average_order_value'], 2));
         self::assertSame(1, $data['summary']['stores_count']);
-        self::assertSame(2, $data['stores']->total());
-        self::assertSame([135, 1], $data['stores']->pluck('analytics_orders_count')->all());
-        self::assertSame(['4704.01', '20.05'], array_column($this->csv($params), 9));
+        self::assertSame(3, $data['stores']->total());
+        self::assertSame([134, 1, 1], $data['stores']->pluck('analytics_orders_count')->all());
+        self::assertSame(['Former', 'Current', 'Former'], $data['stores']->pluck('owner_name')->all());
+        $csv = $this->csv($params);
+        self::assertSame(['4690.00', '20.05', '14.01'], array_column($csv, 9));
+        self::assertSame(['2026-11-01 00:00:00', '2026-12-07 17:33:00', '2026-12-09 08:00:00'], array_column($csv, 13));
+        self::assertSame(['2026-12-07 17:32:59', '2026-12-09 07:59:59', '2026-12-21 23:59:59'], array_column($csv, 14));
+    }
+
+    public function test_a_temporary_overlap_splits_the_underlying_open_history_even_if_the_middle_has_no_orders(): void
+    {
+        $this->history(11, 'Former', '2026-12-07 10:00:00', '2026-12-07 10:30:00');
+        $this->history(11, 'Zero length', '2026-12-07 11:00:00', '2026-12-07 11:00:00');
+        $this->pay('2026-12-07 09:59:59', 10);
+        $this->pay('2026-12-07 10:30:00', 20);
+        $params = ['from_date' => '2026-12-07', 'timezone' => 'Etc/GMT+6', 'sort' => 'shop_name'];
+        $data = $this->report($params);
+        self::assertSame(1, $data['summary']['stores_count']);
+        self::assertSame(2, $data['summary']['orders_count']);
+        self::assertSame(['Current', 'Current'], $data['stores']->pluck('owner_name')->all());
+        $first = $data['stores']->first()->ownership_period;
+        self::assertSame('2026-12-07 03:33:00', $first['from']);
+        self::assertSame('2026-12-07 03:59:59', $first['to']);
+        self::assertNull($first['original_to']);
+        $last = $data['stores']->last()->ownership_period;
+        self::assertSame('2026-12-07 04:30:00', $last['from']);
+        self::assertSame('2026-12-07 23:59:59', $last['to']);
+        self::assertSame('2026-12-07 03:33:00', $last['original_from']);
+        $daily = $this->csv($params + ['group_by' => 'date']);
+        self::assertSame(['10.00', '20.00'], array_column($daily, 8));
+        self::assertSame([$first['from'], $last['from']], array_column($daily, 12));
+        self::assertSame([$first['to'], $last['to']], array_column($daily, 13));
     }
 
     public function test_empty_stores_keep_current_owner_and_export_across_chunk_boundary(): void
@@ -160,11 +222,13 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         self::assertSame('Store 101', $rows[101][2]);
         self::assertSame('Current', $rows[101][6]);
         self::assertSame('0', $rows[101][8]);
+        self::assertSame(['', ''], array_slice($rows[101], -2));
         $daily = $this->csv(['from_date' => '2026-12-07', 'group_by' => 'date']);
         self::assertCount(102, $daily);
         self::assertSame(['Former', 'Current', 'Current'], array_slice(array_column($daily, 5), 0, 3));
         self::assertSame('Store 101', $daily[101][1]);
         self::assertSame('0.00', $daily[101][8]);
+        self::assertSame(['', ''], array_slice($daily[101], -2));
     }
 
     private function store(int $id, string $project = '单包服装项目'): void
@@ -213,7 +277,9 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         } finally {
             ob_end_clean();
         }
-        array_shift($lines);
+        $headers = str_getcsv(array_shift($lines));
+        self::assertSame(['归属开始时间', '归属结束时间'], array_slice($headers, -2));
+        self::assertCount(count($headers), str_getcsv($lines[0]));
 
         return array_map('str_getcsv', $lines);
     }

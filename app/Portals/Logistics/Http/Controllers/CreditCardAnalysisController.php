@@ -21,6 +21,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 class CreditCardAnalysisController extends Controller
 {
+    protected const PAYMENT_TYPE = LogisticsCreditCardRefund::CREDIT_CARD;
+    protected const ROUTE_PREFIX = 'logistics.credit-card-analysis';
+    protected const TITLE_KEY = 'credit_card_analysis';
+
     public function __construct(
         private readonly PortalEntryController $portalEntries,
         private readonly LogisticsPortalService $logistics,
@@ -33,20 +37,31 @@ class CreditCardAnalysisController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
         $filters = $this->analysis->filters($request);
-        $records = $this->analysis->query($filters)->with(CreditCardAnalysisService::RELATIONS)
+        $records = $this->analysis->query($filters, static::PAYMENT_TYPE)->with(CreditCardAnalysisService::RELATIONS)
             ->with('order', fn ($order) => $order->select(explode(',', CreditCardAnalysisService::ORDER_COLUMNS))
                 ->addSelect('manual_delivery_marked_at')->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled'))
             ->orderByDesc('occurred_at')->orderByDesc('id')->paginate($filters['per_page'])->withQueryString();
         $context['portal']->loadMissing('menus');
-        $reasons = array_values(array_unique([...LogisticsCreditCardRefundReason::allowed(), ...LogisticsCreditCardRefund::query()
+        $refunds = LogisticsCreditCardRefund::query()->forAnalysisPaymentType(static::PAYMENT_TYPE);
+        $orderIds = (clone $refunds)->select('logistics_order_id');
+        $allowed = LogisticsCreditCardRefundReason::allowed();
+        if (static::PAYMENT_TYPE === LogisticsCreditCardRefund::CREDIT_CARD) {
+            $allowed = array_diff($allowed, [LogisticsCreditCardRefundReason::APPLE_PAY_FRAUD_NOTIFICATION]);
+        }
+        $reasons = array_values(array_unique([...$allowed, ...(clone $refunds)
             ->whereNotNull('refund_reason')->where('refund_reason','!=','')->distinct()->pluck('refund_reason')->all()]));
         return view('portals.logistics.credit-card-analysis.index', [
             ...$context, 'records'=>$records, 'filters'=>$filters, 'analysis'=>$this->analysis,
+            'routePrefix' => static::ROUTE_PREFIX,
+            'pageLanguage' => static::TITLE_KEY,
+            'pageTitle' => __(static::TITLE_KEY.'.title'),
+            'pageSubtitle' => __(static::TITLE_KEY.'.subtitle'),
             'stores'=>AssistantDomainStore::query()->whereIn('id',LogisticsOrder::query()
-                ->whereIn('id',LogisticsCreditCardRefund::query()->select('logistics_order_id'))->select('assistant_domain_store_id'))
+                ->whereIn('id', $orderIds)->select('assistant_domain_store_id'))
                 ->orderBy('shop_name')->get(['id','shop_name','store_prefix']),
             'reasons'=>$reasons, 'categories'=>__('credit_card_analysis.categories'),
-            'subscriptionTypes'=>LogisticsOrder::query()->whereNotNull('subscription_type')->where('subscription_type','!=','')->distinct()->orderBy('subscription_type')->pluck('subscription_type'),
+            'subscriptionTypes'=>LogisticsOrder::query()->whereIn('id', $orderIds)
+                ->whereNotNull('subscription_type')->where('subscription_type','!=','')->distinct()->orderBy('subscription_type')->pluck('subscription_type'),
         ]);
     }
 
@@ -63,7 +78,8 @@ class CreditCardAnalysisController extends Controller
             'note'=>__('credit_card_analysis.fields.note'), 'return_to'=>__('credit_card_analysis.fields.return_to'),
         ]);
         DB::connection($refund->getConnectionName())->transaction(function () use ($refund,$data,$context): void {
-            $record = LogisticsCreditCardRefund::query()->lockForUpdate()->findOrFail($refund->getKey());
+            $record = LogisticsCreditCardRefund::query()->forAnalysisPaymentType(static::PAYMENT_TYPE)
+                ->lockForUpdate()->findOrFail($refund->getKey());
             $changes = [];
             foreach (['subscription_cancelled','add_on_cancelled'] as $key) if (($data[$key] ?? '') !== '' && ($data[$key] ?? null) !== null) $changes[$key] = $data[$key] === 'yes';
             if ($record->first_handled_at === null) $changes += ['first_handled_at'=>now(),'first_handled_by'=>$context['user']->getKey(),'first_handled_by_name'=>$context['user']->name];
@@ -76,7 +92,7 @@ class CreditCardAnalysisController extends Controller
                 ],
             ]);
         });
-        $default = route('logistics.credit-card-analysis.index');
+        $default = route(static::ROUTE_PREFIX.'.index');
         $returnTo = trim((string) ($data['return_to'] ?? ''));
         $candidate = parse_url($returnTo);
         $expected = parse_url($default);
@@ -85,7 +101,7 @@ class CreditCardAnalysisController extends Controller
             && ($candidate['host'] ?? null) === ($expected['host'] ?? null)
             && ($candidate['port'] ?? null) === ($expected['port'] ?? null)
             && ($candidate['path'] ?? null) === ($expected['path'] ?? null);
-        return redirect()->to($safe ? $returnTo : $default)->with('success',__('credit_card_analysis.saved'));
+        return redirect()->to($safe ? $returnTo : $default)->with('success', __(static::TITLE_KEY.'.saved'));
     }
 
     public function export(Request $request): Response
@@ -99,10 +115,10 @@ class CreditCardAnalysisController extends Controller
             'scope'=>__('credit_card_analysis.export_scope'), 'selected_ids'=>__('credit_card_analysis.fields.selected_ids'),
             'selected_ids.*'=>__('credit_card_analysis.fields.selected_ids'),
         ]);
-        $query = $this->analysis->query($this->analysis->filters($request));
+        $query = $this->analysis->query($this->analysis->filters($request), static::PAYMENT_TYPE);
         if ($data['scope'] === 'selected') $query->whereKey($data['selected_ids']);
-        if (!(clone $query)->exists()) throw ValidationException::withMessages(['scope'=>__('credit_card_analysis.validation.scope_empty')]);
-        return $this->exports->download($query);
+        if (!(clone $query)->exists()) throw ValidationException::withMessages(['scope'=>__(static::TITLE_KEY.'.validation.scope_empty')]);
+        return $this->exports->download($query, static::PAYMENT_TYPE);
     }
 
     private function context(Request $request): array|Response
