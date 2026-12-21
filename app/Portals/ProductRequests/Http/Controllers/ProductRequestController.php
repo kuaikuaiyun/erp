@@ -10,6 +10,7 @@ use App\Models\ProductRequestDraft;
 use App\Models\ProductRequestLinkSku;
 use App\Models\ProductRequestPlacementReview;
 use App\Portal\Http\Controllers\PortalEntryController;
+use App\Portals\ProductRequests\ProductImageFallback;
 use App\Portals\ProductRequests\ProductRequestAccessService;
 use App\Portals\ProductRequests\ProductRequestWorkflowService;
 use Illuminate\Database\Eloquent\Builder;
@@ -819,10 +820,27 @@ class ProductRequestController extends Controller
             return $context;
         }
 
-        $path = (string) ($linkSku->product_image ?? '');
-        abort_if($path === '' || !Storage::disk('local')->exists($path), 404);
+        if (!ProductImageFallback::usable($linkSku->product_image)) {
+            return $this->fallbackImageResponse($request, ProductImageFallback::forLink($linkSku));
+        }
 
-        return $this->linkSkuImageResponse($request, $path);
+        return $this->linkSkuImageResponse($request, $linkSku->product_image);
+    }
+
+    private function fallbackImageResponse(Request $request, ?string $path): Response
+    {
+        if ($path === null) {
+            return response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">'
+                .'<rect width="160" height="160" rx="10" fill="#f1f5f9"/>'
+                .'<text x="80" y="90" text-anchor="middle" font-size="28" fill="#53687e">暂无图片</text></svg>',
+                200, ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'private, no-store']);
+        }
+
+        $response = $this->linkSkuImageResponse($request, $path);
+        // 备用图只用于展示，补传原图后应立即生效。
+        $response->headers->set('Cache-Control', 'private, no-cache');
+
+        return $response;
     }
 
     private function linkSkuImageResponse(Request $request, string $path): Response
@@ -2661,6 +2679,10 @@ class ProductRequestController extends Controller
         }
         abort_unless((int) $attachment->product_request_id === (int) $productRequest->getKey(), 404);
         abort_unless($this->access->canViewRequestFromPortal($productRequest, $context['user'], $context['portal']), 403);
+        if ($attachment->stage === ProductRequestAttachment::STAGE_OPERATION && $attachment->disk === 'local'
+            && !ProductImageFallback::usable($attachment->path)) {
+            return $this->fallbackImageResponse($request, ProductImageFallback::forRequest($productRequest));
+        }
         abort_unless(Storage::disk($attachment->disk)->exists($attachment->path), 404);
 
         $path = Storage::disk($attachment->disk)->path($attachment->path);
@@ -3435,7 +3457,6 @@ class ProductRequestController extends Controller
                 ])->values()->all();
         }
 
-        $cover = $latest?->attachmentsFor(ProductRequestAttachment::STAGE_OPERATION)->first();
         $pcl = trim((string) $linkSku->pcl_product_no) !== '' ? $linkSku->pcl_product_no : $latest?->pcl_product_no;
         $name = trim((string) ($latest?->standard_chinese_name ?? '')) !== ''
             ? $latest->standard_chinese_name
@@ -3445,9 +3466,7 @@ class ProductRequestController extends Controller
             'id' => null,
             'link_sku_id' => $linkSku->getKey(),
             'report_no' => __('product_requests.procurement.dedupe_link_sku_source'),
-            'cover_url' => $linkSku->product_image
-                ? route('product-requests.link-skus.product-image', $linkSku)
-                : ($sellerImages[0]['url'] ?? ($latest && $cover ? route('product-requests.attachments.show', [$latest, $cover]) : null)),
+            'cover_url' => route('product-requests.link-skus.product-image', $linkSku),
             'standard_chinese_name' => $name,
             'pcl_product_no' => $pcl,
             'supplier_url' => $linkSku->supplier_url,

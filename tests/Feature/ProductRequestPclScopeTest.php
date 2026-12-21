@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\ProductRequest;
 use App\Models\ProductRequestLinkSku;
+use App\Portals\ProductRequests\ProductImageFallback;
+use Illuminate\Support\Facades\Storage;
 use App\Portals\ProductRequests\Http\Controllers\ProductRequestController;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +36,7 @@ class ProductRequestPclScopeTest extends TestCase
         $db->statement('CREATE TABLE product_requests (id INTEGER PRIMARY KEY, report_no TEXT, supplier_url_hash TEXT,
             pcl_product_no TEXT, standard_chinese_name TEXT, inspected_at TEXT, procurement_skus TEXT,
             procurement_sku_values TEXT, skus TEXT, updated_at TEXT)');
-        $db->statement('CREATE TABLE product_request_attachments (id INTEGER PRIMARY KEY, product_request_id INTEGER, stage TEXT, sort INTEGER, path TEXT)');
+        $db->statement('CREATE TABLE product_request_attachments (id INTEGER PRIMARY KEY, product_request_id INTEGER, stage TEXT, sort INTEGER, path TEXT, disk TEXT, created_at TEXT, updated_at TEXT)');
         foreach (['brush' => '除毛刷', 'glove' => '除毛手套'] as $code => $name) {
             $db->table('product_requests')->insert([
                 'supplier_url_hash' => 'shared', 'pcl_product_no' => $code, 'report_no' => $code,
@@ -75,6 +78,35 @@ class ProductRequestPclScopeTest extends TestCase
         $this->assertSame(['brush'], $page->pluck('pcl_product_no')->all());
         $this->expectException(ValidationException::class);
         (new ReflectionMethod($controller, 'validateSystemSkus'))->invoke($controller, 'shared', 'glove', ['brush-1']);
+    }
+
+    public function test_missing_cover_uses_only_matching_images_without_rewriting_the_original(): void
+    {
+        $disk = Storage::fake('local');
+        $pixel = base64_decode('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==');
+        $disk->put('brush.gif', $pixel);
+        $disk->put('glove.gif', $pixel);
+        $disk->put('bad.gif', 'broken');
+        $link = ProductRequestLinkSku::first();
+        $link->product_image = 'missing.gif';
+        $glove = ProductRequest::where('report_no', 'glove')->firstOrFail();
+        $glove->attachments()->create(['disk' => 'local', 'stage' => 'operation', 'path' => 'bad.gif']);
+        ProductRequest::where('report_no', 'brush')->firstOrFail()->attachments()
+            ->create(['disk' => 'local', 'stage' => 'procurement', 'path' => 'brush.gif']);
+        $this->assertNull(ProductImageFallback::forLink($link));
+        $this->assertNull(ProductImageFallback::forRequest($glove));
+        $glove->attachments()->create(['disk' => 'local', 'stage' => 'procurement', 'path' => 'glove.gif']);
+        $this->assertSame('glove.gif', ProductImageFallback::forLink($link));
+        $this->assertSame('glove.gif', ProductImageFallback::forRequest($glove));
+        $this->assertSame('missing.gif', $link->product_image);
+        $controller = app(ProductRequestController::class);
+        $fallback = new ReflectionMethod($controller, 'fallbackImageResponse');
+        $preview = $fallback->invoke($controller, request(), 'glove.gif');
+        $this->assertSame(realpath($disk->path('glove.gif')), $preview->getFile()->getRealPath());
+        $this->assertTrue($preview->headers->hasCacheControlDirective('no-cache'));
+        $this->assertStringContainsString('暂无图片', $fallback->invoke($controller, request(), null)->getContent());
+        $disk->put('bad.gif', $pixel);
+        $this->assertSame('bad.gif', ProductImageFallback::forLink($link));
     }
 
     public function test_ambiguous_sku_prevents_split_and_original_index_can_be_restored(): void

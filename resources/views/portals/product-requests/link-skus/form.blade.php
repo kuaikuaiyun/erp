@@ -40,14 +40,21 @@
         </div>
         @endif
         <div class="form-group @error('product_image') has-error @enderror"><label>{{ __('product_requests.link_skus.product_image_label') }}</label>
-            @if($linkSku->product_image)
+            @php
+                $coverUrl = route('product-requests.link-skus.product-image', $linkSku).'?v='.$linkSku->updated_at?->getTimestamp();
+                $hasOriginal = \App\Portals\ProductRequests\ProductImageFallback::usable($linkSku->product_image);
+            @endphp
             <div class="link-sku-image-list">
                 <div class="link-sku-image-item">
-                    <a href="{{ route('product-requests.link-skus.product-image', $linkSku) }}" data-product-request-image-preview data-product-request-image-alt="{{ __('product_requests.link_skus.product_image_label') }}"><img src="{{ route('product-requests.link-skus.product-image', $linkSku) }}" alt="{{ __('product_requests.link_skus.product_image_label') }}"></a>
+                    <a href="{{ $coverUrl }}" data-product-request-image-preview data-product-request-image-alt="{{ __('product_requests.link_skus.product_image_label') }}"><img src="{{ $coverUrl }}" alt="{{ __('product_requests.link_skus.product_image_label') }}"></a>
+                    @if($hasOriginal)
                     <label class="link-sku-image-remove"><input type="checkbox" name="remove_product_image" value="1"> {{ __('product_requests.uploads.remove_image') }}</label>
+                    @endif
                 </div>
             </div>
-            @endif
+            @unless($hasOriginal)
+                <span class="help-block">原主图不可用，优先显示同商品提报图或实拍图。可上传新的主图。</span>
+            @endunless
             @include('portals.product-requests.partials.upload', ['inputName' => 'product_image', 'inputId' => 'link_sku_product_image', 'maxFiles' => 1, 'required' => false, 'existingAttachments' => collect()])
             <span class="help-block">{{ __('product_requests.link_skus.product_image_help') }} 支持 jpg/png/webp，最大 5MB。</span>
             @error('product_image')<span class="help-block text-red">{{ $message }}</span>@enderror
