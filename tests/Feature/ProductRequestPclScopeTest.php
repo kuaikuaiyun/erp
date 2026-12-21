@@ -80,6 +80,27 @@ class ProductRequestPclScopeTest extends TestCase
         (new ReflectionMethod($controller, 'validateSystemSkus'))->invoke($controller, 'shared', 'glove', ['brush-1']);
     }
 
+    public function test_edit_modal_renders_sku_values_with_and_without_original_cover(): void
+    {
+        $disk = Storage::fake('local');
+        $link = ProductRequestLinkSku::firstOrFail();
+        $link->product_image = 'covers/glove.gif';
+        $data = [
+            'errors' => new \Illuminate\Support\ViewErrorBag(),
+            'linkSku' => $link, 'pcl' => $link->pcl_product_no, 'productName' => $link->product_name,
+            'skus' => ['glove-1'], 'skuValues' => $link->sku_values,
+        ];
+        $this->view('portals.product-requests.link-skus.form', $data)
+            ->assertSee('name="sku_values[glove-1][weight]" value="50"', false)
+            ->assertSee('原主图不可用')
+            ->assertDontSee('name="remove_product_image"', false);
+
+        $disk->put($link->product_image, base64_decode('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='));
+        $this->view('portals.product-requests.link-skus.form', $data)
+            ->assertDontSee('原主图不可用')
+            ->assertSee('name="remove_product_image"', false);
+    }
+
     public function test_missing_cover_uses_only_matching_images_without_rewriting_the_original(): void
     {
         $disk = Storage::fake('local');
