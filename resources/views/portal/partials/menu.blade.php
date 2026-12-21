@@ -70,6 +70,8 @@
         || app(\App\Portals\Assistant\AssistantPortalAuthorizationService::class)->canViewShopifyAnalytics($user);
     $canAccessOperationTaskManagementMenu = ($canManageOperationTasks ?? false)
         || !in_array($menu->code, ['fashion_operation_task_reviews', 'fashion_operation_task_dashboard'], true);
+    $pendingCount = $assistantDailyPendingCounts[$menu->code] ?? $assistantAdvertisingReviewPendingCounts[$menu->code] ?? null;
+    $pendingTitle = isset($assistantDailyPendingCounts[$menu->code]) ? '待处理任务数' : '待审核数量';
     $canAccessDailyReportDepartmentSettings = $menu->code !== 'assistant_daily_report_department_settings'
         || app(\App\Portals\Assistant\DailyReportDepartmentScopeService::class)->canAccessSettings($user);
 @endphp
@@ -77,9 +79,9 @@
 @if ((!$isConfigurationMenu || $canManagePortalMenus) && $canAccessProductRequestMenu && $canAccessAssistantAnalyticsMenu && $canAccessOperationTaskManagementMenu && $canAccessDailyReportDepartmentSettings)
     @if ($children->isEmpty())
     <li class="{{ $isCurrent ? 'active' : '' }}">
-        <a href="{{ $href }}">
+        <a href="{{ $href }}" @class(['assistant-count-link' => $pendingCount !== null])>
             <i class="fa {{ $icon }}"></i>
-            <span>{{ $label }}</span>
+            <span class="portal-menu-label" @if($inAssistantQueue ?? false) title="{{ $label }}" @endif>{{ $menu->code === 'assistant_daily_shopline_renewals' && $label === 'shopline套餐续费和佣金支付处理' ? 'shopline续费/佣金支付' : $label }}</span>
             @if($portal->code === 'wuliu' && $menu->code === 'logistics_shopify_stores' && (($shopifyStoreAlertCounts['not_registered'] ?? 0) > 0 || ($shopifyStoreAlertCounts['abnormal'] ?? 0) > 0))
             <span class="shopify-store-menu-alerts" title="{{ __('logistics.shopify_store_alerts.hint') }}">
                 @if(($shopifyStoreAlertCounts['not_registered'] ?? 0) > 0)<span class="shopify-store-menu-alert shopify-store-menu-alert-warning">{{ __('logistics.shopify_store_alerts.not_registered', ['count'=>$shopifyStoreAlertCounts['not_registered']]) }}</span>@endif
@@ -98,11 +100,8 @@
                 <span class="operation-review-count operation-review-count-test">测 {{ $operationTaskReviewCounts['tests'] ?? 0 }}</span>
             </span>
             @endif
-            @if(array_key_exists($menu->code, $assistantDailyPendingCounts ?? []))
-            <span class="badge {{ $assistantDailyPendingCounts[$menu->code] > 0 ? 'bg-yellow' : 'bg-gray' }} pull-right" title="待处理任务数">{{ $assistantDailyPendingCounts[$menu->code] }}</span>
-            @endif
-            @if(array_key_exists($menu->code, $assistantAdvertisingReviewPendingCounts ?? []))
-            <span class="badge {{ $assistantAdvertisingReviewPendingCounts[$menu->code] > 0 ? 'bg-yellow' : 'bg-gray' }} pull-right" title="待审核数量">{{ $assistantAdvertisingReviewPendingCounts[$menu->code] }}</span>
+            @if($pendingCount > 0)
+            <span class="badge pull-right assistant-pending-count" title="{{ $pendingTitle }}">{{ $pendingCount }}</span>
             @endif
             @if($menu->code === 'ai_product_requests')
             <i class="fa fa-question-circle" style="margin-left:4px;color:#f39c12;font-size:14px;cursor:pointer;" data-toggle="tooltip" data-placement="right" title="{{ __('ai_products.menus.request_hint') }}"></i>
@@ -131,7 +130,7 @@
     </li>
     @else
     <li class="treeview {{ $hasActiveChild ? 'active' : '' }} {{ $isExpanded ? 'menu-open' : '' }}">
-        <a href="#">
+        <a href="#" @class(['assistant-count-link' => $pendingCount !== null])>
             <i class="fa {{ $icon }}"></i>
             <span>{{ $label }}</span>
             @if($menu->code === 'operation_applovin_data')
@@ -139,11 +138,8 @@
             @elseif($menu->code === 'fashion_applovin_data')
             <span class="badge bg-gray pull-right fashion-applovin-gift-badge" style="margin-right:18px" title="待上传礼金图数量">0</span>
             @endif
-            @if(array_key_exists($menu->code, $assistantAdvertisingReviewPendingCounts ?? []))
-            <span class="badge {{ $assistantAdvertisingReviewPendingCounts[$menu->code] > 0 ? 'bg-yellow' : 'bg-gray' }} pull-right" style="margin-right:18px" title="待审核数量">{{ $assistantAdvertisingReviewPendingCounts[$menu->code] }}</span>
-            @endif
-            @if(array_key_exists($menu->code, $assistantDailyPendingCounts ?? []))
-            <span class="badge {{ $assistantDailyPendingCounts[$menu->code] > 0 ? 'bg-yellow' : 'bg-gray' }} pull-right" style="margin-right:18px" title="待处理任务总数">{{ $assistantDailyPendingCounts[$menu->code] }}</span>
+            @if($pendingCount > 0)
+            <span class="badge pull-right assistant-pending-count" title="{{ $pendingTitle }}">{{ $pendingCount }}</span>
             @endif
             @if($portal->code === 'fuzhuang' && $menu->code === 'fashion_operation_tasks')
                 @if((($operationTaskReviewCounts['rejected_recaps'] ?? 0) + ($operationTaskReviewCounts['rejected_tests'] ?? 0)) > 0)
@@ -152,10 +148,11 @@
             @endif
             <i class="fa fa-angle-left pull-right"></i>
         </a>
-        <ul class="treeview-menu" @if($isExpanded) style="display:block" @endif>
+        <ul class="treeview-menu{{ $isDefaultExpanded ? ' assistant-queue-menu' : '' }}" @if($isExpanded) style="display:block" @endif>
             @foreach ($children as $child)
                 @include('portal.partials.menu', [
                     'menu' => $child,
+                    'inAssistantQueue' => $isDefaultExpanded,
                     'menus' => $menus,
                     'portalOrigin' => $portalOrigin,
                     'canManagePortalMenus' => $canManagePortalMenus,

@@ -40,6 +40,7 @@ use App\Portals\Assistant\Http\Controllers\OperationDashboardDepartmentScopeCont
 use App\Portals\Assistant\Http\Controllers\OperationReportReviewController;
 use App\Portals\Assistant\Http\Controllers\OperationMiscFeeController;
 use App\Portals\Assistant\Http\Controllers\PurchaseRenewalReviewController;
+use App\Portals\Assistant\Http\Controllers\ShoplineRenewalReviewController;
 use App\Portals\Assistant\Http\Controllers\ShopifyAnalyticsController;
 use App\Portals\Assistant\Http\Controllers\StoreLaunchReviewController;
 use App\Portals\Assistant\Http\Controllers\StoreEmailPurchaseReminderController;
@@ -271,7 +272,7 @@ Route::delete('/operation/ai-product-library/placement-evaluations/{evaluation}'
 Route::get('/operation/reports', [OperationReportDashboardController::class, 'index'])->name('operation.reports.index');
 Route::get('/operation/weekly-reports', [OperationReportController::class, 'weekly'])->name('operation.weekly-reports.index');
 Route::get('/operation/daily-submissions/{type}', [DailySubmissionController::class, 'index'])
-    ->whereIn('type', ['advertising-recharge', 'account-opening', 'store-launch', 'advertising-account-authorization', 'account-store-transfer', 'purchase-renewal'])
+    ->whereIn('type', ['advertising-recharge', 'account-opening', 'store-launch', 'advertising-account-authorization', 'account-store-transfer', 'purchase-renewal', 'shopline-renewal'])
     ->name('operation.daily-submissions.index');
 Route::post('/operation/daily-submissions/advertising-recharge', [DailySubmissionController::class, 'storeAdvertisingRecharge'])
     ->name('operation.daily-submissions.advertising-recharge.store');
@@ -279,12 +280,18 @@ Route::post('/operation/daily-submissions/account-opening', [DailySubmissionCont
     ->name('operation.daily-submissions.account-opening.store');
 Route::post('/operation/daily-submissions/store-launch', [DailySubmissionController::class, 'storeStoreLaunch'])
     ->name('operation.daily-submissions.store-launch.store');
+Route::match(['get', 'post'], '/operation/daily-submissions/account-opening/{submission}/comments', [DailySubmissionController::class, 'accountOpeningComments'])
+    ->whereNumber('submission')->name('operation.daily-submissions.account-opening.comments');
+Route::match(['get', 'post'], '/operation/daily-submissions/store-launch/{submission}/comments', [DailySubmissionController::class, 'storeLaunchComments'])
+    ->whereNumber('submission')->name('operation.daily-submissions.store-launch.comments');
 Route::post('/operation/daily-submissions/advertising-account-authorization', [DailySubmissionController::class, 'storeAdvertisingAccountAuthorization'])
     ->name('operation.daily-submissions.advertising-account-authorization.store');
 Route::post('/operation/daily-submissions/account-store-transfer', [DailySubmissionController::class, 'storeAccountStoreTransfer'])
     ->name('operation.daily-submissions.account-store-transfer.store');
 Route::post('/operation/daily-submissions/purchase-renewal', [DailySubmissionController::class, 'storePurchaseRenewal'])
     ->name('operation.daily-submissions.purchase-renewal.store');
+Route::post('/operation/daily-submissions/shopline-renewal', [DailySubmissionController::class, 'storeShoplineRenewal'])
+    ->name('operation.daily-submissions.shopline-renewal.store');
 Route::prefix('fashion/operation-tasks')->name('operation-tasks.')->controller(OperationTaskController::class)->group(function (): void {
     Route::get('/recaps', 'recaps')->name('recaps.index');
     Route::post('/recaps', 'storeRecap')->name('recaps.store');
@@ -335,6 +342,10 @@ Route::patch('/assistant/daily-submissions/account-openings/{submission}/process
     ->whereNumber('submission')->name('assistant.daily-submissions.account-openings.processing');
 Route::get('/assistant/daily-submissions/store-launches', [StoreLaunchReviewController::class, 'index'])
     ->name('assistant.daily-submissions.store-launches.index');
+Route::match(['get', 'post'], '/assistant/daily-submissions/account-openings/{submission}/comments', [AccountOpeningReviewController::class, 'comments'])
+    ->whereNumber('submission')->name('assistant.daily-submissions.account-openings.comments');
+Route::match(['get', 'post'], '/assistant/daily-submissions/store-launches/{submission}/comments', [StoreLaunchReviewController::class, 'comments'])
+    ->whereNumber('submission')->name('assistant.daily-submissions.store-launches.comments');
 Route::patch('/assistant/daily-submissions/store-launches/{submission}/process', [StoreLaunchReviewController::class, 'process'])
     ->whereNumber('submission')->name('assistant.daily-submissions.store-launches.process');
 Route::patch('/assistant/daily-submissions/store-launches/{submission}/processing', [StoreLaunchReviewController::class, 'markProcessing'])
@@ -361,6 +372,12 @@ Route::patch('/assistant/daily-submissions/purchase-renewals/{submission}/proces
     ->whereNumber('submission')->name('assistant.daily-submissions.purchase-renewals.process');
 Route::patch('/assistant/daily-submissions/purchase-renewals/{submission}/processing', [PurchaseRenewalReviewController::class, 'markProcessing'])
     ->whereNumber('submission')->name('assistant.daily-submissions.purchase-renewals.processing');
+Route::get('/assistant/daily-submissions/shopline-renewals', [ShoplineRenewalReviewController::class, 'index'])
+    ->name('assistant.daily-submissions.shopline-renewals.index');
+Route::patch('/assistant/daily-submissions/shopline-renewals/{submission}/process', [ShoplineRenewalReviewController::class, 'process'])
+    ->whereNumber('submission')->name('assistant.daily-submissions.shopline-renewals.process');
+Route::patch('/assistant/daily-submissions/shopline-renewals/{submission}/processing', [ShoplineRenewalReviewController::class, 'markProcessing'])
+    ->whereNumber('submission')->name('assistant.daily-submissions.shopline-renewals.processing');
 Route::get('/operation/daily-submissions/applovin-spends', [AppLovinSpendController::class, 'index'])
     ->name('operation.applovin-spends.index');
 Route::get('/operation/daily-submissions/applovin-spends/pending-count', [AppLovinSpendController::class, 'pendingCount'])

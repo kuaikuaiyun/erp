@@ -189,3 +189,58 @@
     color: #76c5f2 !important;
 }
 .operation-review-counts{display:inline-flex;gap:3px;margin-left:5px;vertical-align:middle}.operation-review-count{display:inline-block;min-width:30px;padding:1px 5px;border-radius:9px;color:#fff;font-size:10px;line-height:16px;text-align:center}.operation-review-count-recap{background:#2f91c9}.operation-review-count-test{background:#f39c12}
+
+/* Keep assistant counts and expand arrows in the row, outside the label. */
+.main-sidebar .sidebar-menu .assistant-queue-menu > li > a,
+.main-sidebar .sidebar-menu li > a.assistant-count-link {
+    display: flex;
+    align-items: center;
+}
+
+.main-sidebar .sidebar-menu .assistant-queue-menu > li > a {
+    padding: 9px 12px 9px 30px;
+    line-height: 20px;
+}
+
+.main-sidebar .sidebar-menu .assistant-queue-menu > li > a > .fa:first-child {
+    flex: 0 0 16px;
+    margin-right: 6px;
+    text-align: center;
+}
+
+.main-sidebar .sidebar-menu .assistant-queue-menu .portal-menu-label,
+.main-sidebar .sidebar-menu a.assistant-count-link > span:first-of-type {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 20px;
+}
+
+.main-sidebar .sidebar-menu a.assistant-count-link > .fa,
+.main-sidebar .sidebar-menu a.assistant-count-link > .pull-right {
+    flex: none;
+}
+
+.main-sidebar .sidebar-menu a.assistant-count-link > .pull-right {
+    position: static;
+    margin: 0 0 0 6px;
+}
+
+.main-sidebar .sidebar-menu a.assistant-count-link > .fa-angle-left {
+    width: 12px;
+}
+
+.main-sidebar .sidebar-menu a.assistant-count-link > .assistant-pending-count {
+    min-width: 24px;
+    padding: 0 5px;
+    border-radius: 10px;
+    background-color: #ffb64a;
+    color: #392100;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 18px;
+    text-align: center;
+}

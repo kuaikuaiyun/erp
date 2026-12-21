@@ -1958,40 +1958,8 @@ class ProductRequestController extends Controller
             'is_runnable', 'not_runnable_reason', 'product_image', 'images', 'created_at', 'updated_at'];
         $query = ProductRequestLinkSku::query()
             ->when(in_array($runnableFilter, ['0', '1'], true), fn (Builder $query): Builder => $query->where('is_runnable', $runnableFilter === '1'))
-            ->when($reasonFilter !== '' && array_key_exists($reasonFilter, ProductRequestLinkSku::NOT_RUNNABLE_REASONS), fn (Builder $query): Builder => $query->where('not_runnable_reason', $reasonFilter))
-            ->when($keyword !== '', function (Builder $query) use ($keyword): Builder {
-                $matchedHashes = ProductRequest::query()
-                    ->whereNotNull('supplier_url_hash')
-                    ->where(function (Builder $inner) use ($keyword): void {
-                        $inner->where('pcl_product_no', 'like', '%'.$keyword.'%')
-                            ->orWhere('standard_chinese_name', 'like', '%'.$keyword.'%');
-                    })
-                    ->toBase()->pluck('supplier_url_hash')->unique()->values();
-
-                return $query->where(function (Builder $q) use ($keyword, $matchedHashes): void {
-                    $q->where('supplier_url', 'like', '%'.$keyword.'%')
-                        ->orWhere('skus', 'like', '%'.$keyword.'%')
-                        ->orWhere('pcl_product_no', 'like', '%'.$keyword.'%')
-                        ->orWhere('product_name', 'like', '%'.$keyword.'%')
-                        ->when($matchedHashes->isNotEmpty(), fn (Builder $inner): Builder => $inner->orWhereIn('supplier_url_hash', $matchedHashes));
-                });
-            })
-            ->orderByDesc('created_at')
-            ->orderByDesc('id');
-
-        // 关键词模糊匹配只扫描一次。限制候选集大小，超出时仍使用数据库分页。
-        $idLimit = 5000;
-        $ids = $keyword !== '' ? (clone $query)->limit($idLimit + 1)->toBase()->pluck('id') : null;
-        if ($ids !== null && $ids->count() <= $idLimit) {
-            $page = LengthAwarePaginator::resolveCurrentPage();
-            $pageIds = $ids->forPage($page, $perPage)->all();
-            $items = $pageIds === [] ? (new ProductRequestLinkSku)->newCollection()
-                : ProductRequestLinkSku::query()->whereKey($pageIds)->orderByDesc('created_at')->orderByDesc('id')->get($columns);
-            $links = new LengthAwarePaginator($items, $ids->count(), $perPage, $page, ['path' => $request->url()]);
-        } else {
-            $links = $query->paginate($perPage, $columns);
-        }
-        $links->withQueryString();
+            ->when($reasonFilter !== '' && array_key_exists($reasonFilter, ProductRequestLinkSku::NOT_RUNNABLE_REASONS), fn (Builder $query): Builder => $query->where('not_runnable_reason', $reasonFilter));
+        $links = $this->paginateLinkSkus($request, $query, $keyword, $perPage, $columns, sortByCreatedAt: true);
 
         $results = [
             'links' => $links,
@@ -2049,12 +2017,54 @@ class ProductRequestController extends Controller
                 ->value('standard_chinese_name');
 
         return view('portals.product-requests.operation.existing-product-library-detail', [
+            'showSkuCost' => $context['portal']->code === 'yunying',
             'linkSku' => $linkSku,
             'pcl' => $pcl,
             'productName' => $productName,
             'skus' => $this->splitSkus((string) $linkSku->skus),
             'skuValues' => $this->linkSkuValues($linkSku->supplier_url_hash),
         ]);
+    }
+
+    private function paginateLinkSkus(Request $request, Builder $query, string $keyword, int $perPage, array $columns, bool $sortByCreatedAt = false): LengthAwarePaginator
+    {
+        // PCL 与商品名称可能只存在同链接的提报记录中，按链接哈希一并匹配。
+        $query
+            ->when($keyword !== '', function (Builder $query) use ($keyword): Builder {
+                $matchedHashes = ProductRequest::query()
+                    ->whereNotNull('supplier_url_hash')
+                    ->where(function (Builder $inner) use ($keyword): void {
+                        $inner->where('pcl_product_no', 'like', '%'.$keyword.'%')
+                            ->orWhere('standard_chinese_name', 'like', '%'.$keyword.'%');
+                    })
+                    ->toBase()->pluck('supplier_url_hash')->unique()->values();
+
+                return $query->where(function (Builder $q) use ($keyword, $matchedHashes): void {
+                    $q->where('supplier_url', 'like', '%'.$keyword.'%')
+                        ->orWhere('skus', 'like', '%'.$keyword.'%')
+                        ->orWhere('pcl_product_no', 'like', '%'.$keyword.'%')
+                        ->orWhere('product_name', 'like', '%'.$keyword.'%')
+                        ->when($matchedHashes->isNotEmpty(), fn (Builder $inner): Builder => $inner->orWhereIn('supplier_url_hash', $matchedHashes));
+                });
+            })
+            ->when($sortByCreatedAt, fn (Builder $q) => $q->orderByDesc('created_at'))
+            ->orderByDesc('id');
+
+        // 关键词模糊匹配只扫描一次。限制候选集大小，超出时仍使用数据库分页。
+        $idLimit = 5000;
+        $ids = $keyword !== '' ? (clone $query)->limit($idLimit + 1)->toBase()->pluck('id') : null;
+        if ($ids !== null && $ids->count() <= $idLimit) {
+            $page = LengthAwarePaginator::resolveCurrentPage();
+            $pageIds = $ids->forPage($page, $perPage)->all();
+            $items = $pageIds === [] ? (new ProductRequestLinkSku)->newCollection()
+                : ProductRequestLinkSku::query()->whereKey($pageIds)
+                    ->when($sortByCreatedAt, fn (Builder $q) => $q->orderByDesc('created_at'))
+                    ->orderByDesc('id')->get($columns);
+            $links = new LengthAwarePaginator($items, $ids->count(), $perPage, $page, ['path' => $request->url()]);
+        } else {
+            $links = $query->paginate($perPage, $columns);
+        }
+        return $links->withQueryString();
     }
 
     /** PCL 与 SKU 管理列表（按 1688 链接维度） */
@@ -2076,24 +2086,9 @@ class ProductRequestController extends Controller
         if (!in_array($perPage, [20, 50], true)) {
             $perPage = 20;
         }
-        $links = ProductRequestLinkSku::query()
-            ->when($keyword !== '', function (Builder $query) use ($keyword): Builder {
-                // PCL 与商品名称都可能只存在同链接的提报记录中，按链接哈希一并匹配
-                $matchedHashes = ProductRequest::query()
-                    ->where(function (Builder $inner) use ($keyword): void {
-                        $inner->where('pcl_product_no', 'like', '%'.$keyword.'%')
-                            ->orWhere('standard_chinese_name', 'like', '%'.$keyword.'%');
-                    })
-                    ->pluck('supplier_url_hash');
-
-                return $query->where(function (Builder $q) use ($keyword, $matchedHashes): void {
-                    $q->where('supplier_url', 'like', '%'.$keyword.'%')
-                        ->orWhere('skus', 'like', '%'.$keyword.'%')
-                        ->orWhere('pcl_product_no', 'like', '%'.$keyword.'%')
-                        ->orWhere('product_name', 'like', '%'.$keyword.'%')
-                        ->when($matchedHashes->isNotEmpty(), fn (Builder $inner): Builder => $inner->orWhereIn('supplier_url_hash', $matchedHashes));
-                });
-            })
+        $columns = ['id', 'supplier_url', 'pcl_product_no', 'product_name', 'skus', 'images',
+            'product_image', 'source', 'review_status', 'is_runnable', 'not_runnable_reason', 'updated_at'];
+        $query = ProductRequestLinkSku::query()
             ->when(in_array($sourceFilter, ['system', 'import'], true), fn (Builder $query): Builder => $query->where('source', $sourceFilter))
             ->when(in_array($reviewStatusFilter, ['pending', 'done'], true), fn (Builder $query): Builder => $query->where('review_status', $reviewStatusFilter))
             ->when($runnableFilter !== '' && in_array($runnableFilter, ['0', '1'], true), function (Builder $query) use ($runnableFilter): Builder {
@@ -2101,25 +2096,12 @@ class ProductRequestController extends Controller
             })
             ->when($reasonFilter !== '' && isset(ProductRequestLinkSku::NOT_RUNNABLE_REASONS[$reasonFilter]), function (Builder $query) use ($reasonFilter): Builder {
                 return $query->where('not_runnable_reason', $reasonFilter);
-            })
-            ->orderByDesc('id')
-            ->paginate($perPage)
-            ->withQueryString();
-
-        // 每个链接展示 PCL/商品名称/产品图，全部直接读 product_request_link_skus 表自身字段，不回退到提报记录
-        $pclMap = $links->pluck('pcl_product_no', 'supplier_url_hash')
-            ->filter(fn (?string $pcl): bool => trim((string) $pcl) !== '');
-        $nameMap = $links->pluck('product_name', 'supplier_url_hash')
-            ->filter(fn (?string $name): bool => trim((string) $name) !== '');
-        $coverMap = $links->pluck('product_image', 'supplier_url_hash')
-            ->filter(fn (?string $path): bool => trim((string) $path) !== '');
+            });
+        $links = $this->paginateLinkSkus($request, $query, $keyword, $perPage, $columns);
 
         return view('portals.product-requests.link-skus.index', [
             ...$this->viewContext($context),
             'links' => $links,
-            'pclMap' => $pclMap,
-            'nameMap' => $nameMap,
-            'coverMap' => $coverMap,
             'filters' => [
                 'keyword' => $keyword,
                 'source' => $sourceFilter,

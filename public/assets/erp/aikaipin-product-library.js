@@ -1131,6 +1131,7 @@
         }
 
         uploadForm.reset();
+        syncCsvPlatformHint();
         releaseImageUrls();
         uploadSkus = [];
         uploadImageFiles = [];
@@ -1302,11 +1303,18 @@
         });
     }
 
-    var xshoppyHint = document.querySelector('[data-xshoppy-csv-hint]');
+    var csvPlatformHint = document.querySelector('[data-platform-csv-hint]');
+    var xshoppyHint = csvPlatformHint ? csvPlatformHint.dataset.xshoppyText : '';
+    function syncCsvPlatformHint() {
+        if (!csvPlatformHint || !uploadForm) return;
+        var selected = uploadForm.querySelector('[name="source_platform"]:checked');
+        var platform = selected ? selected.value : 'shopify';
+        csvPlatformHint.textContent = platform === 'xshoppy' ? xshoppyHint
+            : '请使用 ' + sourcePlatformLabel(platform) + ' 后台导出的商品 CSV，每个文件仅含一个商品，可包含多个规格和多张图片。';
+    }
+    syncCsvPlatformHint();
     document.addEventListener('change', function (event) {
-        if (xshoppyHint && event.target.name === 'source_platform') {
-            xshoppyHint.hidden = event.target.value !== 'xshoppy';
-        }
+        if (event.target.name === 'source_platform') syncCsvPlatformHint();
     });
 
     function sourcePlatformLabel(platform) {
@@ -1452,7 +1460,7 @@
         var sourcePlatform = String(button.getAttribute('data-aikaipin-source-platform') || '').trim().toLowerCase();
         var platformLabel = sourcePlatformLabel(sourcePlatform);
         if (shopifyImportFileLabel) shopifyImportFileLabel.textContent = '点击选择 ' + platformLabel + ' 商品 CSV';
-        if (shopifyImportFileHint) shopifyImportFileHint.textContent = sourcePlatform === 'xshoppy' && xshoppyHint ? xshoppyHint.textContent : '请选择从 ' + platformLabel + ' 后台导出的商品 CSV；系统会先校验并预览，确认后保存为新的产品页；文件不超过 20 MB';
+        if (shopifyImportFileHint) shopifyImportFileHint.textContent = sourcePlatform === 'xshoppy' && xshoppyHint ? xshoppyHint : '请选择从 ' + platformLabel + ' 后台导出的商品 CSV；系统会先校验并预览，确认后保存为新的产品页；文件不超过 20 MB';
         if (shopifyImportLandingPageUrl) shopifyImportLandingPageUrl.value = button.getAttribute('data-aikaipin-landing-page-url') || '';
         if (shopifyImportProduct) {
             shopifyImportProduct.innerHTML = '<strong>' + escapeHtml(button.getAttribute('data-aikaipin-product-name')) + '</strong><span>' +
@@ -2018,6 +2026,7 @@
                 uploadLandingUrl.value = product.landing_page_url || '';
             }
             setRadioValue('source_platform', product.source_platform);
+            syncCsvPlatformHint();
             setRadioValue('product_type', product.product_type);
             setRadioValue('is_published', product.is_published ? '1' : '0');
             uploadSkus = Array.isArray(product.skus) ? product.skus.slice() : [];

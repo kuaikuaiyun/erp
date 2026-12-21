@@ -40,7 +40,7 @@
 }
 .pr-list tr {
     display: grid;
-    grid-template-columns: 1.65fr 1.25fr .82fr 1fr 1fr 1fr;
+    grid-template-columns: 1.65fr 1.25fr minmax(155px,1.15fr) .82fr 1fr 1fr 1fr;
     align-items: center;
     gap: 16px;
     padding: 15px 18px;
@@ -59,6 +59,10 @@
 }
 .pr-list tbody tr:hover { background: #f8fbfe; }
 .pr-list td[colspan] { grid-column: 1 / -1; }
+.pr-sku-costs summary { cursor: pointer; color: #196894; }
+.pr-sku-costs small { display: block; color: #62778a; }
+.pr-sku-costs div { margin-top: 6px; white-space: normal; font-size: 12px; }
+.pr-sku-costs strong { display: block; }
 .flt .pr-list thead th:last-child { text-align: right; }
 .pr-product, .pr-meta, .pr-images, .pr-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pr-product { flex-wrap: nowrap; gap: 12px; }
@@ -129,7 +133,8 @@
 @container (max-width: 920px) {
     .pr-list thead { display: none; }
     .pr-list tr { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; padding: 16px; }
-    .pr-list td:nth-child(-n+2) { grid-column: span 2; }
+    .pr-list td:nth-child(-n+2), .pr-list td:nth-child(3) { grid-column: span 2; }
+    .pr-list td:nth-child(6), .pr-list td:last-child { grid-column: span 2; }
     .pr-list td[colspan]:first-child { grid-column: 1 / -1; }
     .pr-mobile-label { display: block; margin-bottom: 5px; color: #647c92; font-size: 12px; }
     .product-request-operation-filters .product-request-operation-filter-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -140,7 +145,6 @@
     .product-request-operation-filters .product-request-operation-filter-grid { grid-template-columns: minmax(0,1fr); }
     .product-request-operation-records .flt-toolbar { flex-wrap: wrap; gap: 10px; }
     .pr-list tr { grid-template-columns: repeat(2,minmax(0,1fr)); border-top: 6px solid #edf3f8; }
-    .pr-list td:nth-child(5), .pr-list td:last-child { grid-column: 1 / -1; }
     .pr-actions { border-top: 1px dashed var(--pr-border); padding-top: 10px; }
     .product-request-operation-pagination { flex-wrap: wrap; }
 }

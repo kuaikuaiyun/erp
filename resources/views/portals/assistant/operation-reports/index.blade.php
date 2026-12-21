@@ -142,7 +142,14 @@
     @if($isPersonalMode)
     <div class="report-note" style="margin-bottom:10px"><i class="fa fa-user"></i> 个人模式统计 {{ $dateFrom }} 至 {{ $dateTo }}。每日盈亏＝当天首单总营业额 ÷ {{ number_format($profitCoefficient,2) }} − 当天广告费；筛选区间内连续亏损达到 7 天或 14 天时姓名标红。</div>
     <div class="box assistant-report-box"><div class="box-header with-border"><h3 class="box-title">个人业绩汇总</h3></div><div class="box-body no-padding report-table-wrap"><table class="table table-bordered table-hover report-table personal-report-table"><thead><tr><th>人员信息</th><th>首单订阅单量</th><th>首单总量</th><th>首单订阅率</th><th>广告费($)</th><th>首单总营业额($)</th><th>首单总成本($)</th><th>媒体 / 单量 / 广告 / ROI</th><th>首单总 ROI</th><th>操作</th></tr></thead><tbody>
-    @forelse($personalRows as $row)<tr><td class="identity operator-summary-cell"><div class="operator-summary"><div class="operator-summary-primary"><span class="operator-summary-name personal-name {{ $row['continuous_loss_14'] ? 'continuous-loss-14' : ($row['continuous_loss_7'] ? 'continuous-loss-7' : '') }}" @if($row['continuous_loss']) title="筛选区间内连续亏损达到 {{ $row['continuous_loss_14'] ? 14 : 7 }} 天" @endif>{{ $row['operator_name'] }}</span>@if($row['is_resigned'])<span class="employment-resigned">离职</span>@endif</div><div class="operator-summary-meta"><span class="department-badge">{{ $row['operation_department_name'] }}</span><span class="operator-summary-days"><i class="fa fa-calendar-check-o"></i> 入职 {{ $row['calculation_days'] === null ? '—' : $row['calculation_days'].' 天' }}</span></div></div></td><td class="number">{{ $row['first_subscription_orders'] }}</td><td class="number">{{ $row['first_total_orders'] }}</td><td class="text-center">{{ $row['first_subscription_rate'] !== null ? number_format($row['first_subscription_rate']*100,2).'%' : '—' }}</td><td class="money">{{ number_format($row['actual_ad_spend'],2) }}</td><td class="money">{{ number_format($row['first_total_revenue'],2) }}</td><td class="money">{{ number_format($row['first_total_cost'],2) }}</td><td class="daily-summary-cell daily-media-cell"><div class="daily-media-list">@foreach($row['media_names'] as $mediaIndex => $media)@php
+    @forelse($personalRows as $row)<tr><td class="identity operator-summary-cell"><div class="operator-summary"><div class="operator-summary-primary"><span class="operator-summary-name personal-name {{ $row['continuous_loss_14'] ? 'continuous-loss-14' : ($row['continuous_loss_7'] ? 'continuous-loss-7' : '') }}" @if($row['continuous_loss']) title="筛选区间内连续亏损达到 {{ $row['continuous_loss_14'] ? 14 : 7 }} 天" @endif>{{ $row['operator_name'] }}</span>@if($row['is_resigned'])<span class="employment-resigned">离职</span>@endif</div><div class="operator-summary-meta"><span class="department-badge">{{ $row['operation_department_name'] }}</span><span class="operator-summary-days"><i class="fa fa-calendar-check-o"></i> 入职 {{ $row['calculation_days'] === null ? '—' : $row['calculation_days'].' 天' }}</span></div></div>
+        @if($isTimezoneRoiMode)
+            @include('portals.assistant.partials.roi-statistics-timezone', [
+                'operatorId' => $row['operator_user_id'], 'from' => $dateFrom,
+                'to' => $dateTo, 'fallback' => $timezone,
+            ])
+        @endif
+    </td><td class="number">{{ $row['first_subscription_orders'] }}</td><td class="number">{{ $row['first_total_orders'] }}</td><td class="text-center">{{ $row['first_subscription_rate'] !== null ? number_format($row['first_subscription_rate']*100,2).'%' : '—' }}</td><td class="money">{{ number_format($row['actual_ad_spend'],2) }}</td><td class="money">{{ number_format($row['first_total_revenue'],2) }}</td><td class="money">{{ number_format($row['first_total_cost'],2) }}</td><td class="daily-summary-cell daily-media-cell"><div class="daily-media-list">@foreach($row['media_names'] as $mediaIndex => $media)@php
         $mediaRoi = $row['media_rois'][$mediaIndex] ?? null;
     @endphp<div class="daily-media-item"><strong class="daily-media-name">{{ $media }}</strong><span class="daily-media-metric">单量 <b>{{ (int)($row['media_order_counts'][$mediaIndex]??0) }}</b></span><span class="daily-media-metric daily-media-spend">广告费 <b>${{ number_format((float)($row['media_ad_spends'][$mediaIndex]??0),2) }}</b></span><span class="daily-media-metric">ROI <b class="roi-tier {{ $row['media_roi_classes'][$mediaIndex]??'' }}">{{ $mediaRoi!==null?number_format($mediaRoi,2):'—' }}</b></span></div>@endforeach</div></td><td class="text-center"><span class="roi-tier {{ $row['first_roi_class'] }}">{{ $row['first_roi']!==null?number_format($row['first_roi'],2):'—' }}</span>@if($isTimezoneRoiMode&&!empty($row['roi_timezone_missing']))<small style="display:block;margin-top:5px;color:#c46b19">缺少账号时区</small>@endif</td><td class="text-center"><button type="button" class="btn btn-info btn-xs personal-detail-button" data-personal-index="{{ $loop->index }}"><i class="fa fa-eye"></i> 查看详情</button></td></tr>@empty<tr><td colspan="10" class="empty-report"><i class="fa fa-inbox fa-2x"></i><br><br>当前查询范围没有可统计的个人数据</td></tr>@endforelse
     </tbody></table></div></div>
@@ -221,6 +228,12 @@
                     @else
                         {{ $row['date'] }}
                     @endif
+                    @if($isTimezoneRoiMode)
+                        @include('portals.assistant.partials.roi-statistics-timezone', [
+                            'operatorId' => $row['operator_user_id'], 'from' => $row['date_from'],
+                            'to' => $row['date_to'], 'fallback' => $timezone,
+                        ])
+                    @endif
                     </td>
                     <td class="identity operator-summary-cell" rowspan="1" data-detail-rowspan="{{ $reportRowspans[$loop->index] }}" data-report-column="operator-summary">
                     @if ($useReportShortcuts)
@@ -263,7 +276,7 @@
                     $mediaRoi = $row['daily_media_rois'][$mediaIndex] ?? null;
                     $mediaOrderCount = (int) ($row['daily_media_order_counts'][$mediaIndex] ?? 0);
                 @endphp<div class="daily-media-item"><strong class="daily-media-name" title="{{ $media }}">{{ $media }}</strong><span class="daily-media-metric">单量 @if($mediaOrderCount>0)<button class="order-count-link media-order-count-link" type="button" data-date-from="{{ $row['date_from'] }}" data-date-to="{{ $row['date_to'] }}" data-operator="{{ $row['operator_user_id'] }}" data-type="first_total" data-media-source="{{ $media }}" title="查看 {{ $media }} 的具体订单">{{ $mediaOrderCount }} <i class="fa fa-angle-right"></i></button>@else<b>0</b>@endif</span><span class="daily-media-metric daily-media-spend">广告费 <b>${{ number_format((float)($row['daily_media_ad_spends'][$mediaIndex] ?? 0),2) }}</b></span><span class="daily-media-metric">ROI <b class="roi-tier {{ $row['daily_media_roi_classes'][$mediaIndex]??'' }}">{{ $mediaRoi !== null ? number_format($mediaRoi,2) : '—' }}</b></span></div>@endforeach</div></td>
-                <td class="daily-summary-cell" rowspan="1" data-detail-rowspan="{{ $reportRowspans[$loop->index] }}"><span class="roi-tier {{ $row['daily_first_roi_class'] }}">{{ $row['daily_first_roi'] !== null ? number_format($row['daily_first_roi'],2) : '—' }}</span>@if($isTimezoneRoiMode)<small style="display:block;margin-top:5px;color:{{ !empty($row['roi_timezone_missing']) ? '#c46b19' : '#718899' }}">@if(!empty($row['roi_timezone_missing']))缺少账号时区{{ !empty($row['roi_timezone_account']) ? '（'.$row['roi_timezone_account'].'）' : '' }} @elseif(!empty($row['roi_timezone']))UTC{{ $row['roi_timezone'] }}@elseif(!empty($row['roi_timezones'])){{ collect($row['roi_timezones'])->map(fn($value) => 'UTC'.$value)->join(' / ') }}@else—@endif</small>@endif</td>
+                <td class="daily-summary-cell" rowspan="1" data-detail-rowspan="{{ $reportRowspans[$loop->index] }}"><span class="roi-tier {{ $row['daily_first_roi_class'] }}">{{ $row['daily_first_roi'] !== null ? number_format($row['daily_first_roi'],2) : '—' }}</span>@if($isTimezoneRoiMode && !empty($row['roi_timezone_missing']))<small style="display:block;margin-top:5px;color:#c46b19">缺少账号时区{{ !empty($row['roi_timezone_account']) ? '（'.$row['roi_timezone_account'].'）' : '' }}</small>@endif</td>
                 <td class="daily-summary-cell" rowspan="1" data-detail-rowspan="{{ $reportRowspans[$loop->index] }}">{{ (int)$row['daily_renewal_orders'] }}</td>
                 <td class="daily-summary-cell" rowspan="1" data-detail-rowspan="{{ $reportRowspans[$loop->index] }}">{{ number_format($row['daily_renewal_revenue'],2) }}</td>
                 @endif
@@ -701,7 +714,7 @@
     buttons.forEach(function(button){button.addEventListener('click',function(){
         if(button.disabled)return;button.disabled=true;var label=button.querySelector('span'),original=label.textContent;label.textContent='正在生成高清图片…';
         var isList=button.getAttribute('data-report-image-download')==='list';
-        var holder=document.createElement('div'),table=source.cloneNode(true);holder.className='report-image-render-source '+(isList?'report-image-list':'report-image-detail');table.removeAttribute('id');table.classList.toggle('details-collapsed',isList);removeZeroValueRows(table);window.reorderOperationReportColumns(table,!isList);window.syncOperationReportRowspans(table,isList);holder.appendChild(table);document.body.appendChild(holder);
+        var holder=document.createElement('div'),table=source.cloneNode(true);holder.className='report-image-render-source '+(isList?'report-image-list':'report-image-detail');table.removeAttribute('id');table.classList.toggle('details-collapsed',isList);table.querySelectorAll('.roi-statistics-timezone').forEach(function(node){node.remove();});removeZeroValueRows(table);window.reorderOperationReportColumns(table,!isList);window.syncOperationReportRowspans(table,isList);holder.appendChild(table);document.body.appendChild(holder);
         window.requestAnimationFrame(function(){
             try {
                 var rect=table.getBoundingClientRect(), padding=28, headerHeight=270;
@@ -762,3 +775,5 @@
 })(jQuery);
 </script>
 @endpush
+
+@include('portals.partials.report-calculations', ['calculationConfig' => ['kind'=>'subscription-dashboard', 'roiRevenue'=>$totals['first_roi_revenue'] ?? null, 'coefficient'=>$profitCoefficient ?? null]])

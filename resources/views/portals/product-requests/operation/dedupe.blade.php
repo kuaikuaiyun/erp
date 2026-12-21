@@ -44,7 +44,9 @@
 @media (max-width: 768px){.dedupe-form-grid{grid-template-columns:1fr}.dedupe-card-row{flex-direction:column}}
 </style>
 @endpush
-@push('scripts')<script>$(function(){ $(document).on('click', '[data-product-request-image-preview]', function(e){ e.preventDefault(); var src = $(this).attr('src'); if(src){ window.open(src, '_blank'); } }); });</script>@endpush
+@push('scripts')
+    @include('portals.product-requests.partials.sku-cost-tooltip')
+<script>$(function(){ $(document).on('click', '[data-product-request-image-preview]', function(e){ e.preventDefault(); var src = $(this).attr('src'); if(src){ window.open(src, '_blank'); } }); });</script>@endpush
 
 @section('content')
 <section class="content product-request-page">
@@ -155,10 +157,11 @@
                                             $price = is_array($sv) ? ($sv['price'] ?? null) : null;
                                             $weight = is_array($sv) ? ($sv['weight'] ?? null) : null;
                                         @endphp
-                                        @if($price || $weight)
+                                        @if(filled($price) || filled($weight))
                                             <span class="dedupe-sku-values">
-                                                @if($price)<span class="dedupe-sku-pill dedupe-sku-price" title="采购价（人民币）"><i>RMB</i>¥{{ $price }}</span>@endif
-                                                @if($weight)<span class="dedupe-sku-pill dedupe-sku-weight" title="发货重量（克）"><i>重量</i>{{ $weight }}g</span>@endif
+                                                @if(filled($price))<span class="dedupe-sku-pill dedupe-sku-price" title="采购价（人民币）"><i>RMB</i>¥{{ $price }}</span>@endif
+                                                @if(filled($weight))<span class="dedupe-sku-pill dedupe-sku-weight" title="发货重量（克）"><i>重量</i>{{ $weight }}g</span>@endif
+                                                <span class="dedupe-sku-pill dedupe-sku-price">@include('portals.product-requests.partials.sku-cost-header') {{ \App\Portals\ProductRequests\SkuLogisticsCost::display($sv) }}</span>
                                             </span>
                                         @else
                                             <span class="dedupe-sku-pill dedupe-sku-pill-empty">未录入价格/重量</span>

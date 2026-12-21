@@ -168,7 +168,7 @@
 <div class="modal fade" id="personalReportDetailModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title" id="personalReportDetailTitle">个人每日数据</h4></div><div class="modal-body table-responsive" id="personalReportDetailBody"></div></div></div></div>
 <div class="modal fade" id="continuousLossModal" tabindex="-1" role="dialog"><div class="modal-dialog" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-exclamation-triangle text-red"></i> 亏损人员</h4></div><div class="modal-body table-responsive" id="continuousLossBody"></div></div></div></div>
 @else
-<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">{{ __('assistant.fashion_operation_report.details') }} <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ $timezoneOptions[$filters['timezone']] }}</small></h3></div><div class="table-responsive {{ $useFashionTemplate ? 'fashion-report-scroll' : '' }}" @if ($useFashionTemplate) tabindex="0" role="region" aria-label="{{ __('assistant.fashion_operation_report.details') }}" @endif><table class="table table-bordered fashion-report-table performance-fashion-report-table"><thead><tr><th>{{ __('assistant.fashion_operation_report.person') }}</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'order_count','label'=>__('assistant.fashion_operation_report.metrics.orders'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'revenue','label'=>__('assistant.fashion_operation_report.columns.revenue'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>{{ __('assistant.fashion_operation_report.columns.aov') }}</th><th>{{ __('assistant.fashion_operation_report.columns.media') }}</th>
+<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">{{ __('assistant.fashion_operation_report.details') }} <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ ($isTimezoneRoiMode ? '按广告账号时区统计' : $timezoneOptions[$filters['timezone']]) }}</small></h3></div><div class="table-responsive {{ $useFashionTemplate ? 'fashion-report-scroll' : '' }}" @if ($useFashionTemplate) tabindex="0" role="region" aria-label="{{ __('assistant.fashion_operation_report.details') }}" @endif><table class="table table-bordered fashion-report-table performance-fashion-report-table"><thead><tr><th>{{ __('assistant.fashion_operation_report.person') }}</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'order_count','label'=>__('assistant.fashion_operation_report.metrics.orders'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'revenue','label'=>__('assistant.fashion_operation_report.columns.revenue'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>{{ __('assistant.fashion_operation_report.columns.aov') }}</th><th>{{ __('assistant.fashion_operation_report.columns.media') }}</th>
 @if($showGeneralFees)
     <th>实际广告费($)</th><th>服务费($)</th><th>店铺手续费($)</th>
 @else
@@ -193,6 +193,12 @@
         <div><span class="fashion-person-label">{{ __('assistant.subscription_report.list.department') }}</span> {{ $row['department'] }}</div>
     @else
         <div class="fashion-person-info-primary"><b>{{ $row['operator'] }}</b>@if($row['is_resigned'])<span class="employment-resigned">离职</span>@endif @if(($filters['display_mode']??'performance')==='team')<span class="team-position {{ $row['team_position']==='manager'?'manager':'' }}">{{ $row['team_position']==='manager'?'负责人':($row['team_position']==='deputy'?'副主管':'组员') }}</span>@endif</div><div class="fashion-person-info-meta"><span class="fashion-person-department">{{ $row['department'] }}</span><span class="fashion-person-hire-days"><i class="fa fa-calendar-check-o"></i> 入职 {{ $row['hire_days']!==null?$row['hire_days'].' 天':'—' }}</span></div>
+    @endif
+    @if($isTimezoneRoiMode)
+        @include('portals.assistant.partials.roi-statistics-timezone', [
+            'operatorId' => $row['operator_id'], 'from' => $filters['date_from'],
+            'to' => $filters['date_to'], 'fallback' => $filters['timezone'],
+        ])
     @endif
 </td><td class="text-right"><b>{{ $row['order_count'] }}</b></td><td class="text-right"><b>${{ number_format($row['revenue'],2) }}</b></td><td class="text-right">{{ $row['aov']!==null?number_format($row['aov'],2):'—' }}</td><td><div class="media-list">@forelse($row['media'] as $media)<div class="media-item"><b>{{ $media['name'] }}</b><span>${{ number_format($media['spend'],2) }}</span></div>@empty<span class="text-muted">{{ __('assistant.fashion_operation_report.no_media') }}</span>@endforelse</div></td><td class="text-right">${{ number_format($row['ad_spend'],2) }}</td>
 @if($showGeneralFees)
@@ -330,7 +336,7 @@ $(function(){
         ->sum('revenue');
     $imageRoi = $imageTotalCost > 0 ? $imageRoiRevenue / $imageTotalCost : null;
     $imageFilterSummary = '日期：'.$filters['date_from'].' 至 '.$filters['date_to']
-        .'　时区：'.$timezoneOptions[$filters['timezone']]
+        .'　时区：'.($isTimezoneRoiMode ? '按广告账号时区统计' : $timezoneOptions[$filters['timezone']])
         .'　运营部门：'.($departmentOptions->whereIn('id',$filters['department_ids']??[])->pluck('name')->implode('、') ?: '全部')
         .'　运营人员：'.(($filters['operator'] ?? '') !== '' ? $filters['operator'] : '全部');
     $imageTotalSummary = '运营人数：'.$imageRows->count()
@@ -501,3 +507,5 @@ $(function(){
 </script>
 @endif
 @endpush
+
+@include('portals.partials.report-calculations', ['calculationConfig' => ['kind'=>'fashion-dashboard', 'formula'=>$generalFormula, 'misc'=>$supportsMiscFee, 'transaction'=>$usesTransactionAmount, 'coefficient'=>$filters['profit_coefficient'] ?? null]])

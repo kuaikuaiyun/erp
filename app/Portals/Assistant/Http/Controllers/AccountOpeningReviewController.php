@@ -8,6 +8,7 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\DailyReportDepartmentScopeService;
+use App\Portals\Operation\SubmissionProgressDiscussion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -37,7 +38,7 @@ class AccountOpeningReviewController extends Controller
             'per_page' => ['nullable', 'integer', 'in:20,50,100'],
         ]);
 
-        $query = DailyAccountOpening::query();
+        $query = DailyAccountOpening::with('latestComment')->withCount('comments');
         $allDepartments = $this->storeOwners->boundBusinessDepartments();
         $visibleIds = null;
         $visibleIds = $this->departmentScopes->visibleIdsForReview($context['user']);
@@ -65,6 +66,16 @@ class AccountOpeningReviewController extends Controller
             'mediaOptions' => $optionQuery->distinct()->orderBy('media')->pluck('media'),
             'submissions' => $query->orderByRaw("CASE WHEN status IN ('pending', 'processing') THEN 0 ELSE 1 END")->latest('id')->paginate((int) ($filters['per_page'] ?? 20))->withQueryString(),
         ]);
+    }
+
+    public function comments(Request $request, DailyAccountOpening $submission, SubmissionProgressDiscussion $discussion): Response
+    {
+        $context = $this->context($request);
+        if ($context instanceof Response) return $context;
+        $visible = $this->departmentScopes->visibleIdsForReview($context['user']);
+        if ($visible !== null) abort_unless(in_array((int) $submission->operation_department_id, $visible, true), 403);
+
+        return $discussion->respond($request, $submission, $context['user'], 'assistant');
     }
 
     public function markProcessing(Request $request, DailyAccountOpening $submission): RedirectResponse

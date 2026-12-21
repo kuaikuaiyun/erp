@@ -68,7 +68,7 @@
                 <div class="audit-entry">
                     <div><b>{{ data_get($entry, $mediaKey) ?: '未填写媒体' }}</b><small>{{ data_get($entry, 'agency') ?: '未填写代理' }}</small></div>
                     <div>{{ data_get($entry, 'account_name') ?: '—' }}<small>账户编号 {{ data_get($entry, 'account_number') ?: '—' }}</small></div>
-                    <div>@include('portals.assistant.partials.advertising-review-store')<small>时区 {{ $zone ? 'UTC'.$zone : '—' }}</small></div>
+                    <div>@include('portals.assistant.partials.advertising-review-store')<small>账号时区 {{ $zone ? 'UTC'.$zone : '—' }}</small></div>
                     <div><small>账面广告费</small>${{ number_format($book, 2) }}</div>
                     <div><small>结算系数</small>{{ number_format($coef, 4) }}</div>
                     <div><small>手续费</small>${{ number_format($fee, 2) }}</div>

@@ -73,7 +73,16 @@ class EnforceDingTalkSession
             if ($audit) {
                 $audit->update(['metadata' => array_merge($audit->metadata, ['status' => $response->getStatusCode()])]);
             }
-            $response->headers->set('Cache-Control', 'no-store, private');
+            // Only the authenticated preview stream can be reused after server validation.
+            if (!$request->routeIs('*.reference-preview.content')
+                || !$request->isMethod('GET')
+                || !$response instanceof \Symfony\Component\HttpFoundation\StreamedResponse
+                || !in_array($response->getStatusCode(), [200, 304], true)
+                || !$response->getEtag()) {
+                $response->headers->set('Cache-Control', 'no-store, private');
+            } else {
+                $response->headers->set('Cache-Control', 'private, no-cache, must-revalidate');
+            }
             return $response;
         } catch (\Throwable $exception) {
             if ($audit) {

@@ -530,12 +530,7 @@ class FashionAdvertisingReviewController extends Controller
     /** @param array{code:string,name:string,route:string,path:string,departments:list<string>,store_projects:list<string>} $project */
     private function loadPerformanceMetrics(FashionAdvertisingReport $report, array $project): void
     {
-        $report->loadMissing('adSpendEntries');
-        $timezoneEntry = $report->adSpendEntries
-            ->filter(fn ($entry): bool => preg_match('/^[+-](?:0\d|1[0-4]):[0-5]\d$/', trim((string) $entry->timezone)) === 1)
-            ->sortByDesc(fn ($entry): float => (float) $entry->actual_spend_usd)
-            ->first();
-        $performanceTimezone = trim((string) ($timezoneEntry?->timezone ?: '-08:00'));
+        $performanceTimezone = OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE;
         $submitterNames = collect([$report->submitter?->name, $report->submitter?->username])
             ->filter()->map(fn ($name) => mb_strtolower(trim((string) $name)))->unique()->values();
         $cacheKey = 'assistant:fashion-review-metrics:'.sha1(implode('|', [
@@ -573,7 +568,5 @@ class FashionAdvertisingReviewController extends Controller
         $report->setAttribute('fashion_roi', $spend > 0 ? $revenue / $spend : null);
         $report->setAttribute('fashion_platform_rows', $platformRows);
         $report->setAttribute('fashion_performance_timezone', $performanceTimezone);
-        $report->setAttribute('fashion_performance_timezone_account', $timezoneEntry?->account_number);
-        $report->setAttribute('fashion_performance_timezone_fallback', $timezoneEntry === null);
     }
 }

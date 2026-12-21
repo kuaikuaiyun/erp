@@ -9,6 +9,7 @@ use App\Models\DailyAdvertisingAccountAuthorization;
 use App\Models\DailyAdvertisingRecharge;
 use App\Models\DailyStoreLaunch;
 use App\Models\DailyPurchaseRenewal;
+use App\Models\DailyShoplineRenewal;
 use Illuminate\Database\Eloquent\Builder;
 
 class AssistantDailySubmissionPendingCountService
@@ -50,6 +51,11 @@ class AssistantDailySubmissionPendingCountService
                 DailyPurchaseRenewal::query(),
                 $visibleDepartmentIds,
                 [DailyPurchaseRenewal::STATUS_PENDING, DailyPurchaseRenewal::STATUS_PROCESSING],
+            ),
+            'assistant_daily_shopline_renewals' => $this->count(
+                DailyShoplineRenewal::query(),
+                $visibleDepartmentIds,
+                [DailyShoplineRenewal::STATUS_PENDING, DailyShoplineRenewal::STATUS_PROCESSING],
             ),
         ];
 

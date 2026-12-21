@@ -39,9 +39,11 @@
 
         .product-request-operation-notices{position:fixed;top:64px;right:24px;z-index:1200;display:grid;width:min(410px,calc(100vw - 32px));gap:10px;pointer-events:none}.product-request-operation-notice{display:flex;align-items:flex-start;gap:11px;padding:13px 15px;border:1px solid #cfe1ec;border-left:4px solid #318fbe;border-radius:8px;background:#fff;color:#385a70;box-shadow:0 8px 28px rgba(31,67,91,.16);pointer-events:auto}.product-request-operation-notice>i{margin-top:2px;color:#318fbe;font-size:17px}.product-request-operation-notice.is-success{border-left-color:#36a477}.product-request-operation-notice.is-success>i{color:#36a477}.product-request-operation-notice.is-warning,.product-request-operation-notice.is-error{border-left-color:#d36b57}.product-request-operation-notice.is-warning>i,.product-request-operation-notice.is-error>i{color:#d36b57}.product-request-operation-notice-copy{flex:1;min-width:0;line-height:1.65}.product-request-operation-notice-copy strong{display:block;margin-bottom:2px;color:#294b61}.product-request-operation-notice-close{border:0;background:none;color:#91a2ae;font-size:19px;line-height:1;cursor:pointer}.product-request-operation-flash{margin-bottom:15px}.product-request-editor-modal .modal-content{border:1px solid #d4e3ef;border-radius:12px!important;box-shadow:0 22px 90px rgba(23,54,76,.25)!important}.product-request-editor-modal .modal-header{padding:18px 22px!important;background:#f6faff!important;border-bottom:1px solid #e5edf5!important}.product-request-editor-modal .modal-title{font-size:19px!important;font-weight:600!important}.product-request-editor-modal .modal-body{padding:22px!important;background:#fff}.product-request-editor-modal .modal-footer{display:flex;align-items:center;justify-content:flex-end;gap:9px;padding:15px 22px!important;background:#fbfdff;border-top:1px solid #e8eff5!important}.product-request-editor-modal .modal-footer .pull-left{margin-right:auto}.product-request-editor-modal .form-control{height:38px;border:1px solid #cfdeea;border-radius:5px;box-shadow:none}.product-request-editor-modal textarea.form-control{height:auto}.product-request-editor-modal .form-control:focus{border-color:#339dd3;box-shadow:0 0 0 3px rgba(36,153,209,.1)}.product-request-editor-modal .has-error .form-control{border-color:#ce695a;box-shadow:0 0 0 3px rgba(200,94,76,.07)}.product-request-editor-modal .help-block.text-red,.product-request-editor-modal .product-request-server-error{padding:6px 8px;border-radius:4px;background:#fff4f1;color:#bf5546!important}.product-request-editor-modal .modal-footer .btn{min-height:36px;padding:7px 14px;border-radius:5px}.product-request-editor-modal .modal-footer .btn-success{border-color:#2188be;background:#2188be}.product-request-editor-modal .modal-footer .btn-success:hover{border-color:#187aa9;background:#187aa9}.product-request-form-guidance{display:flex;align-items:flex-start;gap:10px;margin:0 0 17px;padding:12px 14px;border:1px solid #cfe4f1;border-left:4px solid #318fbe;border-radius:7px;background:#f2f9fd;color:#527084;line-height:1.7}.product-request-form-guidance i{margin-top:3px;color:#318fbe;font-size:16px}.product-request-form-guidance strong{color:#2a5874}@media(max-width:650px){.product-request-operation-notices{top:55px;right:16px}.product-request-editor-modal .modal-footer{flex-wrap:wrap}.product-request-editor-modal .modal-footer .pull-left{width:100%;margin:0}}
     </style>
-    <link rel="stylesheet" href="{{ $portalOrigin }}/css/operation-product-request-list.css?v=20261214-2">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/css/operation-product-request-list.css?v=20261219-1">
 @endpush
 @push('scripts')
+    @include('portals.product-requests.partials.sku-cost-tooltip')
+
     <script>window.ErpProductRequestConfig = @json($clientConfig);</script>
     <script src="{{ $portalOrigin }}/assets/erp/product-requests.js?v=20261124-03"></script>
     <script>
@@ -152,6 +154,7 @@
                 <tr>
                     <th>{{ $t('table.product') }} / {{ $t('table.report_no') }}</th>
                     <th>{{ $t('table.operation_supplier_url') }} / SKU</th>
+                    <th>@include('portals.product-requests.partials.sku-cost-header')</th>
                     <th>{{ $t('table.staff_status') }}</th>
                     <th>{{ $t('table.review_status') }}</th>
                     <th>{{ $t('table.seller_images') }}</th>
@@ -210,6 +213,13 @@
                         @if($hasSkuChanged)<span class="flt-status" data-status="pending" title="{{ $t('operation.sku_changed_hint', ['operation' => $productRequest->skus ?: $t('common.not_available'), 'procurement' => $productRequest->procurement_skus]) }}">SKU 有变动</span>@else<span class="flt-status" data-status="enabled">{{ $t('operation.sku_normal') }}</span>@endif
                     </td>
                     <td>
+                        <span class="pr-mobile-label">@include('portals.product-requests.partials.sku-cost-header')</span>
+                        @include('portals.product-requests.operation.partials.sku-costs', [
+                            'skus' => $procurementSkuSet ?: $operationSkuSet,
+                            'values' => $productRequest->procurement_sku_values ?? [],
+                        ])
+                    </td>
+                    <td>
                         <span class="pr-mobile-label">{{ $t('table.staff_status') }}</span>
                         @if(trim((string) $productRequest->inspection_reject_reason) !== '')<span class="flt-status" data-status="{{ $staffStatusStyle }}" title="{{ $productRequest->inspection_reject_reason }}">{{ $t('status.inspection_rejected') }}</span>@else<span class="flt-status" data-status="{{ $staffStatusStyle }}">{{ $statusLabels[$productRequest->status] ?? $t('common.not_available') }}</span>@endif
                     </td>
@@ -259,7 +269,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="6"><div class="flt-empty"><i class="fa fa-inbox"></i><h4>{{ $t('common.no_records') }}</h4><p>可调整筛选条件后重新查询</p></div></td></tr>
+                <tr><td colspan="7"><div class="flt-empty"><i class="fa fa-inbox"></i><h4>{{ $t('common.no_records') }}</h4><p>可调整筛选条件后重新查询</p></div></td></tr>
             @endforelse
         </tbody></table>
         @include('portals.product-requests.operation.partials.pagination', ['paginator' => $requests])

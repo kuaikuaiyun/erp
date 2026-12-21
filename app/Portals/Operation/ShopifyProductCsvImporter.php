@@ -46,6 +46,12 @@ class ShopifyProductCsvImporter
             }
             foreach (['Handle', 'Title', 'Variant SKU', 'Variant Price', 'Image Src'] as $required) {
                 if (! in_array($required, $headers, true)) {
+                    // Shopline 导出文件可能先写一行字段说明，再写实际表头。
+                    if ($this->looksLikeShoplineExport($headers)
+                        || $this->looksLikeShoplineExport(fgetcsv($handle, escape: '') ?: [])) {
+                        $selected = $platform === 'xshoppy' ? 'XShoppy' : 'Shopify';
+                        throw new RuntimeException("检测到 Shopline 商品 CSV，当前来源平台为 {$selected}。请将来源平台选为 Shopline，或上传与当前平台匹配的文件。");
+                    }
                     throw new RuntimeException('CSV 缺少必要字段：'.$required.'。');
                 }
             }
@@ -303,6 +309,12 @@ class ShopifyProductCsvImporter
     private function hasShoplineRequiredHeaders(array $headers): bool
     {
         return $this->missingShoplineHeader($headers) === '';
+    }
+
+    private function looksLikeShoplineExport(array $row): bool
+    {
+        return (in_array('SKU price', $row, true) || in_array('Master image', $row, true))
+            && $this->hasShoplineRequiredHeaders($this->shoplineHeaders($row));
     }
 
     /** @param array<string, int> $headers */

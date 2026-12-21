@@ -17,6 +17,7 @@ use App\Models\OperationAiProductReferenceVideo;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Aikaipin\AikaipinPortalAuthorizationService;
 use App\Portals\Aikaipin\AikaipinProductLibraryStorageService;
+use App\Portals\Aikaipin\ProductThumbnail;
 use App\Portals\Aikaipin\AikaipinSelectionProposalStorageService;
 use App\Portals\Operation\ShopifyProductCsvImporter;
 use App\Services\AiProductListingPushService;
@@ -38,8 +39,6 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Intervention\Image\Drivers\Gd\Driver as GdDriver;
-use Intervention\Image\ImageManager;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -1278,25 +1277,9 @@ class ProductLibraryController extends Controller
         abort_unless($file !== null, 404);
 
         if ($request->boolean('thumb')) {
-            try {
-                $cacheKey = $file['sha256'] ?: sha1($file['path'].'|'.$file['size'].'|'.($product->updated_at?->getTimestamp() ?? 0));
-                $thumbnailPath = 'aikaipin/product-thumbnails/'.$product->getKey().'/'.$imageIndex.'-'.$cacheKey.'.webp';
-                $thumbnailDisk = Storage::disk('local');
-                if (! $thumbnailDisk->exists($thumbnailPath)) {
-                    $source = Storage::disk($file['disk'])->get($file['path']);
-                    $image = (new ImageManager(new GdDriver()))->read($source);
-                    $image->scaleDown(width: 180, height: 180);
-                    $thumbnailDisk->put($thumbnailPath, (string) $image->toWebp(78));
-                }
-
-                return response($thumbnailDisk->get($thumbnailPath), 200, [
-                    'Content-Type' => 'image/webp',
-                    'Cache-Control' => 'private, max-age=604800, immutable',
-                    'ETag' => '"'.$cacheKey.'"',
-                    'X-Content-Type-Options' => 'nosniff',
-                ]);
-            } catch (Throwable $exception) {
-                report($exception);
+            $thumbnail = ProductThumbnail::response($product, $imageIndex, $file);
+            if ($thumbnail !== null) {
+                return $thumbnail;
             }
         }
 
@@ -1435,8 +1418,9 @@ class ProductLibraryController extends Controller
         }
 
         abort_unless($this->canViewProduct($context['user'], $product), 403);
-        $file = $this->referencePreviewContent->materialize($this->referencePreviewFile($product));
-        return response()->stream(function () use ($file): void {
+        $source = $this->referencePreviewFile($product);
+        $file = $this->referencePreviewContent->materialize($source);
+        $response = response()->stream(function () use ($file): void {
             $stream = Storage::disk($file['disk'])->readStream($file['path']);
             abort_unless(is_resource($stream), 404);
             try {
@@ -1499,13 +1483,14 @@ HTML;
         }, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
             'Content-Disposition' => 'inline; filename="preview.html"',
-            'Cache-Control' => 'private, max-age=3600, must-revalidate',
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'no-referrer',
             'Permissions-Policy' => 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
             'X-Robots-Tag' => 'noindex, nofollow, noarchive',
             'Content-Security-Policy' => "sandbox allow-scripts allow-modals allow-downloads; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src 'none'; connect-src https: http:; frame-src https:; worker-src blob:; form-action 'none'; frame-ancestors 'self'",
         ]);
+
+        return $this->referencePreviewContent->revalidate($request, $response, $source);
     }
 
     public function updateProductReferencePreviewContent(Request $request, AikaipinProduct $product): JsonResponse|Response

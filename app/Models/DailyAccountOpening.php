@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class DailyAccountOpening extends Model
 {
@@ -13,7 +15,7 @@ class DailyAccountOpening extends Model
 
     protected $fillable = [
         'operator_user_id', 'operator_name', 'operation_department_id', 'operation_department_name',
-        'project_id', 'project_name', 'agency_id', 'agency_name', 'media', 'quantity', 'email', 'profile_link', 'bcid', 'remark', 'status',
+        'project_id', 'project_name', 'agency_id', 'agency_name', 'media', 'quantity', 'email', 'domain', 'profile_link', 'bcid', 'remark', 'status',
         'processed_by', 'processed_by_name', 'processed_at', 'response_text',
     ];
 
@@ -34,6 +36,21 @@ class DailyAccountOpening extends Model
             'processed_by' => 'integer',
             'processed_at' => 'datetime',
         ];
+    }
+
+    public function canDiscussProgress(): bool
+    {
+        return in_array($this->status, [self::STATUS_PENDING, self::STATUS_PROCESSING, self::STATUS_PROCESSED], true);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(DailyAccountOpeningComment::class);
+    }
+
+    public function latestComment(): HasOne
+    {
+        return $this->hasOne(DailyAccountOpeningComment::class)->latestOfMany();
     }
 
     public function statusLabel(): string

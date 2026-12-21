@@ -33,17 +33,22 @@
             <span class="dr-count">共 <b>{{ $submissions->total() }}</b> 条记录</span>
         </div>
         @forelse($submissions as $item)
-            @php($submitted = $item->created_at?->copy()->timezone('Asia/Shanghai')->format('Y-m-d H:i'))
-            @php($subject = match ($kind) {
-                'purchase' => $item->project_name.' / '.$item->typeLabel().' · '.$item->item_name,
-                'opening' => $item->project_name.' / '.$item->media.' × '.$item->quantity,
-                'launch' => $item->project_name.' / '.$item->website_system_name,
-                'auth' => $item->account_name.' / '.$item->account_number,
-                'transfer' => $item->actionLabel().' / '.($item->target_type === 'account' ? $item->account_number : $item->store_domain),
-            })
+            @php
+                $submitted = $item->created_at?->copy()->timezone('Asia/Shanghai')->format('Y-m-d H:i');
+                $subject = match ($kind) {
+                    'shopline' => $item->item_name.' · '.$item->store_name.' / '.$item->domain,
+                    'purchase' => $item->project_name.' / '.$item->typeLabel().' · '.$item->item_name,
+                    'opening' => $item->project_name.' / '.$item->media.' × '.$item->quantity,
+                    'launch' => $item->project_name.' / '.$item->website_system_name,
+                    'auth' => $item->account_name.' / '.$item->account_number,
+                    'transfer' => $item->actionLabel().' / '.($item->target_type === 'account' ? $item->account_number : $item->store_domain),
+                };
+                $showHandler = $kind !== 'purchase' && $item->status === 'processing';
+                $canProcess = in_array($item->status, ['pending', 'processing'], true);
+                $canDiscuss = in_array($kind, ['launch', 'opening'], true) && $item->canDiscussProgress();
+            @endphp
             <article class="dr-entry">
                 <div class="dr-meta">
-                    @php($showHandler = $kind !== 'purchase' && $item->status === 'processing')
                     <span class="dr-state {{ $item->status }}">
                         {{ $item->statusLabel() }}
                         @if($showHandler)
@@ -58,8 +63,11 @@
                     <div class="dr-info">
                         @include('portals.assistant.daily-submissions.partials.review-fields')
                     </div>
-                    @if(in_array($item->status, ['pending', 'processing'], true))
+                    @if($canProcess || $canDiscuss)
                         <div class="dr-actions">
+                            @if($canDiscuss)
+                                @include('portals.shared.store-launch-comments', ['commentRoute' => $reviewRoute.'.comments'])
+                            @endif
                             @if($item->status === 'pending')
                                 <form method="post" action="{{ route($reviewRoute.'.processing', $item) }}" class="mark-processing-form">
                                     @csrf
@@ -69,15 +77,17 @@
                                     </button>
                                 </form>
                             @endif
-                            <form method="post" action="{{ route($reviewRoute.'.process', $item) }}" class="daily-response-form"
-                                  data-loading="off" data-context="{{ $item->operator_name }} · {{ $submitted }} · {{ $subject }}">
-                                @csrf
-                                @method('PATCH')
-                                <input type="hidden" name="decision" value="">
-                                <input type="hidden" name="response_text" value="">
-                                <button type="button" class="btn dr-complete daily-response-trigger" data-decision="processed"><i class="fa fa-check"></i> 回复并标记已处理</button>
-                                <button type="button" class="btn dr-reject daily-response-trigger" data-decision="rejected"><i class="fa fa-times"></i> 驳回</button>
-                            </form>
+                            @if($canProcess)
+                                <form method="post" action="{{ route($reviewRoute.'.process', $item) }}" class="daily-response-form"
+                                      data-loading="off" data-context="{{ $item->operator_name }} · {{ $submitted }} · {{ $subject }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="decision" value="">
+                                    <input type="hidden" name="response_text" value="">
+                                    <button type="button" class="btn dr-complete daily-response-trigger" data-decision="processed"><i class="fa fa-check"></i> 回复并标记已处理</button>
+                                    <button type="button" class="btn dr-reject daily-response-trigger" data-decision="rejected"><i class="fa fa-times"></i> 驳回</button>
+                                </form>
+                            @endif
                         </div>
                     @endif
                 </div>

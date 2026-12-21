@@ -6,7 +6,7 @@
         @endif
         <input type="hidden" name="{{ $fashion ? 'decision' : 'review_action' }}" id="bulk-review-action">
         <div class="audit-bar audit-tools">
-            <h2>报表提交记录 <small>共 {{ $reports->total() }} 份</small></h2>
+            <h2>报表提交记录 <small>共 {{ $reports->total() }} 份 · 业绩统计时区 UTC{{ $fashion ? \App\Portals\Fashion\OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE : \App\Portals\Operation\OperationReportMetricsService::REPORT_TIMEZONE }}</small></h2>
             <div class="audit-group">
                 <span id="bulk-review-count" aria-live="polite" data-format="{{ __('advertising.selected_reports') }}"></span>
                 <button class="btn btn-success" type="button" id="bulk-approve" data-confirm="{{ __('advertising.confirm_approve') }}"><i class="fa fa-check"></i> 批量通过</button>

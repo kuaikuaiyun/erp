@@ -7,6 +7,8 @@ use Illuminate\Support\Collection;
 
 final class OperationProjectCatalog
 {
+    public const DEFAULT_REPORT_TIMEZONE = '-08:00';
+
     /** @return array<string, array{name:string,route:string,path:string,departments:list<string>,store_projects:list<string>}> */
     public static function all(): array
     {

@@ -169,7 +169,7 @@ class FashionOperationReportController extends Controller
             ]);
         }
         $request->query->remove('_report_async');
-        $timezone = (string) ($validated['timezone'] ?? '-08:00');
+        $timezone = (string) ($validated['timezone'] ?? OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE);
         $excludeResigned = (bool) ($validated['exclude_resigned'] ?? false);
         $selectedDataMode = (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
         $isTimezoneRoiMode = ! $isDashboard && $selectedDataMode === 'timezone_roi';
@@ -657,6 +657,7 @@ class FashionOperationReportController extends Controller
                 'exclude_resigned' => $excludeResigned, 'personal_range' => $personalRangeMode, 'profit_coefficient' => $profitCoefficient,
                 'department_ids' => $selectedDepartmentIds, 'sort_by' => $sortBy, 'sort_order' => $sortOrder, 'display_mode' => $selectedDataMode],
             'isTimezoneRoiMode' => $isTimezoneRoiMode,
+            'timezoneDecisions' => $isTimezoneRoiMode ? $timezoneDecisions : [],
             'summary' => ['people' => $rows->count(), 'stores' => $rows->sum(fn ($row) => count($row['stores'])),
                 'service_fee' => $rows->sum('service_fee'), 'store_fee' => $rows->sum('store_fee'), 'profit_rmb' => $rows->sum('profit_rmb'),
                 'orders' => $rows->sum('order_count'), 'revenue' => $summaryRevenue, 'ad_spend' => $summarySpend,
@@ -722,7 +723,7 @@ class FashionOperationReportController extends Controller
         $options = [];
         for ($offset = -12; $offset <= 14; $offset++) {
             $value = sprintf('%s%02d:00', $offset < 0 ? '-' : '+', abs($offset));
-            $options[$value] = 'UTC'.($offset >= 0 ? '+' : '').$offset.($offset === -8 ? '（默认）' : ($offset === 8 ? '（北京时间）' : ''));
+            $options[$value] = 'UTC'.($offset >= 0 ? '+' : '').$offset.($value === OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE ? '（默认）' : ($offset === 8 ? '（北京时间）' : ''));
         }
 
         return $options;

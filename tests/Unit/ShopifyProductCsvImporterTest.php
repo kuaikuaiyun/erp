@@ -27,6 +27,25 @@ CSV;
         $this->assertSame('bag-blue', $payload['variants'][0]['sku']);
     }
 
+    public function test_shopline_export_under_wrong_platform_reports_platform_instead_of_missing_handle(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'shopline-product-');
+        file_put_contents($path, "Product id,Variant id,Unique identifier,Required title\nProduct id,Variant id,Handle,Title*,SKU,SKU price,Master image\n");
+        try {
+            foreach (['shopify' => 'Shopify', 'xshoppy' => 'XShoppy'] as $platform => $label) {
+                try {
+                    (new ShopifyProductCsvImporter)->parse($path, $platform);
+                    $this->fail('Expected a platform mismatch');
+                } catch (\RuntimeException $e) {
+                    $this->assertStringContainsString('Shopline', $e->getMessage());
+                    $this->assertStringContainsString($label, $e->getMessage());
+                }
+            }
+        } finally {
+            @unlink($path);
+        }
+    }
+
     public function test_it_parses_shopline_csv_with_description_and_field_header_rows(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'shopline-product-');
