@@ -26,7 +26,8 @@
 <div class="form-group opening-extra" id="opening-email-wrap"><label>邮箱 *</label><input class="form-control" id="opening-email" type="text" name="email" value="{{ old('email') }}"></div>
 <div class="form-group opening-extra" id="opening-domain-wrap">
     <label for="opening-domain">域名 *</label>
-    <input class="form-control" id="opening-domain" name="domain" value="{{ old('domain') }}" placeholder="例如 example.com" maxlength="253" disabled>
+    <input class="form-control" id="opening-domain" name="domain" value="{{ old('domain') }}" placeholder="例如 example.com 或 无" aria-describedby="opening-domain-hint" maxlength="253" disabled>
+    <div class="help-block" id="opening-domain-hint">该域名首次在 Google 投放时，请填写域名。之前已投放过，请填写<strong>“无”</strong>。</div>
 </div>
 <div class="form-group opening-extra" id="opening-profile-wrap"><label>个号链接 *</label><input class="form-control" id="opening-profile" type="text" name="profile_link" value="{{ old('profile_link') }}"></div>
 <div class="form-group opening-extra" id="opening-bcid-wrap"><label>BCID *</label><input class="form-control" id="opening-bcid" name="bcid" value="{{ old('bcid') }}"></div>

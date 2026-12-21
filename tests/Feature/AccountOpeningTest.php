@@ -68,7 +68,7 @@ class AccountOpeningTest extends TestCase
         $db->statement("INSERT INTO assistant_advertising_agencies VALUES (1,'Agency',1,1,1),(2,'Agency',1,1,2)");
         $db->statement("INSERT INTO assistant_advertising_media VALUES (1,'Google Ads'),(2,'AppLovin')");
         $saved = [];
-        $this->mock(SubmissionNotificationService::class)->shouldReceive('create')->times(3)
+        $this->mock(SubmissionNotificationService::class)->shouldReceive('create')->times(4)
             ->andReturnUsing(function ($model, $attributes) use (&$saved) {
                 $record = new $model($attributes);
                 $saved[] = $record->domain;
@@ -82,13 +82,14 @@ class AccountOpeningTest extends TestCase
         $data['email'] = 'test@example.com';
         $this->postJson($url, $data)->assertJsonValidationErrors(['domain' => 'Google 开户必须填写域名。']);
         $this->postJson($url, $data + ['domain' => '   '])->assertJsonValidationErrors('domain');
+        $this->post($url, $data + ['domain' => '无'])->assertSessionHasNoErrors()->assertRedirect();
         $data['domain'] = 'example.com';
         $this->post($url, $data)->assertSessionHasNoErrors()->assertRedirect();
         $data['agency_id'] = 2;
         $this->post($url, $data)->assertSessionHasNoErrors()->assertRedirect();
         unset($data['domain']);
         $this->post($url, $data)->assertSessionHasNoErrors()->assertRedirect();
-        $this->assertSame(['example.com', null, null], $saved);
+        $this->assertSame(['无', 'example.com', null, null], $saved);
     }
 
     public function test_discussion_is_shared_and_does_not_change_processing_or_result(): void
