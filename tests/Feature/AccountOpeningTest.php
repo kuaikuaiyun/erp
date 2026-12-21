@@ -54,7 +54,7 @@ class AccountOpeningTest extends TestCase
         ]);
     }
 
-    public function test_optional_domain_is_only_saved_for_google_and_email_is_still_required(): void
+    public function test_domain_is_required_only_for_google_and_email_is_still_required(): void
     {
         $this->asPortal('daily-report', 15);
         $owners = $this->mock(AssistantStoreOwnerService::class);
@@ -80,12 +80,15 @@ class AccountOpeningTest extends TestCase
         $data = ['quantity' => 1, 'project_id' => 1, 'agency_id' => 1];
         $this->postJson($url, $data)->assertJsonValidationErrors('email');
         $data['email'] = 'test@example.com';
-        $this->post($url, $data)->assertSessionHasNoErrors()->assertRedirect();
+        $this->postJson($url, $data)->assertJsonValidationErrors(['domain' => 'Google 开户必须填写域名。']);
+        $this->postJson($url, $data + ['domain' => '   '])->assertJsonValidationErrors('domain');
         $data['domain'] = 'example.com';
         $this->post($url, $data)->assertSessionHasNoErrors()->assertRedirect();
         $data['agency_id'] = 2;
         $this->post($url, $data)->assertSessionHasNoErrors()->assertRedirect();
-        $this->assertSame([null, 'example.com', null], $saved);
+        unset($data['domain']);
+        $this->post($url, $data)->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame(['example.com', null, null], $saved);
     }
 
     public function test_discussion_is_shared_and_does_not_change_processing_or_result(): void

@@ -25,7 +25,7 @@
 <div class="form-group"><label>开户数量 *</label><input class="form-control" type="number" name="quantity" min="1" max="10000" value="{{ old('quantity',1) }}" required></div>
 <div class="form-group opening-extra" id="opening-email-wrap"><label>邮箱 *</label><input class="form-control" id="opening-email" type="text" name="email" value="{{ old('email') }}"></div>
 <div class="form-group opening-extra" id="opening-domain-wrap">
-    <label for="opening-domain">域名（选填）</label>
+    <label for="opening-domain">域名 *</label>
     <input class="form-control" id="opening-domain" name="domain" value="{{ old('domain') }}" placeholder="例如 example.com" maxlength="253" disabled>
 </div>
 <div class="form-group opening-extra" id="opening-profile-wrap"><label>个号链接 *</label><input class="form-control" id="opening-profile" type="text" name="profile_link" value="{{ old('profile_link') }}"></div>
@@ -78,6 +78,10 @@
 </script>
 <script>(function(){var agency=document.getElementById('opening-agency-name'),media=document.getElementById('opening-media'),operator=document.getElementById('opening-operator'),groups=@json($advertisingAgencyGroups),oldAgencyId=String(media.getAttribute('data-old-agency-id')||''),emailWrap=document.getElementById('opening-email-wrap'),profileWrap=document.getElementById('opening-profile-wrap'),bcidWrap=document.getElementById('opening-bcid-wrap'),email=document.getElementById('opening-email'),profile=document.getElementById('opening-profile'),bcid=document.getElementById('opening-bcid');
 var domain = document.getElementById('opening-domain');
+function validateDomain() {
+    domain.setCustomValidity(domain.required && !domain.value.trim() ? 'Google 开户必须填写域名。' : '');
+}
+domain.addEventListener('input', validateDomain);
 function toggle() {
     var current = media.options[media.selectedIndex]?.dataset.openingType;
     var needsEmail = ['facebook', 'email', 'google'].includes(current);
@@ -86,6 +90,8 @@ function toggle() {
     bcidWrap.style.display = current === 'tiktok' ? 'block' : 'none';
     document.getElementById('opening-domain-wrap').style.display = current === 'google' ? 'block' : 'none';
     domain.disabled = current !== 'google';
+    domain.required = current === 'google';
+    validateDomain();
     email.required = needsEmail;
     profile.required = current === 'facebook';
     bcid.required = current === 'tiktok';

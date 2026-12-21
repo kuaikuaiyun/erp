@@ -211,7 +211,7 @@ class DailySubmissionController extends Controller
             'agency_id' => ['required', 'integer', Rule::in($agencies->keys()->all())],
             'quantity' => ['required', 'integer', 'min:1', 'max:10000'],
             'email' => [Rule::requiredIf(in_array($mediaType, ['facebook', 'email', 'google'], true)), 'nullable', 'string', 'max:191'],
-            'domain' => [Rule::excludeIf($mediaType !== 'google'), 'nullable', 'string', 'max:253'],
+            'domain' => [Rule::excludeIf($mediaType !== 'google'), 'required', 'string', 'max:253'],
             'profile_link' => [Rule::requiredIf($mediaType === 'facebook'), 'nullable', 'string', 'max:2000'],
             'bcid' => [Rule::requiredIf($mediaType === 'tiktok'), 'nullable', 'string', 'max:191'],
             'remark' => ['nullable', 'string', 'max:2000'],
@@ -222,6 +222,7 @@ class DailySubmissionController extends Controller
             'agency_id.in' => '所选广告代理和社媒不属于当前运营部门可用范围。',
             'quantity.required' => '请填写开户数量。',
             'email.required' => '该社媒必须填写邮箱。',
+            'domain.required' => 'Google 开户必须填写域名。',
             'profile_link.required' => 'Facebook 必须填写个号链接。',
             'bcid.required' => 'TikTok 必须填写 BCID。',
         ]);
