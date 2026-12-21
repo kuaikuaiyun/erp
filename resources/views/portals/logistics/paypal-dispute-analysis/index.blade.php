@@ -25,26 +25,36 @@
             return null;
         }
     };
-    $adjudicationTime = static function (mixed $adjudications): ?string {
-        if (!is_array($adjudications) || !array_is_list($adjudications) || count($adjudications) !== 1) {
+    $resolutionTime = static function (mixed $timeline): ?string {
+        if (!is_array($timeline) || !array_is_list($timeline)) {
             return null;
         }
 
-        $entry = $adjudications[0];
-        $value = is_array($entry) ? ($entry['adjudication_time'] ?? null) : null;
-        if (!is_string($value) || !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\z/i', $value)) {
-            return null;
+        $latest = null;
+        foreach ($timeline as $event) {
+            if (!is_array($event) || ($event['name'] ?? null) !== 'RESOLVED') {
+                continue;
+            }
+
+            $value = $event['time'] ?? null;
+            if (!is_string($value) || !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\z/i', $value)) {
+                return null;
+            }
+
+            try {
+                $time = new \DateTimeImmutable($value);
+            } catch (\Exception) {
+                return null;
+            }
+            if (\DateTimeImmutable::getLastErrors() !== false) {
+                return null;
+            }
+            if ($latest === null || $time > $latest) {
+                $latest = $time;
+            }
         }
 
-        try {
-            $time = new \DateTimeImmutable($value);
-        } catch (\Exception) {
-            return null;
-        }
-
-        return \DateTimeImmutable::getLastErrors() === false
-            ? $time->setTimezone(new \DateTimeZone('Asia/Shanghai'))->format('Y-m-d H:i:s')
-            : null;
+        return $latest?->setTimezone(new \DateTimeZone('Asia/Shanghai'))->format('Y-m-d H:i:s');
     };
     $hasFilters = collect($filters)->except('per_page')->contains(fn ($value) => $value !== '' && $value !== []);
     $disputeStatuses = ['OPEN' => '处理中', 'WAITING_FOR_BUYER_RESPONSE' => '等待买家回复', 'WAITING_FOR_SELLER_RESPONSE' => '等待卖家回复', 'UNDER_REVIEW' => '审核中', 'RESOLVED' => '已解决'];
@@ -123,7 +133,7 @@
                             $latestNote = $latestOperation ? ($latestOperation->payload['note'] ?? null) : null;
                             $rawPayload = json_decode((string) $dispute->raw_payload, true);
                             $isResolved = strtoupper((string) $dispute->status) === 'RESOLVED';
-                            $resolvedTime = $isResolved ? $adjudicationTime($rawPayload['adjudications'] ?? null) : null;
+                            $resolvedTime = $isResolved ? $resolutionTime($rawPayload['timeline'] ?? null) : null;
                             $buyerMessages = collect($rawPayload['messages'] ?? [])
                                 ->filter(static fn ($message) => is_array($message)
                                     && is_string($message['posted_by'] ?? null)

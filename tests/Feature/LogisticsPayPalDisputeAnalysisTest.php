@@ -9,8 +9,11 @@ use App\Portals\Logistics\PayPalDisputeAnalysisExportService;
 use Illuminate\Http\Request;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\ViewErrorBag;
 use Tests\TestCase;
 
 class LogisticsPayPalDisputeAnalysisTest extends TestCase
@@ -68,6 +71,58 @@ class LogisticsPayPalDisputeAnalysisTest extends TestCase
         }
         $zero = $this->disputeWithNotes(['0', null]);
         self::assertContains($zero->id, $this->filteredDisputeIds(['note' => '0']));
+    }
+
+    public function test_analysis_only_shows_a_close_date_from_a_paypal_resolved_event(): void
+    {
+        app()->setLocale('zh-CN');
+        $adjudication = ['adjudications' => [['adjudication_time' => '2026-12-10T02:57:01.931Z']]];
+        $timeline = [
+            ['name' => 'RESOLVED', 'time' => '2026-12-19T20:10:30Z'],
+            ['name' => 'RESOLVED', 'time' => '2026-12-12T20:10:30Z'],
+            ['name' => 'SEND_MESSAGE', 'time' => '2026-12-21T20:10:30Z'],
+        ];
+        $cases = [
+            ['RESOLVED', $adjudication],
+            ['RESOLVED', $adjudication + ['timeline' => $timeline]],
+            ['RESOLVED', ['timeline' => [['name' => 'RESOLVED', 'time' => '2026-02-30T20:10:30Z']]]],
+            ['UNDER_REVIEW', ['timeline' => $timeline]],
+        ];
+        $disputes = collect($cases)->map(function (array $case, int $index): LogisticsPayPalDispute {
+            [$status, $payload] = $case;
+            $dispute = new LogisticsPayPalDispute();
+            $dispute->forceFill([
+                'id' => $index + 1,
+                'dispute_id' => 'TEST-'.($index + 1),
+                'status' => $status,
+                'raw_payload' => json_encode($payload, JSON_THROW_ON_ERROR),
+            ]);
+            foreach (['account', 'order'] as $name) {
+                $dispute->setRelation($name, null);
+            }
+            foreach (['refundLinks', 'operations'] as $name) {
+                $dispute->setRelation($name, collect());
+            }
+
+            return $dispute;
+        });
+        $filters = (new \ReflectionMethod(PayPalDisputeAnalysisController::class, 'filters'))->invoke(
+            app(PayPalDisputeAnalysisController::class), Request::create('/paypal-dispute-analysis'),
+        );
+        $source = str_replace("@extends('portal.layout')", '', file_get_contents(resource_path('views/portals/logistics/paypal-dispute-analysis/index.blade.php')));
+        $html = Blade::render($source.'@yield("content")', [
+            'filters' => $filters,
+            'disputes' => new LengthAwarePaginator($disputes, $disputes->count(), 20),
+            'transactions' => collect(),
+            'accounts' => collect(),
+            'currencies' => collect(),
+            'subscriptionTypes' => collect(),
+            'errors' => new ViewErrorBag(),
+        ]);
+
+        preg_match_all('/<dt>是否结案：<\/dt><dd>\s*(.*?)\s*<\/dd>/u', $html, $matches);
+        self::assertSame(['已结案', '已结案（2026-12-20 04:10:30）', '已结案', '未结案'], $matches[1]);
+        self::assertStringNotContainsString('2026-12-10 10:57:01', $html);
     }
 
     public function test_manual_delivery_filter_only_matches_the_linked_orders_current_marker(): void
