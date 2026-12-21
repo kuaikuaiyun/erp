@@ -97,6 +97,7 @@ class LogisticsOrderSpreadsheetTest extends TestCase
         $service = app(LogisticsOrderSpreadsheetService::class);
         $columns = $service->requiredOrderColumns();
         self::assertContains('shopify_payload', $columns);
+        self::assertContains('payment_gateway_order_id', $columns);
         self::assertNotContains('actual_refund_total_usd', $columns);
         self::assertNotContains('paypal_dispute_ids', $columns);
         Schema::create('logistics_orders', function (Blueprint $table) use ($columns): void {
@@ -110,6 +111,12 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             $table->string('tongtu_product_code')->nullable();
             $table->string('tongtu_sku')->nullable();
             $table->string('tongtu_product_name')->nullable();
+        });
+        Schema::create('logistics_order_payment_references', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('logistics_order_id');
+            $table->string('reference_type');
+            $table->string('gateway_order_id')->nullable();
         });
         foreach (['logistics_paypal_refunds', 'logistics_credit_card_refunds'] as $tableName) {
             Schema::create($tableName, function (Blueprint $table): void {
@@ -131,11 +138,13 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             'id' => 1, 'order_created_at' => '2026-11-02 00:00:00', 'collection_account_email' => 'only-email@example.com',
             'shopify_payload' => json_encode(['customAttributes' => [['key' => 'yx_payments_alias', 'value' => '测试账号']]]),
             'assigned_owner_name' => '订单归属人', 'operator_name' => '店铺使用人',
+            'payment_gateway_order_id' => 'HQRTLTGDV8J46JZ3',
         ]);
         DB::table('logistics_orders')->insert([
             'id' => 2, 'order_created_at' => '2026-11-01 00:00:00', 'shopify_payload' => '{invalid',
             'tongtu_product_code' => 'legacy-pcl', 'tongtu_sku' => 'legacy-sku', 'tongtu_product_name' => '旧配货名称',
             'operator_name' => '只有使用人',
+            'payment_gateway_order_id' => '0001234567890123456789',
         ]);
         DB::table('logistics_orders')->insert([
             'id' => 3, 'order_created_at' => '2026-10-31 00:00:00', 'procurement_channel' => LogisticsOrder::PROCUREMENT_ALIEXPRESS,
@@ -145,6 +154,12 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             ['id' => 30, 'logistics_order_id' => 1, 'tongtu_product_code' => 'pcl-3', 'tongtu_sku' => 'sku-3', 'tongtu_product_name' => null],
             ['id' => 20, 'logistics_order_id' => 1, 'tongtu_product_code' => null, 'tongtu_sku' => 'sku-2', 'tongtu_product_name' => '配货二'],
             ['id' => 40, 'logistics_order_id' => 3, 'tongtu_product_code' => 'stale-pcl', 'tongtu_sku' => 'stale-sku', 'tongtu_product_name' => '旧映射'],
+        ]);
+        DB::table('logistics_order_payment_references')->insert([
+            ['id' => 1, 'logistics_order_id' => 1, 'reference_type' => 'upsell', 'gateway_order_id' => 'BJJD6LCWRF6V2NX3'],
+            ['id' => 2, 'logistics_order_id' => 1, 'reference_type' => 'primary', 'gateway_order_id' => 'HQRTLTGDV8J46JZ3'],
+            ['id' => 3, 'logistics_order_id' => 1, 'reference_type' => 'upsell', 'gateway_order_id' => null],
+            ['id' => 4, 'logistics_order_id' => 1, 'reference_type' => 'upsell', 'gateway_order_id' => 'ADDON-2'],
         ]);
         $originalNote = 'Please refer Dispute ID PP-R-JAB-651907449. Thank you.';
         DB::table('logistics_paypal_refunds')->insert([
@@ -174,6 +189,16 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             $book = IOFactory::load($path);
             $sheet = $book->getActiveSheet();
             $headers = $sheet->rangeToArray('A1:'.$sheet->getHighestColumn().'1')[0];
+            $gatewayIndex = array_search('支付网关订单号', $headers, true);
+            self::assertNotFalse($gatewayIndex);
+            self::assertSame('账单号', $headers[$gatewayIndex - 1]);
+            $gateway = $sheet->getCell([$gatewayIndex + 1, 2]);
+            self::assertSame("HQRTLTGDV8J46JZ3\nBJJD6LCWRF6V2NX3\nADDON-2", (string) $gateway->getValue());
+            self::assertTrue($gateway->getStyle()->getAlignment()->getWrapText());
+            $legacyGateway = $sheet->getCell([$gatewayIndex + 1, 3]);
+            self::assertSame(DataType::TYPE_INLINE, $legacyGateway->getDataType());
+            self::assertSame('0001234567890123456789', (string) $legacyGateway->getValue());
+            self::assertSame('', (string) $sheet->getCell([$gatewayIndex + 1, 4])->getValue());
             self::assertSame('真实归属人', (string) $sheet->getCell('G1')->getValue());
             self::assertSame('订单归属人', (string) $sheet->getCell('G2')->getValue());
             self::assertSame('未分配', (string) $sheet->getCell('G3')->getValue());

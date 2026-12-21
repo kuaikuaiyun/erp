@@ -242,8 +242,9 @@ Route::put('/domain-stores/owner-scopes', [DomainStoreController::class, 'update
 Route::get('/domain-stores/{domainStore}/edit', [DomainStoreController::class, 'edit'])->name('assistant.domain-stores.edit');
 Route::put('/domain-stores/{domainStore}', [DomainStoreController::class, 'update'])->middleware(\App\Portals\Assistant\Http\Middleware\DiagnoseDomainStoreSave::class)->name('assistant.domain-stores.update');
 Route::delete('/domain-stores/{domainStore}', [DomainStoreController::class, 'destroy'])->name('assistant.domain-stores.destroy');
+Route::get('/domain-stores/{domainStore}/operations', [DomainStoreController::class, 'operations'])->name('assistant.domain-stores.operations');
+Route::post('/domain-stores/{domainStore}/operations', [DomainStoreController::class, 'saveOperation'])->name('assistant.domain-stores.operations.save');
 Route::get('/domain-stores/{domainStore}/history', [DomainStoreController::class, 'history'])->name('assistant.domain-stores.history');
-Route::patch('/domain-stores/{domainStore}/owner-histories/{ownerHistory}/effective-time', [DomainStoreController::class, 'updateOwnerHistoryEffectiveTime'])->name('assistant.domain-stores.owner-histories.effective-time');
 Route::get('/shopify-analytics', [ShopifyAnalyticsController::class, 'index'])->name('assistant.shopify-analytics.index');
 Route::get('/assistant/fashion-store-analytics', [FashionStoreAnalyticsController::class, 'index'])->name('assistant.fashion-store-analytics.index');
 Route::get('/assistant/fashion-store-analytics/export', [FashionStoreAnalyticsController::class, 'export'])->name('assistant.fashion-store-analytics.export');

@@ -260,6 +260,7 @@ return [
             'paypal_refund_reason' => 'PayPal退款原因',
             'credit_card_refund_reason' => '信用卡退款原因',
             'paypal_dispute_id' => 'PayPal争议ID',
+            'payment_gateway_order_id' => '支付网关订单号',
             'unavailable' => '—',
         ],
         'tongtu_legacy_matching_disabled' => '通途订单匹配已停用，系统改为按 Shopify SKU 自动匹配通途商品资料。',

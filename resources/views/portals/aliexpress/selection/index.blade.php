@@ -373,5 +373,5 @@
 
 @push('scripts')
     <script src="{{ request()->getSchemeAndHttpHost() }}/assets/erp/shopify-orders-filters.js?v=20261123-19"></script>
-    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=20"></script>
+    <script src="{{ request()->getSchemeAndHttpHost() }}/js/aliexpress-selection.js?v=21"></script>
 @endpush

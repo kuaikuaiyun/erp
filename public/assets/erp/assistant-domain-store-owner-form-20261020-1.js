@@ -63,13 +63,13 @@
             : (departmentId === initialDepartmentId ? initialOwnerId : '');
         var rows = candidates[departmentId] || [];
         var outside = restoringDepartment ? config.storedOwnerOutsideScope : null;
-        var isReserve = departmentId === 'reserve';
-        var requiredMarker = form.querySelector('[data-owner-required-marker]');
-        if (requiredMarker) requiredMarker.hidden = isReserve;
-
-        if (isReserve) {
+        var unassigned = departmentSelect.selectedOptions[0]?.hasAttribute('data-unassigned');
+        form.querySelectorAll('[data-owner-required-marker], [data-department-marker]').forEach(function (marker) {
+            marker.hidden = !!unassigned;
+        });
+        if (unassigned) {
             ownerSelect.innerHTML = '';
-            appendOption(ownerSelect, '', translations.reserve, true);
+            appendOption(ownerSelect, '', departmentSelect.selectedOptions[0].text, true);
             ownerSelect.disabled = true;
             return;
         }
@@ -118,11 +118,6 @@
 
         var config = formConfig(form);
         if (departmentSelect) {
-            var effectiveAt = form.querySelector('[name="owner_effective_at"]');
-            if (effectiveAt && !effectiveAt.hasAttribute('data-stored-owner-effective-at')
-                && (departmentSelect.value === 'reserve' || config.selectedDepartmentId === 'reserve')) {
-                effectiveAt.value = '';
-            }
             populateOwners(form, departmentSelect, ownerSelect);
         }
         var selectedDepartment = form.querySelector('[data-owner-operation-department]');

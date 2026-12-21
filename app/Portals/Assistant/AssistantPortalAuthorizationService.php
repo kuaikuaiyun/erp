@@ -76,8 +76,7 @@ class AssistantPortalAuthorizationService
 
         $departmentId = $this->editorDepartmentId();
 
-        // Quick-option management also allows child managers. Full data access
-        // requires a direct manager/deputy membership in the Assistant root.
+        // A management position in a child department does not grant full access.
         return $departmentId !== null
             && $user->departments()
                 ->whereKey($departmentId)
@@ -208,29 +207,26 @@ class AssistantPortalAuthorizationService
 
     public function canManageQuickOptions(AdminUser $user): bool
     {
-        if ($user->isAdministrator()) {
-            return true;
-        }
-
-        $departmentId = $this->editorDepartmentId();
-
-        return $departmentId !== null
-            && $this->canManage($user)
-            && $user->departments()
-                ->where(function ($query) use ($departmentId): void {
-                    $query->whereKey($departmentId)
-                        ->orWhere('parent_id', $departmentId);
-                })
-                ->wherePivotIn('position', [
-                    Department::POSITION_MANAGER,
-                    Department::POSITION_DEPUTY,
-                ])
-                ->exists();
+        return $this->canManageAllDomainStores($user);
     }
 
     public function ensureCanManageQuickOptions(AdminUser $user): void
     {
         abort_unless($this->canManageQuickOptions($user), 403);
+    }
+
+    public function canSyncEmailPurchases(AdminUser $user): bool
+    {
+        if ($this->canManageAllDomainStores($user)) {
+            return true;
+        }
+
+        $department = $this->assistantChildDepartmentFor($user);
+
+        return in_array($department?->pivot?->position, [
+            Department::POSITION_MANAGER,
+            Department::POSITION_DEPUTY,
+        ], true);
     }
 
     private function editorDepartmentId(): ?int

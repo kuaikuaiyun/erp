@@ -95,8 +95,11 @@
             var options = (group.fields || []).map(function (field) {
                 var key = String(field.key || '');
                 var label = String(field.label || key);
+                var restricted = state.selectedIds.length > 1 && ['shop_name','domain','shop_login_url','shopify_client_id','shopify_client_secret'].includes(key);
+                if (restricted) label += ' · ' + window.StoreReviewLabels.individual;
+                if (['shop_name','domain','project'].includes(key)) label += ' · ' + window.StoreReviewLabels.timeline;
                 return '<label class="assistant-batch-field-selection-option">' +
-                    '<input type="checkbox" name="assistant_batch_field_choices[]" value="' + escapeHtml(key) + '" data-batch-field-choice>' +
+                    '<input type="checkbox" name="assistant_batch_field_choices[]" value="' + escapeHtml(key) + '" data-batch-field-choice' + (restricted ? ' disabled' : '') + '>' +
                     '<span>' + escapeHtml(label) + '</span>' +
                     '</label>';
             }).join('');
@@ -168,31 +171,6 @@
         body.find('.assistant-batch-validation-error').remove();
         body.find('[data-batch-field]').removeClass('has-error');
         body.find('.assistant-batch-editor-alert').remove();
-    }
-
-    function multiValues(value) {
-        var values = String(value || '').split(',').map(function (item) {
-            return $.trim(item);
-        }).filter(function (item) {
-            return item !== '';
-        });
-
-        return values.filter(function (item, index) {
-            return values.indexOf(item) === index;
-        });
-    }
-
-    function syncPresetState(panel, field, isMulti) {
-        var input = panel.find('[data-batch-input="' + field + '"]').first();
-
-        if (!input.length) {
-            return;
-        }
-
-        var values = isMulti ? multiValues(input.val()) : [String(input.val() || '')];
-        panel.find('[data-batch-option-group="' + field + '"] [data-batch-option-value]').each(function () {
-            $(this).toggleClass('is-selected', values.indexOf(String($(this).attr('data-batch-option-value') || '')) !== -1);
-        });
     }
 
     function showValidationErrors(response) {
@@ -283,84 +261,25 @@
         form.find('input[name="return_to"]').val(window.location.href);
         renderEditorFooter();
 
+        window.StoreBatchReview.initialize(form[0]);
         form.on('input.assistantBatchEdit change.assistantBatchEdit', 'input, textarea, select', function () {
             state.dirty = true;
-
-            var input = $(this);
-            var field = String(input.attr('data-batch-input') || '');
-
-            if (field !== '') {
-                syncPresetState(input.closest('[data-batch-edit-form]'), field, field === 'team' || field === 'erp');
-            }
         }).on('submit.assistantBatchEdit', function (event) {
             event.preventDefault();
-
-            if (state.saving) {
-                return;
-            }
-
+            if (state.saving) return;
             clearValidationErrors();
-            setSaving(true);
-            $.ajax({
-                url: form.attr('action'),
-                method: 'POST',
-                data: form.serialize(),
-                dataType: 'json',
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-            }).done(function (response) {
+            window.StoreBatchReview.preview(form[0], function (response) {
                 state.dirty = false;
                 state.allowClose = true;
                 modal.modal('hide');
                 refreshList().always(function () {
-                    notify(response && response.type ? response.type : 'success', response && response.message ? response.message : translate('successTitle'));
+                    notify(response.type || 'success', response.message || translate('successTitle'));
                 });
-            }).fail(function (xhr) {
-                showValidationErrors(xhr.responseJSON || null);
-            }).always(function () {
-                setSaving(false);
-            });
+            }, function (error) {
+                showValidationErrors(error.response || {message:error.message});
+                body.scrollTop(0);
+            }, setSaving);
         });
-
-        body.off('click.assistantBatchSingleOption', '[data-batch-single-option]')
-            .on('click.assistantBatchSingleOption', '[data-batch-single-option]', function () {
-                var button = $(this);
-                var field = String(button.attr('data-batch-single-option') || '');
-                var panel = button.closest('[data-batch-edit-form]');
-                var input = panel.find('[data-batch-input="' + field + '"]').first();
-
-                if (!input.length) {
-                    return;
-                }
-
-                input.val(String(button.attr('data-batch-option-value') || '')).trigger('input');
-            });
-
-        body.off('click.assistantBatchMultiOption', '[data-batch-multi-option]')
-            .on('click.assistantBatchMultiOption', '[data-batch-multi-option]', function () {
-                var button = $(this);
-                var field = String(button.attr('data-batch-multi-option') || '');
-                var panel = button.closest('[data-batch-edit-form]');
-                var input = panel.find('[data-batch-input="' + field + '"]').first();
-
-                if (!input.length) {
-                    return;
-                }
-
-                var value = String(button.attr('data-batch-option-value') || '');
-                var values = multiValues(input.val());
-                var index = values.indexOf(value);
-
-                if (index === -1) {
-                    values.push(value);
-                } else {
-                    values.splice(index, 1);
-                }
-
-                input.val(values.join(',')).trigger('input');
-            });
     }
 
     function loadEditor() {

@@ -196,7 +196,7 @@ class OperationAliExpressProductLibraryController extends Controller
     private function source(int $id): AliExpressSelectionProduct
     {
         $product = AliExpressSelectionProduct::with(['skus' => fn ($q) => $q->where('is_enabled', true)
-            ->select(['id', 'product_id', 'sku', 'sku_key', 'attribute', 'supplier_sku', 'supplier_sku_attr', 'is_enabled', 'supplier_price', ...self::COST_FIELDS])])
+            ->select(['id', 'product_id', 'sku', 'sku_key', 'attribute', 'supplier_sku', 'supplier_sku_attr', 'is_enabled', ...self::COST_FIELDS])])
             ->findOrFail($id, ['id', 'supplier_product_id', 'name']);
         abort_if($product->skus->isEmpty(), 404);
 
@@ -251,7 +251,7 @@ class OperationAliExpressProductLibraryController extends Controller
         $cost = $this->unitCost($sku);
         // Only the saved tax enters the total. The current rate is for comparison.
         $check = null;
-        $price = $sku->supplier_price ?? $cost['original'];
+        $price = $cost['original'];
         if ($cost['shipping'] !== null && is_numeric($price) && (float) $price >= 0 && (float) $price < 1e14) {
             $base = BigDecimal::of(trim($price))->strippedOfTrailingZeros();
             $raw = $base->plus($cost['shipping'])->multipliedBy($rate)->dividedByExact(100);

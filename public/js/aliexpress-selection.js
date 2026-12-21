@@ -395,8 +395,7 @@
         const freight = row.querySelector(freightSelector).value.trim();
         const rate = row.closest('form').dataset.taxRate;
         const tax = row.querySelector(taxSelector);
-        if (!price || !/^\d+(\.\d+)?$/.test(price)) return;
-        if (!/^\d{1,14}(\.\d{0,4})?$/.test(freight)) {
+        if (!price || !/^\d+(\.\d+)?$/.test(price) || !/^\d{1,14}(\.\d{0,4})?$/.test(freight)) {
             tax.value = '';
             return;
         }
@@ -602,13 +601,13 @@
                 const label = variant.label || variant.sku_id || texts.missing_id;
                 checkbox.type = 'checkbox';
                 checkbox.value = String(index);
-                checkbox.disabled = !variant.sku_id;
+                checkbox.disabled = !variant.sku_id || variant.original_price == null;
                 checkbox.setAttribute('aria-label', texts.select.replace(':name', () => label));
                 row.insertCell().append(checkbox);
                 renderVariantImage(row.insertCell(), variant.image_url, productImage, texts);
                 row.insertCell().textContent = variant.label;
                 row.insertCell().textContent = variant.sku_id || texts.missing_id;
-                row.insertCell().textContent = variant.price ?? texts.blank;
+                row.insertCell().textContent = variant.original_price ?? texts.missing_original;
                 row.insertCell().textContent = variant.currency || texts.blank;
                 const freight = row.insertCell();
                 freight.textContent = variant.estimated_shipping_fee ?? texts.blank;
@@ -641,23 +640,20 @@
                 row.querySelectorAll('[data-ae-estimated-fee]').forEach(input => { input.value = ''; });
             }
             costCurrency.textContent = currency;
-            row.dataset.taxPrice = variant.price ?? '';
+            row.dataset.taxPrice = variant.original_price ?? '';
             const freight = row.querySelector(freightSelector);
-            const tax = row.querySelector(taxSelector);
             const pending = row.querySelector('[data-shipping-pending]').value === '1';
             if (!freight.value.trim() || pending) {
                 freight.value = variant.estimated_shipping_fee ?? '0.00';
                 setShippingPending(row, !!variant.shipping_error, variant.shipping_error);
-                if (pending || !tax.value.trim()) tax.value = variant.estimated_tax_fee ?? '';
-            } else if (!tax.value.trim()) {
-                updateTax(row);
             }
+            updateTax(row);
             row.querySelector('[data-ae-supplier-sku]').value = variant.sku_id;
             const attribute = row.querySelector('[data-ae-supplier-attr]');
             if (!attribute.value) attribute.value = variant.sku_attr;
             row.querySelector('[data-ae-variant-product]').value = productId;
             const details = {
-                supplier_price: variant.price,
+                supplier_price: variant.original_price,
                 supplier_original_price: variant.original_price,
                 supplier_currency: variant.currency,
                 supplier_image_url: variant.image_url,

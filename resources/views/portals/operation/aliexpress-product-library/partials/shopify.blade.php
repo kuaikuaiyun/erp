@@ -158,13 +158,6 @@
                                             <td>{{ $t('formula.source') }}</td>
                                             <td>{{ $cost['original'] ?? $blank }}</td>
                                         </tr>
-                                        @if ($check)
-                                            <tr class="ae-reference">
-                                                <td>{{ $t($check['price'] < $cost['original'] ? 'formula.discount' : 'formula.base') }}</td>
-                                                <td>{{ $t('formula.reference') }}</td>
-                                                <td>{{ $check['price'] }}</td>
-                                            </tr>
-                                        @endif
                                         <tr>
                                             <td>{{ $t('unit_cost.shipping') }}</td>
                                             <td>{{ $t('formula.route') }}</td>

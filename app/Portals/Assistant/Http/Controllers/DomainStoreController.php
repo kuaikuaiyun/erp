@@ -3,10 +3,12 @@
 namespace App\Portals\Assistant\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Portals\Assistant\StoreOperations;
+use App\Portals\Assistant\StoreBatchReview;
+use App\Models\AssistantDomainStoreOperationHistory as Operation;
 use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
 use App\Models\AssistantDomainStoreChangeLog;
-use App\Models\AssistantDomainStoreOwnerHistory;
 use App\Models\AssistantDomainStoreQuickOption;
 use App\Models\Department;
 use App\Portal\Http\Controllers\PortalEntryController;
@@ -62,25 +64,31 @@ class DomainStoreController extends Controller
         }
 
         $filters = $this->filters($request);
+        $asOf = now()->utc();
         $stores = $this->storeQuery($context['user'], $filters)
-            ->with(['ownerUser:id,name,username', 'ownerDepartment:id,name', 'ownerOperationDepartment:id,name'])
+            ->with([
+                'ownerUser:id,name,username', 'ownerDepartment:id,name', 'ownerOperationDepartment:id,name',
+                'ownerHistories' => fn ($query) => $query
+                    ->select(['id', 'assistant_domain_store_id', 'owner_user_id', 'operation_department_id', 'effective_from'])
+                    ->where('effective_from', '<=', $asOf)
+                    ->where(fn ($q) => $q->whereNull('effective_to')->orWhere('effective_to', '>', $asOf))
+                    ->orderByDesc('effective_from')->orderByDesc('id'),
+            ])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate($filters['per_page'])
             ->withQueryString();
-        $emailPurchaseStatuses = $this->emailPurchases->statusesFor($stores->getCollection()->pluck('email')->all());
+        $emailPurchaseStatuses = $this->emailPurchases->statusesForStores($stores->getCollection());
         $latestFieldChanges = $this->history->latestFieldChanges($stores->getCollection()->modelKeys());
         $stores->getCollection()->each(function (AssistantDomainStore $store) use ($emailPurchaseStatuses): void {
-            $normalized = $this->emailPurchases->normalizedEmail($store->email);
-            $store->setAttribute(
-                'email_purchase_sync_status',
-                $normalized === null
-                    ? AssistantEmailPurchaseSyncService::STATUS_NEVER
-                    : ($emailPurchaseStatuses[$normalized] ?? AssistantEmailPurchaseSyncService::STATUS_NEVER),
-            );
+            $assignment = $store->ownerHistories->first();
+            if ($assignment && $this->matchesCurrentOwnership($store, $assignment->owner_user_id, $assignment->operation_department_id)) {
+                $store->setAttribute('list_owner_effective_at', $assignment->effective_from->timezone('Asia/Shanghai')->format('Y-m-d H:i:s'));
+            }
+            $store->setAttribute('email_purchase_sync_status', $emailPurchaseStatuses[$store->getKey()]);
         });
         $storeActions = $this->permissions->forUser($context['user']);
-        $canManageStoreOwnership = $storeActions['assign_owner'] && $this->authorization->canAssignStoreOwners($context['user']);
+        $canManageStoreOwnership = $storeActions['edit'] && $this->authorization->canAssignStoreOwners($context['user']);
         $canConfigureStoreOwnership = $this->authorization->canManageAllDomainStores($context['user']);
         $today = now('Asia/Shanghai')->toDateString();
         $domainRenewalReminderStores = $this->scopedStoreQuery($context['user'])
@@ -118,7 +126,7 @@ class DomainStoreController extends Controller
             'canManageDepartmentAccess' => $this->authorization->canManageAllDomainStores($context['user']),
             'canManageStoreOwnership' => $canManageStoreOwnership,
             'canConfigureStoreOwnership' => $canConfigureStoreOwnership,
-            'canSyncEmailPurchases' => $this->authorization->canManageQuickOptions($context['user']),
+            'canSyncEmailPurchases' => $this->emailPurchases->canSynchronize($context['user']),
             'assistantChildDepartments' => $assistantChildDepartments,
             'ownerAssignableOperationDepartments' => $canManageStoreOwnership
                 ? $this->assignableOperationDepartments($context['user'])
@@ -167,7 +175,7 @@ class DomainStoreController extends Controller
             abort(403);
         }
 
-        $this->authorization->ensureCanManageQuickOptions($context['user']);
+        abort_unless($this->emailPurchases->canSynchronize($context['user']), 403);
 
         try {
             $result = $this->emailPurchases->synchronize($context['user']);
@@ -185,7 +193,11 @@ class DomainStoreController extends Controller
                 ->with('error', __('assistant.domain_stores.messages.email_purchase_sync_failed'));
         }
 
-        return $this->domainStoresIndexRedirect($request)->with('success', __('assistant.domain_stores.messages.email_purchase_sync_completed', [
+        $message = $result['scoped']
+            ? 'assistant.domain_stores.messages.email_purchase_sync_scoped'
+            : 'assistant.domain_stores.messages.email_purchase_sync_completed';
+
+        return $this->domainStoresIndexRedirect($request)->with('success', __($message, [
             'source' => $result['source_count'],
             'matched' => $result['matched_store_count'],
             'unmatched' => $result['unmatched_store_count'],
@@ -389,6 +401,7 @@ class DomainStoreController extends Controller
                     $store->save();
                     $this->syncDepartmentAccess($store, $departmentAccess['department_ids']);
                     $this->ownerTimeline->ensureBaseline($store, $context['user']);
+                    app(StoreOperations::class)->baseline($store, now(), $context['user'], 'import');
                     $this->history->recordImported($store, $context['user']);
                     $webhookCandidates[] = ['row' => $row['row'], 'store' => $store];
                     $created++;
@@ -507,7 +520,6 @@ class DomainStoreController extends Controller
                 'email_bound' => null,
                 'email_purchased' => false,
             ]),
-            'emailPurchaseStatus' => $this->emailPurchases->statusFor(null),
             'canManageQuickOptions' => $this->canManageStoreQuickOptions($context['user']),
             'formMode' => 'create',
             'modalForm' => $this->isModalFormRequest($request),
@@ -534,7 +546,7 @@ class DomainStoreController extends Controller
         $ownerUserId = $this->ownerAssignmentForRequest($request, $context['user']);
         $ownerOperationDepartmentId = $this->ownerOperationDepartmentIdForRequest($request, null, $ownerUserId);
         DomainStoreSaveDiagnostic::mark($request, 'owner_effective_time_validation');
-        $ownerEffectiveAt = $this->ownerEffectiveAt($request);
+        $ownerEffectiveAt = $this->operationTime($request) ?? $this->ownerEffectiveAt($request);
 
         $store = DomainStoreSaveDiagnostic::transaction($request,
             DB::connection(config('admin.database.connection') ?: config('database.default')),
@@ -544,6 +556,7 @@ class DomainStoreController extends Controller
                 $store->owner_user_id = $ownerUserId;
                 $store->owner_operation_department_id = $ownerOperationDepartmentId;
                 $this->storeTeams->populate($store, $manualRegion);
+                $this->requireBrushRegion($store);
                 $this->setLastOperator($store, $context['user']);
                 DomainStoreSaveDiagnostic::mark($request, 'store_write');
                 $store->save();
@@ -551,6 +564,7 @@ class DomainStoreController extends Controller
                 // New records do not have an existing ownership range. Use the
                 // submitted effective time for their initial range, not save time.
                 $this->ownerTimeline->ensureBaseline($store, $context['user'], $ownerEffectiveAt);
+                app(StoreOperations::class)->baseline($store, $ownerEffectiveAt, $context['user'], 'created');
                 DomainStoreSaveDiagnostic::mark($request, 'department_access_write');
                 $this->syncDepartmentAccess($store, $departmentAccess['department_ids']);
                 DomainStoreSaveDiagnostic::mark($request, 'audit_history_write');
@@ -598,7 +612,6 @@ class DomainStoreController extends Controller
             ...$this->departmentAccessFormData($context['user'], $domainStore),
             ...$this->ownerAssignmentFormData($context['user'], $domainStore),
             'store' => $domainStore,
-            'emailPurchaseStatus' => $this->emailPurchases->statusFor($domainStore->email),
             'canManageQuickOptions' => $this->authorization->canManageQuickOptions($context['user']),
             'formMode' => 'edit',
             'modalForm' => $this->isModalFormRequest($request),
@@ -626,6 +639,12 @@ class DomainStoreController extends Controller
         $domainStore = DomainStoreSaveDiagnostic::transaction($request, DB::connection($domainStore->getConnectionName()), function () use ($request, $domainStore, $data, $context, $departmentAccess, $manualRegion): AssistantDomainStore {
             $domainStore = $this->scopedStoreQuery($context['user'])->lockForUpdate()->findOrFail($domainStore->getKey());
             DomainStoreSaveDiagnostic::mark($request, 'owner_validation');
+            $ops = app(StoreOperations::class);
+            if ($request->filled('operation_version') && $ops->installed()
+                && $request->input('operation_version') !== $ops->version($ops->rows($domainStore)->lockForUpdate()->get())) {
+                $ops->fail('stale');
+            }
+            $previousFields = $ops->fields($domainStore);
             $ownerUserId = $this->ownerAssignmentForRequest($request, $context['user'], $domainStore);
             DomainStoreSaveDiagnostic::mark($request, 'audit_snapshot');
             $before = $domainStore->historySnapshot();
@@ -633,7 +652,6 @@ class DomainStoreController extends Controller
             $previousOwnerId = $domainStore->owner_user_id === null ? null : (int) $domainStore->owner_user_id;
             $previousOperationDepartmentId = $domainStore->owner_operation_department_id === null ? null : (int) $domainStore->owner_operation_department_id;
             $ownerOperationDepartmentId = $this->authorization->canAssignStoreOwners($context['user'])
-                && $this->permissions->forUser($context['user'])['assign_owner']
                 ? $this->ownerOperationDepartmentIdForRequest($request, $domainStore, $ownerUserId)
                 : $previousOperationDepartmentId;
 
@@ -643,9 +661,14 @@ class DomainStoreController extends Controller
                 $newOwner = $ownerUserId === null ? null : AdminUser::query()->findOrFail($ownerUserId);
                 $operationDepartment = $ownerOperationDepartmentId === null ? null : Department::query()->findOrFail($ownerOperationDepartmentId);
                 DomainStoreSaveDiagnostic::mark($request, 'owner_history_assignment_and_order_refresh');
-                $this->ownerTimeline->assign($domainStore, $newOwner, $operationDepartment, $ownerEffectiveAt, $context['user']);
+                $this->ownerTimeline->assign($domainStore, $newOwner, $operationDepartment, $ownerEffectiveAt, $context['user'], appendOnly: true);
+                if (app(StoreOperations::class)->installed() && !$this->matchesCurrentOwnership($domainStore, $ownerUserId, $ownerOperationDepartmentId)) {
+                    app(StoreOperations::class)->fail('later');
+                }
             }
-            $domainStore->fill($data);
+            $this->fillEditedStore($domainStore, $data);
+            // Compare against the locked row so saving an open editor cannot undo a newer check.
+            $this->resetCheckForChangedDomain($domainStore);
             $domainStore->owner_department_id = $departmentAccess['owner_department_id'];
             $this->setLastOperator($domainStore, $context['user']);
             DomainStoreSaveDiagnostic::mark($request, 'store_write');
@@ -657,6 +680,10 @@ class DomainStoreController extends Controller
             $matchesCurrent = $this->matchesCurrentOwnership($domainStore, $ownerUserId, $ownerOperationDepartmentId);
             $this->storeTeams->sync($domainStore, $context['user'],
                 ($matchesCurrent ? $manualRegion : null) ?? ($hadManualRegion ? null : ''));
+            $this->requireBrushRegion($domainStore);
+            if ($previousFields !== $ops->fields($domainStore)) {
+                $this->recordOperation($request, $domainStore, $context['user'], 'edited', $ownerEffectiveAt ?? null);
+            }
 
             return $domainStore;
         });
@@ -773,6 +800,7 @@ class DomainStoreController extends Controller
             ...$this->formOptions(),
             'selectedIds' => $selectedIds,
             'selectedCount' => $stores->count(),
+            'batchCanAdd' => $this->canManageStoreQuickOptions($context['user']),
             'selectedFields' => $selectedFields,
             'domainCheckLabels' => AssistantDomainStore::domainCheckLabels(),
             'shopStatusLabels' => AssistantDomainStore::shopStatusLabels(),
@@ -793,7 +821,7 @@ class DomainStoreController extends Controller
             $payload = $this->batchUpdatePayload($request);
             $this->ensureQuickOptionValuesAreAllowed($payload['values'], $context['user'], null, 'values.');
             $updatedCount = DB::connection(config('admin.database.connection') ?: config('database.default'))
-                ->transaction(function () use ($payload, $context): int {
+                ->transaction(function () use ($payload, $context, $request): int|JsonResponse {
                     $stores = $this->batchEditableStores($context['user'], $payload['selected_ids']);
 
                     if (array_intersect($payload['fields'], ['shop_name', 'domain']) !== []) {
@@ -809,11 +837,19 @@ class DomainStoreController extends Controller
                         $pairField = in_array('shop_name', $payload['fields'], true) ? 'shop_name' : 'domain';
                         $this->ensureBatchStoreDomainPairsAreUnique($finalPairs, $payload['selected_ids'], $pairField);
                     }
+                    $apply = function (AssistantDomainStore $store) use ($payload): void {
+                        $this->fillEditedStore($store, $payload['values']);
+                        $this->resetCheckForChangedDomain($store);
+                    };
+                    $preview = app(StoreBatchReview::class)->check($request, $stores, $context['user']->id,
+                        $this->operationTime($request), $apply);
+                    if ($preview) return $preview;
+
                     $updated = 0;
 
                     foreach ($stores as $store) {
-                        $before = $store->historySnapshot();
-                        $store->fill($payload['values']);
+                        $before = $store->historySnapshot() + ['user_name' => $store->user_name];
+                        $apply($store);
 
                         if (!$store->isDirty()) {
                             continue;
@@ -821,7 +857,10 @@ class DomainStoreController extends Controller
 
                         $this->setLastOperator($store, $context['user']);
                         $store->save();
-                        $this->history->recordUpdated($store, $before, $store->historySnapshot(), $context['user']);
+                        $this->history->recordUpdated($store, $before, $store->historySnapshot() + ['user_name' => $store->user_name], $context['user']);
+                        if ($store->wasChanged(['shop_name', 'domain', 'project'])) {
+                            $this->recordOperation($request, $store, $context['user'], 'batch');
+                        }
                         $updated++;
                     }
 
@@ -831,6 +870,7 @@ class DomainStoreController extends Controller
             throw $exception->errorBag('batchUpdate');
         }
 
+        if ($updatedCount instanceof JsonResponse) return $updatedCount;
         $message = $updatedCount === 0
             ? __('assistant.domain_stores.messages.batch_unchanged')
             : __('assistant.domain_stores.messages.batch_updated', ['count' => $updatedCount]);
@@ -865,7 +905,7 @@ class DomainStoreController extends Controller
             abort(403);
         }
 
-        $this->permissions->ensureAllowed($context['user'], 'assign_owner');
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         abort_unless($this->authorization->canAssignStoreOwners($context['user']), 403);
         $validated = $request->validate([
             'selected_ids' => ['required', 'array', 'min:1', 'max:100'],
@@ -1063,6 +1103,137 @@ class DomainStoreController extends Controller
             ]));
     }
 
+    private function canReviseOperations(AdminUser $user): bool
+    {
+        $permissions = $this->permissions->forUser($user);
+        return $permissions['maintain_operations'] && $this->authorization->canAssignStoreOwners($user);
+    }
+
+    public function operations(Request $request, AssistantDomainStore $domainStore, StoreOperations $operations): JsonResponse
+    {
+        $context = $this->portalContext($request);
+        if ($context instanceof Response) abort(403);
+        $user = $context['user'];
+        $store = $this->findAccessibleStoreOrFail($user, $domainStore->id);
+        if (!$operations->installed()) $operations->fail('migrate');
+        $rows = $operations->rows($store)->get();
+        $editable = $this->canReviseOperations($user);
+        $options = $editable ? $this->ownerAssignmentFormData($user) : [];
+        $presets = $editable ? AssistantDomainStoreQuickOption::valuesByField() : [];
+
+        return response()->json([
+            'version' => $operations->version($rows),
+            'rows' => $rows->reverse()->values()->map(fn ($row) => $row->only(Operation::SNAPSHOT) + [
+                'id' => $row->id, 'event' => $row->event, 'reason' => $row->reason,
+                'actor' => $row->actor_name_snapshot,
+                'updated' => $row->updated_at?->timezone('Asia/Shanghai')->toDateTimeString(),
+                'from' => $row->effective_from->timezone('Asia/Shanghai')->toDateTimeString(),
+                'until' => $row->effective_to?->timezone('Asia/Shanghai')->toDateTimeString(),
+            ]),
+            'current' => $operations->snapshot($store),
+            'editable' => $editable,
+            'departments' => collect($options['ownerOperationDepartments'] ?? [])->map(fn ($d) => [
+                'id' => $d->id, 'name' => $d->name, 'manual' => AssistantDomainStore::isManualRegionDepartment($d->name),
+            ])->values(),
+            'owners' => $options['ownerCandidatesByDepartment'] ?? [],
+            'projects' => $presets['project'] ?? [],
+            'regions' => AssistantDomainStore::regionLabels(),
+            'teams' => $options['teamRegions'] ?? [],
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function saveOperation(Request $request, AssistantDomainStore $domainStore, StoreOperations $operations): JsonResponse
+    {
+        $context = $this->portalContext($request);
+        if ($context instanceof Response) abort(403);
+        $user = $context['user'];
+        abort_unless($this->canReviseOperations($user), 403);
+        if (!$operations->installed()) $operations->fail('migrate');
+        $values = $request->validate([
+            'id' => ['nullable', 'integer', 'min:1'],
+            'version' => ['required', 'string'],
+            'confirmation' => ['nullable', 'string'],
+            'effective_from' => ['required', 'date'],
+            'shop_name' => ['required', 'string', 'max:100'],
+            'domain' => ['required', 'string', 'max:191'],
+            'operation_department_id' => ['required', 'integer', 'min:1'],
+            'owner_user_id' => ['required', 'integer', 'min:1'],
+            'project' => ['required', 'string', 'max:100'],
+            'region' => ['nullable', Rule::in(AssistantDomainStore::REGION_CODES)],
+            'reason' => ['required', 'string', 'max:255'],
+        ], [], __('assistant.operations.fields'));
+        $at = Carbon::parse($values['effective_from'], 'Asia/Shanghai')->utc()->startOfSecond();
+
+        return $domainStore->getConnection()->transaction(function () use ($request, $user, $domainStore, $operations, $values, $at) {
+            $store = $this->scopedStoreQuery($user)->lockForUpdate()->findOrFail($domainStore->id);
+            $rows = $operations->rows($store)->lockForUpdate()->get();
+            if ($operations->version($rows) !== $values['version']) $operations->fail('stale');
+            $neighbors = $operations->neighbors($rows, $values['id'] ?? null, $at);
+            [$previous, $row, $next] = $neighbors;
+            $same = $row && $row->owner_user_id === (int) $values['owner_user_id']
+                && $row->operation_department_id === (int) $values['operation_department_id'];
+            if (!$next) {
+                $this->ownerAssignmentForRequest($request, $user, $store);
+            } elseif (!$same) {
+                $this->ownerAssignmentForRequest($request, $user);
+            }
+            $target = clone $store;
+            $target->unsetRelation('ownerUser')->unsetRelation('ownerOperationDepartment');
+            $target->owner_user_id = (int) $values['owner_user_id'];
+            $target->owner_operation_department_id = (int) $values['operation_department_id'];
+            $target->shop_name = $values['shop_name'];
+            $target->domain = $values['domain'];
+            $target->project = $values['project'];
+            if (!$next) {
+                if ($this->storeDomainPairExists($values, $store)) {
+                    throw ValidationException::withMessages(['shop_name' => __('assistant.domain_stores.validation.store_domain_exists')]);
+                }
+                $this->ensureQuickOptionValuesAreAllowed(['project' => $target->project], $user, $store);
+            }
+            // Preserve a historical snapshot across unrelated edits. Never trust posted teams.
+            $source = $row ?? ($next ? $previous : null);
+            if ($source) $target->team = $source->team;
+            if ($same) {
+                $target->region = $target->allowsManualRegion() ? ($values['region'] ?? null) : $row->region;
+            } else {
+                $this->storeTeams->populate($target, $values['region'] ?? '');
+            }
+            $this->requireBrushRegion($target);
+            $data = $operations->snapshot($target);
+            if ($same) {
+                $data['owner_name_snapshot'] = $row->owner_name_snapshot;
+                $data['operation_department_name_snapshot'] = $row->operation_department_name_snapshot;
+            }
+            $preview = [
+                'current' => $next ? null : $operations->snapshot($store),
+                'ownership' => $next ? null : $operations->ownerPlan($store, $row, $at, $data),
+                'from' => $at->copy()->timezone('Asia/Shanghai')->toDateTimeString(),
+                'old' => $row?->effective_from->timezone('Asia/Shanghai')->toDateTimeString(),
+                'until' => $next?->effective_from->timezone('Asia/Shanghai')->toDateTimeString(),
+                'result' => $data,
+            ];
+            $token = hash_hmac('sha256', json_encode([$store->id, $user->id, $values['version'], $values['id'] ?? null,
+                $preview, $values['reason']], JSON_THROW_ON_ERROR), config('app.key'));
+            if (empty($values['confirmation'])) {
+                return response()->json($preview + ['confirmation' => $token]);
+            }
+            if (!hash_equals($token, $values['confirmation'])) $operations->fail('stale');
+            $operations->revise($store, $neighbors, $at, $data, $user, $values['reason']);
+            if (!$next) {
+                $before = $store->historySnapshot();
+                if ($preview['ownership']) {
+                    $operations->applyOwnerPlan($this->ownerTimeline, $store, $target, $at, $user, $preview['ownership']);
+                }
+                $store->forceFill($target->only(['shop_name', 'domain', 'project', 'team', 'region']));
+                $this->resetCheckForChangedDomain($store);
+                $this->setLastOperator($store, $user);
+                $store->save();
+                $this->history->recordUpdated($store, $before, $store->historySnapshot(), $user);
+            }
+            return response()->json(['current' => !$next, 'message' => __('assistant.operations.saved')]);
+        });
+    }
+
     public function history(Request $request, AssistantDomainStore $domainStore): Response|JsonResponse
     {
         $context = $this->portalContext($request);
@@ -1082,10 +1253,6 @@ class DomainStoreController extends Controller
             ]);
         }
 
-        $logs = $domainStore->changeLogs()
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->get();
         $ownerHistories = $domainStore->ownerHistories()
             ->orderByDesc('effective_from')
             ->orderByDesc('id')
@@ -1094,70 +1261,18 @@ class DomainStoreController extends Controller
         if ($scope === 'owner') {
             return response()->json([
                 'html' => view('portals.assistant.domain-stores.partials.owner-history-cards', [
-                    'domainStore' => $domainStore,
                     'ownerHistories' => $ownerHistories,
-                    'canManageOwnerHistoryTimes' => ($this->permissions->forUser($context['user'])['assign_owner'])
-                        && $this->authorization->canAssignStoreOwners($context['user']),
                 ])->render(),
             ]);
         }
 
-        return response()->json([
-            'html' => view('portals.assistant.domain-stores.partials.history-cards', ['logs' => $logs, 'ownerHistories' => $ownerHistories])->render(),
-        ]);
-    }
-
-    public function updateOwnerHistoryEffectiveTime(Request $request, AssistantDomainStore $domainStore, AssistantDomainStoreOwnerHistory $ownerHistory): JsonResponse
-    {
-        $context = $this->portalContext($request);
-
-        if ($context instanceof Response) {
-            abort(403);
-        }
-
-        $this->permissions->ensureAllowed($context['user'], 'assign_owner');
-        abort_unless($this->authorization->canAssignStoreOwners($context['user']), 403);
-        $domainStore = $this->findAccessibleStoreOrFail($context['user'], $domainStore->getKey());
-        abort_unless((int) $ownerHistory->assistant_domain_store_id === (int) $domainStore->getKey(), 404);
-        $validated = $request->validate([
-            'effective_from' => ['required', 'date'],
-        ]);
-        $effectiveAt = Carbon::parse($validated['effective_from'], 'Asia/Shanghai')->utc();
-
-        if ($effectiveAt->greaterThan(now()->utc())) {
-            throw ValidationException::withMessages([
-                'effective_from' => '归属生效时间不能晚于当前时间。',
-            ]);
-        }
-
-        try {
-            DB::connection($domainStore->getConnectionName())->transaction(function () use ($domainStore, $ownerHistory, $effectiveAt, $context): void {
-                $domainStore = $this->scopedStoreQuery($context['user'])->lockForUpdate()->findOrFail($domainStore->getKey());
-                $lockedHistory = AssistantDomainStoreOwnerHistory::query()
-                    ->lockForUpdate()
-                    ->findOrFail($ownerHistory->getKey());
-                $hadManualRegion = $domainStore->allowsManualRegion();
-                $this->ownerTimeline->reschedule($domainStore, $lockedHistory, $effectiveAt);
-                $this->storeTeams->sync($domainStore, $context['user'], $hadManualRegion ? null : '');
-            });
-        } catch (\InvalidArgumentException $exception) {
-            throw ValidationException::withMessages([
-                'effective_from' => $exception->getMessage(),
-            ]);
-        }
-
-        $ownerHistories = $domainStore->ownerHistories()
-            ->orderByDesc('effective_from')
+        $logs = $domainStore->changeLogs()
+            ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get();
 
         return response()->json([
-            'message' => '归属生效时间已更新，受影响订单的真实归属人已重新计算。',
-            'html' => view('portals.assistant.domain-stores.partials.owner-history-cards', [
-                'domainStore' => $domainStore,
-                'ownerHistories' => $ownerHistories,
-                'canManageOwnerHistoryTimes' => true,
-            ])->render(),
+            'html' => view('portals.assistant.domain-stores.partials.history-cards', ['logs' => $logs, 'ownerHistories' => $ownerHistories])->render(),
         ]);
     }
 
@@ -1472,8 +1587,8 @@ class DomainStoreController extends Controller
     /** @return array<string, mixed> */
     private function ownerAssignmentFormData(AdminUser $user, ?AssistantDomainStore $store = null): array
     {
-        $canAssignStoreOwner = $this->authorization->canAssignStoreOwners($user)
-            && $this->permissions->forUser($user)['assign_owner'];
+        // The caller gates the entry point (create, edit or history maintenance).
+        $canAssignStoreOwner = $this->authorization->canAssignStoreOwners($user);
         $departments = $canAssignStoreOwner
             ? $this->assignableOperationDepartments($user)
             : collect();
@@ -1506,22 +1621,14 @@ class DomainStoreController extends Controller
 
         $ownerUserId = old('owner_user_id', $store?->owner_user_id);
         $ownerUserId = $ownerUserId === null || $ownerUserId === '' ? null : (int) $ownerUserId;
-        $operationDepartmentId = old('operation_department_id',
-            $store?->exists && $store->owner_user_id === null && $store->owner_operation_department_id === null
-                ? 'reserve'
-                : $store?->owner_operation_department_id);
-        $ownerIsReserve = $operationDepartmentId === 'reserve';
-        $operationDepartmentId = $ownerIsReserve || $operationDepartmentId === null || $operationDepartmentId === ''
-            ? null
-            : (int) $operationDepartmentId;
-
         $storedOwnerId = $store?->owner_user_id;
         $storedDepartmentId = $store?->owner_operation_department_id;
-        $storedDepartmentValue = $store?->exists && $storedOwnerId === null && $storedDepartmentId === null
-            ? 'reserve' : $storedDepartmentId;
-        $selectedDepartmentValue = $ownerIsReserve ? 'reserve' : $operationDepartmentId;
+        $legacyUnassigned = $store?->exists && $storedOwnerId === null && $storedDepartmentId === null;
+        $operationDepartmentId = old('operation_department_id', $storedDepartmentId);
+        $operationDepartmentId = is_numeric($operationDepartmentId) ? (int) $operationDepartmentId : null;
+        $ownerIsReserve = $legacyUnassigned && $operationDepartmentId === null && $ownerUserId === null;
         $ownershipChanged = $store?->exists
-            && ((string) $selectedDepartmentValue !== (string) $storedDepartmentValue
+            && ((string) $operationDepartmentId !== (string) $storedDepartmentId
                 || (string) $ownerUserId !== (string) $storedOwnerId);
         $storedDepartment = null;
         if ($canAssignStoreOwner && $storedDepartmentId !== null && !$departments->contains('id', $storedDepartmentId)) {
@@ -1545,6 +1652,11 @@ class DomainStoreController extends Controller
         $storedEffectiveAt = $store?->exists && $canAssignStoreOwner
             ? $this->ownerTimeline->resolveAt($store, now())['effective_from']?->timezone('Asia/Shanghai')->format('Y-m-d\\TH:i')
             : null;
+        if ($store?->exists && app(StoreOperations::class)->installed()) {
+            $operationRows = app(StoreOperations::class)->rows($store)->get();
+            $latest = $operationRows->last();
+            $storedEffectiveAt = $latest?->effective_from->timezone('Asia/Shanghai')->format('Y-m-d\\TH:i:s') ?? $storedEffectiveAt;
+        }
         $ownerEffectiveAt = $store?->exists && !$ownershipChanged ? $storedEffectiveAt : old('owner_effective_at');
         $selectedDepartment = $departments->firstWhere('id', $operationDepartmentId);
         $selectedDepartment ??= $operationDepartmentId === (int) $storedDepartmentId ? $storedDepartment : null;
@@ -1566,7 +1678,9 @@ class DomainStoreController extends Controller
             'currentOwnerOutsideScope' => $currentOwner,
             'storedOwnerId' => $storedOwnerId,
             'storedOwnerDepartment' => $storedDepartment,
-            'storedOwnerDepartmentValue' => $storedDepartmentValue,
+            'storedOwnerDepartmentValue' => $storedDepartmentId,
+            'legacyUnassigned' => $legacyUnassigned,
+            'operationVersion' => isset($operationRows) ? app(StoreOperations::class)->version($operationRows) : null,
             'storedOwnerEffectiveAt' => (string) ($storedEffectiveAt ?? ''),
             'ownershipChanged' => $ownershipChanged,
             'ownerEffectiveAt' => (string) ($ownerEffectiveAt ?? ''),
@@ -1579,20 +1693,8 @@ class DomainStoreController extends Controller
         ?AssistantDomainStore $existingStore = null,
         bool $includeDisabled = true,
     ): ?int {
-        if (!$this->permissions->forUser($user)['assign_owner']) {
-            $request->validate([
-                'owner_user_id' => ['prohibited'],
-                'operation_department_id' => ['nullable', Rule::in(['reserve'])],
-                'owner_effective_at' => ['prohibited'],
-            ], [], [
-                'owner_user_id' => __('assistant.domain_stores.fields.owner_user'),
-                'operation_department_id' => __('assistant.domain_stores.fields.owner_operation_department'),
-                'owner_effective_at' => __('assistant.domain_stores.form.owner_effective_at'),
-            ]);
-
-            return $existingStore?->owner_user_id === null ? null : (int) $existingStore->owner_user_id;
-        }
-
+        // Create/import, daily edits and corrections each have their own action gate.
+        // The eligible operations department and candidate checks below apply to all.
         if (!$this->authorization->canAssignStoreOwners($user)) {
             if ($existingStore === null) {
                 throw ValidationException::withMessages(['owner_user_id' => __('assistant.domain_stores.javascript.owner_choose_required')]);
@@ -1870,7 +1972,7 @@ class DomainStoreController extends Controller
             return $context;
         }
 
-        $this->permissions->ensureAllowed($context['user'], 'assign_owner');
+        $this->permissions->ensureAllowed($context['user'], 'edit');
         abort_unless($this->authorization->canAssignStoreOwners($context['user']), 403);
         if ($clear) {
             throw ValidationException::withMessages(['owner_user_id' => __('assistant.domain_stores.javascript.owner_choose_required')]);
@@ -1923,7 +2025,7 @@ class DomainStoreController extends Controller
         }
         $effectiveAt = $this->ownerEffectiveAt($request, required: true);
         $updated = DB::connection(config('admin.database.connection') ?: config('database.default'))
-            ->transaction(function () use ($selectedIds, $ownerUserId, $operationDepartment, $context, $effectiveAt, $manualRegion): int {
+            ->transaction(function () use ($selectedIds, $ownerUserId, $operationDepartment, $context, $effectiveAt, $manualRegion, $request): int|JsonResponse {
                 $stores = $this->scopedStoreQuery($context['user'])->whereKey($selectedIds->all())
                     ->with('ownerOperationDepartment:id,name')->orderBy('id')->lockForUpdate()->get();
                 if ($stores->count() !== $selectedIds->count()) {
@@ -1936,6 +2038,19 @@ class DomainStoreController extends Controller
                 $newOwner = $ownerUserId === null ? null : AdminUser::query()->findOrFail($ownerUserId);
                 $departmentId = $operationDepartment === null ? null : (int) $operationDepartment->getKey();
 
+                if ($request->has('review') || app(StoreOperations::class)->installed()) {
+                    $project = function (AssistantDomainStore $store) use ($ownerUserId, $departmentId, $manualRegion, $operationDepartment, $newOwner): void {
+                        $manual = $store->allowsManualRegion();
+                        if ($this->matchesCurrentOwnership($store, $ownerUserId, $departmentId)
+                            && (!$manual || $manualRegion === null || $manualRegion === $store->region)) return;
+                        $store->forceFill(['owner_user_id' => $ownerUserId, 'owner_operation_department_id' => $departmentId]);
+                        $store->setRelation('ownerUser', $newOwner)->setRelation('ownerOperationDepartment', $operationDepartment);
+                        $this->storeTeams->populate($store, $manualRegion ?? ($manual ? null : ''));
+                    };
+                    $preview = app(StoreBatchReview::class)->check($request, $stores, $context['user']->id, $effectiveAt, $project, true);
+                    if ($preview) return $preview;
+                }
+
                 foreach ($stores as $store) {
                     $ownershipUnchanged = $this->matchesCurrentOwnership($store, $ownerUserId, $departmentId);
                     $hadManualRegion = $store->allowsManualRegion();
@@ -1944,12 +2059,14 @@ class DomainStoreController extends Controller
                     }
 
                     $before = $store->historySnapshot();
-                    if (!$ownershipUnchanged && !$this->ownerTimeline->assign($store, $newOwner, $operationDepartment, $effectiveAt, $context['user'])) {
+                    if (!$ownershipUnchanged && !$this->ownerTimeline->assign($store, $newOwner, $operationDepartment, $effectiveAt, $context['user'], appendOnly: true)) {
                         continue;
                     }
                     $matchesCurrent = $this->matchesCurrentOwnership($store, $ownerUserId, $departmentId);
                     $this->storeTeams->populate($store,
                         ($matchesCurrent ? $manualRegion : null) ?? ($hadManualRegion ? null : ''));
+                    if (!$matchesCurrent && app(StoreOperations::class)->installed()) app(StoreOperations::class)->fail('later');
+                    app(StoreOperations::class)->record($store, $effectiveAt, $context['user'], 'assigned');
                     $this->setLastOperator($store, $context['user']);
                     $store->save();
                     $this->history->recordUpdated($store, $before, $store->historySnapshot(), $context['user']);
@@ -1959,6 +2076,7 @@ class DomainStoreController extends Controller
                 return $count;
             });
 
+        if ($updated instanceof JsonResponse) return $updated;
         $message = $updated === 0
             ? __('assistant.domain_stores.messages.owner_unchanged')
             : __($clear
@@ -1981,6 +2099,50 @@ class DomainStoreController extends Controller
     {
         return (string) $store->owner_user_id === (string) $ownerId
             && (string) $store->owner_operation_department_id === (string) $departmentId;
+    }
+
+    private function fillEditedStore(AssistantDomainStore $store, array $values): void
+    {
+        // The locked store may have a newer department sync than the global mailbox list.
+        if (!array_key_exists('email', $values)
+            || $this->emailPurchases->normalizedEmail($values['email']) === $this->emailPurchases->normalizedEmail($store->email)) {
+            unset($values['email_purchased']);
+        }
+        $store->fill($values);
+    }
+
+    private function resetCheckForChangedDomain(AssistantDomainStore $store): void
+    {
+        if ($store->isDirty('domain')) {
+            $store->forceFill(['domain_check_status' => AssistantDomainStore::DOMAIN_CHECK_NOT_CHECKED,
+                'domain_check_root' => null, 'domain_checked_at' => null, 'domain_check_http_status' => null,
+                'domain_check_message' => null]);
+        }
+    }
+
+    private function requireBrushRegion(AssistantDomainStore $store): void
+    {
+        if ($store->owner_operation_department_id && $store->allowsManualRegion() && !$store->region) {
+            throw ValidationException::withMessages(['region' => __('assistant.operations.region_required')]);
+        }
+    }
+
+    private function recordOperation(Request $request, AssistantDomainStore $store, AdminUser $actor, string $event, ?Carbon $at = null): void
+    {
+        $operations = app(StoreOperations::class);
+        if (!$operations->installed()) return;
+        $at ??= $this->operationTime($request);
+        if (!$at && $request->filled('owner_effective_at')) $at = $this->ownerEffectiveAt($request);
+        $operations->record($store, $at, $actor, $event);
+    }
+
+    private function operationTime(Request $request): ?Carbon
+    {
+        if (!$request->filled('operation_effective_at')) return null;
+        $request->validate(['operation_effective_at' => ['date']]);
+        $at = Carbon::parse($request->input('operation_effective_at'), 'Asia/Shanghai')->utc();
+        if ($at->isFuture()) app(StoreOperations::class)->fail('future');
+        return $at;
     }
 
     private function requestedStoreRegion(Request $request): ?string
@@ -2038,11 +2200,21 @@ class DomainStoreController extends Controller
         }
 
         $rules = $ignoreStore === null ? $this->createRules() : $this->storeRules();
+        // Only the single-store editor delegates this field to the domain checker.
+        unset($rules['domain_check_status']);
+        if ($request->input('operation_department_id') === 'reserve') {
+            throw ValidationException::withMessages([
+                'operation_department_id' => __('assistant.domain_stores.javascript.owner_department_required'),
+            ]);
+        }
         $attributes = [];
         foreach (array_keys($rules) as $field) {
             $attributes[$field] = AssistantDomainStore::fieldLabel(explode('.', $field)[0]);
         }
         $data = $this->normalizeValidatedData($request->validate($rules, [], $attributes));
+        if ($ignoreStore === null) {
+            $data['domain_check_status'] = AssistantDomainStore::DOMAIN_CHECK_NOT_CHECKED;
+        }
 
         if ($user !== null) {
             $this->ensureQuickOptionValuesAreAllowed($data, $user, $ignoreStore);
@@ -2100,12 +2272,12 @@ class DomainStoreController extends Controller
         foreach (['site_builder', 'credit_card', 'wallet', 'paypal', 'other_payment', 'project'] as $field) {
             $value = trim((string) ($data[$field] ?? ''));
             if ($value !== '' && !in_array($value, [...$allowed[$field], $existingValues[$field]], true)) {
-                $errors[$fieldPrefix.$field] = '请从已有快捷选项中选择。';
+                $errors[$fieldPrefix.$field] = __('assistant.domain_stores.form.picker_invalid');
             }
         }
         foreach (AssistantDomainStore::normalizeMultiValue($data['erp'] ?? null) as $value) {
             if (!in_array($value, [...$allowed['erp'], ...$existingValues['erp']], true)) {
-                $errors[$fieldPrefix.'erp'] = '请从已有快捷选项中选择。';
+                $errors[$fieldPrefix.'erp'] = __('assistant.domain_stores.form.picker_invalid');
                 break;
             }
         }
@@ -2149,7 +2321,10 @@ class DomainStoreController extends Controller
     {
         $selectedIds = $this->selectedBatchStoreIds($request);
         $selectedFields = $this->selectedBatchEditableFields($request);
-        $submittedValues = $request->input('values');
+        if (count($selectedIds) > 1 && array_intersect($selectedFields, ['shop_name', 'domain', 'shop_login_url', 'shopify_client_id', 'shopify_client_secret'])) {
+            throw ValidationException::withMessages(['fields' => __('assistant.review.confirm_one')]);
+        }
+        $submittedValues = $request->input('values', []);
 
         if (!is_array($submittedValues)) {
             throw ValidationException::withMessages([
@@ -2158,6 +2333,15 @@ class DomainStoreController extends Controller
         }
 
         $values = array_intersect_key($submittedValues, array_flip($selectedFields));
+
+        $clear = $request->validate(['clear' => ['sometimes', 'array'], 'clear.*' => ['string']])['clear'] ?? [];
+        foreach ($selectedFields as $field) {
+            if (in_array($field, $clear, true) && in_array('nullable', $this->storeRules()[$field], true)) {
+                $values[$field] = null;
+            } elseif (blank($values[$field] ?? null) || ($field === 'erp' && !AssistantDomainStore::normalizeMultiValue($values[$field]))) {
+                throw ValidationException::withMessages(['values.'.$field => __('assistant.review.blank')]);
+            }
+        }
 
         foreach (array_intersect($this->batchEditableStringFields(), $selectedFields) as $field) {
             if (array_key_exists($field, $values) && is_scalar($values[$field])) {
@@ -2313,7 +2497,7 @@ class DomainStoreController extends Controller
     private function batchEditableFields(): array
     {
         return [
-            'shop_name', 'domain', 'shop_login_url', 'email', 'domain_expires_at', 'domain_check_status', 'email_bound',
+            'shop_name', 'domain', 'shop_login_url', 'email', 'domain_expires_at', 'email_bound',
             'project', 'user_name',
             'site_builder', 'erp', 'credit_card', 'wallet', 'paypal', 'other_payment', 'payment_card',
             'store_prefix', 'tongtu_prefix', 'shopify_client_id', 'shopify_client_secret',
@@ -2359,7 +2543,7 @@ class DomainStoreController extends Controller
         $stores = $this->scopedStoreQuery($user)
             ->with('authorizedDepartments')
             ->whereKey($selectedIds)
-            ->orderBy('id')
+            ->orderBy('id')->lockForUpdate()
             ->get();
 
         if ($stores->count() !== count($selectedIds)) {

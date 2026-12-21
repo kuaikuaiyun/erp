@@ -122,6 +122,21 @@ test('explicit No and disabled reserve owner pass validation', () => {
     assert.equal(f.submit(), false);
 });
 
+test('typing in a picker does not satisfy a required selection and errors focus the visible summary', () => {
+    const f = fixture();
+    const {group, input} = f.field('project', '', {required: true});
+    input.tagName = 'SELECT';
+    input.hidden = true;
+    const picker = group.appendChild(new Element('details'));
+    const summary = picker.appendChild(new Element('summary'));
+    picker.appendChild(new Element('input', {type: 'search'})).value = 'keyword';
+    picker.appendChild(new Element('input', {type: 'radio'})).value = 'other';
+    assert.equal(f.submit(), true);
+    assert.equal(summary.focused, true);
+    input.value = 'selected';
+    assert.equal(f.submit(), false);
+});
+
 test('each server validation message is retained, including nested and unmapped errors', () => {
     const f = fixture();
     const a = f.field('team[]', 'Team A');

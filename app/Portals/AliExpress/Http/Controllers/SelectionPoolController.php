@@ -296,6 +296,7 @@ class SelectionPoolController extends Controller
                 ])->save();
 
                 $keys = [];
+                $taxRate = null;
                 foreach ($data['rows'] as $index => $row) {
                     $variantProductId = $row['supplier_variant_product_id'] ?? null;
                     if ($variantProductId !== null && $variantProductId !== $supplier['supplier_product_id']) {
@@ -308,15 +309,16 @@ class SelectionPoolController extends Controller
                         'is_enabled' => (bool) $row['is_enabled'],
                     ];
                     if ($variantProductId !== null) {
+                        if (!isset($row['supplier_original_price'])) {
+                            throw ValidationException::withMessages(["rows.$index.supplier_original_price" => __('aliexpress.variant_import.missing_original')]);
+                        }
                         $values += [
-                            'supplier_price' => $row['supplier_price'] ?? null,
+                            'supplier_price' => $row['supplier_original_price'],
+                            'supplier_original_price' => $row['supplier_original_price'],
                             'supplier_currency' => $row['supplier_currency'] ?? null,
                             'supplier_image_url' => AliExpressSelectionSku::supplierImageUrl($row['supplier_image_url'] ?? null),
                             'supplier_product_image_url' => AliExpressSelectionSku::supplierImageUrl($row['supplier_product_image_url'] ?? null),
                         ];
-                        if (array_key_exists('supplier_original_price', $row)) {
-                            $values['supplier_original_price'] = $row['supplier_original_price'];
-                        }
                     }
                     $fees = array_intersect_key($row, array_flip(AliExpressSelectionSku::ESTIMATED_FEE_FIELDS));
                     if (isset($row['shipping_pending'])) {
@@ -324,6 +326,12 @@ class SelectionPoolController extends Controller
                         if ($fees['shipping_pending']) {
                             $fees['estimated_shipping_fee'] = '0.00';
                         }
+                    }
+                    if ($variantProductId !== null) {
+                        $fees['estimated_tax_fee'] = ProductVariantLookup::taxEstimate(
+                            $values['supplier_original_price'], $fees['estimated_shipping_fee'] ?? null,
+                            $taxRate ??= ProductVariantLookup::referenceTaxRate()
+                        );
                     }
                     if (!empty($row['id'])) {
                         $sku = $existing->get((int) $row['id']);
@@ -346,6 +354,22 @@ class SelectionPoolController extends Controller
                             unset($values['supplier_sku_attr']);
                         } elseif ($sourceChanged && $variantProductId === null && $sku->supplier_sku_attr === $values['supplier_sku_attr']) {
                             $values['supplier_sku_attr'] = null;
+                        }
+                        if ($variantProductId === null && !$sourceChanged && $sku->supplier_sku === $row['supplier_sku']) {
+                            // The editor renders two decimals. Preserve untouched historical values at full precision.
+                            $displayedFreight = $sku->estimated_shipping_fee === null
+                                ? null : number_format((float) $sku->estimated_shipping_fee, 2, '.', '');
+                            $changed = array_key_exists('estimated_shipping_fee', $fees)
+                                && $fees['estimated_shipping_fee'] != $displayedFreight;
+                            $confirmed = $sku->shipping_pending && ($fees['shipping_pending'] ?? null) === false;
+                            if ($changed || $confirmed) {
+                                $fees['estimated_tax_fee'] = ProductVariantLookup::taxEstimate(
+                                    $sku->supplier_original_price, $fees['estimated_shipping_fee'] ?? null,
+                                    $taxRate ??= ProductVariantLookup::referenceTaxRate()
+                                );
+                            } else {
+                                unset($fees['estimated_shipping_fee'], $fees['estimated_tax_fee']);
+                            }
                         }
                         $sku->update($values + $fees);
                         continue;

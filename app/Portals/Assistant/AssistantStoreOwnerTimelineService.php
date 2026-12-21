@@ -48,7 +48,7 @@ class AssistantStoreOwnerTimelineService
         ]);
     }
 
-    public function assign(AssistantDomainStore $store, ?AdminUser $newOwner, ?Department $operationDepartment, CarbonInterface $effectiveAt, ?AdminUser $actor = null): bool
+    public function assign(AssistantDomainStore $store, ?AdminUser $newOwner, ?Department $operationDepartment, CarbonInterface $effectiveAt, ?AdminUser $actor = null, bool $appendOnly = false): bool
     {
         $effectiveAt = Carbon::instance($effectiveAt)->utc()->startOfSecond();
         $this->ensureBaseline($store, $actor, fallback: $store->created_at);
@@ -59,6 +59,16 @@ class AssistantStoreOwnerTimelineService
             ->orderBy('id')
             ->lockForUpdate()
             ->get();
+        // Daily edits can only start a new period, even if the operations table
+        // has not yet been initialized or the old ownership timeline is newer.
+        $latest = $histories->last();
+        if ($appendOnly && $latest && $effectiveAt->lte($latest->effective_from)) {
+            throw ValidationException::withMessages([
+                'owner_effective_at' => __('assistant.review.later', [
+                    'time' => $latest->effective_from->timezone('Asia/Shanghai')->toDateTimeString(),
+                ]),
+            ]);
+        }
         if ($histories->contains(fn ($history) => $history->effective_from->equalTo($effectiveAt))) {
             throw ValidationException::withMessages([
                 'owner_effective_at' => __('assistant.domain_stores.validation.owner_effective_at_duplicate', [

@@ -50,16 +50,16 @@ class ProductVariantLookup
                 $attribute = (string) $sku['id'];
             }
             $originalPrice = $sku['sku_price'] ?? null;
-            $price = $sku['offer_sale_price'] ?? null;
-            if (!is_numeric($price)) {
-                $price = $originalPrice;
+            if (!is_numeric($originalPrice) || !preg_match('/\A[0-9]{1,14}(?:\.[0-9]{1,4})?\z/', (string) $originalPrice)) {
+                $originalPrice = null;
             }
+            $originalPrice = $originalPrice === null ? null : (string) $originalPrice;
 
             return [
                 'sku_id' => (string) ($sku['sku_id'] ?? ''), 'sku_attr' => $attribute,
                 'label' => implode(' / ', $labels), 'image_url' => $image,
-                'price' => is_numeric($price) ? (string) $price : null,
-                'original_price' => is_numeric($originalPrice) ? (string) $originalPrice : null,
+                'price' => $originalPrice,
+                'original_price' => $originalPrice,
                 'currency' => filled($sku['currency_code'] ?? null) ? $sku['currency_code'] : $productCurrency,
             ] + ($includeFreight ? ['ship_from' => $this->shippingOrigin($properties)] : []) + ($includeStock ? [
                 'stock' => is_numeric($sku['sku_available_stock'] ?? null) ? (int) $sku['sku_available_stock'] : null,
@@ -132,7 +132,7 @@ class ProductVariantLookup
             unset($variant['ship_from']);
 
             return $variant + $freight + [
-                'estimated_tax_fee' => $this->taxEstimate($variant['price'], $freight['estimated_shipping_fee'], $taxRate),
+                'estimated_tax_fee' => self::taxEstimate($variant['original_price'], $freight['estimated_shipping_fee'], $taxRate),
             ];
         }, $variants);
     }
@@ -143,7 +143,7 @@ class ProductVariantLookup
             ?? AliExpressProcurementApp::DEFAULT_REFERENCE_TAX_RATE;
     }
 
-    private function taxEstimate(?string $price, ?string $freight, string $rate): ?string
+    public static function taxEstimate(?string $price, ?string $freight, string $rate): ?string
     {
         if ($price === null || $freight === null || (float) $price < 0 || (float) $price >= 1e14) {
             return null;

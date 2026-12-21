@@ -45,7 +45,7 @@
             <div>
                 <h4><i class="fa fa-calculator"></i> {{ __('aliexpress.configuration.fields.reference_tax_rate') }}</h4>
                 <strong>{{ $application?->reference_tax_rate ?? \App\Models\AliExpressProcurementApp::DEFAULT_REFERENCE_TAX_RATE }}%</strong>
-                <p>预估税费 =（商品价 + 运费）× 参考税率</p>
+                <p>预估税费 =（商品原价 + 运费）× 参考税率</p>
             </div>
             <div>
                 <h4><i class="fa fa-commenting-o"></i> 自动附带采购备注</h4>

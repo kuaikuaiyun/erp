@@ -50,7 +50,7 @@ class AssistantDomainStoreCreateRulesTest extends TestCase
         self::assertTrue(Validator::make(array_replace($data, ['domain_expires_at' => 'invalid-date']), $rules)->fails());
     }
 
-    public function test_edit_import_and_batch_keep_existing_optional_expiry_and_builder(): void
+    public function test_expiry_and_builder_remain_optional_for_edits_and_required_for_imports(): void
     {
         $data = $this->valid();
         $data['shop_status'] = array_key_first(AssistantDomainStore::shopStatusLabels());
@@ -58,15 +58,18 @@ class AssistantDomainStoreCreateRulesTest extends TestCase
         self::assertFalse(Validator::make($data, $this->rules('storeRules'))->fails());
         $data['owner_user_id'] = 1;
         $data['operation_department_id'] = 1;
-        self::assertFalse(Validator::make($data, $this->rules('importRules'))->fails());
+        $errors = Validator::make($data, $this->rules('importRules'))->errors();
+        self::assertTrue($errors->has(['site_builder', 'domain_expires_at']));
+        self::assertFalse($errors->has('domain_check_status'));
     }
 
-    private function form(string $mode, mixed $emailBound = null, array $errors = []): \DOMXPath
+    private function form(string $mode, mixed $emailBound = null, array $errors = [], array $attributes = [], bool $manage = true): \DOMXPath
     {
         $bag = new ViewErrorBag();
         $bag->put('default', new \Illuminate\Support\MessageBag($errors));
         app('view')->share('errors', $bag);
         $store = new AssistantDomainStore([
+            ...$attributes,
             'email_bound' => $emailBound,
             'domain_check_status' => AssistantDomainStore::DOMAIN_CHECK_NOT_CHECKED,
             'shop_status' => array_key_first(AssistantDomainStore::shopStatusLabels()),
@@ -74,10 +77,10 @@ class AssistantDomainStoreCreateRulesTest extends TestCase
         $store->id = 1;
         $html = view('portals.assistant.domain-stores.form', [
             'store' => $store, 'formMode' => $mode, 'modalForm' => true,
-            'canAssignStoreOwner' => false, 'canManageQuickOptions' => true, 'canManageDepartmentAccess' => false,
+            'canAssignStoreOwner' => false, 'canManageQuickOptions' => $manage, 'canManageDepartmentAccess' => false,
             'domainCheckLabels' => AssistantDomainStore::domainCheckLabels(),
             'shopStatusLabels' => AssistantDomainStore::shopStatusLabels(),
-            'quickOptions' => [], 'siteBuilderOptions' => AssistantDomainStore::siteBuilderOptions(),
+            'quickOptions' => ['project' => ['Preset'], 'erp' => ['Custom']], 'siteBuilderOptions' => AssistantDomainStore::siteBuilderOptions(),
             'erpOptions' => [], 'creditCardOptions' => [], 'walletOptions' => [], 'paypalOptions' => [], 'otherPaymentOptions' => [],
         ])->render();
         $dom = new \DOMDocument();
@@ -92,7 +95,7 @@ class AssistantDomainStoreCreateRulesTest extends TestCase
         self::assertSame('', $xpath->evaluate('string(//input[@name="email_bound"]/@value)'));
         self::assertSame(0, $xpath->query('//input[@name="email_bound"]/../button[contains(@class,"is-selected")]')->length);
         foreach (['domain_expires_at', 'site_builder'] as $field) {
-            self::assertSame(1, $xpath->query('//input[@name="'.$field.'"][@required]')->length);
+            self::assertSame(1, $xpath->query('//*[@name="'.$field.'"][@required]')->length);
             self::assertSame(1, $xpath->query('//*[@data-store-required-field="'.$field.'"]')->length);
         }
         self::assertSame(1, $xpath->query('//*[@data-store-required-field="email_bound"]')->length);
@@ -104,9 +107,43 @@ class AssistantDomainStoreCreateRulesTest extends TestCase
         self::assertSame('0', $xpath->evaluate('string(//input[@name="email_bound"]/@value)'));
         self::assertSame(1, $xpath->query('//input[@name="email_bound"]/../button[@data-option-value="0"][contains(@class,"is-selected")]')->length);
         foreach (['domain_expires_at', 'site_builder'] as $field) {
-            self::assertSame(0, $xpath->query('//input[@name="'.$field.'"][@required]')->length);
+            self::assertSame(0, $xpath->query('//*[@name="'.$field.'"][@required]')->length);
             self::assertSame(0, $xpath->query('//*[@data-store-required-field="'.$field.'"]')->length);
         }
+    }
+
+    public function test_single_store_editor_field_order_and_quick_options_without_assignment_permission(): void
+    {
+        foreach (['create', 'edit'] as $mode) {
+            $xpath = $this->form($mode);
+            $groups = $xpath->query('//div[contains(@class,"assistant-editor-grid")]');
+            self::assertCount(3, $groups);
+            foreach ([
+                ['shop_name', 'domain', 'shop_login_url', 'email', 'domain_expires_at', 'email_bound'],
+                ['site_builder', 'erp', 'credit_card', 'wallet', 'paypal', 'other_payment'],
+                ['project', 'team', 'store-region', 'user_name', 'owner_effective_at'],
+            ] as $index => $fields) {
+                $labels = $xpath->query('./div/label/@for', $groups->item($index));
+                self::assertSame($fields, array_map(fn ($label) => $label->value, iterator_to_array($labels)));
+            }
+            self::assertCount(0, $xpath->query('//*[@name="domain_check_status" or @data-email-purchase-status]'));
+            self::assertCount(7, $xpath->query('//select[@data-store-picker and @data-store-quick]'));
+            self::assertCount(1, $xpath->query('//select[@multiple and @name="erp[]"]'));
+            self::assertCount(1, $xpath->query('//select[@name="project" and @required]/option[@data-removable]'));
+            self::assertCount(1, $xpath->query('//input[@id="team" and @readonly]'));
+        }
+    }
+
+    public function test_old_values_survive_when_presets_are_removed_and_management_is_unavailable(): void
+    {
+        $xpath = $this->form('edit', attributes: [
+            'project' => 'Legacy', 'erp' => ['Old ERP', 'Custom'], 'wallet' => 'Archived wallet',
+        ], manage: false);
+        self::assertCount(0, $xpath->query('//*[@data-removable]'));
+        foreach (['project' => 'Legacy', 'wallet' => 'Archived wallet'] as $field => $value) {
+            self::assertSame($value, $xpath->evaluate('string(//select[@id="'.$field.'"]/option[@selected]/@value)'));
+        }
+        self::assertCount(2, $xpath->query('//select[@id="erp"]/option[@selected]'));
     }
 
     public function test_create_keeps_email_no_choice_after_validation_failure(): void
@@ -144,6 +181,7 @@ class AssistantDomainStoreCreateRulesTest extends TestCase
             );
             self::fail('An empty create request must fail validation.');
         } catch (\Illuminate\Validation\ValidationException $error) {
+            self::assertArrayNotHasKey('domain_check_status', $error->errors());
             self::assertStringContainsString('域名到期时间', $error->errors()['domain_expires_at'][0]);
             self::assertStringContainsString('建站系统', $error->errors()['site_builder'][0]);
             self::assertStringNotContainsString('domain_expires_at', $error->errors()['domain_expires_at'][0]);

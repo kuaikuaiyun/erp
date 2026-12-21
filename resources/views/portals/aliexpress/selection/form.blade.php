@@ -106,7 +106,7 @@
                     $field = 'rows['.$index.']';
                 @endphp
                 @if ($prototype)<template data-ae-template>@endif
-                <tr data-ae-row data-tax-price="{{ $stored?->supplier_price ?? $stored?->supplier_original_price }}">
+                <tr data-ae-row data-tax-price="{{ $stored?->supplier_original_price }}">
                     <td>
                         <span class="ae-preview" @unless($stored) data-ae-preview @endunless>{{ $stored?->sku ?? __('aliexpress.hints.preview') }}</span>
                         @if ($stored)
@@ -148,7 +148,7 @@
                             }
                         @endphp
                         <td><input type="text" inputmode="decimal" maxlength="19" pattern="[0-9]{1,14}(\.[0-9]{1,4})?" name="{{ $field }}[{{ $feeField }}]"
-                            data-ae-estimated-fee="{{ $feeField }}" @if ($feeField === 'estimated_tax_fee')readonly title="按商品价、运费和参考税率自动计算"@endif
+                            data-ae-estimated-fee="{{ $feeField }}" @if ($feeField === 'estimated_tax_fee')readonly title="按商品原价、运费和参考税率自动计算"@endif
                             aria-label="{{ __('aliexpress.fields.'.$feeField) }}" value="{{ $feeValue }}">
                             @if ($feeField === 'estimated_shipping_fee')
                                 <input type="hidden" name="{{ $field }}[shipping_pending]" data-shipping-pending value="{{ $stored?->shipping_pending ? '1' : '' }}">

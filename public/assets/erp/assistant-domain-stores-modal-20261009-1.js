@@ -109,181 +109,6 @@
 
             setButtonChoice(group, input, String(input.val() || ''), required);
         });
-
-        root.find('[data-domain-check-option-group]').each(function () {
-            var group = $(this);
-            var input = group.find('input[type="hidden"]').first();
-            var displayStatus = String(group.attr('data-display-status') || input.val() || '');
-
-            function sync() {
-                group.find('.assistant-option-choice').each(function () {
-                    var choice = $(this);
-                    var selected = String(choice.attr('data-option-value')) === displayStatus;
-
-                    choice.toggleClass('is-selected', selected).attr('aria-pressed', selected ? 'true' : 'false');
-                });
-            }
-
-            group.off('click.assistantModalDomainCheck', '.assistant-option-choice')
-                .on('click.assistantModalDomainCheck', '.assistant-option-choice', function () {
-                    displayStatus = String($(this).attr('data-option-value'));
-                    input.val(displayStatus);
-                    sync();
-                    markDirty();
-                });
-
-            sync();
-        });
-    }
-
-    function initializeTagEditors(root) {
-        var tagTranslations = window.ErpAssistantDomainStoreTagTranslations || {};
-
-        function translate(key, replacements) {
-            var value = tagTranslations[key] || key;
-
-            Object.keys(replacements || {}).forEach(function (name) {
-                value = value.split('__' + name + '__').join(String(replacements[name]));
-            });
-
-            return value;
-        }
-
-        root.find('[data-tag-input-group]').each(function () {
-            var group = $(this);
-            var editor = group.find('[data-tag-editor]').first();
-            var input = editor.find('.assistant-tag-entry').first();
-            var fieldName = String(editor.attr('data-field-name') || '');
-
-            function normalize(value) {
-                return $.trim(String(value || ''));
-            }
-
-            function hasValue(value) {
-                return editor.find('.assistant-tag-chip').filter(function () {
-                    return String($(this).attr('data-tag-value')) === value;
-                }).length > 0;
-            }
-
-            function syncPresets() {
-                group.find('.assistant-tag-preset').each(function () {
-                    var preset = $(this);
-                    var selected = hasValue(normalize(preset.attr('data-tag-value')));
-
-                    preset.toggleClass('is-selected', selected).attr('aria-pressed', selected ? 'true' : 'false');
-                });
-            }
-
-            function addValue(rawValue) {
-                var value = normalize(rawValue);
-
-                if (!value || hasValue(value)) {
-                    return false;
-                }
-
-                var chip = $('<span>', { class: 'assistant-tag-chip', 'data-tag-value': value });
-                $('<span>', { class: 'assistant-tag-chip-label', text: value }).appendTo(chip);
-                $('<input>', { type: 'hidden', name: fieldName, value: value }).appendTo(chip);
-                $('<button>', {
-                    type: 'button',
-                    class: 'assistant-tag-remove',
-                    title: translate('remove'),
-                    'aria-label': translate('removeTag', { name: value }),
-                }).append($('<i>', { class: 'fa fa-times' })).appendTo(chip);
-                chip.insertBefore(input);
-
-                return true;
-            }
-
-            function addValues(rawValue) {
-                var changed = false;
-
-                String(rawValue || '').split(/[,，;；\r\n]+/).forEach(function (value) {
-                    changed = addValue(value) || changed;
-                });
-                input.val('');
-                syncPresets();
-
-                if (changed) {
-                    markDirty();
-                }
-            }
-
-            editor.off('.assistantModalTag')
-                .on('click.assistantModalTag', function (event) {
-                    if (!$(event.target).closest('.assistant-tag-chip').length) {
-                        input.trigger('focus');
-                    }
-                });
-            input.off('.assistantModalTag')
-                .on('keydown.assistantModalTag', function (event) {
-                    if (event.key === 'Enter' || [',', '，', ';', '；'].indexOf(event.key) !== -1) {
-                        event.preventDefault();
-                        addValues(input.val());
-                    }
-                })
-                .on('blur.assistantModalTag', function () {
-                    addValues(input.val());
-                })
-                .on('paste.assistantModalTag', function (event) {
-                    var clipboard = event.originalEvent.clipboardData;
-                    var pasted = clipboard ? clipboard.getData('text') : '';
-
-                    if (/[,，;；\r\n]/.test(pasted)) {
-                        event.preventDefault();
-                        addValues(pasted);
-                    }
-                });
-            group.off('.assistantModalTag', '.assistant-tag-remove')
-                .on('click.assistantModalTag', '.assistant-tag-remove', function () {
-                    $(this).closest('.assistant-tag-chip').remove();
-                    syncPresets();
-                    markDirty();
-                    input.trigger('focus');
-                })
-                .on('click.assistantModalTag', '.assistant-tag-preset', function () {
-                    var value = normalize($(this).attr('data-tag-value'));
-
-                    if (hasValue(value)) {
-                        editor.find('.assistant-tag-chip').filter(function () {
-                            return String($(this).attr('data-tag-value')) === value;
-                        }).remove();
-                    } else if (!addValue(value)) {
-                        return;
-                    }
-
-                    syncPresets();
-                    markDirty();
-                });
-            syncPresets();
-        });
-    }
-
-    function initializeSingleOptionGroups(root) {
-        root.find('[data-single-option-group]').each(function () {
-            var group = $(this);
-            var input = group.find('input.form-control').first();
-
-            function syncChoices() {
-                var currentValue = $.trim(String(input.val() || ''));
-
-                group.find('.assistant-single-option-choice').each(function () {
-                    var choice = $(this);
-                    var selected = String(choice.attr('data-option-value')) === currentValue && currentValue !== '';
-
-                    choice.toggleClass('is-selected', selected).attr('aria-pressed', selected ? 'true' : 'false');
-                });
-            }
-
-            group.off('click.assistantModalSingle', '.assistant-single-option-choice')
-                .on('click.assistantModalSingle', '.assistant-single-option-choice', function () {
-                    input.val(String($(this).attr('data-option-value') || '')).trigger('input').trigger('change').trigger('focus');
-                    markDirty();
-                });
-            input.off('input.assistantModalSingle change.assistantModalSingle')
-                .on('input.assistantModalSingle change.assistantModalSingle', syncChoices);
-            syncChoices();
-        });
     }
 
     function initializeShopifyAndEmail(root) {
@@ -459,7 +284,6 @@
             return;
         }
 
-        form.find('.assistant-tag-entry').trigger('blur');
         clearValidationErrors(form);
         setSaving(form, true);
 
@@ -498,13 +322,11 @@
         }
 
         initializeOptionGroups(form);
-        initializeTagEditors(form);
-        initializeSingleOptionGroups(form);
+        window.ErpAssistantStorePickers.initialize(form[0]);
         initializeShopifyAndEmail(form);
         initializeMultiOptionGroups(form);
-        form.find('[data-project-quick-option-group]').trigger('assistant:project-choice-sync');
-        form.off('input.assistantModalDirty change.assistantModalDirty', 'input, textarea, select')
-            .on('input.assistantModalDirty change.assistantModalDirty', 'input, textarea, select', markDirty)
+        form.off('input.assistantModalDirty change.assistantModalDirty', 'input[name], textarea[name], select[name]')
+            .on('input.assistantModalDirty change.assistantModalDirty', 'input[name], textarea[name], select[name]', markDirty)
             .off('submit.assistantModal')
             .on('submit.assistantModal', function (event) {
                 event.preventDefault();

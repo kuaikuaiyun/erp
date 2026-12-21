@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Models\AdminUser;
 use App\Portals\Assistant\AssistantEmailPurchaseSyncService;
 use Illuminate\Console\Command;
 use Throwable;
@@ -15,11 +14,8 @@ class SyncAssistantEmailPurchases extends Command
 
     public function handle(AssistantEmailPurchaseSyncService $emailPurchases): int
     {
-        $actor = new AdminUser();
-        $actor->forceFill(['name' => '系统自动同步']);
-
         try {
-            $result = $emailPurchases->synchronize($actor);
+            $result = $emailPurchases->synchronizeAutomatically();
         } catch (Throwable $exception) {
             $this->error('Email purchase status synchronisation failed: '.$exception->getMessage());
 

@@ -177,6 +177,8 @@ final class AssistantStoreTeamService
             foreach ($this->teamSettingsStores($team, $companyIds) as $candidate) {
                 $store = AssistantDomainStore::query()->whereKey($candidate->id)->lockForUpdate()->first();
                 if ($store !== null && $this->saveTeamAndRegion($store, $team, $region, $actor)) {
+                    // Only a V1 team mapping submission records a segment. Account transfers share the save helper.
+                    app(StoreOperations::class)->record($store, now(), $actor, 'team');
                     $updated++;
                 }
             }

@@ -8,6 +8,9 @@ class AssistantEmailPurchaseSync extends Model
 {
     public const STATUS_SUCCESS = 'success';
 
+    // Partial runs must never mark the global mailbox snapshot as initialized.
+    public const STATUS_SCOPED_SUCCESS = 'scoped_success';
+
     public const STATUS_FAILED = 'failed';
 
     protected $fillable = [

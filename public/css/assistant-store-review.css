@@ -1,0 +1,100 @@
+#assistant-history-modal .modal-dialog, .modal.show-review .modal-dialog { width:min(1120px,96vw); margin:24px auto; }
+#assistant-history-content { max-height:calc(100vh - 142px); overflow:auto; color:#294966; background:#f5f8fb; }
+.sr-logs h5 { margin:4px 0 12px; font-size:15px; font-weight:600; }
+.sr-logs .sr-scroll { margin-bottom:22px; }
+.sr-scroll { overflow:auto; border-radius:6px; border:1px solid #dce7f0; background:white; }
+.sr-table { width:100%; table-layout:fixed; font-size:13px; background:white; }
+.sr-table th, .sr-table td { padding:9px 12px; border-bottom:1px solid #e6eef4; overflow-wrap:anywhere; white-space:pre-line; }
+.sr-table th { color:#3e6282; background:#eef5fb; font-weight:600; }
+.sr-table .sr-before, .sr-table td strong { color:#a2540c; }
+.sr-table .sr-after { color:#087754; }
+.sr-active { background:#edfaf4; }
+.sr-scroll .sr-table { min-width:850px; }
+.sr-scroll .sr-table thead th { position:sticky; top:0; }
+.sr-filters, .sr-summary, .sr-actions { display:flex; flex-wrap:wrap; gap:9px; align-items:center; }
+.sr-filters .form-control { flex:1; min-width:130px; max-width:220px; border-radius:4px; }
+.sr-logs article { margin-top:12px; border:1px solid #dce7f0; background:white; border-radius:6px; overflow:hidden; }
+.sr-logs summary { display:list-item; cursor:pointer; padding:12px; }
+.sr-logs summary:hover { background:#f8fbff; }
+.sr-logs summary small { display:block; margin:7px 0 0 18px; color:#60758c; }
+.sr-logs details[open] small, .sr-logs [hidden], .sr-review [hidden] { display:none!important; }
+.sr-logs time, .sr-count { color:#60758c; font-size:12px; }
+.sr-count { float:right; }
+.sr-tag { display:inline-block; margin:0 12px; padding:2px 7px; border-radius:4px; color:#16689d; background:#eaf5ff; }
+[data-log-type=created] .sr-tag { color:#087754; background:#e8faf1; }
+[data-log-type=updated] .sr-tag { color:#a2540c; background:#fff3dc; }
+.sr-logs p, .sr-scroll p { padding:12px; }
+.sr-logs article th:first-child { width:23%; }
+.modal.show-review .modal-content > :is(.modal-body,.modal-footer) { display:none!important; }
+.sr-review { padding:16px; color:#254765; overflow:auto; max-height:calc(100vh - 140px); }
+.sr-review .sr-scroll { max-height:54vh; }
+.sr-summary { margin-bottom:14px; gap:14px; }
+.sr-summary .dirty { color:#087754; }
+.sr-summary .invalid, .sr-review tbody.invalid td:last-child { color:#b52626; }
+.sr-summary .form-control { width:auto; margin-left:auto; }
+.sr-review tbody.invalid { background:#fff0ef; }
+.sr-review tbody.skipped { color:#75889a; }
+.sr-review tbody + tbody { border-top:2px solid #d9e4ee; }
+.sr-actions { justify-content:flex-end; padding-top:13px; }
+#assistant-batch-update-modal .assistant-batch-field-selection-option:has(:disabled) { cursor:not-allowed; opacity:.56; }
+#assistant-batch-edit-form .review-clear { float:right; font-weight:400; color:#956019; }
+#assistant-batch-edit-form .review-clear input { margin:0; vertical-align:middle; }
+#assistant-batch-edit-form [hidden] { display:none!important; }
+#assistant-batch-edit-form .flt-picker { width:100%; }
+#assistant-batch-edit-form .flt-picker summary { display:block; }
+#assistant-batch-edit-form .flt-picker[inert] { opacity:.55; background:#f2f4f7; }
+#assistant-batch-edit-form .flt-picker-options { max-height:145px; }
+#assistant-batch-edit-form .flt-picker.review-up .flt-picker-panel { top:auto; bottom:calc(100% + 4px); }
+#assistant-batch-edit-form .flt-picker-actions .btn { margin-left:auto; }
+#assistant-batch-edit-form :is(.assistant-batch-record-panels,.assistant-form-section,.box-body) { overflow:visible; }
+#assistant-batch-edit-form .flt-picker[open]:not(.review-ready) .flt-picker-panel { visibility:hidden; }
+#assistant-batch-edit-form .assistant-form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr)); gap:14px; margin:0; }
+#assistant-batch-edit-form .assistant-form-grid::before, #assistant-batch-edit-form .assistant-form-grid::after { display:none; }
+#assistant-batch-edit-form .assistant-form-grid > .form-group { width:auto; margin:0; padding:0; min-width:0; }
+#assistant-batch-edit-form [data-batch-field=remark] { grid-column:1/-1; order:1; }
+#assistant-batch-edit-form :is(input.form-control,textarea.form-control) { border-radius:5px; }
+#assistant-batch-edit-form .flt-picker-actions { display:flex; align-items:center; gap:8px; }
+#assistant-batch-edit-form .flt-picker-actions .btn-primary { background:#2782b7; color:white; padding:4px 12px; }
+#assistant-batch-edit-form .flt-picker-options label { padding:6px; }
+
+/* Shared frame for field selection, editing and review. */
+#assistant-batch-update-modal .modal-dialog {
+    width: min(1280px, 96vw);
+    max-width: none;
+    height: 85vh;
+    margin: 7.5vh auto;
+}
+#assistant-batch-update-modal .modal-content {
+    height: 100%;
+    max-height: none;
+    overflow: hidden;
+}
+#assistant-batch-update-modal .modal-header,
+#assistant-batch-update-modal .modal-footer,
+#assistant-batch-update-modal .sr-actions {
+    flex: none;
+    padding: 10px 16px;
+}
+#assistant-batch-update-modal .modal-header { background: #f4f9fd; }
+#assistant-batch-update-modal .modal-body { overscroll-behavior: contain; }
+#assistant-batch-update-modal .sr-review {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+}
+#assistant-batch-update-modal .sr-summary { padding: 12px 16px; margin: 0; overflow: auto; max-height: 32%; }
+#assistant-batch-update-modal .sr-scroll { flex: 1; min-height: 0; max-height: none; margin: 0 16px 12px; }
+#assistant-batch-update-modal .sr-actions { border-top: 1px solid #e0ebf3; }
+#assistant-batch-update-modal .modal-footer { flex-wrap: wrap; }
+#assistant-batch-edit-form .flt-picker-panel {
+    display: flex;
+    flex-direction: column;
+    max-height: var(--picker-space);
+    overflow: auto;
+}
+#assistant-batch-edit-form .flt-picker-panel > :not(.flt-picker-options) { flex: none; }
+#assistant-batch-edit-form .flt-picker-options { min-height: 38px; overscroll-behavior: contain; }

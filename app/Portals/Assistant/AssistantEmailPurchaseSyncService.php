@@ -7,6 +7,7 @@ use App\Models\AssistantDomainStore;
 use App\Models\AssistantEmailPurchaseRecord;
 use App\Models\AssistantEmailPurchaseSync;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -27,42 +28,69 @@ class AssistantEmailPurchaseSyncService
 
     public const STATUS_UNSYNCED = 'unsynced';
 
-    public function __construct(private readonly AssistantDomainStoreHistoryService $history)
+    public function __construct(
+        private readonly AssistantDomainStoreHistoryService $history,
+        private readonly AssistantPortalAuthorizationService $authorization,
+        private readonly AssistantDomainStorePermissions $permissions,
+    ) {}
+
+    public function canSynchronize(AdminUser $actor): bool
     {
+        // Fully read-only departments must not change stores through a manual sync.
+        return $this->authorization->canSyncEmailPurchases($actor)
+            && in_array(true, $this->permissions->forUser($actor), true);
     }
 
-    /**
-     * @return array{source_count:int,matched_store_count:int,unmatched_store_count:int}
-     */
     public function synchronize(AdminUser $actor): array
+    {
+        abort_unless($this->canSynchronize($actor), 403);
+
+        return $this->runSync($actor, !$this->authorization->canManageAllDomainStores($actor));
+    }
+
+    public function synchronizeAutomatically(): array
+    {
+        $actor = new AdminUser();
+        $actor->forceFill(['name' => __('assistant.domain_stores.messages.email_purchase_system_actor')]);
+
+        return $this->runSync($actor, false);
+    }
+
+    /** @return array{source_count:int,matched_store_count:int,unmatched_store_count:int,scoped:bool} */
+    private function runSync(AdminUser $actor, bool $scoped): array
     {
         try {
             if (!$this->storageReady()) {
                 throw new LogicException('email_purchase_storage_not_ready');
             }
 
+            $stores = AssistantDomainStore::query();
+            if ($scoped) {
+                $stores = $this->authorization->scopeDomainStores($stores, $actor);
+                if (!$stores->exists()) {
+                    return ['scoped' => true, 'source_count' => 0, 'matched_store_count' => 0, 'unmatched_store_count' => 0];
+                }
+            }
+
             $emails = $this->fetchEmails();
-            $result = DB::connection($this->connection())->transaction(function () use ($emails, $actor): array {
-                $this->persistSourceEmails($emails);
-                $result = $this->applyStoreStatuses($emails, $actor);
+
+            return DB::connection($this->connection())->transaction(function () use ($emails, $actor, $scoped, $stores): array {
+                if (!$scoped) {
+                    // Only a full run can replace the shared lookup for new or changed addresses.
+                    $this->persistSourceEmails($emails);
+                }
+                $result = $this->applyStoreStatuses($stores, $emails, $actor, $scoped);
 
                 AssistantEmailPurchaseSync::query()->create([
                     'actor_id' => $actor->getKey(),
                     'actor_name' => $actor->name,
-                    'status' => AssistantEmailPurchaseSync::STATUS_SUCCESS,
-                    'source_count' => count($emails),
-                    'matched_store_count' => $result['matched_store_count'],
-                    'unmatched_store_count' => $result['unmatched_store_count'],
+                    'status' => $scoped ? AssistantEmailPurchaseSync::STATUS_SCOPED_SUCCESS : AssistantEmailPurchaseSync::STATUS_SUCCESS,
+                    ...$result,
                     'completed_at' => now(),
                 ]);
 
-                return [
-                    'source_count' => count($emails),
-                    ...$result,
-                ];
+                return ['scoped' => $scoped, ...$result];
             });
-
-            return $result;
         } catch (\Throwable $exception) {
             report($exception);
 
@@ -136,6 +164,27 @@ class AssistantEmailPurchaseSyncService
         return $statuses;
     }
 
+    /** @param Collection<int, AssistantDomainStore> $stores
+     *  @return array<int, string>
+     */
+    public function statusesForStores(Collection $stores): array
+    {
+        $snapshot = $this->statusesFor($stores->pluck('email'));
+        $statuses = [];
+        foreach ($stores as $store) {
+            $email = $this->normalize($store->email);
+            $previous = $snapshot[$email] ?? self::STATUS_NEVER;
+            $statuses[$store->getKey()] = match (true) {
+                $email === null => self::STATUS_NEVER,
+                (bool) $store->email_purchased => self::STATUS_CURRENT,
+                $previous === self::STATUS_CURRENT => self::STATUS_MISSING,
+                default => $previous,
+            };
+        }
+
+        return $statuses;
+    }
+
     public function normalizedEmail(?string $email): ?string
     {
         return $this->normalize($email);
@@ -148,25 +197,8 @@ class AssistantEmailPurchaseSyncService
 
     public function applyPurchaseFilter(Builder $query, bool $purchased): void
     {
-        if (!$this->storageReady() || !AssistantEmailPurchaseSync::query()
-            ->where('status', AssistantEmailPurchaseSync::STATUS_SUCCESS)
-            ->exists()) {
-            $query->where('email_purchased', $purchased);
-
-            return;
-        }
-
-        $snapshotConstraint = function ($snapshot): void {
-            $snapshot->selectRaw('1')
-                ->from('assistant_email_purchase_records as email_purchase_snapshot')
-                ->where('email_purchase_snapshot.is_current', true)
-                ->whereRaw('email_purchase_snapshot.normalized_email = LOWER(TRIM(assistant_domain_stores.email))');
-        };
-        if ($purchased) {
-            $query->whereExists($snapshotConstraint);
-        } else {
-            $query->whereNotExists($snapshotConstraint);
-        }
+        // Two stores sharing the same address can have different last sync times.
+        $query->where('assistant_domain_stores.email_purchased', $purchased);
     }
 
     /** @return array<string, string> */
@@ -277,22 +309,28 @@ class AssistantEmailPurchaseSyncService
 
     /**
      * @param list<string> $emails
-     * @return array{matched_store_count:int,unmatched_store_count:int}
+     * @return array{source_count:int,matched_store_count:int,unmatched_store_count:int}
      */
-    private function applyStoreStatuses(array $emails, AdminUser $actor): array
+    private function applyStoreStatuses(Builder $stores, array $emails, AdminUser $actor, bool $scoped): array
     {
         $current = array_fill_keys($emails, true);
+        $matchedEmails = [];
         $matched = 0;
         $unmatched = 0;
 
-        AssistantDomainStore::query()
-            ->with('authorizedDepartments')
+        $stores->with(['authorizedDepartments:id,name', 'ownerDepartment:id,name', 'ownerOperationDepartment:id,name', 'ownerUser:id,name,username'])
+            ->lockForUpdate()
             ->orderBy('id')
-            ->chunkById(200, function ($stores) use ($current, $actor, &$matched, &$unmatched): void {
+            ->chunkById(200, function ($stores) use ($current, $actor, &$matchedEmails, &$matched, &$unmatched): void {
                 foreach ($stores as $store) {
                     $normalized = $this->normalize($store->email);
                     $purchased = $normalized !== null && isset($current[$normalized]);
-                    $purchased ? $matched++ : $unmatched++;
+                    if ($purchased) {
+                        $matchedEmails[$normalized] = true;
+                        $matched++;
+                    } else {
+                        $unmatched++;
+                    }
 
                     if ((bool) $store->email_purchased === $purchased) {
                         continue;
@@ -309,6 +347,7 @@ class AssistantEmailPurchaseSyncService
             });
 
         return [
+            'source_count' => $scoped ? count($matchedEmails) : count($emails),
             'matched_store_count' => $matched,
             'unmatched_store_count' => $unmatched,
         ];

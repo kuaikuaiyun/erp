@@ -14,10 +14,12 @@ use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantDomainStorePermissions;
 use App\Portals\Assistant\AssistantDomainStoreHistoryService;
+use App\Portals\Assistant\AssistantEmailPurchaseSyncService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\AssistantStoreOwnerTimelineService;
 use App\Portals\Assistant\AssistantStoreTeamService;
+use App\Portals\Assistant\StoreOperations;
 use App\Portals\Assistant\Http\Controllers\DomainStoreController;
 use App\Portals\Assistant\Http\Controllers\DomainStoreTeamController;
 use App\Portals\Assistant\Http\Controllers\FashionOperationReportController;
@@ -28,6 +30,7 @@ use App\Portals\Fashion\OperationProjectCatalog;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -35,6 +38,8 @@ use Tests\TestCase;
 
 class AssistantFullDataAccessTest extends TestCase
 {
+    private const HISTORY_PERMISSION = '2026_12_21_000002_add_maintain_operations_to_assistant_store_department_permissions.php';
+
     private AdminUser $user;
     private AssistantPortalAuthorizationService $authorization;
 
@@ -117,6 +122,7 @@ class AssistantFullDataAccessTest extends TestCase
         ]);
         $ownershipMigration = require database_path('migrations/2026_12_04_000004_add_assign_owner_to_assistant_store_department_permissions.php');
         $ownershipMigration->up();
+        (require database_path('migrations/'.self::HISTORY_PERMISSION))->up();
         $permissions = app(AssistantDomainStorePermissions::class);
         $defaults = array_fill_keys(AssistantDomainStorePermissions::ACTIONS, true);
         $disabled = array_fill_keys(AssistantDomainStorePermissions::ACTIONS, false);
@@ -126,7 +132,7 @@ class AssistantFullDataAccessTest extends TestCase
         $controller = app(DomainStoreController::class);
 
         $this->memberships([[4, 'deputy']]);
-        self::assertFalse($permissions->forConfiguration($this->user)[35]['assign_owner']);
+        self::assertFalse($permissions->forConfiguration($this->user)[35]['maintain_operations']);
         $settingsRequest = Request::create('/domain-stores/department-permissions/35', 'PUT', [
             'permissions' => array_fill_keys(AssistantDomainStorePermissions::ACTIONS, '0'),
         ]);
@@ -135,7 +141,7 @@ class AssistantFullDataAccessTest extends TestCase
         self::assertSame($defaults, $permissions->forUser($this->user));
 
         $this->memberships([[13, 'manager']]);
-        self::assertSame($defaults, $permissions->forUser($this->user));
+        self::assertSame([...$defaults, 'maintain_operations' => false], $permissions->forUser($this->user));
         self::assertSame([2, 3], $this->storeIds(DomainStoreController::class, 'scopedStoreQuery'));
 
         $this->memberships([[35, 'manager']]);
@@ -148,6 +154,7 @@ class AssistantFullDataAccessTest extends TestCase
             'create' => [], 'store' => [], 'import' => [], 'importTemplate' => [], 'export' => [],
             'edit' => [$sharedStore], 'update' => [$sharedStore], 'batchEdit' => [], 'updateBatch' => [],
             'checkBatch' => [], 'updateDomainRenewalReminder' => [$sharedStore],
+            'syncEmailPurchases' => [], 'saveOperation' => [$sharedStore, app(StoreOperations::class)],
             'ownerOptions' => [], 'assignOwnerBatch' => [], 'clearOwnerBatch' => [], 'addQuickOption' => [], 'removeQuickOption' => [],
             'destroy' => [$sharedStore], 'destroyBatch' => [],
             'updateDepartmentOperationPermissions' => [35],
@@ -167,11 +174,12 @@ class AssistantFullDataAccessTest extends TestCase
         self::assertSame([...$disabled, 'import' => true], $permissions->forUser($this->user));
     }
 
-    public function test_store_ownership_can_be_granted_without_edit_and_keeps_the_store_scope(): void
+    public function test_edit_grants_daily_assignment_but_not_operations_corrections_and_keeps_store_scope(): void
     {
         foreach ([
             '2026_12_04_000003_create_assistant_store_department_permissions.php',
             '2026_12_04_000004_add_assign_owner_to_assistant_store_department_permissions.php',
+            self::HISTORY_PERMISSION,
             '2026_12_08_000002_create_assistant_store_team_company_mappings.php',
         ] as $migrationFile) {
             (require database_path('migrations/'.$migrationFile))->up();
@@ -188,10 +196,9 @@ class AssistantFullDataAccessTest extends TestCase
         $this->memberships([[35, 'manager']]);
         $this->user->systemAdministrator = true;
         $permissions->save($this->user, 35, [...$disabled, 'edit' => true]);
-        self::assertTrue($permissions->forConfiguration($this->user)[35]['assign_owner']);
-        $permissions->save($this->user, 35, [...$disabled, 'assign_owner' => true]);
+        self::assertFalse($permissions->forConfiguration($this->user)[35]['maintain_operations']);
         $this->user->systemAdministrator = false;
-        self::assertSame([...$disabled, 'assign_owner' => true], $permissions->forUser($this->user));
+        self::assertSame([...$disabled, 'edit' => true], $permissions->forUser($this->user));
 
         DB::table('admin_roles')->insert(['id' => 100, 'name' => 'Operations', 'slug' => 'ops-root']);
         DB::table('assistant_store_team_company_mappings')->insert(['company_id' => 200, 'team' => 'Team A']);
@@ -233,7 +240,7 @@ class AssistantFullDataAccessTest extends TestCase
         }
 
         $this->expectException(HttpException::class);
-        $controller->edit(Request::create('/domain-stores/3/edit'), AssistantDomainStore::query()->findOrFail(3));
+        $controller->saveOperation(Request::create('/', 'POST'), AssistantDomainStore::findOrFail(3), app(StoreOperations::class));
     }
 
     public function test_team_mapping_previews_and_syncs_only_current_owners_of_matching_companies(): void
@@ -475,55 +482,109 @@ class AssistantFullDataAccessTest extends TestCase
         self::assertNull(AssistantDomainStore::findOrFail(3)->owner_user_id);
     }
 
-    public function test_store_ownership_permission_controls_all_history_time_edits(): void
+    public function test_legacy_assignment_only_grant_becomes_read_only_and_history_can_be_enabled_independently(): void
     {
         foreach ([
             '2026_12_04_000003_create_assistant_store_department_permissions.php',
             '2026_12_04_000004_add_assign_owner_to_assistant_store_department_permissions.php',
             '2026_10_30_000003_create_assistant_domain_store_owner_histories.php',
-        ] as $migrationFile) {
-            (require database_path('migrations/'.$migrationFile))->up();
+            '2026_12_21_000001_create_store_operation_histories.php',
+            '2026_10_08_000005_create_assistant_domain_store_quick_options_table.php',
+        ] as $file) {
+            (require database_path('migrations/'.$file))->up();
         }
-        Schema::create('assistant_domain_store_change_logs', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('domain_store_id');
-            $table->timestamps();
-        });
-        DB::table('assistant_store_department_permissions')->insert([
-            'department_id' => 35, 'edit' => false, 'assign_owner' => true, 'updated_by' => $this->user->getKey(),
+        $table = 'assistant_store_department_permissions';
+        DB::table($table)->insert([
+            'department_id' => 35, 'create' => false, 'import' => false, 'export' => false,
+            'edit' => false, 'delete' => false, 'assign_owner' => true, 'updated_by' => $this->user->id,
         ]);
+        (require database_path('migrations/'.self::HISTORY_PERMISSION))->up();
+        self::assertTrue((bool) DB::table($table)->value('assign_owner'));
         $this->memberships([[35, 'manager']]);
+        $permissions = app(AssistantDomainStorePermissions::class);
+        $disabled = array_fill_keys(AssistantDomainStorePermissions::ACTIONS, false);
+        self::assertSame($disabled, $permissions->forUser($this->user));
+        self::assertFalse(app(AssistantEmailPurchaseSyncService::class)->canSynchronize($this->user));
         $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
             ->andReturn(['portal' => new Portal(['code' => 'zhuli']), 'user' => $this->user]);
-        $timeline = $this->mock(AssistantStoreOwnerTimelineService::class);
-        $timeline->shouldReceive('reschedule')->twice();
+        $this->partialMock(AssistantStoreOwnerService::class, function ($mock) {
+            $mock->shouldReceive('scopeMap')->andReturn([]);
+            $mock->shouldReceive('selectableScopeConfigurationDepartments')->andReturn(collect());
+        });
         $controller = app(DomainStoreController::class);
-        $store = AssistantDomainStore::query()->findOrFail(3);
-        $histories = collect(['baseline', 'assigned'])->map(
-            fn (string $event, int $index) => AssistantDomainStoreOwnerHistory::query()->create([
-                'assistant_domain_store_id' => $store->getKey(),
-                'event' => $event,
-                'effective_from' => '2026-01-0'.($index + 1).' 00:00:00',
-            ]),
-        );
-
-        $historyRequest = Request::create('/domain-stores/3/history', 'GET', ['scope' => 'owner']);
-        $html = $controller->history($historyRequest, $store)->getData(true)['html'];
-        self::assertSame(2, substr_count($html, 'data-owner-history-time-form'));
-
-        $updateRequest = Request::create('/domain-stores/3/owner-histories/effective-time', 'PATCH', [
-            'effective_from' => '2025-12-31T12:00',
-        ]);
-        foreach ($histories as $history) {
-            self::assertSame(200, $controller->updateOwnerHistoryEffectiveTime($updateRequest, $store, $history)->getStatusCode());
+        $store = AssistantDomainStore::findOrFail(3);
+        $store->ownerHistories()->create(['event' => 'baseline', 'effective_from' => '2026-01-01 00:00:00']);
+        $request = Request::create('/', 'GET', ['scope' => 'owner']);
+        $html = $controller->history($request, $store)->getData(true)['html'];
+        self::assertStringNotContainsString('data-owner-history-time-form', $html);
+        self::assertFalse(app('router')->has('assistant.domain-stores.owner-histories.effective-time'));
+        $ops = app(StoreOperations::class);
+        $store->forceFill(['shop_name' => 'Shared', 'domain' => 'first.example.com', 'project' => 'P',
+            'owner_user_id' => $this->user->id, 'owner_operation_department_id' => 99]);
+        $ops->baseline($store, now()->subDays(3), $this->user);
+        $store->domain = 'second.example.com';
+        $ops->record($store, now()->subDay(), $this->user, 'edited');
+        $read = fn () => $controller->operations($request, $store, $ops)->getData(true);
+        self::assertFalse($read()['editable']);
+        self::assertCount(2, $read()['rows']);
+        $this->user->systemAdministrator = true;
+        $permissions->save($this->user, 35, [...$disabled, 'maintain_operations' => true]);
+        $this->user->systemAdministrator = false;
+        self::assertTrue($read()['editable']);
+        self::assertFalse($permissions->forUser($this->user)['edit']);
+        foreach (['edit' => [$store], 'ownerOptions' => [], 'assignOwnerBatch' => []] as $method => $args) {
+            try {
+                $controller->{$method}($request, ...$args);
+                self::fail($method.' must still require edit permission');
+            } catch (HttpException $e) {
+                self::assertSame(403, $e->getStatusCode());
+            }
         }
 
-        DB::table('assistant_store_department_permissions')->where('department_id', 35)->update(['assign_owner' => false]);
-        $html = $controller->history($historyRequest, $store)->getData(true)['html'];
-        self::assertStringNotContainsString('data-owner-history-time-form', $html);
+        $info = $read();
+        $past = $info['rows'][1];
+        $data = ['id' => $past['id'], 'version' => $info['version'], 'effective_from' => $past['from'],
+            'shop_name' => 'Shared', 'domain' => 'corrected.example.com', 'project' => 'P',
+            'owner_user_id' => $this->user->id, 'operation_department_id' => 99, 'reason' => 'Correct old domain'];
+        $send = fn (array $values) => $controller->saveOperation(Request::create('/', 'POST', $values), $store, $ops)->getData(true);
+        $pending = $data + ['confirmation' => $send($data)['confirmation']];
+        DB::table($table)->where('department_id', 35)->update(['maintain_operations' => false, 'edit' => true]);
+        try {
+            $send($pending);
+            self::fail('A revoked history permission must invalidate a pending save.');
+        } catch (HttpException $e) {
+            self::assertSame(403, $e->getStatusCode());
+        }
+        self::assertSame('first.example.com', $read()['rows'][1]['domain']);
+        DB::table($table)->where('department_id', 35)->update(['maintain_operations' => true, 'edit' => false]);
+        self::assertFalse($send($data + ['confirmation' => $send($data)['confirmation']])['current']);
+        self::assertSame('corrected.example.com', $read()['rows'][1]['domain']);
+        self::assertSame('second.example.com', $read()['rows'][0]['domain']);
+    }
 
-        $this->expectException(HttpException::class);
-        $controller->updateOwnerHistoryEffectiveTime($updateRequest, $store, $histories->first());
+    public function test_permission_modal_has_independent_edit_and_history_switches_in_both_languages(): void
+    {
+        foreach (['zh-CN', 'en'] as $locale) {
+            app()->setLocale($locale);
+            $html = view('portals.assistant.domain-stores.partials.department-permissions-modal', [
+                't' => fn ($key) => __('assistant.domain_stores.'.$key),
+                'assistantChildDepartments' => Department::query()->where('parent_id', 4)->get(),
+                'departmentOperationPermissions' => [35 => [
+                    ...array_fill_keys(AssistantDomainStorePermissions::ACTIONS, false), 'maintain_operations' => true,
+                ]],
+            ])->render();
+            self::assertStringContainsString(__('assistant.domain_stores.operation_permissions.maintain_operations'), $html);
+            self::assertStringNotContainsString('assign_owner', $html);
+            self::assertStringNotContainsString('data-owner-linked', $html);
+            self::assertStringNotContainsString('assistant.domain_stores.operation_permissions.', $html);
+            foreach ([35 => ['edit' => false, 'maintain_operations' => true], 13 => ['edit' => true, 'maintain_operations' => false]] as $id => $flags) {
+                foreach ($flags as $action => $expected) {
+                    self::assertSame(1, preg_match('/<input type="checkbox"[^>]+form="assistant-department-permissions-'.$id.'"[^>]+data-permission-action="'.$action.'"[^>]*>/', $html, $matches));
+                    self::assertSame($expected, str_contains($matches[0], 'checked'));
+                    self::assertStringNotContainsString('disabled', $matches[0]);
+                }
+            }
+        }
     }
 
     public function test_child_managers_and_deputies_are_scoped_across_domain_stores_shopify_and_assets(): void
@@ -531,7 +592,8 @@ class AssistantFullDataAccessTest extends TestCase
         foreach (['manager', 'deputy'] as $position) {
             $this->memberships([[35, $position]]);
             self::assertFalse($this->authorization->canManageAllDomainStores($this->user));
-            self::assertTrue($this->authorization->canManageQuickOptions($this->user));
+            self::assertFalse($this->authorization->canManageQuickOptions($this->user));
+            self::assertTrue($this->authorization->canSyncEmailPurchases($this->user));
             self::assertTrue($this->authorization->canManageDomainStores($this->user));
             self::assertSame([1, 3], $this->storeIds(DomainStoreController::class, 'scopedStoreQuery'));
             self::assertSame([1, 3], $this->storeIds(ShopifyAnalyticsController::class, 'visibleShopifyStores'));
@@ -554,6 +616,172 @@ class AssistantFullDataAccessTest extends TestCase
                 self::assertArrayHasKey('owner_department_id', $e->errors());
             }
         }
+    }
+
+    public function test_only_full_managers_can_change_shared_quick_options_even_with_store_edit_permission(): void
+    {
+        (require database_path('migrations/2026_12_04_000003_create_assistant_store_department_permissions.php'))->up();
+        (require database_path('migrations/2026_10_08_000005_create_assistant_domain_store_quick_options_table.php'))->up();
+        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
+            ->andReturn(['portal' => new Portal(['code' => 'zhuli']), 'user' => $this->user]);
+        $controller = app(DomainStoreController::class);
+        $option = ['field' => 'project', 'value' => 'Demo'];
+        $request = Request::create('/domain-stores/quick-options', 'POST', $option);
+        $this->memberships([[4, 'manager']]);
+        self::assertSame(200, $controller->addQuickOption($request)->getStatusCode());
+
+        foreach (['manager', 'deputy', 'member'] as $role) {
+            $this->memberships([[35, $role]]);
+            self::assertTrue(app(AssistantDomainStorePermissions::class)->forUser($this->user)['edit']);
+            (new \ReflectionMethod($controller, 'ensureQuickOptionValuesAreAllowed'))
+                ->invoke($controller, ['project' => 'Demo'], $this->user);
+            foreach (['addQuickOption', 'removeQuickOption'] as $method) {
+                try {
+                    $controller->{$method}($request);
+                    self::fail($method.' must reject child departments.');
+                } catch (HttpException $e) {
+                    self::assertSame(403, $e->getStatusCode());
+                }
+            }
+        }
+        $this->assertDatabaseHas('assistant_domain_store_quick_options', $option);
+        $this->memberships([[4, 'deputy']]);
+        self::assertSame(200, $controller->removeQuickOption($request)->getStatusCode());
+        $this->assertDatabaseMissing('assistant_domain_store_quick_options', $option);
+    }
+
+    private function prepareMailboxSync(): AssistantEmailPurchaseSyncService
+    {
+        (require database_path('migrations/2026_12_04_000003_create_assistant_store_department_permissions.php'))->up();
+        (require database_path('migrations/2026_09_30_000013_create_assistant_domain_store_tables.php'))->up();
+        (require database_path('migrations/2026_10_13_000002_create_assistant_email_purchase_sync_tables.php'))->up();
+        Schema::table('assistant_domain_stores', function (Blueprint $t): void {
+            $t->string('email')->nullable();
+            $t->boolean('email_purchased')->default(false);
+            $t->unsignedBigInteger('last_operator_id')->nullable();
+            $t->string('last_operator_name')->nullable();
+        });
+        foreach ([1 => 'Same@example.com', 2 => 'same@example.com', 3 => 'shared@example.com', 4 => 'other@example.com'] as $id => $address) {
+            DB::table('assistant_domain_stores')->where('id', $id)->update(['email' => $address]);
+        }
+        config(['services.assistant.email_purchase' => [
+            'sync_url' => 'https://mail.example.test/list', 'sync_token' => 'test',
+        ]]);
+        Http::preventStrayRequests();
+
+        return app(AssistantEmailPurchaseSyncService::class);
+    }
+
+    public function test_scoped_mailbox_sync_does_not_replace_global_data_or_update_another_store_using_the_same_email(): void
+    {
+        $sync = $this->prepareMailboxSync();
+        Http::fakeSequence()
+            ->push(['data' => ['shared@example.com', 'other@example.com']])
+            ->push(['data' => ['same@example.com', ' SAME@example.com ', 'unrelated@example.com']])
+            ->push(['data' => ['same@example.com', 'shared@example.com']]);
+        $this->memberships([[4, 'manager']]);
+        self::assertFalse($sync->synchronize($this->user)['scoped']);
+        $outside = fn () => DB::table('assistant_domain_stores')->whereIn('id', [2, 4])->orderBy('id')->get()->toArray();
+        $untouched = $outside();
+        $lastLog = AssistantDomainStoreChangeLog::query()->max('id');
+        $snapshot = DB::table('assistant_email_purchase_records')->orderBy('id')->get();
+        $this->travel(1)->minute();
+        $this->memberships([[35, 'deputy']]);
+        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')
+            ->andReturn(['portal' => new Portal(['code' => 'zhuli']), 'user' => $this->user]);
+        $controller = app(DomainStoreController::class);
+        $response = $controller->syncEmailPurchases(Request::create('/domain-stores/email-purchases/sync', 'POST'));
+        self::assertSame(302, $response->getStatusCode());
+        self::assertSame(__('assistant.domain_stores.messages.email_purchase_sync_scoped', [
+            'source' => 1, 'matched' => 1, 'unmatched' => 1,
+        ]), session('success'));
+        self::assertEquals($untouched, $outside());
+        self::assertEquals($snapshot, DB::table('assistant_email_purchase_records')->orderBy('id')->get());
+        self::assertSame([1, 3], AssistantDomainStoreChangeLog::query()->where('id', '>', $lastLog)->orderBy('id')->pluck('domain_store_id')->all());
+        self::assertSame([1 => 'current', 2 => 'never', 3 => 'missing', 4 => 'current'],
+            $sync->statusesForStores(AssistantDomainStore::query()->orderBy('id')->get()));
+        foreach ([1 => [1, 4], 0 => [2, 3]] as $purchased => $ids) {
+            $query = AssistantDomainStore::query();
+            $sync->applyPurchaseFilter($query, (bool) $purchased);
+            self::assertSame($ids, $query->orderBy('id')->pluck('id')->all());
+        }
+
+        // Submitting the same address in a single or batch editor must keep the newer local value.
+        $fill = new \ReflectionMethod($controller, 'fillEditedStore');
+        foreach ([1 => true, 3 => false] as $id => $expected) {
+            $store = AssistantDomainStore::query()->findOrFail($id);
+            $fill->invoke($controller, $store, ['email' => strtolower($store->email), 'email_purchased' => !$expected]);
+            self::assertSame($expected, $store->email_purchased);
+            $fill->invoke($controller, $store, ['email' => 'changed@example.com', 'email_purchased' => !$expected]);
+            self::assertSame(!$expected, $store->email_purchased);
+        }
+
+        $this->artisan('assistant:email-purchases:sync')->assertSuccessful();
+        self::assertSame([1, 2, 3], AssistantDomainStore::query()->where('email_purchased', true)->orderBy('id')->pluck('id')->all());
+        self::assertSame(__('assistant.domain_stores.messages.email_purchase_system_actor'), AssistantDomainStore::findOrFail(4)->last_operator_name);
+        self::assertTrue($sync->isPurchased('same@example.com'));
+        self::assertFalse($sync->isPurchased('other@example.com'));
+    }
+
+    public function test_partial_sync_does_not_initialize_the_global_email_list_and_cannot_be_started_by_members(): void
+    {
+        $sync = $this->prepareMailboxSync();
+        Http::fakeSequence()->push(['data' => ['same@example.com', 'shared@example.com', 'other@example.com']]);
+        $this->memberships([[35, 'member']]);
+        try {
+            $sync->synchronize($this->user);
+            self::fail('Ordinary members cannot start a sync.');
+        } catch (HttpException $e) {
+            self::assertSame(403, $e->getStatusCode());
+        }
+        Http::assertNothingSent();
+        $this->memberships([[35, 'manager']]);
+        self::assertSame(['scoped' => true, 'source_count' => 2, 'matched_store_count' => 2, 'unmatched_store_count' => 0],
+            $sync->synchronize($this->user));
+        self::assertSame([1 => 'current', 2 => 'unsynced', 3 => 'current', 4 => 'unsynced'],
+            $sync->statusesForStores(AssistantDomainStore::query()->orderBy('id')->get()));
+        $this->assertDatabaseCount('assistant_email_purchase_records', 0);
+    }
+
+    public function test_mailbox_sync_without_authorized_stores_never_requests_the_source(): void
+    {
+        $sync = $this->prepareMailboxSync();
+        Http::fake();
+        $this->memberships([[35, 'manager']]);
+        DB::table('assistant_domain_store_department_accesses')->where('department_id', 35)->delete();
+
+        self::assertSame(['scoped' => true, 'source_count' => 0, 'matched_store_count' => 0, 'unmatched_store_count' => 0],
+            $sync->synchronize($this->user));
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('assistant_domain_store_change_logs', 0);
+    }
+
+    public function test_repeated_and_failed_department_sync_preserve_store_status_operators_and_history(): void
+    {
+        $sync = $this->prepareMailboxSync();
+        $this->memberships([[35, 'manager']]);
+        DB::table('assistant_domain_stores')->where('id', 3)->update(['email' => 'same@example.com']);
+        Http::fakeSequence()
+            ->push(['data' => ['same@example.com', 'other@example.com']])
+            ->push(['data' => ['same@example.com']])
+            ->pushStatus(503);
+        $result = $sync->synchronize($this->user);
+        self::assertSame(1, $result['source_count']);
+        self::assertSame(2, $result['matched_store_count']);
+        $before = DB::table('assistant_domain_stores')->orderBy('id')->get();
+        $this->travel(1)->minute();
+        self::assertSame($result, $sync->synchronize($this->user));
+
+        \Illuminate\Support\Facades\Exceptions::fake();
+        try {
+            $sync->synchronize($this->user);
+            self::fail('A failed source response must not count as an empty email list.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('email_purchase_source_request_failed', $e->getMessage());
+        }
+        self::assertEquals($before, DB::table('assistant_domain_stores')->orderBy('id')->get());
+        $this->assertDatabaseCount('assistant_domain_store_change_logs', 2);
+        $this->assertDatabaseHas('assistant_email_purchase_syncs', ['status' => 'failed']);
     }
 
     public function test_domain_store_filter_choices_only_use_current_values_from_visible_stores(): void
@@ -780,6 +1008,8 @@ class AssistantFullDataAccessTest extends TestCase
         foreach (['manager', 'deputy'] as $position) {
             $this->memberships([[4, $position]]);
             self::assertTrue($this->authorization->canManageAllDomainStores($this->user));
+            self::assertTrue($this->authorization->canManageQuickOptions($this->user));
+            self::assertTrue($this->authorization->canSyncEmailPurchases($this->user));
             self::assertSame([1, 2, 3, 4], $this->storeIds(DomainStoreController::class, 'scopedStoreQuery'));
             self::assertSame([1, 2, 3, 4], $this->storeIds(ShopifyAnalyticsController::class, 'visibleShopifyStores'));
             self::assertTrue(app(AssetManagerDepartmentScope::class)->all($this->user));
@@ -787,6 +1017,8 @@ class AssistantFullDataAccessTest extends TestCase
         $this->memberships([]);
         $this->user->systemAdministrator = true;
         self::assertTrue($this->authorization->canManageAllDomainStores($this->user));
+        self::assertTrue($this->authorization->canManageQuickOptions($this->user));
+        self::assertTrue($this->authorization->canSyncEmailPurchases($this->user));
         self::assertSame([1, 2, 3, 4], $this->storeIds(ShopifyAnalyticsController::class, 'visibleShopifyStores'));
     }
 
@@ -794,19 +1026,23 @@ class AssistantFullDataAccessTest extends TestCase
     {
         $this->memberships([[4, 'member'], [35, 'manager']]);
         self::assertFalse($this->authorization->canManageAllDomainStores($this->user));
-        self::assertTrue($this->authorization->canManageQuickOptions($this->user));
+        self::assertFalse($this->authorization->canManageQuickOptions($this->user));
+        self::assertTrue($this->authorization->canSyncEmailPurchases($this->user));
         self::assertSame([1, 3], $this->storeIds(ShopifyAnalyticsController::class, 'visibleShopifyStores'));
         $this->memberships([[35, 'member']]);
         self::assertFalse($this->authorization->canManageQuickOptions($this->user));
+        self::assertFalse($this->authorization->canSyncEmailPurchases($this->user));
         self::assertSame([1, 3], $this->storeIds(ShopifyAnalyticsController::class, 'visibleShopifyStores'));
     }
 
     public function test_other_root_managers_and_ambiguous_child_memberships_do_not_gain_full_access(): void
     {
         $this->memberships([[99, 'manager']]);
+        self::assertFalse($this->authorization->canSyncEmailPurchases($this->user));
         self::assertFalse($this->authorization->canManageAllDomainStores($this->user));
         self::assertSame([], $this->storeIds(ShopifyAnalyticsController::class, 'visibleShopifyStores'));
         $this->memberships([[35, 'manager'], [13, 'deputy']]);
+        self::assertFalse($this->authorization->canSyncEmailPurchases($this->user));
         self::assertFalse($this->authorization->canManageAllDomainStores($this->user));
         self::assertSame([], $this->storeIds(ShopifyAnalyticsController::class, 'visibleShopifyStores'));
     }

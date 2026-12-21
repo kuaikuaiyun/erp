@@ -571,6 +571,10 @@ class LogisticsOrderController extends Controller
                 'paypalRefunds.disputeLinks:id,logistics_paypal_refund_id,logistics_paypal_dispute_id',
                 'paypalRefunds.disputeLinks.dispute:id,dispute_id',
                 'creditCardRefunds' => fn ($refunds) => $refunds->orderByDesc('occurred_at')->orderByDesc('id'),
+                'paymentReferences' => fn ($references) => $references
+                    ->select(['id', 'logistics_order_id', 'gateway_order_id'])
+                    ->whereNotNull('gateway_order_id')
+                    ->orderByRaw("CASE reference_type WHEN 'primary' THEN 0 ELSE 1 END")->orderBy('id'),
             ])
             ->orderByDesc('order_created_at')
             ->orderByDesc('id');

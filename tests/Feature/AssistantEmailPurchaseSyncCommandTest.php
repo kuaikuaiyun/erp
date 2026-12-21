@@ -2,20 +2,18 @@
 
 namespace Tests\Feature;
 
-use App\Models\AdminUser;
 use App\Portals\Assistant\AssistantEmailPurchaseSyncService;
 use Mockery;
 use Tests\TestCase;
 
 class AssistantEmailPurchaseSyncCommandTest extends TestCase
 {
-    public function test_command_synchronizes_with_system_actor(): void
+    public function test_command_uses_the_automatic_sync(): void
     {
         $sync = Mockery::mock(AssistantEmailPurchaseSyncService::class);
-        $sync->shouldReceive('synchronize')
+        $sync->shouldReceive('synchronizeAutomatically')
             ->once()
-            ->with(Mockery::on(fn (AdminUser $actor): bool => $actor->getKey() === null
-                && $actor->name === '系统自动同步'))
+            ->withNoArgs()
             ->andReturn([
                 'source_count' => 12,
                 'matched_store_count' => 8,
@@ -31,7 +29,7 @@ class AssistantEmailPurchaseSyncCommandTest extends TestCase
     public function test_command_returns_failure_when_synchronization_fails(): void
     {
         $sync = Mockery::mock(AssistantEmailPurchaseSyncService::class);
-        $sync->shouldReceive('synchronize')
+        $sync->shouldReceive('synchronizeAutomatically')
             ->once()
             ->andThrow(new \RuntimeException('source unavailable'));
         $this->app->instance(AssistantEmailPurchaseSyncService::class, $sync);

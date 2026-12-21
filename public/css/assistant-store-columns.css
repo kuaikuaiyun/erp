@@ -1,0 +1,119 @@
+/* Reserve the two pinned columns. Allow the two longest information groups to grow. */
+.assistant-domain-stores-list table.assistant-domain-stores-table {
+    --assistant-actions-width: 160px;
+    min-width: 1417px;
+    width: 100%;
+    table-layout: fixed;
+}
+.assistant-domain-stores-list .assistant-domain-stores-table [data-column-key="selection"],
+.assistant-domain-stores-list .assistant-domain-stores-table td.assistant-record-selection-cell {
+    width: 42px;
+    min-width: 42px;
+    padding-inline: 5px;
+    text-align: center;
+}
+/* Base and ownership share all space left after the fixed columns. */
+.assistant-domain-stores-table col[data-column-key="payment"] { width: 210px; }
+.assistant-domain-stores-table col[data-column-key="audit"] { width: 205px; }
+.assistant-domain-stores-table col[data-column-key="terms"] { width: 240px; }
+.assistant-domain-stores-list .assistant-domain-stores-table :is(col, th, td).assistant-action-column,
+.assistant-domain-stores-list .assistant-domain-stores-table td.assistant-actions {
+    width: var(--assistant-actions-width);
+    min-width: var(--assistant-actions-width);
+}
+.assistant-domain-stores-list .assistant-domain-stores-table > thead > tr > th[data-column-key] {
+    background: #eaf1f8;
+    vertical-align: middle;
+    padding-block: 8px;
+    font-size: 12px;
+    color: #45617c;
+}
+.assistant-domain-stores-list .assistant-domain-stores-table > tbody > tr > td.store-module {
+    vertical-align: middle;
+    padding: 7px 8px;
+    white-space: normal;
+    text-align: left;
+    border-left: 1px solid #dce6ef;
+}
+.store-module dl {
+    display: grid;
+    grid-template-columns: fit-content(48%) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0 4px;
+    margin: 0;
+    font-size: 11px;
+    color: #58738d;
+}
+.store-module :is(dt, dd) {
+    margin: 0;
+    line-height: 18px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.store-module dt { font-weight: 700; color: #45617c; }
+.assistant-domain-stores-table .store-module :is(.assistant-field-value,.assistant-owner-history-value,.assistant-field-content,.assistant-field-content > a) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    max-width: 100%;
+}
+.store-module .assistant-owner-history-value { display: flex; align-items: center; gap: 3px; }
+.store-module .assistant-owner-history-trigger { flex: none; }
+.store-module .assistant-field-history-preview {
+    display: flex;
+    gap: 4px;
+    align-items: baseline;
+    width: 100%;
+}
+.assistant-domain-stores-table .store-module .assistant-field-history-preview .assistant-owner-history-value {
+    flex: 0 0 auto;
+    max-width: calc(100% - 46px);
+}
+.store-module .assistant-field-history-arrow { flex: none; color: #8495a6; }
+.assistant-domain-stores-table .store-module .assistant-field-history-previous {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #778b9e;
+}
+.store-module .store-expiry { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.store-module .assistant-field-value:has(.label), .store-module .assistant-field-strong { display: inline-flex; }
+.store-module .assistant-domain-expiry-meta { margin: 0; }
+.assistant-domain-stores-list .assistant-actions .assistant-row-actions {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 5px;
+    width: 100%;
+}
+.assistant-actions .assistant-row-actions .assistant-row-action-group { display: contents; }
+.assistant-domain-stores-list .assistant-actions .assistant-row-action-group .btn {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 3px 1px;
+    font-size: 11px;
+    line-height: 16px;
+    white-space: nowrap;
+}
+.assistant-domain-stores-list .assistant-actions .assistant-domain-renewal-form .btn-default { font-size: 10px; }
+.assistant-actions .assistant-row-action-group .btn > .fa { display: none; }
+.assistant-domain-stores-list .assistant-domain-stores-table .assistant-note-label { width: auto; min-width: 0; margin-right: 5px; }
+.assistant-domain-stores-table .store-module :is(.assistant-field-value, .assistant-field-content, .assistant-field-history-previous) {
+    font-size: 11px;
+    line-height: 18px;
+}
+.assistant-domain-stores-table .store-module .label { font-size: 10px; padding: 2px 5px; }
+.assistant-domain-stores-table .store-module .assistant-owner-history-trigger { font-size: 11px; padding: 0 2px; line-height: 16px; }
+.assistant-domain-stores-list .assistant-domain-stores-table > tbody > tr.assistant-store-note-row > td {
+    padding: 5px 10px;
+    font-size: 11px;
+    line-height: 18px;
+    border-bottom-width: 4px;
+}
+.assistant-domain-stores-list .assistant-store-note-row :is(.assistant-note-label,.assistant-note-value) {
+    font-size: inherit;
+    line-height: inherit;
+    color: #58738d;
+}

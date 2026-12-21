@@ -331,11 +331,13 @@ class OperationAliExpressProductLibraryTest extends TestCase
         $preview->assertSee('单件最低有效物流报价（目的地：美国）')->assertDontSee('中国')
             ->assertDontSee('data-foreign')->assertDontSee('<small>请手动定价</small>', false)
             ->assertSee('参考税率 7%')->assertSee('data-calc-picker', false)
-            ->assertSeeInOrder(['成本计算明细', '金额（USD）', '采购原价', '商品优惠价', '15.87', '36.34', '订阅售价', '121.13', '产品原价', '151.41', '预填售价'])
+            ->assertSeeInOrder(['成本计算明细', '金额（USD）', '采购原价', '33.10', '36.34', '订阅售价', '121.13', '产品原价', '151.41', '预填售价'])
+            ->assertDontSee('商品优惠价')->assertDontSee('15.87')
             ->assertSee('免运费')->assertSee('金额（EUR）')->assertSee('查看详细计算规则')
-            ->assertSee('(15.87 + 1.99) × 7% =')->assertSee('1.2502 ≈')->assertSee('（总成本价）')
+            ->assertSee('(33.10 + 1.99) × 7% =')->assertSee('2.4563 ≈')->assertSee('（总成本价）')
             ->assertSee('按当前税率验算的结果与保存值不同')->assertSee('缺少计税价格或运费');
-        $this->assertFalse($costs[1]['check']['different']);
+        $this->assertTrue($costs[1]['check']['different']);
+        $this->assertSame('2.46', $costs[1]['check']['rounded']);
         $this->assertNull($costs[3]['check']);
         $this->assertSame('0.70', $costs[4]['check']['rounded']);
         $this->assertTrue($costs[4]['check']['different']);

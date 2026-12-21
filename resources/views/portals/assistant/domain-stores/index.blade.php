@@ -11,7 +11,7 @@
         ->except(['per_page'])
         ->contains(static fn (mixed $value): bool => is_array($value) ? $value !== [] : $value !== '');
     $unmatchedFilterValue = '__unmatched__';
-    $canSelectStores = $canManageStoreOwnership || $storeActions['edit'] || $storeActions['delete'] || $storeActions['export'];
+    $canSelectStores = $storeActions['edit'] || $storeActions['delete'] || $storeActions['export'];
     $javascriptTranslations = [
         'clickToCopy' => $t('javascript.click_to_copy'),
         'copied' => $t('javascript.copied'),
@@ -31,7 +31,7 @@
         'batchAccessSelectionCount' => $t('javascript.batch_access_selection_count', ['count' => '__count__']),
         'batchCheckMaxRecords' => $t('domain_check.max_records'),
         'selectBeforeExport' => $t('javascript.select_before_export'),
-        'historyModalTitle' => $t('history.modal_title', ['name' => '__name__']),
+        'historyModalTitle' => __('assistant.review.modal', ['name' => '__name__']),
         'historyLoading' => $t('javascript.history_loading'),
         'historyEmpty' => $t('javascript.history_empty'),
         'historyLoadFailed' => $t('javascript.history_load_failed'),
@@ -78,7 +78,7 @@
         'saveFailed' => $t('javascript.modal_save_failed'),
         'saving' => $t('javascript.modal_saving'),
         'discardChanges' => $t('javascript.modal_discard_changes'),
-        'saveAll' => $t('batch_update.save_all'),
+        'saveAll' => __('assistant.review.preview'),
         'cancel' => $t('common.cancel'),
         'successTitle' => $t('messages.success_title'),
         'errorTitle' => $t('messages.error_title'),
@@ -109,14 +109,14 @@
                 ['key' => 'shop_login_url', 'label' => $t('fields.shop_login_url')],
                 ['key' => 'email', 'label' => $t('fields.email')],
                 ['key' => 'domain_expires_at', 'label' => $t('fields.domain_expires_at')],
-                ['key' => 'domain_check_status', 'label' => $t('fields.domain_check_status')],
                 ['key' => 'email_bound', 'label' => $t('fields.email_bound')],
             ],
         ],
         [
-            'label' => $t('sections.team_usage'),
+            'label' => __('assistant.review.owner_change'),
             'fields' => [
                 ['key' => 'project', 'label' => $t('fields.project')],
+                ['key' => 'user_name', 'label' => $t('form.user_name_label')],
             ],
         ],
         [
@@ -152,6 +152,8 @@
 @endphp
 
 @push('styles')
+    <link rel="stylesheet" href="{{ asset('css/assistant-store-review.css') }}?v=20261221-2">
+    <link rel="stylesheet" href="{{ asset('css/assistant-store-operations.css') }}?v=20261221-4">
     @if ($canManageDepartmentAccess)
         <link rel="stylesheet" href="{{ asset('css/assistant-domain-store-permissions.css') }}?v=20261204-1">
         <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
@@ -164,9 +166,10 @@
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-batch-expanded-20261010-1.css?v=20261010-2">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-modal-20261009-1.css">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-1.css?v=20261102-1">
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-form-20261021-1.css?v=20261021-3">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-form-20261021-1.css?v=20261221-2">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.css?v=20261023-1">
     <link rel="stylesheet" href="{{ asset('css/assistant-domain-stores-template-controls.css') }}?v=20261207-2">
+    <link rel="stylesheet" href="{{ asset('css/assistant-store-columns.css') }}?v=20261221-4">
     <style>
         .assistant-domain-stores-table tbody tr.assistant-shop-status-stopped > td {
             background-color: #f8d7da !important;
@@ -439,7 +442,7 @@
                     @if ($canConfigureStoreOwnership)
                         <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-target="#assistant-owner-scope-modal"><i class="fa fa-sitemap"></i> {{ $t('selection.configure_owner_scopes') }}</button>
                     @endif
-                @elseif (!$canManage)
+                @elseif (!in_array(true, $storeActions, true))
                     <span class="text-muted"><i class="fa fa-eye"></i> {{ $t('selection.readonly') }}</span>
                 @endif
             </div>
@@ -453,66 +456,26 @@
                 <table class="table table-hover assistant-domain-stores-table">
                     <colgroup>
                         <col class="assistant-selection-column" data-column-key="selection">
-                        <col class="assistant-date-column" data-column-key="created_at">
-                        <col class="assistant-site-builder-column" data-column-key="site_builder">
-                        <col class="assistant-shop-column" data-column-key="shop_name">
-                        <col class="assistant-domain-column" data-column-key="domain">
-                        <col class="assistant-date-column" data-column-key="domain_expires_at">
-                        <col class="assistant-domain-check-column" data-column-key="domain_check_status">
-                        <col class="assistant-email-column" data-column-key="email">
-                        <col class="assistant-boolean-column" data-column-key="email_bound">
-                        <col class="assistant-boolean-column" data-column-key="email_purchased">
-                        <col class="assistant-team-column" data-column-key="team">
-                        <col data-column-key="region" style="width: 76px">
-                        <col class="assistant-project-column" data-column-key="project">
-                        <col class="assistant-owner-user-column" data-column-key="owner_user">
-                        <col class="assistant-owner-user-column" data-column-key="legacy_user_name">
-                        <col class="assistant-erp-column" data-column-key="erp">
-                        <col class="assistant-payment-column" data-column-key="credit_card">
-                        <col class="assistant-payment-column" data-column-key="wallet">
-                        <col class="assistant-payment-column" data-column-key="paypal">
-                        <col class="assistant-payment-column" data-column-key="other_payment">
-                        <col class="assistant-login-url-column" data-column-key="shop_login_url">
-                        <col class="assistant-shop-status-column" data-column-key="shop_status">
-                        <col class="assistant-date-column" data-column-key="plan_expires_at">
-                        <col class="assistant-payment-card-column" data-column-key="payment_card">
-                        <col class="assistant-operator-column" data-column-key="last_operator_name">
-                        <col class="assistant-operation-time-column" data-column-key="updated_at">
+                        <col data-column-key="base">
+                        <col data-column-key="ownership">
+                        <col data-column-key="payment">
+                        <col data-column-key="terms">
+                        <col data-column-key="audit">
                         <col class="assistant-action-column" data-column-key="actions">
                     </colgroup>
                     <thead>
                     <tr>
-                        <th class="assistant-selection-column" data-column-key="selection" data-column-resizable="false">
+                        <th scope="col" class="assistant-selection-column" data-column-key="selection">
                             @if ($canSelectStores)
                                 <button type="button" class="btn btn-default btn-xs assistant-select-all assistant-table-select-all" aria-pressed="false" aria-label="{{ $t('selection.select_page') }}">{{ $t('selection.select_page') }}</button>
                             @endif
                         </th>
-                        <th class="assistant-date-column" data-column-key="created_at">{{ $t('fields.date') }}</th>
-                        <th class="assistant-site-builder-column" data-column-key="site_builder">{{ $t('fields.site_builder') }}</th>
-                        <th class="assistant-shop-column" data-column-key="shop_name">{{ $t('fields.shop_name') }}</th>
-                        <th class="assistant-domain-column" data-column-key="domain">{{ $t('fields.domain') }}</th>
-                        <th class="assistant-date-column" data-column-key="domain_expires_at">{{ $t('fields.domain_expires_at') }}</th>
-                        <th class="assistant-domain-check-column" data-column-key="domain_check_status">{{ $t('fields.domain_check') }}</th>
-                        <th class="assistant-email-column" data-column-key="email">{{ $t('fields.email') }}</th>
-                        <th class="assistant-boolean-column" data-column-key="email_bound">{{ $t('fields.email_binding') }}</th>
-                        <th class="assistant-boolean-column" data-column-key="email_purchased">{{ $t('fields.email_purchase') }}</th>
-                        <th class="assistant-team-column" data-column-key="team">{{ $t('fields.team') }}</th>
-                        <th data-column-key="region">{{ $t('fields.region') }}</th>
-                        <th class="assistant-project-column" data-column-key="project">{{ $t('fields.project') }}</th>
-                        <th class="assistant-owner-user-column" data-column-key="owner_user">{{ $t('fields.owner_user') }}</th>
-                        <th class="assistant-owner-user-column" data-column-key="legacy_user_name">使用人</th>
-                        <th class="assistant-erp-column" data-column-key="erp">{{ $t('fields.erp') }}</th>
-                        <th class="assistant-payment-column" data-column-key="credit_card">{{ $t('fields.credit_card') }}</th>
-                        <th class="assistant-payment-column" data-column-key="wallet">{{ $t('fields.wallet') }}</th>
-                        <th class="assistant-payment-column" data-column-key="paypal">{{ $t('fields.paypal') }}</th>
-                        <th class="assistant-payment-column" data-column-key="other_payment">{{ $t('fields.other_payment') }}</th>
-                        <th class="assistant-login-url-column" data-column-key="shop_login_url">{{ $t('fields.login_url_short') }}</th>
-                        <th class="assistant-shop-status-column" data-column-key="shop_status">{{ $t('fields.shop_status') }}</th>
-                        <th class="assistant-date-column" data-column-key="plan_expires_at">{{ $t('fields.plan_expires_short') }}</th>
-                        <th class="assistant-payment-card-column" data-column-key="payment_card">{{ $t('fields.payment_card_short') }}</th>
-                        <th class="assistant-operator-column" data-column-key="last_operator_name">{{ $t('fields.last_operator') }}</th>
-                        <th class="assistant-operation-time-column" data-column-key="updated_at">{{ $t('fields.operation_time') }}</th>
-                        <th class="assistant-action-column" data-column-key="actions" data-column-resizable="false"><span>{{ $t('fields.action') }}</span></th>
+                        <th scope="col" data-column-key="base">{{ $t('list_headers.base') }}</th>
+                        <th scope="col" data-column-key="ownership">{{ $t('list_headers.ownership') }}</th>
+                        <th scope="col" data-column-key="payment">{{ $t('list_headers.payment') }}</th>
+                        <th scope="col" data-column-key="terms">{{ $t('list_headers.terms') }}</th>
+                        <th scope="col" data-column-key="audit">{{ $t('list_headers.audit') }}</th>
+                        <th scope="col" class="assistant-action-column" data-column-key="actions"><span>{{ $t('fields.action') }}</span></th>
                     </tr>
                     </thead>
                     <tbody>
@@ -523,71 +486,132 @@
                                     <button type="button" class="btn btn-default btn-xs assistant-row-selector" data-store-id="{{ $store->getKey() }}" aria-pressed="false" aria-label="{{ $t('selection.select_record', ['name' => $store->shop_name]) }}">{{ $t('common.select') }}</button>
                                 @endif
                             </td>
-                            <td><span class="assistant-field-value">{{ $store->created_at?->timezone('Asia/Shanghai')->format('Y-m-d') }}</span></td>
-                            <td><span class="assistant-field-value">{{ $store->site_builder ? ($siteBuilderOptions[$store->site_builder] ?? $store->site_builder) : $t('common.empty') }}</span></td>
-                            <td>
-                                <span class="assistant-field-value assistant-field-strong">{{ $store->shop_name }}</span>
-                                @if (($canSeeOrderAlerts ?? false) && $store->order_alert)
-                                    <span class="label label-warning">{{ $t('order_alert.pending') }}</span>
-                                @endif
-                            </td>
-                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'domain', 'value' => $store->domain])
-                            <td>
-                                <span class="assistant-field-value">{{ $store->domain_expires_at?->format('Y-m-d') ?: $t('common.empty') }}</span>
-                                @if ($store->domain_renewal_reminder_exempt)
-                                    <span class="assistant-domain-expiry-meta label label-default">无需续费</span>
-                                @elseif ($store->domain_expires_at && $store->domain_expires_at->betweenIncluded(now('Asia/Shanghai')->startOfDay(), now('Asia/Shanghai')->addDays(30)->endOfDay()))
-                                    <span class="assistant-domain-expiry-meta label label-warning">即将到期</span>
-                                @endif
-                            </td>
-                            <td><span class="assistant-field-value"><span class="label {{ \App\Models\AssistantDomainStore::domainCheckStatusClass($store->domain_check_status) }}">{{ $domainCheckLabels[$store->domain_check_status] ?? $store->domain_check_status }}</span></span></td>
-                            <td><span class="assistant-field-value">{{ $store->email ?: $t('common.empty') }}</span></td>
-                            <td><span class="assistant-field-value"><span class="label {{ $store->email_bound ? 'label-success' : 'label-default' }}">{{ $store->email_bound ? $t('common.yes') : $t('common.no') }}</span></span></td>
                             @php($emailPurchaseStatus = $store->email_purchase_sync_status ?? ($store->email_purchased ? 'current' : 'never'))
-                            <td>
-                                <span class="assistant-field-value">
-                                    <span class="label {{ $emailPurchaseStatus === 'current' ? 'label-info' : ($emailPurchaseStatus === 'missing' ? 'label-warning' : 'label-default') }}">
-                                        {{ $t('email_purchase_status.'.($emailPurchaseStatus === 'missing' ? 'missing_short' : $emailPurchaseStatus)) }}
-                                    </span>
-                                </span>
-                            </td>
-                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'team', 'value' => \App\Models\AssistantDomainStore::displayMultiValue($store->team) ?: $t('team_mapping.unassigned')])
-                            <td><span class="assistant-field-value">{{ $regionLabels[$store->region] ?? $t('regions.unset') }}</span></td>
-                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'project', 'value' => $store->project, 'showPreviousValue' => false])
-                            <td>
-                                <span class="assistant-owner-history-value">
-                                    <span class="assistant-field-value">{{ $store->owner_user_id === null ? $t('form.owner_reserve') : ($store->ownerUser?->name ?: $store->ownerUser?->username ?: $t('common.empty')) }}</span>
-                                    <button type="button" class="btn btn-link btn-xs assistant-history-trigger assistant-owner-history-trigger" data-toggle="modal" data-target="#assistant-history-modal" data-history-url="{{ route('assistant.domain-stores.history', ['domainStore' => $store, 'scope' => 'owner']) }}" data-history-title="真实归属人历史 · {{ $store->shop_name }}" title="查看真实归属人历史" aria-label="查看 {{ $store->shop_name }} 的真实归属人历史"><i class="fa fa-history" aria-hidden="true"></i></button>
-                                </span>
-                            </td>
-                            <td><span class="assistant-field-value">{{ $store->user_name ?: $t('common.empty') }}</span></td>
-                            <td><span class="assistant-field-value">{{ \App\Models\AssistantDomainStore::displayMultiValue($store->erp) ?: $t('common.empty') }}</span></td>
-                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'credit_card', 'value' => $creditCardOptions[$store->credit_card] ?? $store->credit_card])
-                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'wallet', 'value' => $walletOptions[$store->wallet] ?? $store->wallet])
-                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'paypal', 'value' => $paypalOptions[$store->paypal] ?? $store->paypal])
-                            @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'other_payment', 'value' => $otherPaymentOptions[$store->other_payment] ?? $store->other_payment])
-                            <td>
-                                <span class="assistant-field-value assistant-url-value assistant-truncate-value">
-                                    @if ($store->shop_login_url)
-                                        @if ($isWebLink($store->shop_login_url))
-                                            <a href="{{ $store->shop_login_url }}" target="_blank" rel="noopener noreferrer">{{ $store->shop_login_url }}</a>
-                                        @else
-                                            {{ $store->shop_login_url }}
+                            <td class="store-module">
+                                <dl>
+                                    <dt>{{ $t('list_headers.shop_name') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd>
+                                        <span class="assistant-field-value assistant-field-strong">{{ $store->shop_name }}</span>
+                                        @if (($canSeeOrderAlerts ?? false) && $store->order_alert)
+                                            <span class="label label-warning">{{ $t('order_alert.pending') }}</span>
                                         @endif
-                                    @else
-                                        {{ $t('common.empty') }}
-                                    @endif
-                                </span>
+                                    </dd>
+                                    <dt>{{ $t('fields.shop_status') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value"><span class="label {{ $store->shop_status === 'in_use' ? 'label-success' : ($store->shop_status === 'stopped' ? 'label-danger' : 'label-default') }}">{{ $shopStatusLabels[$store->shop_status] ?? $store->shop_status }}</span></span></dd>
+                                    <dt>{{ $t('fields.site_builder') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ $store->site_builder ? ($siteBuilderOptions[$store->site_builder] ?? $store->site_builder) : $t('common.empty') }}</span></dd>
+                                    <dt>{{ $t('fields.domain') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd>
+                                        @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'domain', 'value' => $store->domain])
+                                    </dd>
+                                    <dt>{{ $t('fields.login_url_short') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd>
+                                        <span class="assistant-field-value assistant-url-value assistant-truncate-value">
+                                            @if ($store->shop_login_url)
+                                                @if ($isWebLink($store->shop_login_url))
+                                                    <a href="{{ $store->shop_login_url }}" target="_blank" rel="noopener noreferrer">{{ $store->shop_login_url }}</a>
+                                                @else
+                                                    {{ $store->shop_login_url }}
+                                                @endif
+                                            @else
+                                                {{ $t('common.empty') }}
+                                            @endif
+                                        </span>
+                                    </dd>
+                                    <dt>{{ $t('fields.email') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ $store->email ?: $t('common.empty') }}</span></dd>
+                                </dl>
                             </td>
-                            <td><span class="assistant-field-value"><span class="label {{ $store->shop_status === 'in_use' ? 'label-success' : ($store->shop_status === 'stopped' ? 'label-danger' : 'label-default') }}">{{ $shopStatusLabels[$store->shop_status] ?? $store->shop_status }}</span></span></td>
-                            <td><span class="assistant-field-value">{{ $store->plan_expires_at?->format('Y-m-d') ?: $t('common.empty') }}</span></td>
-                            <td><span class="assistant-field-value">{{ $store->payment_card ?: $t('common.empty') }}</span></td>
-                            <td><span class="assistant-field-value">{{ $store->last_operator_name ?: $t('common.empty') }}</span></td>
-                            <td><span class="assistant-field-value">{{ $store->updated_at?->timezone('Asia/Shanghai')->format('Y-m-d H:i') }}</span></td>
+                            <td class="store-module">
+                                <dl>
+                                    <dt>{{ $t('fields.region') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ $regionLabels[$store->region] ?? $t('regions.unset') }}</span></dd>
+                                    <dt>{{ $t('fields.team') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd>
+                                        @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'team', 'value' => \App\Models\AssistantDomainStore::displayMultiValue($store->team) ?: $t('team_mapping.unassigned')])
+                                    </dd>
+                                    <dt>{{ $t('fields.project') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd>
+                                        @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'project', 'value' => $store->project, 'showPreviousValue' => false])
+                                    </dd>
+                                    <dt>{{ $t('list_headers.owner_operation_department') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ $store->ownerOperationDepartment?->name ?: $t('common.empty') }}</span></dd>
+                                    <dt>{{ $t('fields.owner_user') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd>
+                                        <span class="assistant-field-value">{{ $store->owner_user_id === null ? $t('form.owner_reserve') : ($store->ownerUser?->name ?: $store->ownerUser?->username ?: $t('common.empty')) }}</span>
+                                    </dd>
+                                    <dt>{{ $t('list_headers.owner_effective_at') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ $store->getAttribute('list_owner_effective_at') ?: $t('common.empty') }}</span></dd>
+                                    <dt>{{ $t('list_headers.legacy_user_name') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ $store->user_name ?: $t('common.empty') }}</span></dd>
+                                </dl>
+                            </td>
+                            <td class="store-module">
+                                <dl>
+                                    <dt>{{ $t('fields.erp') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ \App\Models\AssistantDomainStore::displayMultiValue($store->erp) ?: $t('common.empty') }}</span></dd>
+                                    <dt>{{ $t('fields.credit_card') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd>
+                                        @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'credit_card', 'value' => $creditCardOptions[$store->credit_card] ?? $store->credit_card])
+                                    </dd>
+                                    <dt>{{ $t('fields.wallet') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd>
+                                        @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'wallet', 'value' => $walletOptions[$store->wallet] ?? $store->wallet])
+                                    </dd>
+                                    <dt>{{ $t('fields.paypal') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd>
+                                        @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'paypal', 'value' => $paypalOptions[$store->paypal] ?? $store->paypal])
+                                    </dd>
+                                    <dt>{{ $t('fields.other_payment') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd>
+                                        @include('portals.assistant.domain-stores.partials.field-history-cell', ['field' => 'other_payment', 'value' => $otherPaymentOptions[$store->other_payment] ?? $store->other_payment])
+                                    </dd>
+                                </dl>
+                            </td>
+                            <td class="store-module">
+                                <dl>
+                                    <dt>{{ $t('fields.domain_check') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value"><span class="label {{ \App\Models\AssistantDomainStore::domainCheckStatusClass($store->domain_check_status) }}">{{ $domainCheckLabels[$store->domain_check_status] ?? $store->domain_check_status }}</span></span></dd>
+                                    <dt>{{ $t('fields.domain_expires_at') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd class="store-expiry">
+                                        <span class="assistant-field-value">{{ $store->domain_expires_at?->format('Y-m-d') ?: $t('common.empty') }}</span>
+                                        @if ($store->domain_renewal_reminder_exempt)
+                                            <span class="assistant-domain-expiry-meta label label-default">{{ $t('common.no_renewal_needed') }}</span>
+                                        @elseif ($store->domain_expires_at && $store->domain_expires_at->betweenIncluded(now('Asia/Shanghai')->startOfDay(), now('Asia/Shanghai')->addDays(30)->endOfDay()))
+                                            <span class="assistant-domain-expiry-meta label label-warning">{{ $t('list_headers.expiring') }}</span>
+                                        @endif
+                                    </dd>
+                                    <dt>{{ $t('fields.email_binding') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value"><span class="label {{ $store->email_bound ? 'label-success' : 'label-default' }}">{{ $store->email_bound ? $t('common.yes') : $t('common.no') }}</span></span></dd>
+                                    <dt>{{ $t('fields.email_purchase') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd>
+                                        <span class="assistant-field-value">
+                                            <span class="label {{ $emailPurchaseStatus === 'current' ? 'label-info' : ($emailPurchaseStatus === 'missing' ? 'label-warning' : 'label-default') }}">
+                                                {{ $t('email_purchase_status.'.($emailPurchaseStatus === 'missing' ? 'missing_short' : $emailPurchaseStatus)) }}
+                                            </span>
+                                        </span>
+                                    </dd>
+                                    <dt>{{ $t('list_headers.plan_expires_at') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ $store->plan_expires_at?->format('Y-m-d') ?: $t('common.empty') }}</span></dd>
+                                    <dt>{{ $t('fields.payment_card_short') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ $store->payment_card ?: $t('common.empty') }}</span></dd>
+                                </dl>
+                            </td>
+                            <td class="store-module">
+                                <dl>
+                                    <dt>{{ $t('list_headers.created_at') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ $store->created_at?->timezone('Asia/Shanghai')->format('Y-m-d') }}</span></dd>
+                                    <dt>{{ $t('fields.last_operator') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ $store->last_operator_name ?: $t('common.empty') }}</span></dd>
+                                    <dt>{{ $t('list_headers.updated_at') }}{{ $t('list_headers.separator') }}</dt>
+                                    <dd><span class="assistant-field-value">{{ $store->updated_at?->timezone('Asia/Shanghai')->format('Y-m-d H:i') }}</span></dd>
+                                </dl>
+                            </td>
                             <td class="assistant-actions">
                                 <div class="assistant-row-actions">
                                     <div class="assistant-row-action-group">
-                                        <button type="button" class="btn btn-default btn-xs assistant-history-trigger" data-toggle="modal" data-target="#assistant-history-modal" data-history-url="{{ route('assistant.domain-stores.history', $store) }}" data-shop-name="{{ $store->shop_name }}"><i class="fa fa-history"></i> {{ $t('common.history') }}</button>
+                                        <button type="button" class="btn btn-default btn-xs" data-operations-url="{{ route('assistant.domain-stores.operations', $store) }}">{{ __('assistant.operations.title') }}</button>
+                                        <button type="button" class="btn btn-default btn-xs assistant-history-trigger" data-toggle="modal" data-target="#assistant-history-modal" data-history-url="{{ route('assistant.domain-stores.history', $store) }}" data-shop-name="{{ $store->shop_name }}"><i class="fa fa-history"></i> {{ __('assistant.review.log') }}</button>
                                         @if ($storeActions['edit'])
                                             <a href="{{ route('assistant.domain-stores.edit', $store) }}" class="btn btn-primary btn-xs assistant-editor-trigger" data-loading="off" data-editor-title="{{ $t('edit_title') }} · {{ $store->shop_name }}"><i class="fa fa-pencil"></i> {{ $t('common.edit') }}</a>
                                         @endif
@@ -619,11 +643,11 @@
                             </td>
                         </tr>
                         <tr class="assistant-store-note-row @if($store->shop_status === \App\Models\AssistantDomainStore::SHOP_STATUS_STOPPED) assistant-shop-status-stopped @elseif($store->shop_status === \App\Models\AssistantDomainStore::SHOP_STATUS_ABANDONED) assistant-shop-status-abandoned @endif">
-                            <td colspan="26"><span class="assistant-note-label">{{ $t('fields.remark') }}</span><span class="assistant-note-value">{{ $store->remark ?: $t('common.empty') }}</span></td>
+                            <td colspan="6"><span class="assistant-note-label">{{ $t('fields.remark') }}{{ $t('list_headers.separator') }}</span><span class="assistant-note-value">{{ $store->remark ?: $t('common.empty') }}</span></td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="27" class="assistant-empty-state">{{ $canManage ? $t('common.no_records') : $t('empty.readonly') }}</td>
+                            <td colspan="7" class="assistant-empty-state">{{ $canManage ? $t('common.no_records') : $t('empty.readonly') }}</td>
                         </tr>
                     @endforelse
                     </tbody>
@@ -802,7 +826,7 @@
     @if ($canManageStoreOwnership)
         <div class="modal fade" id="assistant-batch-owner-modal" tabindex="-1" role="dialog" aria-labelledby="assistant-batch-owner-title">
                 <div class="modal-dialog" role="document">
-                    <form method="post" action="{{ route('assistant.domain-stores.owners.assign') }}" class="modal-content" id="assistant-batch-owner-form" data-assign-label="{{ $t('selection.confirm_assign_owner') }}" data-reserve-label="{{ $t('selection.confirm_reserve_owner') }}">
+                    <form method="post" action="{{ route('assistant.domain-stores.owners.assign') }}" class="modal-content" id="assistant-batch-owner-form" data-loading="off" data-assign-label="{{ __('assistant.review.preview') }}" data-reserve-label="{{ __('assistant.review.preview') }}">
                         @csrf
                         <input type="hidden" name="return_to" value="{{ request()->fullUrl() }}">
                         <div class="modal-header">
@@ -851,7 +875,7 @@
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-default" data-dismiss="modal">{{ $t('common.cancel') }}</button>
-                            <button type="submit" class="btn btn-success" data-owner-submit disabled><i class="fa fa-check" data-owner-submit-icon></i> <span data-owner-submit-text>{{ $t('selection.confirm_assign_owner') }}</span></button>
+                            <button type="submit" class="btn btn-success" data-owner-submit disabled><i class="fa fa-check" data-owner-submit-icon></i> <span data-owner-submit-text>{{ __('assistant.review.preview') }}</span></button>
                         </div>
                     </form>
                 </div>
@@ -901,6 +925,7 @@
                 </div>
         </div>
     @endif
+    @include('portals.assistant.domain-stores.partials.operations')
 @endsection
 
 @push('scripts')
@@ -910,6 +935,8 @@
         window.ErpAssistantDomainStoreQuickOptionConfig = @json($quickOptionJavascriptConfig);
         window.ErpAssistantDomainStoreModalTranslations = @json($modalJavascriptTranslations);
         window.ErpAssistantDomainStoreBatchUpdateTranslations = @json($batchUpdateJavascriptTranslations);
+        window.StoreReviewLabels = @json(__('assistant.review'));
+        window.StoreReviewFields = @json(__('assistant.operations'));
         window.ErpAssistantDomainStoreBatchUpdateFieldGroups = @json($batchUpdateFieldGroups);
         window.ErpAssistantDomainStoreOwnership = @json($ownershipJavascriptConfig);
 
@@ -933,20 +960,22 @@
             });
         });
     </script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-required-fields.js?v=20261121-2"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-20261007-2.js?v=20261102-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-required-fields.js?v=20261221-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-20261007-2.js?v=20261221-2"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-batch-access-20261020-2.js"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-batch-editor-20261010-2.js?v=20261021-2"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-batch-editor-20261010-2.js?v=20261221-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-check-20261007-3.js"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-resize-20261008-1.js?v=20261204-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-access-guide-20261009-1.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-quick-options-20261008-2.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-team-project-options-20261009-1.js?v=20261118-1"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261210-3"></script>
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-modal-20261009-1.js?v=20261121-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-owner-form-20261020-1.js?v=20261221-2"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-modal-20261009-1.js?v=20261221-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-stores-ownership-20261020-3.js?v=20261210-2"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.js?v=20261023-1"></script>
     <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261207-3"></script>
+    <script src="{{ asset('js/assistant-domain-store-editor.js') }}?v=20261221-3"></script>
+    <script src="{{ asset('js/assistant-store-operations.js') }}?v=20261221-4"></script>
+    <script src="{{ asset('js/assistant-store-review.js') }}?v=20261221-2"></script>
     @if ($canManageDepartmentAccess)
         <script src="{{ asset('js/assistant-store-team-mapping.js') }}?v=20261210-1"></script>
     @endif

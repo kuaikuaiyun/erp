@@ -67,6 +67,7 @@ class LogisticsOrderSpreadsheetService
             ['收款账号邮箱', 'collection_account_email', self::TYPE_TEXT, 28],
             ['交易号', 'transaction_id', self::TYPE_TEXT, 26],
             ['账单号', 'bill_number', self::TYPE_TEXT, 24],
+            [__('logistics.orders.export.payment_gateway_order_id'), 'payment_gateway_order_id', self::TYPE_MULTILINE, 28],
             ['买家名称', 'buyer_name', self::TYPE_TEXT, 20],
             ['Email', 'buyer_email', self::TYPE_TEXT, 28],
             ['目的地', 'destination', self::TYPE_TEXT, 32],
@@ -270,6 +271,12 @@ class LogisticsOrderSpreadsheetService
 
         return match ($field) {
             'collection_account' => $this->collectionAccount($order),
+            'payment_gateway_order_id' => collect([$order->payment_gateway_order_id])
+                ->concat($order->relationLoaded('paymentReferences') ? $order->paymentReferences->pluck('gateway_order_id') : [])
+                ->map(static fn ($value): string => trim((string) $value))
+                ->filter(static fn (string $value): bool => $value !== '')
+                ->uniqueStrict()
+                ->implode("\n"),
             'assigned_owner_name' => filled($order->assigned_owner_name)
                 ? $order->assigned_owner_name
                 : __('logistics.orders.list.owner_unassigned'),

@@ -36,7 +36,7 @@
             if (ancestor.hidden) ancestor.hidden = false;
             ancestor = ancestor.parentElement;
         }
-        var target = Array.prototype.find.call(group.querySelectorAll('input, select, textarea, button'), function (input) {
+        var target = Array.prototype.find.call(group.querySelectorAll('summary, input, select, textarea, button'), function (input) {
             return !input.disabled && input.type !== 'hidden' && input.getClientRects().length;
         });
         group.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -104,7 +104,8 @@
         form.querySelectorAll('.assistant-tag-entry').forEach(function (input) { input.blur(); });
         form.querySelectorAll('[data-store-required-field]').forEach(function (group) {
             var field = group.getAttribute('data-store-required-field');
-            var inputs = Array.prototype.filter.call(group.querySelectorAll('input, select'), function (input) { return !input.disabled; });
+            // A picker's search text and radio buttons are not submitted values.
+            var inputs = Array.prototype.filter.call(group.querySelectorAll('input[name], select[name]'), function (input) { return !input.disabled; });
             if (!inputs.length) return;
             var valid = inputs.some(function (input) {
                 var value = String(input.value || '');
