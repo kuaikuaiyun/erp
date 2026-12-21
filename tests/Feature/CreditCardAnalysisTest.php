@@ -388,6 +388,35 @@ class CreditCardAnalysisTest extends TestCase
         self::assertSame((int) $cardMenu->sort + 1, (int) $appleMenu->sort);
     }
 
+    public function test_apple_pay_list_displays_and_copies_the_gateway_order_id_for_each_payment(): void
+    {
+        LogisticsOrder::query()->whereKey(1)->update([
+            'bill_number' => 'MAIN-BILL', 'payment_gateway_order_id' => 'MAIN-GATEWAY',
+        ]);
+        DB::table('logistics_order_payment_references')->insert([
+            ['logistics_order_id' => 1, 'reference_number' => 'ADD-BILL', 'reference_type' => 'upsell', 'gateway_order_id' => 'ADD-GATEWAY'],
+        ]);
+        foreach ([
+            ['bill_number' => 'ADD-BILL', 'payment_gateway_order_id' => 'REFUND-GATEWAY'],
+            ['bill_number' => 'MAIN-BILL'],
+            ['bill_number' => 'ADD-BILL'],
+            ['bill_number' => 'UNKNOWN-BILL'],
+        ] as $payment) {
+            $this->record('取消订单', $payment + ['refund_payment_type' => LogisticsCreditCardRefund::APPLE_PAY]);
+        }
+
+        $view = app(ApplePayAnalysisController::class)->index(Request::create('/apple-pay-analysis'));
+        $source = str_replace("@extends('portal.layout')", '', file_get_contents(resource_path('views/portals/logistics/credit-card-analysis/index.blade.php')));
+        $html = Blade::render($source.'@yield("content")', [...$view->getData(), 'errors' => new ViewErrorBag()]);
+        self::assertSame(4, substr_count($html, '<dt>支付网关订单号：</dt>'));
+        foreach (['REFUND-GATEWAY', 'MAIN-GATEWAY', 'ADD-GATEWAY'] as $gateway) {
+            self::assertSame(1, substr_count($html, 'data-copy-value="'.$gateway.'"'));
+        }
+        foreach (['<dt>交易参考号：</dt>', 'MAIN-BILL', 'ADD-BILL', 'UNKNOWN-BILL'] as $bill) {
+            self::assertStringNotContainsString($bill, $html);
+        }
+    }
+
     public function test_menu_migration_is_repeatable_preserves_access_and_keeps_audit_on_rollback(): void
     {
         $menu=DB::table('portal_menus')->where('code','logistics_credit_card_analysis')->first();

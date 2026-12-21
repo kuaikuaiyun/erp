@@ -24,7 +24,7 @@ return [
         'post_upsell'=>'PostUpsell', 'repurchase'=>'是否复购单', 'subscription_cancelled'=>'取消订阅', 'add_on_cancelled'=>'取消加购',
         'shipped'=>'是否发货', 'logistics_status'=>'物流状态', 'tracking_number'=>'物流单号', 'tongtu_order_number'=>'通途订单号',
         'item_keyword'=>'通途 SKU / 中文品名', 'note'=>'备注', 'date'=>'退款发生日期', 'order_date'=>'下单日期', 'handled_date'=>'首次处理日期',
-        'refund_reference'=>'退款流水号', 'bill_number'=>'交易参考号', 'shopify_order_number'=>'Shopify订单编号',
+        'refund_reference'=>'退款流水号', 'bill_number'=>'交易参考号', 'payment_gateway_order_id'=>'支付网关订单号', 'shopify_order_number'=>'Shopify订单编号',
         'first_handled_by'=>'首次处理人', 'first_handled_at'=>'首次处理时间', 'latest_note'=>'最新处理备注',
         'sku'=>'通途SKU', 'product_name'=>'中文品名', 'operator'=>'操作人', 'operation_time'=>'操作时间',
         'imported_at'=>'最近导入时间', 'imported_by'=>'首次导入人', 'subscription_origin'=>'首购订单ID',

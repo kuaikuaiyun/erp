@@ -37,9 +37,16 @@ class CreditCardAnalysisController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
         $filters = $this->analysis->filters($request);
+        $showGatewayOrderId = static::PAYMENT_TYPE === LogisticsCreditCardRefund::APPLE_PAY;
         $records = $this->analysis->query($filters, static::PAYMENT_TYPE)->with(CreditCardAnalysisService::RELATIONS)
-            ->with('order', fn ($order) => $order->select(explode(',', CreditCardAnalysisService::ORDER_COLUMNS))
-                ->addSelect('manual_delivery_marked_at')->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled'))
+            ->with('order', function ($order) use ($showGatewayOrderId): void {
+                $order->select(explode(',', CreditCardAnalysisService::ORDER_COLUMNS))
+                    ->addSelect('manual_delivery_marked_at')->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled');
+                if ($showGatewayOrderId) {
+                    $order->addSelect('bill_number', 'payment_gateway_order_id')
+                        ->with('paymentReferences:id,logistics_order_id,reference_number,reference_type,gateway_order_id');
+                }
+            })
             ->orderByDesc('occurred_at')->orderByDesc('id')->paginate($filters['per_page'])->withQueryString();
         $context['portal']->loadMissing('menus');
         $refunds = LogisticsCreditCardRefund::query()->forAnalysisPaymentType(static::PAYMENT_TYPE);
@@ -56,6 +63,7 @@ class CreditCardAnalysisController extends Controller
             'pageLanguage' => static::TITLE_KEY,
             'pageTitle' => __(static::TITLE_KEY.'.title'),
             'pageSubtitle' => __(static::TITLE_KEY.'.subtitle'),
+            'showGatewayOrderId' => $showGatewayOrderId,
             'stores'=>AssistantDomainStore::query()->whereIn('id',LogisticsOrder::query()
                 ->whereIn('id', $orderIds)->select('assistant_domain_store_id'))
                 ->orderBy('shop_name')->get(['id','shop_name','store_prefix']),

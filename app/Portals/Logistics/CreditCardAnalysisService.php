@@ -5,6 +5,7 @@ namespace App\Portals\Logistics;
 use App\Models\LogisticsCreditCardRefund;
 use App\Models\LogisticsCreditCardRefundOperation;
 use App\Models\LogisticsOrder;
+use App\Models\LogisticsOrderPaymentReference;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -144,6 +145,30 @@ class CreditCardAnalysisService
             in_array($reason,LogisticsCreditCardRefundReason::CUSTOMER_SERVICE,true)=>'customer_service',
             in_array($reason,LogisticsCreditCardRefundReason::DISPUTE,true)=>'dispute', default=>'uncategorized',
         };
+    }
+
+    public function gatewayOrderId(LogisticsCreditCardRefund $refund): ?string
+    {
+        $gatewayOrderId = trim((string) $refund->payment_gateway_order_id);
+        if ($gatewayOrderId !== '') {
+            return $gatewayOrderId;
+        }
+
+        $order = $refund->order;
+        $billNumber = trim((string) $refund->bill_number);
+        if (!$order || $billNumber === '') {
+            return null;
+        }
+
+        $payment = $order->paymentReferences->first(fn (LogisticsOrderPaymentReference $reference): bool =>
+            strcasecmp(trim((string) $reference->reference_number), $billNumber) === 0);
+        $gatewayOrderId = trim((string) $payment?->gateway_order_id);
+        if ($gatewayOrderId === '' && $payment?->reference_type !== LogisticsOrderPaymentReference::TYPE_UPSELL
+            && strcasecmp(trim((string) $order->bill_number), $billNumber) === 0) {
+            $gatewayOrderId = trim((string) $order->payment_gateway_order_id);
+        }
+
+        return $gatewayOrderId === '' ? null : $gatewayOrderId;
     }
 
     public function latestNote(LogisticsCreditCardRefund $refund): ?string

@@ -99,12 +99,18 @@
                         <td><dl class="ca-block">
                             <dt>{{ $t('fields.store_id') }}：</dt><dd>{{ $text($order?->store_name) }}</dd>
                             <dt>{{ $t('fields.collection_account') }}：</dt><dd>{{ $text($order?->collection_account) }}</dd>
-                            @foreach(['refund_reference','bill_number'] as $key)
+                            @php
+                                $references = ['refund_reference' => $record->refund_reference];
+                                $references += $showGatewayOrderId
+                                    ? ['payment_gateway_order_id' => $analysis->gatewayOrderId($record)]
+                                    : ['bill_number' => $record->bill_number];
+                            @endphp
+                            @foreach($references as $key => $value)
                                 <dt>{{ $t('fields.'.$key) }}：</dt>
                                 <dd><span class="ca-copyable-value">
-                                    <span class="ca-mono">{{ $text($record->$key) }}</span>
-                                    @if(filled($record->$key))
-                                        <button class="ca-copy-button" type="button" data-copy-value="{{ $record->$key }}" title="{{ $t('copy') }}" aria-label="{{ $t('copy').' '.$t('fields.'.$key) }}"><i class="fa fa-copy"></i></button>
+                                    <span class="ca-mono">{{ $text($value) }}</span>
+                                    @if(filled($value))
+                                        <button class="ca-copy-button" type="button" data-copy-value="{{ $value }}" title="{{ $t('copy') }}" aria-label="{{ $t('copy').' '.$t('fields.'.$key) }}"><i class="fa fa-copy"></i></button>
                                     @endif
                                 </span></dd>
                             @endforeach
