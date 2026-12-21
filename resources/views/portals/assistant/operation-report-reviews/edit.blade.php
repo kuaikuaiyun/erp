@@ -14,6 +14,7 @@
     <div class="box">
         <div class="edit-meta"><span>报表日期：<strong>{{ $report->report_date->format('Y-m-d') }}</strong></span><span>运营人员：<strong>{{ $report->operator_name }}</strong></span><span>运营团队：<strong>{{ $report->operation_department_name ?: '—' }}</strong></span></div>
         <form method="post" enctype="multipart/form-data" action="{{ route('assistant.operation-report-reviews.update',$report) }}">@csrf @method('put')
+        @include('portals.shared.advertising-screenshots')
             <div id="assistant-deleted-ad-inputs">@foreach(old('deleted_indexes',[]) as $deletedIndex)<input type="hidden" name="deleted_indexes[]" value="{{$deletedIndex}}">@endforeach</div>
             <div class="table-responsive"><table class="table table-bordered"><thead><tr><th>广告代理</th><th>广告社媒</th><th>账户名称</th><th>账户编号</th><th>绑定店铺域名</th><th>时区</th><th>账面广告费($)</th><th>结算系数</th><th>实际广告费($)</th><th>广告费截图</th><th>操作</th></tr></thead><tbody>
             @foreach(old('ads',$advertisingRows) as $index=>$row)

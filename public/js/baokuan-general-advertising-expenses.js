@@ -458,7 +458,13 @@
     }
 
     async function buildPayload() {
-        const payload = new FormData(form);
+        form.setAttribute('data-compress-shots', '');
+        let payload;
+        try {
+            payload = new FormData(form);
+        } finally {
+            form.removeAttribute('data-compress-shots');
+        }
         const fileInputs = [...form.querySelectorAll('input[type="file"][name$="[screenshot]"]')];
 
         await Promise.all(fileInputs.map(async input => {
@@ -468,6 +474,7 @@
             payload.set(input.name, compressed, compressed.name);
         }));
 
+        window.packAdvertisingScreenshots(form, payload);
         return payload;
     }
 

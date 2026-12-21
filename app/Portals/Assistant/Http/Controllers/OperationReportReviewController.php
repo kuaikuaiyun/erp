@@ -15,11 +15,11 @@ use App\Portals\Operation\OperationReportMetricsService;
 use App\Portals\Operation\AdvertisingReportBulkImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use App\Support\AdvertisingScreenshots;
 use Illuminate\Http\Request;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -267,6 +267,7 @@ class OperationReportReviewController extends Controller
         $oldRows = collect($report->advertising_rows ?: []);
         $rowIndexes = $oldRows->keys()->map(static fn ($index): int => (int) $index)->all();
         $accounts = $this->accountDefaults($report);
+        $request = AdvertisingScreenshots::unpack($request, 'ads');
         app(AdvertisingAccountDefaultsService::class)->applyToRequest($request, 'ads', $accounts);
         $validated = $request->validate([
             'ads' => ['required', 'array', 'min:1', 'max:50'],
@@ -308,7 +309,7 @@ class OperationReportReviewController extends Controller
                 if ($screenshot) {
                     $replacedScreenshotPaths->push($screenshot);
                 }
-                $screenshot = $file->storeAs('operation-reports/ads', Str::uuid().'.'.$file->extension(), 'public');
+                $screenshot = AdvertisingScreenshots::store($file, 'operation-reports/ads', 'public');
             }
 
             return [

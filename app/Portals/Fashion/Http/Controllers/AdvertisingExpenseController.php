@@ -16,11 +16,11 @@ use App\Portals\Fashion\OperationProjectCatalog;
 use App\Services\AppLovinAccountStoreBindingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use App\Support\AdvertisingScreenshots;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -186,6 +186,7 @@ class AdvertisingExpenseController extends Controller
             abort(403);
         }
         $submitter = $this->resolveSubmitter($request, $context['user']);
+        $request = AdvertisingScreenshots::unpack($request, 'advertising');
         $data = $this->validatePayload($request, (int) $submitter->getKey());
 
         $duplicate = FashionAdvertisingReport::query()
@@ -232,6 +233,7 @@ class AdvertisingExpenseController extends Controller
             FashionAdvertisingReport::STATUS_APPROVED,
             FashionAdvertisingReport::STATUS_REJECTED,
         ], true), 422, '该报表当前不能修改。');
+        $request = AdvertisingScreenshots::unpack($request, 'advertising');
         $data = $this->validatePayload($request, (int) $report->submitter_id);
 
         $duplicate = FashionAdvertisingReport::query()
@@ -399,7 +401,7 @@ class AdvertisingExpenseController extends Controller
                 $path = null;
             }
             if ($file = $request->file("{$group}.{$index}.screenshot")) {
-                $path = $file->storeAs('fashion-advertising/'.now()->format('Ym'), Str::uuid().'.'.$file->extension(), 'local');
+                $path = AdvertisingScreenshots::store($file, 'fashion-advertising/'.now()->format('Ym'), 'local');
             }
             unset($row['screenshot'], $row['existing_screenshot'], $row['remove_screenshot']);
             if ($group === 'advertising') {

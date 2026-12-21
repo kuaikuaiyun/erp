@@ -70,6 +70,7 @@
         <div class="box-header with-border"><div class="fashion-form-head"><h3 class="box-title"><i class="fa fa-pencil-square-o"></i> {{ $editing ? '编辑日报' : '填写日报' }}</h3>@if($editing)<a class="btn btn-default btn-sm" href="{{ route($operationRoute.'.index') }}">取消编辑</a>@endif</div></div>
     @endif
         <form id="fashion-report-form" method="post" enctype="multipart/form-data" action="{{ $editing ? route($operationRoute.'.update',$editing) : route($operationRoute.'.store') }}">
+        @include('portals.shared.advertising-screenshots')
             @csrf @if($editing) @method('put') @endif
             @if($usesBaokuanTemplate)
                 <div class="baokuan-ad-modal-body">
@@ -205,7 +206,7 @@
 <script src="{{ asset('assets/erp/advertising-account-lock.js') }}?v=20261214-5"></script>
 <script src="{{ asset('vendor/laravel-admin/AdminLTE/plugins/select2/select2.full.min.js') }}"></script>
 @if($usesBaokuanTemplate)
-    <script src="{{ asset('js/baokuan-general-advertising-expenses.js') }}?v=20261204-3" defer></script>
+    <script src="{{ asset('js/baokuan-general-advertising-expenses.js') }}?v=20261204-4" defer></script>
 @endif
 <script>
 (function(){

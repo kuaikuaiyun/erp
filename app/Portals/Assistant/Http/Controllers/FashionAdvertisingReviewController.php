@@ -18,11 +18,11 @@ use App\Portals\Fashion\OperationProjectCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use App\Support\AdvertisingScreenshots;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -284,6 +284,7 @@ class FashionAdvertisingReviewController extends Controller
         $report->load('adSpendEntries');
         $entryIds = $report->adSpendEntries->modelKeys();
         $accounts = $this->accountDefaults($report);
+        $request = AdvertisingScreenshots::unpack($request, 'entries');
         app(AdvertisingAccountDefaultsService::class)->applyToRequest($request, 'entries', $accounts);
         $data = $request->validate([
             'entries' => ['required', 'array', 'min:1', 'max:50'],
@@ -334,7 +335,7 @@ class FashionAdvertisingReviewController extends Controller
                     'actual_spend_usd' => round($bookSpend * (1 + $coefficient), 2),
                 ];
                 if ($file = $request->file('entries.'.$index.'.screenshot')) {
-                    $values['screenshot_path'] = $file->storeAs('fashion-advertising/'.now()->format('Ym'), Str::uuid().'.'.$file->extension(), 'local');
+                    $values['screenshot_path'] = AdvertisingScreenshots::store($file, 'fashion-advertising/'.now()->format('Ym'), 'local');
                 }
                 $entry->update($values);
                 app(AdvertisingAccountDefaultsService::class)->fillMissingTimezone($accounts[$values['account_number']] ?? null, $values['timezone']);
