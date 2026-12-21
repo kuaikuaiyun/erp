@@ -139,8 +139,7 @@ class ProductRequestController extends Controller
     }
 
     /**
-     * 产品名关联搜索：把中文关键词切成单字（英文按整词）片段，
-     * 只要产品名包含任意片段就算命中，命中片段越多排越前。
+     * 截取候选集前优先保留同名和包含完整关键词的商品，避免旧商品被近期单字命中挤掉。
      */
     private function linkSkuNameMatches(string $keyword, int $limit = 20): Collection
     {
@@ -149,13 +148,20 @@ class ProductRequestController extends Controller
             return collect();
         }
 
+        $contains = static fn (string $value): string => '%'.strtr($value, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+        $keyword = trim($keyword);
         $rows = ProductRequestLinkSku::query()
-            ->where(function (Builder $query) use ($terms): void {
+            ->select('*')
+            ->selectRaw("CASE WHEN product_name = ? THEN 2 WHEN product_name LIKE ? ESCAPE '!' THEN 1 ELSE 0 END AS name_priority", [
+                $keyword, $contains($keyword),
+            ])
+            ->where('skus', '<>', '')
+            ->where(function (Builder $query) use ($terms, $contains): void {
                 foreach ($terms as $term) {
-                    $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
-                    $query->orWhere('product_name', 'like', '%'.$escaped.'%');
+                    $query->orWhereRaw("product_name LIKE ? ESCAPE '!'", [$contains($term)]);
                 }
             })
+            ->orderByDesc('name_priority')
             ->orderByDesc('id')
             ->limit(300)
             ->get()
@@ -170,7 +176,7 @@ class ProductRequestController extends Controller
                 }
             }
 
-            return sprintf('%03d-%012d', $score, (int) $row->getKey());
+            return sprintf('%d-%03d-%012d', $row->name_priority, $score, (int) $row->getKey());
         })->values();
 
         return $rows->unique('supplier_url_hash')->take($limit)->values();
