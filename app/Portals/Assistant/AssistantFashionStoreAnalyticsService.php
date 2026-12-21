@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Portals\Assistant;
+
+use App\Models\AdminUser;
+use App\Models\AssistantDomainStore;
+use App\Models\AssistantDomainStoreOwnerHistory;
+use App\Models\FashionLogisticsOrder;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\DB;
+
+class AssistantFashionStoreAnalyticsService
+{
+    /** @return Builder<FashionLogisticsOrder> */
+    public function paidOrders(): Builder
+    {
+        return FashionLogisticsOrder::query()
+            ->whereNotNull('paid_at_utc')
+            ->where(function (Builder $paid): void {
+                $paid->whereNotIn(DB::raw('LOWER(TRIM(source_platform))'), ['nbc', 'shopyy'])
+                    ->orWhere('payment_status', '230');
+            });
+    }
+
+    /**
+     * @param Builder<AssistantDomainStore> $stores Authorized, filtered stores before assignment filtering.
+     * @param list<array{date:string,to:string}>|null $dates
+     * @return Builder<AssistantDomainStore>
+     */
+    public function rows(Builder $stores, array $filters, ?array $dates = null): Builder
+    {
+        $from = CarbonImmutable::parse($filters['from_date'], $filters['timezone'])->startOfDay()->utc();
+        $until = CarbonImmutable::parse($filters['to_date'], $filters['timezone'])->startOfDay()->addDay()->utc();
+
+        // Match resolveAt's [from, to) and tie-breaker. A range join alone can duplicate payments.
+        $match = AssistantDomainStoreOwnerHistory::query()
+            ->select('id')
+            ->whereColumn('assistant_domain_store_id', 'fashion_logistics_orders.assistant_domain_store_id')
+            ->whereColumn('effective_from', '<=', 'fashion_logistics_orders.paid_at_utc')
+            ->where(fn (Builder $q) => $q->whereNull('effective_to')
+                ->orWhereColumn('effective_to', '>', 'fashion_logistics_orders.paid_at_utc'))
+            ->orderByDesc('effective_from')->orderByDesc('id')->limit(1);
+
+        $metrics = $this->paidOrders()
+            ->whereIn('fashion_logistics_orders.assistant_domain_store_id', (clone $stores)->reorder()->select('assistant_domain_stores.id'))
+            ->where('paid_at_utc', '>=', $from)->where('paid_at_utc', '<', $until)
+            ->leftJoin('assistant_domain_store_owner_histories as paid_history',
+                fn (JoinClause $join) => $join->where('paid_history.id', '=', $match))
+            ->select('fashion_logistics_orders.assistant_domain_store_id', 'paid_history.owner_user_id')
+            ->selectRaw('MAX(paid_history.id) AS snapshot_id, COUNT(*) AS orders_count, COALESCE(SUM(total_amount), 0) AS total_sales')
+            ->selectRaw('COALESCE(AVG(total_amount), 0) AS average_order_value, MAX(paid_at_utc) AS last_paid_at, MAX(source_synced_at) AS last_synced_at')
+            ->groupBy('fashion_logistics_orders.assistant_domain_store_id', 'paid_history.owner_user_id');
+
+        if ($dates !== null) {
+            // The query already bounds the entire period. Each cutoff is the next local midnight in UTC.
+            $cases = str_repeat('WHEN paid_at_utc < ? THEN ? ', count($dates));
+            $bindings = [];
+            foreach ($dates as $day) {
+                $bindings[] = $day['to'];
+                $bindings[] = $day['date'];
+            }
+            $metrics->selectRaw("CASE {$cases}END AS report_date", $bindings)->groupBy('report_date');
+        }
+
+        // Only stores without any payments retain their current owner. Gaps and clears stay unassigned.
+        $owner = DB::raw('CASE WHEN fashion_metrics.orders_count IS NULL THEN assistant_domain_stores.owner_user_id ELSE fashion_metrics.owner_user_id END');
+        $rows = (clone $stores)
+            ->leftJoinSub($metrics, 'fashion_metrics', 'assistant_domain_stores.id', '=', 'fashion_metrics.assistant_domain_store_id')
+            ->leftJoin('assistant_domain_store_owner_histories as snapshot', 'snapshot.id', '=', 'fashion_metrics.snapshot_id')
+            ->leftJoin((new AdminUser())->getTable().' as report_owner', 'report_owner.id', '=', $owner)
+            ->select([
+                'assistant_domain_stores.id', 'assistant_domain_stores.shop_name', 'assistant_domain_stores.domain',
+                'assistant_domain_stores.site_builder', 'assistant_domain_stores.team', 'assistant_domain_stores.email_purchased',
+                'assistant_domain_stores.email_purchase_reminder_exempt', 'assistant_domain_stores.email_purchase_reminder_exempt_reason',
+            ])
+            ->addSelect([
+                'fashion_metrics.orders_count as analytics_orders_count',
+                'fashion_metrics.total_sales as analytics_total_sales',
+                'fashion_metrics.average_order_value as analytics_average_order_value',
+                'fashion_metrics.last_paid_at as analytics_last_paid_at',
+                'fashion_metrics.last_synced_at as analytics_last_synced_at',
+            ])
+            ->selectRaw("COALESCE(NULLIF(snapshot.owner_name_snapshot,''), NULLIF(report_owner.name,''), report_owner.username) AS owner_name")
+            ->when(($filters['owner_assignment'] ?? '') === 'assigned', fn (Builder $q) => $q->whereNotNull($owner))
+            ->when(($filters['owner_assignment'] ?? '') === 'unassigned', fn (Builder $q) => $q->whereNull($owner));
+
+        if ($dates !== null) {
+            $rows->addSelect('fashion_metrics.report_date');
+        }
+
+        return $rows;
+    }
+}

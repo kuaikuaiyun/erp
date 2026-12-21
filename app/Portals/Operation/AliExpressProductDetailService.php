@@ -16,6 +16,12 @@ class AliExpressProductDetailService
 {
     private const LANG = 'operation_aliexpress_product_library.';
     private const LIMIT = 200000;
+    private const DESCRIPTION_BLOCKS = ['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'div', 'table', 'thead', 'tbody', 'tr', 'th', 'td'];
+    private const DESCRIPTION_DISCARD = ['script', 'style', 'iframe', 'object', 'embed', 'form', 'svg', 'video', 'noscript', 'template', 'a'];
+    private const BRAND_PATTERN = '(?:阿里巴巴\s*)?(?:全球\s*)?速\s*[卖賣]\s*通|ali[\s._-]*express';
+    private const DESCRIPTION_SOURCE_PATTERN = '~(?:https?://|www\.)[^\s<>"，。；、]+|'
+        .'(?://)?(?:[a-z0-9-]+\.)*(?:aliexpress\.[a-z.]+|alicdn\.com|aliexpress-media\.com|ali\.ski|aliex\.press)(?:[/?#][^\s<>"，。；、]*)?|'
+        .'whats\s*app|wechat|telegram|[\w.+-]+@[\w.-]+\.\w+|(?<brand>'.self::BRAND_PATTERN.')~iu';
 
     public function __construct(private readonly DropshipApiClient $client)
     {
@@ -31,7 +37,7 @@ class AliExpressProductDetailService
 
     private static function replaceBrand(string $text): string
     {
-        return preg_replace('~(?:阿里巴巴\s*)?(?:全球\s*)?速\s*[卖賣]\s*通|ali[\s._-]*express~iu', __(self::LANG.'title'), $text);
+        return preg_replace('~'.self::BRAND_PATTERN.'~iu', __(self::LANG.'title'), $text);
     }
 
     public function preview(AliExpressSelectionProduct $product, AdminUser $actor): array
@@ -258,18 +264,14 @@ class AliExpressProductDetailService
         $dom = new DOMDocument();
         $dom->loadHTML('<!doctype html><html><head><meta charset="utf-8"></head><body>'.$html.'</body></html>',
             LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        $body = $dom->getElementsByTagName('body')->item(0);
+        $this->cleanDescriptionText($body);
+
         $walk = function (DOMNode $node) use (&$walk, &$images): string {
             if ($node->nodeType === XML_TEXT_NODE) {
-                $text = $node->textContent;
-                if (preg_match('~https?://|www\.|aliexpress\.|alicdn\.com|aliexpress-media\.com|ali\.ski|aliex\.press|whats\s*app|wechat|telegram|[\w.+-]+@[\w.-]+\.\w+~iu', $text)) {
-                    return '';
-                }
-
-                return e(self::replaceBrand($text));
+                return e($node->textContent);
             }
-            if ($node->nodeType !== XML_ELEMENT_NODE || in_array($node->nodeName, [
-                'script', 'style', 'iframe', 'object', 'embed', 'form', 'svg', 'video', 'noscript', 'template', 'a',
-            ], true)) {
+            if ($node->nodeType !== XML_ELEMENT_NODE || in_array($node->nodeName, self::DESCRIPTION_DISCARD, true)) {
                 return '';
             }
             $tag = $node->nodeName;
@@ -289,13 +291,79 @@ class AliExpressProductDetailService
                 $content .= $walk($child);
             }
 
-            return $content !== '' && in_array($tag, [
-                'p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'b', 'strong', 'em', 'i', 'div',
-                'table', 'thead', 'tbody', 'tr', 'th', 'td',
-            ], true) ? "<$tag>$content</$tag>" : $content;
+            return trim($content) !== '' && (in_array($tag, self::DESCRIPTION_BLOCKS, true) || in_array($tag, ['b', 'strong', 'em', 'i'], true))
+                ? "<$tag>$content</$tag>" : $content;
         };
 
-        return trim($walk($dom->getElementsByTagName('body')->item(0)));
+        return trim($walk($body));
+    }
+
+    private function cleanDescriptionText(DOMNode $body): void
+    {
+        $nodes = [];
+        $flush = function () use (&$nodes): void {
+            $this->cleanDescriptionRun($nodes);
+            $nodes = [];
+        };
+        $visit = function (DOMNode $node) use (&$visit, &$nodes, $flush): void {
+            if ($node->nodeType === XML_TEXT_NODE) {
+                $nodes[] = $node;
+                return;
+            }
+            if ($node->nodeType !== XML_ELEMENT_NODE || in_array($node->nodeName, self::DESCRIPTION_DISCARD, true)) {
+                return;
+            }
+
+            $boundary = in_array($node->nodeName, self::DESCRIPTION_BLOCKS, true) || in_array($node->nodeName, ['br', 'img'], true);
+            if ($boundary) {
+                $flush();
+            }
+            foreach ($node->childNodes as $child) {
+                $visit($child);
+            }
+            if ($boundary) {
+                $flush();
+            }
+        };
+        $visit($body);
+        $flush();
+    }
+
+    /** @param list<DOMNode> $nodes */
+    private function cleanDescriptionRun(array $nodes): void
+    {
+        $text = implode('', array_map(fn (DOMNode $node): string => $node->textContent, $nodes));
+        if (!preg_match_all(self::DESCRIPTION_SOURCE_PATTERN, $text, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL)) {
+            return;
+        }
+
+        // Match across inline elements, then change only the matching bytes in each text node.
+        $index = 0;
+        $offset = 0;
+        foreach ($nodes as $node) {
+            $original = $node->textContent;
+            $end = $offset + strlen($original);
+            $cursor = $offset;
+            $clean = '';
+            while (isset($matches[$index]) && $matches[$index][0][1] < $end) {
+                $match = $matches[$index];
+                [$value, $start] = $match[0];
+                if ($start >= $offset) {
+                    $clean .= substr($original, $cursor - $offset, $start - $cursor);
+                    if ($match['brand'][0] !== null) {
+                        $clean .= __(self::LANG.'title');
+                    }
+                }
+                $matchEnd = $start + strlen($value);
+                $cursor = min($matchEnd, $end);
+                if ($matchEnd > $end) {
+                    break;
+                }
+                $index++;
+            }
+            $node->nodeValue = $clean.substr($original, $cursor - $offset);
+            $offset = $end;
+        }
     }
 
     private function reject(string $key): never

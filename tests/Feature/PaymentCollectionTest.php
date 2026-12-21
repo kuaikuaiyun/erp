@@ -181,10 +181,10 @@ final class PaymentCollectionTest extends TestCase
             'companies' => collect(),
         ])->render();
         $this->assertStringContainsString('data-payment-collection', $view);
-        $this->assertStringContainsString('class="flt-card flt-filters"', $view);
+        $this->assertStringContainsString('class="flt-card flt-filters" data-loading="off"', $view);
         $this->assertStringContainsString($endpoint, $view);
         $this->assertStringContainsString('data-payment-all', $view);
-        $this->assertStringContainsString('data-payment-jump', $view);
+        $this->assertStringContainsString('data-payment-jump data-loading="off"', $view);
         $this->assertStringContainsString('data-payment-summary="today"', $view);
         $this->assertStringContainsString('data-payment-summary="yesterday"', $view);
         $this->assertStringContainsString('data-payment-bind-open', $view);

@@ -214,15 +214,22 @@ class OperationAliExpressProductLibraryTest extends TestCase
 
     public function test_catalog_removes_source_from_product_data_and_copy_material(): void
     {
-        $this->prepareShopify();
+        $this->prepareShopify(description: '<p>Check <strong>the filter</strong> for Ali<strong>Express</strong>, 速<em>卖</em>通.</p>'
+            .'<p>See https://www.<em>aliexpress</em>.com/item/1001.html before use.</p>'
+            .'<p>Source: ae01.<strong>alicdn</strong>.com</p>');
         $name = '全球速卖通 Case AliExpress https://www.aliexpress.com/item/1001.html';
         AliExpressSelectionProduct::whereKey(1)->update(['name' => $name]);
         foreach (['', '/1/detail', '/1/publish'] as $suffix) {
             $this->get(self::URL.$suffix)->assertOk()->assertSee('海外货盘 Case')
                 ->assertDontSee('AliExpress')->assertDontSee('速卖通')->assertDontSee('aliexpress.com');
         }
+        $this->get(self::URL)->assertSee('/css/operation-overseas-catalog.css')->assertSee('/js/operation-overseas-catalog.js')
+            ->assertDontSee('aliexpress', false);
         $this->postJson(self::URL.'/1/preview')->assertOk()->assertSee('海外货盘 Test case')
-            ->assertDontSee('速卖通')->assertDontSee('AliExpress')->assertDontSee('aliexpress.com');
+            ->assertSee('<p>Check <strong>the filter</strong> for 海外货盘, 海外货盘.</p>', false)
+            ->assertSee('<p>See  before use.</p>', false)
+            ->assertDontSee('速卖通')->assertDontSee('AliExpress')->assertDontSee('aliexpress.com')
+            ->assertDontSee('ae01.')->assertDontSee('alicdn');
         $this->assertSame($name, AliExpressSelectionProduct::findOrFail(1)->name);
     }
 
@@ -253,7 +260,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
         $this->get(self::URL)->assertForbidden();
     }
 
-    private function prepareShopify(bool $wrongProduct = false): void
+    private function prepareShopify(bool $wrongProduct = false, ?string $description = null): void
     {
         Schema::create('assistant_domain_stores', function (Blueprint $table) {
             $table->id();
@@ -291,7 +298,7 @@ class OperationAliExpressProductLibraryTest extends TestCase
             ])->andReturn(['aliexpress_ds_product_get_response' => ['result' => [
                 'ae_item_base_info_dto' => [
                     'product_id' => $wrongProduct ? '888' : '1001', 'subject' => 'Ali Express Test case',
-                    'detail' => '<p onclick="bad()">Hello 速卖通</p><p>https://www.aliexpress.com/item/1001.html</p><script>token123</script><img src="https://ae01.alicdn.com/body.jpg">',
+                    'detail' => $description ?? '<p onclick="bad()">Hello 速<strong>卖</strong>通</p><p>https://www.<strong>aliexpress</strong>.com/item/1001.html</p><script>token123</script><img src="https://ae01.alicdn.com/body.jpg">',
                 ],
                 'ae_multimedia_info_dto' => ['image_urls' => 'https://ae01.alicdn.com/main.jpg;https://invalid.test/evil;https://ae01.alicdn.com/front.jpg'],
                 'ae_item_sku_info_dtos' => ['ae_item_sku_info_d_t_o' => $rows],

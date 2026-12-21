@@ -1300,7 +1300,9 @@ return [
     ],
     'fashion_store_analytics' => [
         'title' => ':project Store Analytics',
-        'description' => 'Track orders and sales for stores in this project',
+        'description' => 'Orders are grouped by owner at payment. Stores with no payments in the entire period show their current owner.',
+        'payment_owner' => 'Owner at payment',
+        'row_unit' => 'rows',
         'overview' => 'Store overview',
         'filters' => 'Filters',
         'shop_name' => 'Store name',
@@ -1352,7 +1354,16 @@ return [
         'export_group' => 'Group data by',
         'group_store' => 'Summary by store',
         'group_date' => 'Daily breakdown',
-        'export_help' => 'Store summaries contain one row per store. Daily breakdowns contain one row per store per day, including days with zero orders.',
+        'export_help' => 'Both exports split payments by owner, including handovers within a day. The daily export keeps days with zero orders.',
+        'export_filename' => ':project_store_analytics_:group_:from_to_:to_:time.csv',
+        'csv' => [
+            'by_date' => 'by_date',
+            'by_store' => 'by_store',
+            'date' => 'Date',
+            'from' => 'Start date',
+            'to' => 'End date',
+            'columns' => ['Store', 'Domain', 'Platform', 'Team', 'Owner', 'Time zone', 'Orders', 'Sales (USD)', 'Average order value (USD)', 'Last payment', 'Last sync'],
+        ],
         'cancel' => 'Cancel',
         'download' => 'Download export',
         'metrics' => [

@@ -1374,7 +1374,9 @@ return [
     ],
     'fashion_store_analytics' => [
         'title' => ':project店铺分析',
-        'description' => '统计对应项目店铺订单与营业额',
+        'description' => '订单按付款时的归属人分行统计。整个查询时段没有付款的店铺显示当前归属人。',
+        'payment_owner' => '付款时归属人',
+        'row_unit' => '条记录',
         'overview' => '店铺统计',
         'filters' => '筛选条件',
         'shop_name' => '店铺名',
@@ -1426,7 +1428,16 @@ return [
         'export_group' => '数据分组方式',
         'group_store' => '按店铺汇总',
         'group_date' => '按日期明细',
-        'export_help' => '按店铺汇总时每个店铺一行；按日期明细时每个店铺每天一行，无订单日期也会保留为 0。',
+        'export_help' => '按付款时的归属人分行统计。同一天内发生交接时，按日期导出也会分行。无订单的日期保留为 0。',
+        'export_filename' => ':project店铺分析_:group_:from至:to_:time.csv',
+        'csv' => [
+            'by_date' => '按日期',
+            'by_store' => '按店铺',
+            'date' => '日期',
+            'from' => '开始日期',
+            'to' => '结束日期',
+            'columns' => ['店铺', '域名', '平台', '团队', '归属人', '统计时区', '订单数', '营业额(USD)', '客单价(USD)', '最近付款时间', '最近同步时间'],
+        ],
         'cancel' => '取消',
         'download' => '下载导出文件',
         'metrics' => [

@@ -8,7 +8,8 @@
     const rows = Array.from(root.querySelectorAll('[data-product-id]'));
     const clear = root.querySelector('[data-clear-selection]');
     const countText = count => root.dataset.selectedText.replace('__COUNT__', String(count));
-    const storageKey = 'operation.aliexpress.selection.' + root.dataset.userId;
+    const selectionSuffix = '.selection.' + root.dataset.userId;
+    const storageKey = 'operation.overseas-catalog' + selectionSuffix;
     const selected = new Set();
 
     function showRows(group, expanded) {
@@ -35,7 +36,19 @@
 
     function restoreSelection() {
         try {
-            const ids = JSON.parse(sessionStorage.getItem(storageKey) || '[]');
+            let stored = sessionStorage.getItem(storageKey);
+            // The previous catalog namespace was a single word. Move this account's selection once.
+            const previousKey = Object.keys(sessionStorage).find(key =>
+                /^operation\.[a-z]+\.selection\.\d+$/.test(key) && key.endsWith(selectionSuffix)
+            );
+            if (previousKey) {
+                if (stored === null) {
+                    stored = sessionStorage.getItem(previousKey);
+                    if (stored !== null) sessionStorage.setItem(storageKey, stored);
+                }
+                sessionStorage.removeItem(previousKey);
+            }
+            const ids = JSON.parse(stored || '[]');
             selected.clear();
             ids.forEach(id => selected.add(id));
         } catch {

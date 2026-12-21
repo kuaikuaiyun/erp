@@ -12,7 +12,7 @@
     @endisset
     <div hidden data-payment-copy>{{ json_encode($copy + ['check_page' => $list['check_page'], 'loading' => $list['loading']], JSON_UNESCAPED_UNICODE) }}</div>
     @if ($showFilters ?? true)
-    <form class="flt-card flt-filters">
+    <form class="flt-card flt-filters" data-loading="off">
         <div class="flt-filter-grid">
             <div>
                 <span class="flt-field-label" id="payment-collection-channel">{{ $copy['channels'] }}</span>
@@ -86,7 +86,7 @@
         <nav class="flt-pagination" aria-label="{{ $list['pagination'] }}">
             <label>{{ $list['per_page'] }} <select data-payment-size aria-label="{{ $list['page_size'] }}"><option>20</option><option selected>50</option><option>100</option></select></label>
             <button type="button" class="flt-btn" data-payment-prev>{{ $list['previous'] }}</button><strong data-payment-page></strong><button type="button" class="flt-btn" data-payment-next>{{ $list['next'] }}</button>
-            <form data-payment-jump><label>{{ $list['jump_to'] }} <input type="number" min="1" step="1" required aria-label="{{ $list['page_placeholder'] }}"></label><button type="submit" class="flt-btn flt-primary">{{ $list['jump'] }}</button></form>
+            <form data-payment-jump data-loading="off"><label>{{ $list['jump_to'] }} <input type="number" min="1" step="1" required aria-label="{{ $list['page_placeholder'] }}"></label><button type="submit" class="flt-btn flt-primary">{{ $list['jump'] }}</button></form>
         </nav>
     </section>
     <dialog class="flt-dialog payment-collection-detail" aria-labelledby="payment-collection-detail-title">
