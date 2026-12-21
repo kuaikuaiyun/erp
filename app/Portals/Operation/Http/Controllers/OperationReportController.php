@@ -22,6 +22,7 @@ use App\Services\AppLovinAccountStoreBindingService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
+use App\Support\AdvertisingScreenshots;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -801,6 +802,7 @@ class OperationReportController extends Controller
         $agencyMedia = AssistantAdvertisingAgency::enabledMediaNames($advertisingAssistantDepartmentIds);
         $agencyMediaIds = AssistantAdvertisingAgency::enabledMediaIds($advertisingAssistantDepartmentIds);
         $agencyNames = AssistantAdvertisingAgency::enabledNames($advertisingAssistantDepartmentIds);
+        $request = AdvertisingScreenshots::unpack($request, 'ads');
         $request->validate([
             'ads.*.screenshot' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
@@ -855,8 +857,9 @@ class OperationReportController extends Controller
         $ads = [];
         foreach (($validated['ads'] ?? []) as $index => $ad) {
             if ($request->hasFile('ads.'.$index.'.screenshot')) {
-                $ad['existing_screenshot'] = $request->file('ads.'.$index.'.screenshot')
-                    ->store('operation-reports/ads', 'public');
+                $ad['existing_screenshot'] = AdvertisingScreenshots::store(
+                    $request->file('ads.'.$index.'.screenshot'), 'operation-reports/ads', 'public'
+                );
             }
             if (empty($ad['existing_screenshot'])) {
                 throw ValidationException::withMessages(['ads.'.$index.'.screenshot' => '请上传第 '.($index + 1).' 条广告账户的广告消耗截图。']);

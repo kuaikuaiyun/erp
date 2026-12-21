@@ -85,6 +85,7 @@
     @endif
     @php($adRows = old('ads', count($advertisingRows) ? $advertisingRows : [[]]))
     <form method="post" enctype="multipart/form-data" action="{{ route('operation.advertising-reports.store') }}" id="operation-report-form" @if($editingReport) data-edit-status-url="{{ route('operation.advertising-reports.edit-status', $editingReport) }}" @endif>
+        @include('portals.shared.advertising-screenshots')
         @csrf @if($editingReport)<input type="hidden" name="report_id" value="{{ $editingReport->id }}">@endif @if($isBoss)<input type="hidden" name="operator_user_id" value="{{ $selectedOperator->id }}">@endif
         <div class="box"><div class="box-header with-border sr-form-header"><h3 class="box-title op-section-title">广告信息填写</h3>
             <label class="sr-date">提报日期 <span class="text-red">*</span>
