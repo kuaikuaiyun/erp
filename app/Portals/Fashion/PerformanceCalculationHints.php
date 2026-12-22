@@ -4,7 +4,7 @@ namespace App\Portals\Fashion;
 
 final class PerformanceCalculationHints
 {
-    // 保留参与运算的小数位，避免用已舍入的手续费解释盈利。
+    // 保留参与运算的小数位，避免用已舍入的手续费解释毛利。
     private static function usd(float $value): string
     {
         $parts = explode('.', number_format($value, 8));
@@ -56,7 +56,7 @@ final class PerformanceCalculationHints
             'store_fee' => "{$scope} · 店铺手续费\n营业额 × 店铺费率\n{$sales} × {$feeRate} = {$fee}",
             'misc_fee' => "{$scope} · 杂费\n{$miscNote}",
             'roi' => "{$scope} · 总 ROI\n营业额 ÷（实际广告费 + 折美元杂费）\n{$roi}\n实际广告费已含服务费。",
-            'profit' => "{$scope} · 盈利\n（营业额 × 毛利率 − 实际广告费 − 店铺手续费）× 汇率 − 人民币杂费\n"
+            'profit' => "{$scope} · 毛利\n（营业额 × 毛利率 − 实际广告费 − 店铺手续费）× 汇率 − 人民币杂费\n"
                 ."({$sales} × {$margin} − {$actual} − {$sales} × {$feeRate}) × {$rate} − {$misc} = {$profit}\n店铺手续费按未舍入金额计算。",
         ];
     }

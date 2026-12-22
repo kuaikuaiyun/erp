@@ -18,7 +18,7 @@
 
     const identity = /^(人员信息|运营信息|运营人员|运营名称|人名|人员|姓名|使用人员|运营账号|运营人|运营姓名|产品名称|商品名称)/;
     const context = /^(统计范围|统计周期|日期|店铺(?:域名|信息|名称)?|绑定店铺(?:域名)?|域名|账号编号|账户编号|运营部门|项目类型|SKU)$/i;
-    const keyMetric = /^(?:首单总?|总)?(?:单量|订单量|总量|营业额|业绩|ROI)|^(?:实际|账面|AppLovin)?广告费|^(?:盈利|利润|盈亏)/i;
+    const keyMetric = /^(?:首单总?|总)?(?:单量|订单量|总量|营业额|业绩|ROI)|^(?:实际|账面|AppLovin)?广告费|^(?:毛利|盈利|利润|盈亏)/i;
 
     // Resolve positions before filtering columns. A hidden column still occupies a table slot.
     function collect(table) {

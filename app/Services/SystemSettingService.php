@@ -39,6 +39,7 @@ class SystemSettingService
     ];
 
     public const BASIC_CONFIGURATION_KEYS = [
+        'reports.department_summary.exchange_rate',
         'auth.login_expiration_seconds',
         'system.maintenance.enabled',
         'system.maintenance.message',
@@ -142,12 +143,20 @@ class SystemSettingService
     public function basicConfiguration(): array
     {
         return [
+            'summary_exchange_rate' => $this->summaryExchangeRate(),
             'login_expiration_seconds' => $this->loginExpirationSeconds(),
             'maintenance_enabled' => $this->boolean('system.maintenance.enabled', false),
             'maintenance_message' => $this->string('system.maintenance.message', 500),
             'footer_copyright_text' => $this->string('ui.footer.copyright_text', 200),
             'footer_contact_information' => $this->string('ui.footer.contact_information', 500),
         ];
+    }
+
+    public function summaryExchangeRate(): float
+    {
+        $rate = (float) $this->get('reports.department_summary.exchange_rate');
+
+        return $rate > 0 && is_finite($rate) ? $rate : 6.5;
     }
 
     public function maintenance(): array
@@ -185,6 +194,7 @@ class SystemSettingService
         ?string $userAgent,
     ): void {
         $settings = [
+            'reports.department_summary.exchange_rate' => (string) $attributes['summary_exchange_rate'],
             'auth.login_expiration_seconds' => (string) $attributes['login_expiration_seconds'],
             'system.maintenance.enabled' => !empty($attributes['maintenance_enabled']) ? '1' : '0',
             'system.maintenance.message' => trim((string) ($attributes['maintenance_message'] ?? '')),

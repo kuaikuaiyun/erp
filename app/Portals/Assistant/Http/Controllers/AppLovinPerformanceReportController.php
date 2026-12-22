@@ -56,7 +56,8 @@ class AppLovinPerformanceReportController extends Controller
             abort_unless($this->authorization->isAssistantDepartmentMember($context['user']), 403);
         }
 
-        $canSeeAll = $context['user']->isAdministrator() || strcasecmp((string) $context['user']->username, 'kky_boss') === 0;
+        $canSeeAll = $this->dashboardScopes->canManage($context['user'])
+            || (! $isDashboard && $context['user']->isAdministrator());
         $managedIds = $this->departmentAuthorization->managedDepartmentIds($context['user'])
             ->intersect($this->storeOwners->operationDepartments()->pluck('id'))->map(fn ($id) => (int) $id)->values()->all();
         $operatorOnly = $isOperationPortal && ! $canSeeAll && $managedIds === [];

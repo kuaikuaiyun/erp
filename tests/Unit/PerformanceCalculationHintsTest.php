@@ -9,6 +9,18 @@ use PHPUnit\Framework\TestCase;
 
 class PerformanceCalculationHintsTest extends TestCase
 {
+    public function test_mixed_fashion_summary_only_charges_non_exempt_sales(): void
+    {
+        $controller = (new \ReflectionClass(PerformanceReportController::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty($controller, 'project'))->setValue($controller, OperationProjectCatalog::get('fuzhuang'));
+        $calculate = new \ReflectionMethod($controller, 'performanceFinancials');
+        $formula = OperationProjectCatalog::performanceFormula('fuzhuang');
+        $entries = collect([['book_spend_usd' => 18, 'actual_spend_usd' => 20, 'misc_fee_rmb' => 5]]);
+        $result = $calculate->invoke($controller, 300.0, $entries, $formula, null, 200.0);
+        self::assertSame(1.0, $result['store_fee']);
+        self::assertSame(1077.25, $result['profit_rmb']);
+    }
+
     public function test_manual_rate_recalculates_profit_and_daily_misc_without_changing_revenue(): void
     {
         $controller = (new \ReflectionClass(PerformanceReportController::class))->newInstanceWithoutConstructor();

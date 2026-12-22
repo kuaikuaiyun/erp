@@ -5,7 +5,7 @@
     $isSingleGeneral = $reportProject['code'] === 'danbao-general' && !$isPersonalMode;
     $usesTransactionAmount = \App\Models\FashionLogisticsOrder::usesNbcTransactionAmount($reportProject['code']);
     $reportScope = __('assistant.fashion_operation_report.'.($usesTransactionAmount ? 'general_scope' : 'scope'));
-    $showGeneralFees = $generalFormula && !$isSingleGeneral;
+    $showGeneralFees = $reportProject['code'] === 'baokuan-general' && !$isPersonalMode;
     $useSingleReportLayout = $isSingleGeneral || ($reportProject['code'] === 'fuzhuang' && !$isPersonalMode);
     $canImportLegacyPerformance = $useFashionTemplate && $reportProject['code'] === 'danbao-general' && $user->isAdministrator();
     $supportsMiscFee = \App\Portals\Fashion\OperationProjectCatalog::supportsMiscFeeRmb($reportProject['code']);
@@ -58,7 +58,7 @@
  <div class="form-group" id="fashion-timezone-field" @if($isTimezoneRoiMode) hidden @endif><label>{{ __('assistant.subscription_report.timezone') }}</label><select class="form-control" id="fashion-timezone" name="timezone" @disabled($isTimezoneRoiMode)>@foreach($timezoneOptions as $value=>$label)<option value="{{ $value }}" @selected($filters['timezone']===$value)>{{ $label }}</option>@endforeach</select></div>
  <div class="form-group"><label>{{ __('assistant.subscription_report.departments') }}</label><select class="form-control" name="department_ids[]" multiple data-filter-multiselect data-placeholder="{{ __('assistant.subscription_report.all_departments') }}" data-search-placeholder="{{ __('assistant.subscription_report.search_departments') }}" data-no-results="{{ __('assistant.subscription_report.no_departments') }}" data-select-all-text="{{ __('frontend_list_template.select_all_options') }}" data-clear-text="{{ __('frontend_list_template.clear_choice') }}">@foreach($departmentOptions as $department)<option value="{{ $department->id }}" @selected(in_array((int)$department->id,$filters['department_ids']??[],true))>{{ $department->name }}</option>@endforeach</select></div><div class="form-group"><label>{{ __('assistant.subscription_report.operators') }}</label><select class="form-control" name="operator" @if ($useFashionTemplate) data-filter-multiselect @endif data-placeholder="{{ __('assistant.subscription_report.all_operators') }}" data-search-placeholder="{{ __('assistant.subscription_report.search_operators') }}" data-no-results="{{ __('assistant.subscription_report.no_operators') }}"><option value="">{{ __('assistant.subscription_report.all_operators') }}</option>@foreach($operatorOptions as $operatorName)<option value="{{ $operatorName }}" @selected(($filters['operator']??'')===$operatorName)>{{ $operatorName }}</option>@endforeach</select></div>
  <div class="form-group"><label>{{ __('assistant.subscription_report.resigned_operators') }}</label><select class="form-control" name="exclude_resigned"><option value="0" @selected(!($filters['exclude_resigned']??false))>{{ __('assistant.subscription_report.include_resigned') }}</option><option value="1" @selected($filters['exclude_resigned']??false)>{{ __('assistant.subscription_report.exclude_resigned') }}</option></select></div>
- @if($isDashboard)<input type="hidden" name="display_mode" id="fashion-display-mode" value="{{ $isPersonalMode ? 'personal' : 'performance' }}"><div class="form-group personal-mode-setting"><label>盈利系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $filters['profit_coefficient']??1.65 }}"></div>@else<div class="form-group"><label>{{ __('assistant.subscription_report.display_mode') }}</label><select class="form-control" name="display_mode" id="fashion-display-mode"><option value="performance" @selected(($filters['display_mode']??'performance')==='performance')>{{ __('assistant.subscription_report.performance_mode') }}</option><option value="team" @selected(($filters['display_mode']??'performance')==='team')>{{ __('assistant.subscription_report.team_mode') }}</option><option value="timezone_roi" @selected(($filters['display_mode']??'performance')==='timezone_roi')>账户时区ROI模式</option></select></div>@endif
+ @if($isDashboard)<input type="hidden" name="display_mode" id="fashion-display-mode" value="{{ $isPersonalMode ? 'personal' : 'performance' }}"><div class="form-group personal-mode-setting"><label>盈亏测算系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $filters['profit_coefficient']??1.65 }}"></div>@else<div class="form-group"><label>{{ __('assistant.subscription_report.display_mode') }}</label><select class="form-control" name="display_mode" id="fashion-display-mode"><option value="performance" @selected(($filters['display_mode']??'performance')==='performance')>{{ __('assistant.subscription_report.performance_mode') }}</option><option value="team" @selected(($filters['display_mode']??'performance')==='team')>{{ __('assistant.subscription_report.team_mode') }}</option><option value="timezone_roi" @selected(($filters['display_mode']??'performance')==='timezone_roi')>账户时区ROI模式</option></select></div>@endif
     @if ($useFashionTemplate)
         <div class="report-filter-actions assistant-subscription-actions">
             <div class="assistant-subscription-shortcuts" role="group" aria-label="{{ __('assistant.subscription_report.quick_dates') }}">
@@ -104,7 +104,9 @@
                 if ($showGeneralFees) {
                     $stats[] = ['服务费', 'fa-file-text-o', 'gray', '$'.number_format($summary['service_fee'], 2)];
                     $stats[] = ['店铺手续费', 'fa-shopping-bag', 'gray', '$'.number_format($summary['store_fee'], 2)];
-                    $stats[] = ['盈利', 'fa-money', $summary['profit_rmb'] < 0 ? 'orange' : 'green', '¥'.number_format($summary['profit_rmb'], 2)];
+                }
+                if ($generalFormula) {
+                    $stats[] = ['毛利', 'fa-money', $summary['profit_rmb'] < 0 ? 'orange' : 'green', '¥'.number_format($summary['profit_rmb'], 2)];
                 }
             @endphp
             @foreach ($stats as $stat)
@@ -114,7 +116,7 @@
                 <article class="flt-stat" data-stat-tone="{{ $tone }}">
                     <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
                     <div>
-                        <h3>{{ in_array($label, ['服务费', '店铺手续费', '盈利'], true) ? $label : __('assistant.fashion_operation_report.metrics.'.$label) }}</h3>
+                        <h3>{{ in_array($label, ['服务费', '店铺手续费', '毛利'], true) ? $label : __('assistant.fashion_operation_report.metrics.'.$label) }}</h3>
                         <strong>{{ $value }}</strong>
                         @isset($stat[4])<small>{{ $stat[4] }}</small>@endisset
                     </div>
@@ -127,7 +129,9 @@
 @if($showGeneralFees)
     <div class="report-card"><span>服务费</span><strong>${{ number_format($summary['service_fee'], 2) }}</strong></div>
     <div class="report-card"><span>店铺手续费</span><strong>${{ number_format($summary['store_fee'], 2) }}</strong></div>
-    <div class="report-card"><span>盈利</span><strong>¥{{ number_format($summary['profit_rmb'], 2) }}</strong></div>
+@endif
+@if($generalFormula && !$isPersonalMode)
+    <div class="report-card"><span>毛利</span><strong>¥{{ number_format($summary['profit_rmb'], 2) }}</strong></div>
 @endif
 </div>
 @endif
@@ -154,7 +158,7 @@
 @if($showGeneralFees)
     <div class="report-note">
         实际广告费已含服务费。店铺手续费＝营业额 × {{ $generalFormula['store_fee_rate'] * 100 }}%。
-        盈利（人民币）＝（营业额 × {{ $generalFormula['gross_margin_rate'] * 100 }}% − 实际广告费 − 店铺手续费）× {{ $generalFormula['usd_to_rmb_rate'] }} − 杂费（人民币）。
+        毛利（人民币）＝（营业额 × {{ $generalFormula['gross_margin_rate'] * 100 }}% − 实际广告费 − 店铺手续费）× {{ $generalFormula['usd_to_rmb_rate'] }} − 杂费（人民币）。
     </div>
 @endif
 @php
@@ -162,9 +166,9 @@
     $fashionSortDirection = $filters['sort_order'] ?? 'desc';
 @endphp
 @if($isPersonalMode)
-<div class="report-note"><i class="fa fa-user"></i> 个人模式统计 {{ $filters['date_from'] }} 至 {{ $filters['date_to'] }}，按每天计算：<b>当天营业额 ÷ {{ number_format((float)$filters['profit_coefficient'], 2) }} − 当天广告费</b>。筛选区间内连续亏损达到 7 天或 14 天时姓名标红。</div>
-<div class="report-summary"><div class="report-card"><span>筛选期间计算结果</span><strong class="personal-profit {{ $personalSummary['profit'] > 0 ? 'profit' : ($personalSummary['profit'] < 0 ? 'loss' : 'even') }}">${{ number_format($personalSummary['profit'],2) }}</strong></div><button type="button" class="report-card report-card-button" id="continuousLossPeople"><span>连续 7 天 / 14 天亏损人数</span><strong><span class="continuous-loss-7-count">{{ $personalSummary['continuous_loss_7_people'] }}</span> / <span class="continuous-loss-14-count">{{ $personalSummary['continuous_loss_14_people'] }}</span></strong><small>点击查看具体人员</small></button></div>
-<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">个人盈亏汇总 <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · 系数 {{ number_format((float)$filters['profit_coefficient'], 2) }}</small></h3></div><div class="table-responsive"><table class="table table-bordered fashion-report-table personal-fashion-report-table"><thead><tr><th>运营部门</th><th>人员</th><th>订单量</th><th>筛选期间营业额($)</th><th>系数</th><th>广告费($)</th>@if($supportsMiscFee)<th>杂费（RMB / USD）</th><th>总成本($)</th>@endif<th>ROI</th><th>计算结果($)</th><th>详情</th></tr></thead><tbody>@forelse($personalSummaryRows as $row)<tr class="report-main-row"><td>{{ $row['department'] }}</td><td><b class="{{ $row['continuous_loss_14'] ? 'continuous-loss-14' : ($row['continuous_loss_7'] ? 'continuous-loss-7' : '') }}" @if($row['continuous_loss']) title="筛选区间内连续亏损达到 {{ $row['continuous_loss_14'] ? 14 : 7 }} 天" @endif>{{ $row['operator'] }}</b></td><td class="text-right">{{ $row['order_count'] }}</td><td class="text-right">${{ number_format($row['revenue'],2) }}</td><td class="text-right">{{ number_format((float)$filters['profit_coefficient'],2) }}</td><td class="text-right">${{ number_format($row['ad_spend'],2) }}</td>@if($supportsMiscFee)<td class="text-center">¥{{ number_format($row['misc_fee_rmb'],2) }} / ${{ number_format($row['misc_fee_usd'],2) }}</td><td class="text-right">${{ number_format($row['total_cost_usd'],2) }}</td>@endif<td class="text-center roi"><span class="roi-tier {{ $row['roi_class'] }}">{{ $row['roi']!==null?number_format($row['roi'],2):'—' }}</span></td><td class="text-right personal-profit {{ $row['profit'] > 0 ? 'profit' : ($row['profit'] < 0 ? 'loss' : 'even') }}">${{ number_format($row['profit'],2) }}</td><td class="text-center"><button type="button" class="btn btn-info btn-xs personal-detail-trigger" data-personal-index="{{ $loop->index }}"><i class="fa fa-eye"></i> 查看详情</button></td></tr>@empty<tr><td colspan="{{ $supportsMiscFee ? 11 : 9 }}" class="empty"><i class="fa fa-inbox fa-2x"></i><br>当前筛选范围暂无人员数据</td></tr>@endforelse</tbody></table></div></div>
+<div class="report-note"><i class="fa fa-user"></i> 个人模式统计 {{ $filters['date_from'] }} 至 {{ $filters['date_to'] }}，按每天计算：<b>当天营业额 ÷ {{ number_format((float)$filters['profit_coefficient'], 2) }} − 当天实际广告费 − 折美元杂费</b>。人民币毛利按项目公式单独计算，不使用盈亏测算系数。筛选区间内连续亏损达到 7 天或 14 天时姓名标红。</div>
+<div class="report-summary"><div class="report-card"><span>毛利（人民币）</span><strong>¥{{ number_format($personalSummary['profit_rmb'], 2) }}</strong></div><div class="report-card"><span>筛选期间计算结果</span><strong class="personal-profit {{ $personalSummary['profit'] > 0 ? 'profit' : ($personalSummary['profit'] < 0 ? 'loss' : 'even') }}">${{ number_format($personalSummary['profit'],2) }}</strong></div><button type="button" class="report-card report-card-button" id="continuousLossPeople"><span>连续 7 天 / 14 天亏损人数</span><strong><span class="continuous-loss-7-count">{{ $personalSummary['continuous_loss_7_people'] }}</span> / <span class="continuous-loss-14-count">{{ $personalSummary['continuous_loss_14_people'] }}</span></strong><small>点击查看具体人员</small></button></div>
+<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">个人盈亏汇总 <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · 系数 {{ number_format((float)$filters['profit_coefficient'], 2) }}</small></h3></div><div class="table-responsive"><table class="table table-bordered fashion-report-table personal-fashion-report-table"><thead><tr><th>运营部门</th><th>人员</th><th>订单量</th><th>筛选期间营业额($)</th><th>系数</th><th>广告费($)</th>@if($supportsMiscFee)<th>杂费（RMB / USD）</th><th>总成本($)</th>@endif<th>ROI</th><th>计算结果($)</th><th>毛利(¥)</th><th>详情</th></tr></thead><tbody>@forelse($personalSummaryRows as $row)<tr class="report-main-row"><td>{{ $row['department'] }}</td><td><b class="{{ $row['continuous_loss_14'] ? 'continuous-loss-14' : ($row['continuous_loss_7'] ? 'continuous-loss-7' : '') }}" @if($row['continuous_loss']) title="筛选区间内连续亏损达到 {{ $row['continuous_loss_14'] ? 14 : 7 }} 天" @endif>{{ $row['operator'] }}</b></td><td class="text-right">{{ $row['order_count'] }}</td><td class="text-right">${{ number_format($row['revenue'],2) }}</td><td class="text-right">{{ number_format((float)$filters['profit_coefficient'],2) }}</td><td class="text-right">${{ number_format($row['ad_spend'],2) }}</td>@if($supportsMiscFee)<td class="text-center">¥{{ number_format($row['misc_fee_rmb'],2) }} / ${{ number_format($row['misc_fee_usd'],2) }}</td><td class="text-right">${{ number_format($row['total_cost_usd'],2) }}</td>@endif<td class="text-center roi"><span class="roi-tier {{ $row['roi_class'] }}">{{ $row['roi']!==null?number_format($row['roi'],2):'—' }}</span></td><td class="text-right personal-profit {{ $row['profit'] > 0 ? 'profit' : ($row['profit'] < 0 ? 'loss' : 'even') }}">${{ number_format($row['profit'],2) }}</td><td class="text-right">¥{{ number_format($row['profit_rmb'],2) }}</td><td class="text-center"><button type="button" class="btn btn-info btn-xs personal-detail-trigger" data-personal-index="{{ $loop->index }}"><i class="fa fa-eye"></i> 查看详情</button></td></tr>@empty<tr><td colspan="{{ $supportsMiscFee ? 12 : 10 }}" class="empty"><i class="fa fa-inbox fa-2x"></i><br>当前筛选范围暂无人员数据</td></tr>@endforelse</tbody></table></div></div>
 <div class="modal fade" id="personalReportDetailModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title" id="personalReportDetailTitle">个人每日数据</h4></div><div class="modal-body table-responsive" id="personalReportDetailBody"></div></div></div></div>
 <div class="modal fade" id="continuousLossModal" tabindex="-1" role="dialog"><div class="modal-dialog" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-exclamation-triangle text-red"></i> 亏损人员</h4></div><div class="modal-body table-responsive" id="continuousLossBody"></div></div></div></div>
 @else
@@ -175,7 +179,7 @@
     <th>{{ __('assistant.fashion_operation_report.columns.ad_spend') }}</th>
 @endif
 @if($supportsMiscFee)<th>{{ __('assistant.fashion_operation_report.columns.misc_fee') }}</th><th>{{ __('assistant.fashion_operation_report.columns.total_cost') }}</th>@endif<th>{{ __('assistant.fashion_operation_report.metrics.roi') }}</th>
-@if($showGeneralFees)<th>盈利(¥)</th>@endif
+<th>毛利(¥)</th>
 <th>{{ __('assistant.fashion_operation_report.columns.actions') }}</th><th>{{ __('assistant.fashion_operation_report.columns.submission') }}</th></tr></thead><tbody>
 @forelse($rows as $row)
 <tr class="report-main-row {{ ($filters['display_mode']??'performance')==='team' ? 'team-band-'.($teamBands[$loop->index]??0) : '' }}"><td class="fashion-person-info">
@@ -206,19 +210,19 @@
     <td class="text-right">${{ number_format($row['store_fee'], 2) }}</td>
 @endif
 @if($supportsMiscFee)<td class="text-center"><span class="misc-fee-value">¥{{ number_format($row['misc_fee_rmb'],2) }} / ${{ number_format($row['misc_fee_usd'],2) }}</span>@if($canEditMiscFee && !empty($row['operator_id']))<br><button type="button" class="btn btn-warning btn-xs misc-fee-button" data-toggle="modal" data-target="#miscFeeModal" data-operator-id="{{ $row['operator_id'] }}" data-operator-name="{{ $row['operator'] }}"><i class="fa fa-plus-circle"></i> 填写杂费</button>@endif</td><td class="text-right"><b>${{ number_format($row['total_cost_usd'],2) }}</b></td>@endif<td class="text-center roi">@if($row['roi_timezone_missing']??false)<span class="text-warning" title="账号 {{ $row['roi_timezone_account']??'—' }} 缺少时区">缺少账号时区</span>@else<span class="roi-tier {{ $row['roi_class'] }}">{{ $row['roi']!==null?number_format($row['roi'],2):'—' }}</span>@endif</td>
-@if($showGeneralFees)
+@if($generalFormula)
     <td class="text-right {{ $row['profit_rmb'] < 0 ? 'text-danger' : 'text-success' }}"><b>¥{{ number_format($row['profit_rmb'], 2) }}</b></td>
 @endif
 <td class="text-center"><button type="button" class="btn btn-info btn-xs detail-toggle" data-toggle="collapse" data-target="#fashion-operation-detail-{{ $loop->index }}"><i class="fa fa-eye"></i> {{ __('assistant.fashion_operation_report.view_details') }}</button></td><td class="text-center"><span class="submission-status {{ $row['submission_status'] }}">{{ $row['submission_label'] }}</span></td></tr>
-<tr class="collapse report-detail-row" id="fashion-operation-detail-{{ $loop->index }}"><td colspan="{{ $showGeneralFees ? 14 : ($supportsMiscFee ? 11 : 9) }}"><div class="report-detail-card"><div class="report-detail-meta"><b>{{ $row['operator'] }}</b>　入职日期：{{ $row['hired_at']?:'—' }}　绑定店铺：{{ count($row['stores']) }} 家</div><div class="report-detail-stores">@foreach($row['stores'] as $store)<div class="report-detail-store"><b>{{ $store['name'] }}</b><span class="label label-info">{{ $store['site_builder'] }}</span><small>{{ $store['domain']?:'—' }}</small><strong>{{ $store['orders'] }} 单 · ${{ number_format($store['revenue'],2) }}</strong></div>@endforeach</div>@if($supportsMiscFee && $row['misc_fees']->isNotEmpty())<div class="misc-fee-history"><b>助理填写的杂费记录</b><div class="table-responsive"><table class="table table-bordered table-condensed"><thead><tr><th>日期</th><th>人民币</th><th>汇率</th><th>美元</th><th>备注</th>@if($canEditMiscFee)<th>{{ __('assistant.fashion_operation_report.columns.actions') }}</th>@endif</tr></thead><tbody>@foreach($row['misc_fees'] as $fee)<tr><td>{{ $fee->fee_date->format('Y-m-d') }}</td><td>¥{{ number_format((float)$fee->amount_rmb,2) }}</td><td>{{ number_format((float)$fee->exchange_rate,4) }}</td><td>${{ number_format((float)$fee->amount_usd,2) }}</td><td>{{ $fee->remark ?: '—' }}</td>@if($canEditMiscFee)<td><form method="post" action="{{ route('assistant.fashion-operation-reports.misc-fees.destroy',$fee) }}" onsubmit="return confirm('确认删除这条杂费记录？')">@csrf @method('DELETE')<button class="btn btn-danger btn-xs"><i class="fa fa-trash"></i> 删除</button></form></td>@endif</tr>@endforeach</tbody></table></div></div>@endif</div></td></tr>
-@empty<tr><td colspan="{{ $showGeneralFees ? 14 : ($supportsMiscFee ? 11 : 9) }}" class="empty"><i class="fa fa-inbox fa-2x"></i><br>{{ __('assistant.fashion_operation_report.empty') }}</td></tr>@endforelse
+<tr class="collapse report-detail-row" id="fashion-operation-detail-{{ $loop->index }}"><td colspan="{{ $showGeneralFees ? 14 : ($supportsMiscFee ? 12 : 10) }}"><div class="report-detail-card"><div class="report-detail-meta"><b>{{ $row['operator'] }}</b>　入职日期：{{ $row['hired_at']?:'—' }}　绑定店铺：{{ count($row['stores']) }} 家</div><div class="report-detail-stores">@foreach($row['stores'] as $store)<div class="report-detail-store"><b>{{ $store['name'] }}</b><span class="label label-info">{{ $store['site_builder'] }}</span><small>{{ $store['domain']?:'—' }}</small><strong>{{ $store['orders'] }} 单 · ${{ number_format($store['revenue'],2) }}</strong></div>@endforeach</div>@if($supportsMiscFee && $row['misc_fees']->isNotEmpty())<div class="misc-fee-history"><b>助理填写的杂费记录</b><div class="table-responsive"><table class="table table-bordered table-condensed"><thead><tr><th>日期</th><th>人民币</th><th>汇率</th><th>美元</th><th>备注</th>@if($canEditMiscFee)<th>{{ __('assistant.fashion_operation_report.columns.actions') }}</th>@endif</tr></thead><tbody>@foreach($row['misc_fees'] as $fee)<tr><td>{{ $fee->fee_date->format('Y-m-d') }}</td><td>¥{{ number_format((float)$fee->amount_rmb,2) }}</td><td>{{ number_format((float)$fee->exchange_rate,4) }}</td><td>${{ number_format((float)$fee->amount_usd,2) }}</td><td>{{ $fee->remark ?: '—' }}</td>@if($canEditMiscFee)<td><form method="post" action="{{ route('assistant.fashion-operation-reports.misc-fees.destroy',$fee) }}" onsubmit="return confirm('确认删除这条杂费记录？')">@csrf @method('DELETE')<button class="btn btn-danger btn-xs"><i class="fa fa-trash"></i> 删除</button></form></td>@endif</tr>@endforeach</tbody></table></div></div>@endif</div></td></tr>
+@empty<tr><td colspan="{{ $showGeneralFees ? 14 : ($supportsMiscFee ? 12 : 10) }}" class="empty"><i class="fa fa-inbox fa-2x"></i><br>{{ __('assistant.fashion_operation_report.empty') }}</td></tr>@endforelse
 </tbody><tfoot><tr><td class="total-label">{{ __('assistant.fashion_operation_report.total') }}</td><td class="text-right">{{ $summary['orders'] }}</td><td class="text-right">${{ number_format($summary['revenue'],2) }}</td><td class="text-right">{{ $summary['aov']!==null?'$'.number_format($summary['aov'],2):'—' }}</td><td></td><td class="text-right">${{ number_format($summary['ad_spend'],2) }}</td>
 @if($showGeneralFees)
     <td class="text-right">${{ number_format($summary['service_fee'], 2) }}</td>
     <td class="text-right">${{ number_format($summary['store_fee'], 2) }}</td>
 @endif
 @if($supportsMiscFee)<td class="text-center">¥{{ number_format($summary['misc_fee_rmb'],2) }} / ${{ number_format($summary['misc_fee_usd'],2) }}</td><td class="text-right">${{ number_format($summary['total_cost_usd'],2) }}</td>@endif<td class="text-center roi"><span class="roi-tier {{ $summary['roi_class'] }}">{{ $summary['roi']!==null?number_format($summary['roi'],2):'—' }}</span></td>
-@if($showGeneralFees)
+@if($generalFormula)
     <td class="text-right {{ $summary['profit_rmb'] < 0 ? 'text-danger' : 'text-success' }}"><b>¥{{ number_format($summary['profit_rmb'], 2) }}</b></td>
 @endif
 <td></td><td></td></tr></tfoot></table></div></div>
@@ -365,7 +369,7 @@ $(function(){
         $profitTotal = '¥'.number_format($imageRows->sum('profit_rmb'), 2);
         array_splice($imageTableTotal, 7, 0, [$serviceTotal, $storeTotal]);
         $imageTableTotal[] = $profitTotal;
-        $imageTotalSummary .= "　服务费：{$serviceTotal}　店铺手续费：{$storeTotal}　盈利：{$profitTotal}";
+        $imageTotalSummary .= "　服务费：{$serviceTotal}　店铺手续费：{$storeTotal}　毛利：{$profitTotal}";
     }
 @endphp
 <script>
@@ -389,7 +393,7 @@ $(function(){
     @endif
     var roiIndex=headers.length-1;
     @if($showGeneralFees)
-    headers.push('盈利(¥)');
+    headers.push('毛利(¥)');
     widths.push(165);
     @endif
     function money(value){return '$'+Number(value||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -479,12 +483,12 @@ $(function(){
         var zeroY=y(0);svg+='<line class="chart-zero" x1="'+left+'" y1="'+zeroY.toFixed(2)+'" x2="'+(chartWidth-right)+'" y2="'+zeroY.toFixed(2)+'"/><polygon class="chart-area" points="'+areaPoints+'"/><polyline class="chart-line" points="'+points.join(' ')+'"/>';
         days.forEach(function(day,index){var value=values[index],pointClass=value>0?'is-profit':(value<0?'is-loss':'is-even'),pointX=x(index),pointY=y(value),date=escapeHtml(day.date||'');svg+='<circle class="chart-point '+pointClass+'" cx="'+pointX.toFixed(2)+'" cy="'+pointY.toFixed(2)+'" r="5"><title>'+date+'：'+escapeHtml(money(value))+'</title></circle><text class="chart-date-label" x="'+pointX.toFixed(2)+'" y="'+(chartHeight-25)+'" text-anchor="middle">'+date.slice(5)+'</text>';});
         svg+='</svg>';
-        return '<div class="personal-profit-chart-card"><div class="personal-profit-chart-head"><div class="personal-profit-chart-title"><i class="fa fa-line-chart"></i>每日计算结果趋势</div><div class="personal-profit-chart-legend"><span class="is-profit">盈利</span><span class="is-loss">亏损</span></div></div><div class="personal-profit-chart-scroll">'+svg+'</div></div>';
+        return '<div class="personal-profit-chart-card"><div class="personal-profit-chart-head"><div class="personal-profit-chart-title"><i class="fa fa-line-chart"></i>每日计算结果趋势</div><div class="personal-profit-chart-legend"><span class="is-profit">正收益</span><span class="is-loss">亏损</span></div></div><div class="personal-profit-chart-scroll">'+svg+'</div></div>';
     }
     function openPersonalDetail(row){
         title.text((row.operator||'')+' · {{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} 每日数据');
         var html='<table class="table table-bordered table-hover"><thead><tr><th>日期</th><th>订单量</th><th>当天营业额($)</th><th>当天广告费($)</th>'+(supportsMiscFee?'<th>杂费(RMB / USD)</th><th>总成本($)</th>':'')+'<th>ROI</th><th>计算结果($)</th><th>状态</th></tr></thead><tbody>';
-        (row.days||[]).forEach(function(day){var status=day.profit_status==='profit'?'盈利':(day.profit_status==='loss'?'亏损':'持平');html+='<tr><td>'+escapeHtml(day.date)+'</td><td class="text-right">'+Number(day.order_count||0)+'</td><td class="text-right">'+money(day.revenue)+'</td><td class="text-right">'+money(day.ad_spend)+'</td>'+(supportsMiscFee?'<td class="text-right">¥'+Number(day.misc_fee_rmb||0).toFixed(2)+' / '+money(day.misc_fee_usd)+'</td><td class="text-right">'+money(day.total_cost_usd)+'</td>':'')+'<td class="text-center">'+(day.roi==null?'—':Number(day.roi).toFixed(2))+'</td><td class="text-right '+escapeHtml(day.profit_status)+'">'+money(day.profit)+'</td><td class="text-center">'+status+'</td></tr>';});
+        (row.days||[]).forEach(function(day){var status=day.profit_status==='profit'?'正收益':(day.profit_status==='loss'?'亏损':'持平');html+='<tr><td>'+escapeHtml(day.date)+'</td><td class="text-right">'+Number(day.order_count||0)+'</td><td class="text-right">'+money(day.revenue)+'</td><td class="text-right">'+money(day.ad_spend)+'</td>'+(supportsMiscFee?'<td class="text-right">¥'+Number(day.misc_fee_rmb||0).toFixed(2)+' / '+money(day.misc_fee_usd)+'</td><td class="text-right">'+money(day.total_cost_usd)+'</td>':'')+'<td class="text-center">'+(day.roi==null?'—':Number(day.roi).toFixed(2))+'</td><td class="text-right '+escapeHtml(day.profit_status)+'">'+money(day.profit)+'</td><td class="text-center">'+status+'</td></tr>';});
         body.html(html+'</tbody></table>'+buildProfitLineChart(row.days));modal.modal('show');
     }
     $(document).on('click','.personal-detail-trigger',function(){

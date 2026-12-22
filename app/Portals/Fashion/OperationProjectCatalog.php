@@ -53,15 +53,16 @@ final class OperationProjectCatalog
         return ['code' => $code, ...$project];
     }
 
-    public static function departmentIds(string $code): Collection
+    public static function departmentIds(string $code, ?Collection $departments = null): Collection
     {
         $project = self::get($code);
-        $roots = Department::business()->whereIn('name', $project['departments'])->pluck('id')->map(fn ($id): int => (int) $id);
+        $roots = ($departments ?? Department::business())->whereIn('name', $project['departments'])
+            ->pluck('id')->map(fn ($id): int => (int) $id);
         if ($roots->isEmpty()) {
             return collect();
         }
 
-        $departments = Department::business()->get(['id', 'parent_id']);
+        $departments ??= Department::business()->get(['id', 'parent_id']);
         $ids = $roots->unique()->values();
         do {
             $children = $departments->whereIn('parent_id', $ids)->pluck('id')->map(fn ($id): int => (int) $id)->diff($ids)->values();
@@ -101,15 +102,25 @@ final class OperationProjectCatalog
         return self::supportsMiscFeeRmb($code) ? 6.5 : null;
     }
 
-    /** @return array{gross_margin_rate:float,store_fee_rate:float,usd_to_rmb_rate:float}|null */
+    /** @return array{gross_margin_rate:float,store_fee_rate:float,usd_to_rmb_rate:float,exempt_region?:string}|null */
     public static function performanceFormula(string $code): ?array
     {
         return match ($code) {
+            'fuzhuang' => ['gross_margin_rate' => 0.625, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5, 'exempt_region' => '郑州'],
             'danbao-general' => ['gross_margin_rate' => 0.625, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5],
             'baokuan-fashion' => ['gross_margin_rate' => 0.50, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5],
             'baokuan-general' => ['gross_margin_rate' => 0.45, 'store_fee_rate' => 0.015, 'usd_to_rmb_rate' => 6.5],
             default => null,
         };
+    }
+
+    public static function departmentFormula(array $formula, string $department): array
+    {
+        if (isset($formula['exempt_region']) && str_contains($department, $formula['exempt_region'])) {
+            $formula['store_fee_rate'] = 0.0;
+        }
+
+        return $formula;
     }
 
     /** @return list<string> */

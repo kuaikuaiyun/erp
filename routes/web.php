@@ -452,6 +452,7 @@ Route::post('/operation-dashboard/applovin-spends/store-binding', [AppLovinSpend
     ->name('operation-dashboard.applovin-spends.store-binding');
 Route::get('/operation-dashboard/applovin-spends/screenshots/{screenshot}', [AppLovinSpendReviewController::class, 'screenshot'])
     ->whereNumber('screenshot')->name('operation-dashboard.applovin-spends.screenshot');
+Route::get('/operation-dashboard/department-summary', [FashionOperationReportController::class, 'index'])->name('operation-dashboard.department-summary');
 Route::get('/operation-dashboard/fashion-operation-reports', [FashionOperationReportController::class, 'index'])
     ->name('operation-dashboard.fashion-operation-reports.index');
 Route::get('/operation-dashboard/applovin-account-statistics', [AppLovinAccountStatisticsController::class, 'index'])
@@ -481,6 +482,7 @@ Route::put('/assistant/fashion-advertising-reviews/{report}', [FashionAdvertisin
 Route::post('/assistant/fashion-advertising-reviews/{report}/review', [FashionAdvertisingReviewController::class, 'review'])->whereNumber('report')->name('assistant.fashion-advertising-reviews.review');
 Route::delete('/assistant/fashion-advertising-reviews/{report}', [FashionAdvertisingReviewController::class, 'destroy'])->whereNumber('report')->name('assistant.fashion-advertising-reviews.destroy');
 Route::get('/assistant/fashion-advertising-reviews/screenshots/{type}/{entry}', [FashionAdvertisingReviewController::class, 'screenshot'])->whereIn('type', ['performance', 'advertising'])->whereNumber('entry')->name('assistant.fashion-advertising-reviews.screenshot');
+Route::get('/assistant/department-summary', [FashionOperationReportController::class, 'index'])->name('assistant.department-summary');
 Route::get('/assistant/fashion-operation-reports', [FashionOperationReportController::class, 'index'])->name('assistant.fashion-operation-reports.index');
 Route::get('/assistant/operation-misc-fees', [OperationMiscFeeController::class, 'index'])->name('assistant.operation-misc-fees.index');
 Route::post('/assistant/operation-misc-fees', [OperationMiscFeeController::class, 'store'])->name('assistant.operation-misc-fees.store');

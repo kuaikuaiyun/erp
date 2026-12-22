@@ -32,6 +32,7 @@ class BasicConfigurationController extends Controller
     public function save(Request $request)
     {
         $payload = $request->validate([
+            'summary_exchange_rate' => ['required', 'numeric', 'decimal:0,4', 'min:0.0001', 'max:9999.9999'],
             'login_expiration_seconds' => ['required', 'integer', Rule::in(SystemSettingService::LOGIN_EXPIRATION_SECONDS)],
             'maintenance_enabled' => ['nullable', 'boolean'],
             'maintenance_message' => ['nullable', 'string', 'max:500'],
@@ -55,6 +56,7 @@ class BasicConfigurationController extends Controller
     private function labels(): array
     {
         return [
+            'reports.department_summary.exchange_rate' => __('configuration.basic.fields.summary_exchange_rate'),
             'auth.login_expiration_seconds' => __('configuration.basic.fields.login_expiration_seconds'),
             'system.maintenance.enabled' => __('configuration.basic.fields.maintenance_enabled'),
             'system.maintenance.message' => __('configuration.basic.fields.maintenance_message'),
