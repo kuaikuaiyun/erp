@@ -10,6 +10,7 @@ use App\Models\Department;
 use App\Models\InternalMessage;
 use App\Models\InternalMessageRecipient;
 use App\Portals\Assistant\AssistantStoreOwnerService;
+use App\Portals\Fashion\OperationProjectCatalog;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -22,9 +23,11 @@ class AiProductListingPushService
     {
         if (! $product->is_published) return 0;
 
-        $departmentIds = $this->departments->operationDepartments()
-            ->filter(fn (Department $department): bool => $department->parent_id !== null)
-            ->pluck('id')->map(fn ($id): int => (int) $id)->values();
+        $departmentIds = DanbaoProductAssignments::applies($product)
+            ? OperationProjectCatalog::departmentIds('danbao-general')
+            : $this->departments->operationDepartments()
+                ->filter(fn (Department $department): bool => $department->parent_id !== null)
+                ->pluck('id')->map(fn ($id): int => (int) $id)->values();
         if ($departmentIds->isEmpty()) return 0;
 
         $pivot = config('admin.database.role_users_table', 'admin_role_users');
@@ -72,22 +75,28 @@ class AiProductListingPushService
 
         return AdminUser::query()->where('status', AdminUser::STATUS_ACTIVE)
             ->where('id', '!=', $task->manager_user_id)
+            ->when($task->product && DanbaoProductAssignments::applies($task->product), fn ($query) => $query
+                ->whereIn('id', DanbaoProductAssignments::assignedIds($task->product, (int) $task->department_id))
+                ->where(fn ($q) => $q->whereNull('employment_status')->orWhere('employment_status', '!=', 'resigned')))
             ->whereHas('departments', fn ($query) => $query
                 ->where('admin_roles.id', $task->department_id)
                 ->whereIn($pivot.'.position', [Department::POSITION_MEMBER, Department::POSITION_DEPUTY]))
             ->orderBy('name')->orderBy('username')->get(['id', 'name', 'username']);
     }
 
-    public function canPushFromLibrary(AdminUser $user): bool
+    public function canPushFromLibrary(AdminUser $user, bool $danbao = false): bool
     {
-        return $user->isAdministrator() || $this->managedDepartmentIds($user)->isNotEmpty();
+        return $user->isAdministrator() || ($danbao ? DanbaoProductAssignments::managedIds($user) : $this->managedDepartmentIds($user))->isNotEmpty();
     }
 
     /** @return Collection<int, array{id:int,name:string,username:string,department_id:int,department_name:string,is_published:bool,has_pending_task:bool}> */
     public function libraryPushMembers(AikaipinProduct $product, AdminUser $actor): Collection
     {
-        $departmentIds = $this->managedDepartmentIds($actor);
-        if ($departmentIds->isEmpty()) return collect();
+        $danbao = DanbaoProductAssignments::applies($product);
+        if (!$danbao) {
+            $departmentIds = $this->managedDepartmentIds($actor);
+            if ($departmentIds->isEmpty()) return collect();
+        }
 
         $rolesTable = config('admin.database.roles_table', 'admin_roles');
         $pivot = config('admin.database.role_users_table', 'admin_role_users');
@@ -99,6 +108,14 @@ class AiProductListingPushService
             ->where('aikaipin_product_id', $product->getKey())
             ->where('status', AiProductListingTask::STATUS_ASSIGNED)
             ->pluck('assignee_user_id')->map(fn ($id): int => (int) $id)->unique();
+
+        if ($danbao) {
+            return DanbaoProductAssignments::members($product, $actor)->where('assigned', true)
+                ->map(fn ($member) => $member + [
+                    'is_published' => $publishedUserIds->contains($member['id']),
+                    'has_pending_task' => $pendingUserIds->contains($member['id']),
+                ])->values();
+        }
 
         return AdminUser::query()
             ->where('status', AdminUser::STATUS_ACTIVE)
@@ -129,7 +146,7 @@ class AiProductListingPushService
      */
     public function pushFromLibrary(AikaipinProduct $product, AdminUser $actor, array $memberIds): array
     {
-        abort_unless($this->canPushFromLibrary($actor), 403);
+        abort_unless($this->canPushFromLibrary($actor, DanbaoProductAssignments::applies($product)), 403);
         $selectedIds = collect($memberIds)->map(fn ($id): int => (int) $id)->filter()->unique()->values();
         $members = $this->libraryPushMembers($product, $actor)->keyBy('id');
         if ($selectedIds->isEmpty() || $selectedIds->contains(fn (int $id): bool => ! $members->has($id))) {
@@ -150,8 +167,7 @@ class AiProductListingPushService
                     '必须上架商品：'.$product->product_code,
                     "主管 {$actor->name} 已将商品【{$product->name}】（{$product->product_code}）定点推送给你。请进入 AI 产品库完成 ".(__('aikaipin.upload.source_options.'.$product->source_platform))." 上架；成功上架后本消息会自动标记为已处理。",
                     $actor,
-                    'yunying',
-                    'Shopify订阅运营系统',
+                    ...$this->messagePortal($product),
                 );
                 $recipient = $this->createRecipient($message, (int) $assignee->getKey());
                 AiProductListingTask::query()->create([
@@ -182,8 +198,7 @@ class AiProductListingPushService
                 '必须上架商品：'.$task->product->product_code,
                 "负责人 {$actor->name} 已将商品【{$task->product->name}】（{$task->product->product_code}）分配给你。请进入 AI 产品库完成 ".(__('aikaipin.upload.source_options.'.$task->product->source_platform))." 上架；成功上架后本消息会自动标记为已处理。",
                 $actor,
-                'yunying',
-                'Shopify订阅运营系统',
+                ...$this->messagePortal($task->product),
             );
             $recipient = $this->createRecipient($message, (int) $assignee->getKey());
             $task->update([
@@ -220,8 +235,7 @@ class AiProductListingPushService
                     '必须上架商品：'.$task->product->product_code,
                     "负责人 {$actor->name} 已将商品【{$task->product->name}】（{$task->product->product_code}）分配给本部门全部运营。请进入 AI 产品库完成 ".(__('aikaipin.upload.source_options.'.$task->product->source_platform))." 上架；每人成功上架后仅自动处理自己的消息。",
                     $actor,
-                    'yunying',
-                    'Shopify订阅运营系统',
+                    ...$this->messagePortal($task->product),
                 );
                 $recipient = $this->createRecipient($message, (int) $assignee->getKey());
                 $target->update([
@@ -250,7 +264,12 @@ class AiProductListingPushService
             throw ValidationException::withMessages(['assignee_id' => __('message_center.assignment_already_done', [], 'zh-CN')]);
         }
 
-        return $task->load('product');
+        $task->load('product');
+        if (DanbaoProductAssignments::applies($task->product)) {
+            abort_unless(DanbaoProductAssignments::managedIds($actor)->contains($task->department_id), 403);
+        }
+
+        return $task;
     }
 
     public function completeForPublication(AikaipinProduct $product, AdminUser $operator, AiProductShopifyPublication $publication): int
@@ -277,6 +296,13 @@ class AiProductListingPushService
         }
 
         return $tasks->count();
+    }
+
+    private function messagePortal(AikaipinProduct $product): array
+    {
+        return DanbaoProductAssignments::applies($product)
+            ? ['danbao-general', '单包百货运营系统']
+            : ['yunying', 'Shopify订阅运营系统'];
     }
 
     private function createMessage(string $title, string $content, AdminUser $sender, string $portalCode, string $portalName): InternalMessage

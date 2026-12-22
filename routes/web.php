@@ -147,6 +147,7 @@ Route::prefix('danbao-general/ai-product-reference')
             ->defaults('library_route_prefix', 'danbao-general.ai-product-reference');
 
         $defaults(Route::get('/', [OperationAiProductLibraryController::class, 'index']))->name('index');
+        $defaults(Route::match(['GET', 'PUT'], '/{product}/assignments', [OperationAiProductLibraryController::class, 'assignments'])->whereNumber('product'))->name('assignments');
         $defaults(Route::get('/{product}/push-members', [OperationAiProductLibraryController::class, 'pushMembers'])->whereNumber('product'))->name('push-members');
         $defaults(Route::post('/{product}/push-members', [OperationAiProductLibraryController::class, 'pushToMembers'])->whereNumber('product'))->name('push-members.store');
         $defaults(Route::get('/{product}/publish', [OperationAiProductLibraryController::class, 'publishForm'])->whereNumber('product'))->name('publish.form');

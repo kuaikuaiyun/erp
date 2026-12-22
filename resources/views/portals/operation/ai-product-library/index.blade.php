@@ -272,6 +272,12 @@
                                     data-publish-url="{{ route($libraryRoutePrefix.'.publish.form', $product) }}">
                                     <i class="fa fa-cloud-upload"></i> 上架
                                 </button>
+                                @if($canAssignProducts ?? false)
+                                    <button type="button" class="flt-row-action action-primary" data-operation-ai-assign
+                                        data-members-url="{{ route($libraryRoutePrefix.'.assignments', $product) }}">
+                                        <i class="fa fa-users"></i> 分配
+                                    </button>
+                                @endif
                                 @if($canPushProducts)
                                     <button type="button" class="flt-row-action action-danger" data-operation-ai-push
                                         data-members-url="{{ route($libraryRoutePrefix.'.push-members', $product) }}"
@@ -284,7 +290,7 @@
                         </tr>
                     @empty
                         <tr class="aikaipin-empty-row"><td colspan="7">
-                            <div class="aikaipin-empty-state"><i class="fa fa-search"></i><p>{{ __('aikaipin.messages.no_records') }}</p></div>
+                            <div class="aikaipin-empty-state"><i class="fa fa-search"></i><p>{{ ($libraryRoutePrefix === 'danbao-general.ai-product-reference' && !$canPushProducts) ? '暂无符合条件的产品，仅显示主管已分配给你的产品。' : __('aikaipin.messages.no_records') }}</p></div>
                         </td></tr>
                     @endforelse
                     </tbody>
@@ -300,7 +306,7 @@
 <div class="modal fade" id="operation-ai-product-push-modal" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog" role="document"><div class="modal-content">
         <div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-paper-plane"></i> 定点推送上架任务</h4></div>
-        <form data-operation-ai-push-form>
+        <form data-operation-ai-push-form data-loading="off">
             @csrf
             <div class="modal-body">
                 <div class="alert alert-info" data-operation-ai-push-product>正在加载产品和组员信息...</div>
@@ -424,6 +430,10 @@
     var successBox = modal.querySelector('[data-operation-ai-push-success]');
     var submit = form.querySelector('[type="submit"]');
     var pushUrl = '';
+    var assigning = false;
+    var requestId = 0;
+    var restricted = @json($canAssignProducts ?? false);
+    var heading = modal.querySelector('.modal-title');
     var members = [];
     var selectedIds = new Set();
 
@@ -437,7 +447,8 @@
             return [member.name, member.username, member.department_name].some(function (value) { return String(value || '').toLowerCase().indexOf(keyword) !== -1; });
         });
         if (!visible.length) {
-            membersBox.innerHTML = '<div class="operation-ai-push-empty"><i class="fa fa-user-times"></i> 没有符合条件的组员</div>';
+            membersBox.textContent = restricted && !assigning && !members.length
+                ? '暂无已分配的组员，请先点击产品旁的「分配」。' : '没有符合条件的组员';
             return;
         }
         visible.forEach(function (member) {
@@ -454,23 +465,44 @@
             main.appendChild(name); main.appendChild(meta);
             var status = document.createElement('span'); status.className = 'operation-ai-push-member-status label ' + (member.has_pending_task ? 'label-warning' : (member.is_published ? 'label-success' : 'label-default'));
             status.textContent = member.has_pending_task ? '待上架任务已推送' : (member.is_published ? '已上架' : '未上架');
+            if (assigning) {
+                status.textContent = member.assigned ? '已分配' : '未分配';
+                status.className = 'label ' + (member.assigned ? 'label-success' : 'label-default');
+            }
             label.appendChild(checkbox); label.appendChild(main); label.appendChild(status); membersBox.appendChild(label);
         });
     }
 
     document.addEventListener('click', function (event) {
-        var trigger = event.target.closest('[data-operation-ai-push]');
+        var trigger = event.target.closest('[data-operation-ai-push], [data-operation-ai-assign]');
         if (!trigger) return;
-        pushUrl = trigger.dataset.pushUrl || '';
+        var current = ++requestId;
+        membersBox.inert = false;
+        selectAll.disabled = false;
+        assigning = trigger.hasAttribute('data-operation-ai-assign');
+        pushUrl = assigning ? trigger.dataset.membersUrl : trigger.dataset.pushUrl;
+        heading.textContent = assigning ? '分配产品查看权限' : '定点推送上架任务';
+        submit.textContent = assigning ? '保存分配' : '确认推送';
+        submit.className = assigning ? 'btn btn-primary' : 'btn btn-danger';
+        selectAll.textContent = assigning ? '全选当前组员' : '选择当前可推送成员';
+        unpublishedOnly.parentElement.hidden = assigning;
         members = []; selectedIds.clear(); searchInput.value = ''; unpublishedOnly.checked = false;
         productBox.textContent = '正在加载产品和组员信息...';
         membersBox.innerHTML = '<div class="operation-ai-push-empty"><i class="fa fa-spinner fa-spin"></i> 正在加载...</div>';
-        showMessage(errorBox, ''); showMessage(successBox, ''); submit.disabled = false;
+        showMessage(errorBox, ''); showMessage(successBox, ''); submit.disabled = true;
         $(modal).modal('show');
         fetch(trigger.dataset.membersUrl, {headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest'}, credentials:'same-origin'})
             .then(function (response) { return response.json().then(function (data) { if (!response.ok) throw new Error(data.message || '加载组员失败'); return data; }); })
-            .then(function (data) { members = data.members || []; productBox.textContent = data.product.code + ' · ' + data.product.name; renderMembers(); })
-            .catch(function (error) { membersBox.innerHTML = ''; showMessage(errorBox, error.message); });
+            .then(function (data) {
+                if (current !== requestId) return;
+                members = data.members || [];
+                members.forEach(function (member) { if (member.assigned && assigning) selectedIds.add(member.id); });
+                productBox.textContent = data.product.code + ' · ' + data.product.name
+                    + (assigning ? '。可多选，取消勾选并保存可撤销权限。保存后可另行推送。' : restricted ? '。仅显示已分配该产品的组员。' : '');
+                submit.disabled = !members.length;
+                renderMembers();
+            })
+            .catch(function (error) { if (current !== requestId) return; membersBox.innerHTML = ''; showMessage(errorBox, error.message); });
     });
     searchInput.addEventListener('input', renderMembers);
     unpublishedOnly.addEventListener('change', renderMembers);
@@ -483,15 +515,37 @@
         membersBox.querySelectorAll('input[name="member_ids[]"]:not(:disabled)').forEach(function (checkbox) { checkbox.checked = true; selectedIds.add(Number(checkbox.value)); });
     });
     form.addEventListener('submit', function (event) {
-        event.preventDefault(); showMessage(errorBox, ''); showMessage(successBox, '');
+        event.preventDefault();
+        if (submit.disabled) return;
+        showMessage(errorBox, ''); showMessage(successBox, '');
         var ids = Array.from(selectedIds);
-        if (!ids.length) { showMessage(errorBox, '请至少选择一名可推送成员。'); return; }
+        var current = requestId;
+        if (!ids.length && !assigning) { showMessage(errorBox, '请至少选择一名可推送成员。'); return; }
+        if (assigning && !ids.length && !confirm('确定撤销当前管理范围内所有组员对此产品的查看权限？')) return;
         submit.disabled = true;
-        fetch(pushUrl, {method:'POST', headers:{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':form.querySelector('[name="_token"]').value,'X-Requested-With':'XMLHttpRequest'}, credentials:'same-origin', body:JSON.stringify({member_ids:ids})})
-            .then(function (response) { return response.json().then(function (data) { if (!response.ok) throw new Error(data.message || Object.values(data.errors || {}).flat()[0] || '推送失败'); return data; }); })
-            .then(function (data) { showMessage(successBox, data.message); members.forEach(function (member) { if (ids.indexOf(member.id) !== -1) member.has_pending_task = true; }); ids.forEach(function (id) { selectedIds.delete(id); }); renderMembers(); })
-            .catch(function (error) { showMessage(errorBox, error.message); })
-            .finally(function () { submit.disabled = false; });
+        submit.textContent = assigning ? '正在保存…' : '正在推送…';
+        membersBox.inert = true;
+        selectAll.disabled = true;
+        fetch(pushUrl, {method:assigning ? 'PUT' : 'POST', headers:{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':form.querySelector('[name="_token"]').value,'X-Requested-With':'XMLHttpRequest'}, credentials:'same-origin', body:JSON.stringify({member_ids:ids})})
+            .then(function (response) { return response.json().then(function (data) { if (!response.ok) throw new Error(data.message || Object.values(data.errors || {}).flat()[0] || (assigning ? '保存失败' : '推送失败')); return data; }); })
+            .then(function (data) {
+                if (current !== requestId) return;
+                showMessage(successBox, data.message);
+                members.forEach(function (member) {
+                    if (assigning) member.assigned = ids.includes(member.id);
+                    else if (ids.includes(member.id)) member.has_pending_task = true;
+                });
+                if (!assigning) selectedIds.clear();
+                renderMembers();
+            })
+            .catch(function (error) { if (current === requestId) showMessage(errorBox, error.message); })
+            .finally(function () {
+                if (current !== requestId) return;
+                submit.disabled = false;
+                submit.textContent = assigning ? '保存分配' : '确认推送';
+                membersBox.inert = false;
+                selectAll.disabled = false;
+            });
     });
 })();
 

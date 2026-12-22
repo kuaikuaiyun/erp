@@ -62,7 +62,9 @@
                     </form>
                 @elseif($assigneeTask && $assigneeTask->status === \App\Models\AiProductListingTask::STATUS_ASSIGNED)
                     <span class="received-processed-time text-orange"><i class="fa fa-exclamation-circle"></i> 必须完成上架，成功后自动处理</span>
-                    <a class="btn btn-success btn-sm" href="{{ route('operation.ai-product-library.index',['keyword'=>$assigneeTask->product?->product_code]) }}"><i class="fa fa-cloud-upload"></i> 去上架商品</a>
+                    <a class="btn btn-success btn-sm" href="{{ $assigneeTask->product && \App\Services\DanbaoProductAssignments::applies($assigneeTask->product)
+                            ? \App\Services\DanbaoProductAssignments::libraryUrl($assigneeTask->product)
+                            : route('operation.ai-product-library.index',['keyword'=>$assigneeTask->product?->product_code]) }}"><i class="fa fa-cloud-upload"></i> 去上架商品</a>
                 @else<form method="post" action="{{ route('operation.internal-messages.process',$message) }}" onsubmit="return confirm('确认这条消息已经处理完成？')">@csrf<button class="btn btn-success btn-sm"><i class="fa fa-check"></i> 标记已处理</button></form>@endif
             </div>@endunless
         </div>
