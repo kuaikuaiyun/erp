@@ -43,6 +43,46 @@
 @if ($useSingleReportLayout)
     <link rel="stylesheet" href="{{ asset('css/single-fashion-report.css') }}?v=20261217-3">
 @endif
+@if($isPersonalMode)
+<style>
+#personalReportDetailModal .modal-dialog{width:96%;max-width:1520px;margin:3vh auto}
+#personalReportDetailModal .modal-content{border:0;border-radius:10px;overflow:hidden}
+#personalReportDetailModal .modal-header{background:#f2f8fc;color:#214f6e}
+#personalReportDetailBody{max-height:calc(94vh - 72px);overflow:auto;padding:16px}
+#personalReportDetailBody .daily-grid{overflow:auto;max-height:48vh;border:1px solid #dde8ef;border-radius:7px}
+#personalReportDetailBody table{margin:0;border:0;border-collapse:separate;border-spacing:0;font-size:13px}
+#personalReportDetailBody :is(td,th){padding:10px 8px;white-space:nowrap;vertical-align:middle;border:0;border-bottom:1px solid #e3edf3}
+#personalReportDetailBody th{position:sticky;top:0;z-index:2;text-align:right;background:#eaf4fb;color:#234762}
+#personalReportDetailBody tr>:first-child{position:sticky;left:0;text-align:left;box-shadow:1px 0 #dde8ef}
+#personalReportDetailBody th:first-child{z-index:3}
+#personalReportDetailBody td:first-child{background:white;font-weight:600}
+#personalReportDetailBody tr>:is(:last-child,:nth-last-child(3)){text-align:center}
+#personalReportDetailBody .profit{color:#087b52;font-weight:600}
+#personalReportDetailBody .loss{color:#c03731;font-weight:600}
+#personalReportDetailBody .personal-profit-chart{min-width:0;width:100%;height:auto}
+@media(min-width:1101px) and (max-width:1250px){
+    #personalReportDetailBody :is(td,th){padding-inline:5px}
+}
+@media(max-width:1100px){
+    #personalReportDetailBody{padding:10px}
+    #personalReportDetailBody .daily-grid{border:0;max-height:none;overflow:visible}
+    #personalReportDetailBody table{display:block}
+    #personalReportDetailBody thead{display:none}
+    #personalReportDetailBody tbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    #personalReportDetailBody tbody:before,#personalReportDetailBody tbody:after{display:none}
+    #personalReportDetailBody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #dce8f1;border-radius:8px;overflow:hidden}
+    #personalReportDetailBody td{display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:8px}
+    #personalReportDetailBody td:first-child{position:static;grid-column:1/3;background:#edf6fc;box-shadow:none}
+    #personalReportDetailBody td:last-child{grid-area:1/3;background:#edf6fc;text-align:right}
+    #personalReportDetailBody td:not(:first-child):not(:last-child):before{content:attr(data-label);display:block;color:#587187;font-size:12px;margin-bottom:3px}
+    #personalReportDetailBody td[data-label^="杂费"]{grid-column:span 2}
+}
+@media(max-width:700px){
+    #personalReportDetailBody tbody{grid-template-columns:1fr}
+    #personalReportDetailTitle{font-size:15px}
+}
+</style>
+@endif
 @endpush
 @section('content')
 <section class="content-header"><h1>{{ __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel]) }} <small>{{ __('assistant.fashion_operation_report.description') }}</small></h1></section>
@@ -199,7 +239,7 @@
     </tr></tfoot>
 @endif
 </table></div></div>
-<div class="modal fade" id="personalReportDetailModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title" id="personalReportDetailTitle">个人每日数据</h4></div><div class="modal-body table-responsive" id="personalReportDetailBody"></div></div></div></div>
+<div class="modal fade" id="personalReportDetailModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title" id="personalReportDetailTitle">个人每日数据</h4></div><div class="modal-body" id="personalReportDetailBody"></div></div></div></div>
 <div class="modal fade" id="continuousLossModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-exclamation-triangle text-red"></i> 亏损人员</h4></div><div class="modal-body table-responsive" id="continuousLossBody"></div></div></div></div>
 @else
 <div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">{{ __('assistant.fashion_operation_report.details') }} <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ ($isTimezoneRoiMode ? '按广告账号时区统计' : $timezoneOptions[$filters['timezone']]) }}</small></h3></div><div class="table-responsive {{ $useFashionTemplate ? 'fashion-report-scroll' : '' }}" @if ($useFashionTemplate) tabindex="0" role="region" aria-label="{{ __('assistant.fashion_operation_report.details') }}" @endif><table class="table table-bordered fashion-report-table performance-fashion-report-table"><thead><tr><th>{{ __('assistant.fashion_operation_report.person') }}</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'order_count','label'=>__('assistant.fashion_operation_report.metrics.orders'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'revenue','label'=>__('assistant.fashion_operation_report.columns.revenue'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>{{ __('assistant.fashion_operation_report.columns.aov') }}</th><th>{{ __('assistant.fashion_operation_report.columns.media') }}</th>
@@ -497,29 +537,61 @@ $(function(){
     var rows=@json($personalSummaryRows),supportsMiscFee=@json($supportsMiscFee),modal=$('#personalReportDetailModal'),title=$('#personalReportDetailTitle'),body=$('#personalReportDetailBody'),lossModal=$('#continuousLossModal'),lossBody=$('#continuousLossBody');
     function escapeHtml(value){return $('<div>').text(value==null?'':String(value)).html();}
     function money(value){return '$'+Number(value||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
-    function buildProfitLineChart(days){
+    function buildProfitLineChart(days,width){
         days=Array.isArray(days)?days:[];
-        if(!days.length)return '<div class="personal-profit-chart-card"><div class="personal-profit-chart-empty"><i class="fa fa-line-chart fa-2x"></i><br><br>暂无每日计算结果趋势</div></div>';
+        if(!days.length)return '<div class="personal-profit-chart-card"><div class="personal-profit-chart-empty"><i class="fa fa-line-chart fa-2x"></i><br><br>暂无每日盈亏测算趋势（美元）</div></div>';
         var values=days.map(function(day){var value=Number(day.profit);return Number.isFinite(value)?value:0;});
-        var chartWidth=Math.max(720,days.length*72),chartHeight=290,left=72,right=28,top=24,bottom=54,plotWidth=chartWidth-left-right,plotHeight=chartHeight-top-bottom;
+        var chartWidth=Math.max(270,width),chartHeight=width<600?210:250,left=90,right=24,top=16,bottom=36,plotWidth=chartWidth-left-right,plotHeight=chartHeight-top-bottom;
         var minimum=Math.min.apply(null,values.concat([0])),maximum=Math.max.apply(null,values.concat([0]));
         var span=maximum-minimum,padding=span>0?span*.14:Math.max(Math.abs(maximum)*.14,1);minimum-=padding;maximum+=padding;span=maximum-minimum;
         function x(index){return left+(days.length===1?plotWidth/2:(plotWidth*index/(days.length-1)));}
         function y(value){return top+(maximum-value)/span*plotHeight;}
         var points=values.map(function(value,index){return x(index).toFixed(2)+','+y(value).toFixed(2);});
         var areaPoints=points.join(' ')+' '+x(days.length-1).toFixed(2)+','+y(0).toFixed(2)+' '+x(0).toFixed(2)+','+y(0).toFixed(2);
-        var svg='<svg class="personal-profit-chart" style="width:'+chartWidth+'px" viewBox="0 0 '+chartWidth+' '+chartHeight+'" role="img" aria-label="每日计算结果折线图"><defs><linearGradient id="personal-profit-area-gradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#66afd3" stop-opacity=".30"/><stop offset="100%" stop-color="#66afd3" stop-opacity=".03"/></linearGradient></defs>';
+        var svg='<svg class="personal-profit-chart" viewBox="0 0 '+chartWidth+' '+chartHeight+'" role="img" aria-label="每日计算结果折线图"><defs><linearGradient id="personal-profit-area-gradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#66afd3" stop-opacity=".30"/><stop offset="100%" stop-color="#66afd3" stop-opacity=".03"/></linearGradient></defs>';
         for(var tick=0;tick<=4;tick++){var tickValue=maximum-span*tick/4,tickY=y(tickValue);svg+='<line class="chart-grid" x1="'+left+'" y1="'+tickY.toFixed(2)+'" x2="'+(chartWidth-right)+'" y2="'+tickY.toFixed(2)+'"/><text class="chart-axis-label" x="'+(left-10)+'" y="'+(tickY+4).toFixed(2)+'" text-anchor="end">'+escapeHtml(money(tickValue))+'</text>';}
         var zeroY=y(0);svg+='<line class="chart-zero" x1="'+left+'" y1="'+zeroY.toFixed(2)+'" x2="'+(chartWidth-right)+'" y2="'+zeroY.toFixed(2)+'"/><polygon class="chart-area" points="'+areaPoints+'"/><polyline class="chart-line" points="'+points.join(' ')+'"/>';
-        days.forEach(function(day,index){var value=values[index],pointClass=value>0?'is-profit':(value<0?'is-loss':'is-even'),pointX=x(index),pointY=y(value),date=escapeHtml(day.date||'');svg+='<circle class="chart-point '+pointClass+'" cx="'+pointX.toFixed(2)+'" cy="'+pointY.toFixed(2)+'" r="5"><title>'+date+'：'+escapeHtml(money(value))+'</title></circle><text class="chart-date-label" x="'+pointX.toFixed(2)+'" y="'+(chartHeight-25)+'" text-anchor="middle">'+date.slice(5)+'</text>';});
+        var interval=Math.max(1,Math.ceil((days.length-1)*52/plotWidth));
+        days.forEach(function(day,index){
+            var value=values[index],pointClass=value>0?'is-profit':(value<0?'is-loss':'is-even'),pointX=x(index),pointY=y(value),date=escapeHtml(day.date||'');
+            svg+='<circle class="chart-point '+pointClass+'" cx="'+pointX.toFixed(2)+'" cy="'+pointY.toFixed(2)+'" r="'+(plotWidth/days.length<12?2:4)+'"><title>'+date+'：'+escapeHtml(money(value))+'</title></circle>';
+            if(index===days.length-1 || (index%interval===0 && x(days.length-1)-pointX>=48)){
+                svg+='<text class="chart-date-label" x="'+pointX.toFixed(2)+'" y="'+(chartHeight-12)+'" text-anchor="middle">'+date.slice(5)+'</text>';
+            }
+        });
         svg+='</svg>';
-        return '<div class="personal-profit-chart-card"><div class="personal-profit-chart-head"><div class="personal-profit-chart-title"><i class="fa fa-line-chart"></i>每日计算结果趋势</div><div class="personal-profit-chart-legend"><span class="is-profit">正收益</span><span class="is-loss">亏损</span></div></div><div class="personal-profit-chart-scroll">'+svg+'</div></div>';
+        return '<div class="personal-profit-chart-card"><div class="personal-profit-chart-head"><div class="personal-profit-chart-title"><i class="fa fa-line-chart"></i>每日盈亏测算趋势（美元）</div><div class="personal-profit-chart-legend"><span class="is-profit">正收益</span><span class="is-loss">亏损</span></div></div><div class="personal-profit-chart-scroll">'+svg+'</div></div>';
     }
     function openPersonalDetail(row){
         title.text((row.operator||'')+' · {{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} 每日数据');
         var html='<table class="table table-bordered table-hover"><thead><tr><th>日期</th><th>订单量</th><th>当天营业额($)</th><th>实际广告费($)</th><th>服务费($)</th><th>店铺手续费($)</th><th>毛利(¥)</th>'+(supportsMiscFee?'<th>杂费(RMB / USD)</th><th>总成本($)</th>':'')+'<th>ROI</th><th>盈亏测算($)</th><th>状态</th></tr></thead><tbody>';
         (row.days||[]).forEach(function(day){var status=day.profit_status==='profit'?'正收益':(day.profit_status==='loss'?'亏损':'持平');html+='<tr><td>'+escapeHtml(day.date)+'</td><td class="text-right">'+Number(day.order_count||0)+'</td><td class="text-right">'+money(day.revenue)+'</td><td class="text-right">'+money(day.ad_spend)+'</td><td class="text-right">'+money(day.service_fee)+'</td><td class="text-right">'+money(day.store_fee)+'</td><td class="text-right">¥'+Number(day.profit_rmb).toFixed(2)+'</td>'+(supportsMiscFee?'<td class="text-right">¥'+Number(day.misc_fee_rmb||0).toFixed(2)+' / '+money(day.misc_fee_usd)+'</td><td class="text-right">'+money(day.total_cost_usd)+'</td>':'')+'<td class="text-center">'+(day.roi==null?'—':Number(day.roi).toFixed(2))+'</td><td class="text-right '+escapeHtml(day.profit_status)+'">'+money(day.profit)+'</td><td class="text-center">'+status+'</td></tr>';});
-        body.html(html+'</tbody></table>'+buildProfitLineChart(row.days));modal.modal('show');
+        body.html('<div class="daily-grid">'+html+'</tbody></table></div><div class="daily-trend"></div>');
+        var table=body.find('table')[0];
+        var labels=Array.from(table.tHead.rows[0].cells,cell=>cell.textContent);
+        for(const tr of table.tBodies[0].rows){
+            Array.from(tr.cells).forEach((cell,index)=>cell.dataset.label=labels[index]);
+            const gross=Number(row.days[tr.sectionRowIndex].profit_rmb);
+            tr.cells[6].classList.add(gross<0?'loss':gross>0?'profit':'even');
+            tr.lastElementChild.classList.add(row.days[tr.sectionRowIndex].profit_status);
+        }
+        const trend=body.find('.daily-trend')[0];
+        let lastWidth=0;
+        function drawTrend(){
+            if(!trend.clientWidth || lastWidth===trend.clientWidth)return;
+            lastWidth=trend.clientWidth;
+            trend.innerHTML=buildProfitLineChart(row.days,lastWidth-38);
+        }
+        modal.one('shown.bs.modal',function(){
+            body.scrollTop(0);
+            drawTrend();
+            if(window.ResizeObserver){
+                const observer=new ResizeObserver(drawTrend);
+                observer.observe(trend);
+                modal.one('hidden.bs.modal',()=>observer.disconnect());
+            }
+        });
+        modal.modal('show');
     }
     $(document).on('click','.personal-detail-trigger',function(){
         var row=rows[Number(this.getAttribute('data-personal-index'))];if(!row)return;
