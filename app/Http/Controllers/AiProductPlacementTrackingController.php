@@ -8,6 +8,8 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Aikaipin\AikaipinPortalAuthorizationService;
 use App\Portals\ProductRequests\ProductRequestAccessService;
 use App\Services\AiProductPlacementTrackingService;
+use App\Services\DanbaoProductAssignments;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -28,15 +30,17 @@ class AiProductPlacementTrackingController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
-        $this->operationAccess->assertPortal($context['portal'], ProductRequestAccessService::OPERATION_PORTAL_CODE);
-        abort_unless($this->operationAccess->canViewOperationAiProductLibrary($context['user']), 403);
+        $scope = $this->operationProducts($request, $context);
 
         $filters = $this->filters($request, false);
         $tab = $request->query('tab') === 'all' ? 'all' : 'mine';
+        $base = $this->service->query([]);
         $query = $this->service->query($filters)->latest('updated_at')->latest('id');
-        if ($tab === 'mine') $query->where('operator_id', $context['user']->getKey());
-        $baseRows = $this->service->query([])->where('operator_id', $context['user']->getKey())->get();
-        if ($tab === 'all') $baseRows = $this->service->query([])->get();
+        foreach ([$base, $query] as $builder) {
+            if ($scope) $builder->whereIn('aikaipin_product_id', (clone $scope)->select('id'));
+            if ($tab === 'mine') $builder->where('operator_id', $context['user']->getKey());
+        }
+        $baseRows = $base->get();
         $summaryRows = $tab === 'all' ? (clone $query)->get() : collect();
         $paginator = $query->paginate($filters['per_page'])->withQueryString();
         $rows = collect($paginator->items())->map(fn (AiProductPlacementTracking $tracking) => $this->service->payload($tracking, $context['user'], false));
@@ -46,7 +50,8 @@ class AiProductPlacementTrackingController extends Controller
             ...$context, 'mode' => 'operation', 'tab' => $tab, 'filters' => $filters,
             'trackings' => $paginator, 'summaries' => $this->summaries($summaryRows, $baseRows),
             'operatorOptions' => collect(), 'dashboardStats' => $this->dashboardStats($baseRows),
-            'categoryOptions' => $this->categoryOptions(),
+            'categoryOptions' => $this->categoryOptions($scope),
+            'libraryRoutePrefix' => $request->route('library_route_prefix', 'operation.ai-product-library'),
         ]);
     }
 
@@ -82,7 +87,7 @@ class AiProductPlacementTrackingController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
-        $this->operationAccess->assertPortal($context['portal'], ProductRequestAccessService::OPERATION_PORTAL_CODE);
+        $this->operationProducts($request, $context, $tracking);
         return response()->json($this->service->payload($tracking, $context['user'], false));
     }
 
@@ -99,7 +104,7 @@ class AiProductPlacementTrackingController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
-        $this->operationAccess->assertPortal($context['portal'], ProductRequestAccessService::OPERATION_PORTAL_CODE);
+        $this->operationProducts($request, $context, $tracking);
         $data = $request->validate([
             'status' => ['required', 'in:not_started,running,ended'],
             'status_reason' => ['nullable', 'string', 'max:2000'],
@@ -167,9 +172,24 @@ class AiProductPlacementTrackingController extends Controller
         ];
     }
 
-    private function categoryOptions(): Collection
+    private function operationProducts(Request $request, array $context, ?AiProductPlacementTracking $tracking = null): ?Builder
     {
-        return \App\Models\AikaipinProduct::query()->whereHas('placementTrackings')->get(['categories'])
+        $portal = $request->route('library_portal', ProductRequestAccessService::OPERATION_PORTAL_CODE);
+        $this->operationAccess->assertPortal($context['portal'], $portal);
+        abort_unless($this->operationAccess->canViewOperationAiProductLibrary($context['user']), 403);
+        if ($portal !== 'danbao-general') return null;
+
+        $scope = DanbaoProductAssignments::visibleProducts($context['user']);
+        if ($tracking) {
+            abort_unless((clone $scope)->whereKey($tracking->aikaipin_product_id)->exists(), 404);
+        }
+
+        return $scope;
+    }
+
+    private function categoryOptions(?Builder $scope = null): Collection
+    {
+        return ($scope ?? \App\Models\AikaipinProduct::query())->whereHas('placementTrackings')->get(['categories'])
             ->flatMap(fn ($product) => $product->categoryValues())->unique()->sort()->values();
     }
 

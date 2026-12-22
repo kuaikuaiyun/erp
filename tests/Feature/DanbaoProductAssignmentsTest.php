@@ -2,7 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\AiProductPlacementTrackingController;
 use App\Models\AdminUser;
+use App\Models\AiProductPlacementTracking;
+use App\Models\Portal;
+use App\Portal\Http\Controllers\PortalEntryController;
+use Illuminate\Http\Request;
 use App\Models\AikaipinProduct;
 use App\Models\AiProductListingTask;
 use App\Services\AiProductListingPushService;
@@ -25,6 +30,7 @@ class DanbaoProductAssignmentsTest extends TestCase
         DB::statement('CREATE TABLE admin_roles (id INTEGER PRIMARY KEY, name TEXT, slug TEXT, parent_id INTEGER)');
         DB::statement('CREATE TABLE admin_role_users (user_id INTEGER, role_id INTEGER, position TEXT, position_slot INTEGER, is_primary INTEGER, created_at TEXT, updated_at TEXT)');
         DB::statement('CREATE TABLE aikaipin_products (id INTEGER PRIMARY KEY, source_platform TEXT, is_published INTEGER, product_code TEXT, name TEXT)');
+        (require database_path('migrations/2026_12_02_000002_install_ai_product_placement_tracking.php'))->up();
         DB::statement('CREATE TABLE ai_product_shopify_publications (id INTEGER PRIMARY KEY, aikaipin_product_id INTEGER, status TEXT, published_by INTEGER)');
         DB::statement('CREATE TABLE ai_product_listing_tasks (id INTEGER PRIMARY KEY, aikaipin_product_id INTEGER, department_id INTEGER, manager_user_id INTEGER, assignee_user_id INTEGER, assignee_recipient_id INTEGER, status TEXT, assigned_at TEXT, created_at TEXT, updated_at TEXT)');
         DB::statement('CREATE TABLE internal_messages (id INTEGER PRIMARY KEY, title TEXT, content TEXT, sender_user_id INTEGER, sender_name TEXT, sender_portal_code TEXT, sender_portal_name TEXT, published_at TEXT, created_at TEXT, updated_at TEXT)');
@@ -36,6 +42,7 @@ class DanbaoProductAssignmentsTest extends TestCase
             DB::table('admin_role_users')->insert(['user_id'=>$user,'role_id'=>$role,'position'=>$position]);
         }
         (require database_path('migrations/2026_12_22_000001_create_danbao_product_assignments.php'))->up();
+        (require database_path('migrations/2026_12_22_000002_add_danbao_ai_leaders_and_placement_menu.php'))->up();
     }
 
     public function test_visibility_push_and_revocation_are_scoped_by_product_and_team(): void
@@ -82,6 +89,74 @@ class DanbaoProductAssignmentsTest extends TestCase
 
         $membership->update(['role_id' => 11]);
         $this->assertFalse(Grants::visibleProducts($viewer)->exists());
+    }
+
+    public function test_leader_access_is_scoped_to_membership_and_preserves_individual_grants(): void
+    {
+        $actor = AdminUser::findOrFail(2);
+        $member = AdminUser::findOrFail(3);
+        Grants::save(AikaipinProduct::findOrFail(21), $actor, [3]);
+        Grants::setLeader($actor, 11, 3, true);
+        Grants::setLeader($actor, 11, 4, true);
+        $this->assertSame([3, 4], Grants::leaderCandidates($actor, 11)->where('leader', true)->pluck('id')->all());
+        $this->assertSame(2, Grants::visibleProducts($member)->count());
+        $this->assertFalse(app(AiProductListingPushService::class)->canPushFromLibrary($member, true));
+        Grants::setLeader($actor, 11, 3, false);
+        $this->assertSame([21], Grants::visibleProducts($member)->pluck('id')->all());
+        DB::table('admin_role_users')->where('user_id', 4)->update(['role_id' => 12]);
+        $this->assertFalse(Grants::visibleProducts(AdminUser::findOrFail(4))->exists());
+    }
+
+    public function test_leader_grants_reject_self_promotion_other_teams_and_resigned_users(): void
+    {
+        DB::table('admin_users')->where('id', 4)->update(['employment_status' => 'resigned']);
+        foreach ([[3, 11, 3], [2, 12, 6], [2, 11, 6], [2, 11, 4]] as [$actor, $department, $member]) {
+            try {
+                Grants::setLeader(AdminUser::findOrFail($actor), $department, $member, true);
+                $this->fail('Unexpected leader grant');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertSame(403, $e->getStatusCode());
+            }
+        }
+        $this->assertSame(0, DB::table('danbao_product_leaders')->count());
+    }
+
+    public function test_placement_list_detail_and_edits_follow_grants_and_ownership(): void
+    {
+        DB::statement('ALTER TABLE aikaipin_products ADD COLUMN categories TEXT');
+        DB::statement('CREATE TABLE assistant_domain_stores (id INTEGER PRIMARY KEY, shop_name TEXT)');
+        $user = AdminUser::findOrFail(3);
+        $manager = AdminUser::findOrFail(2);
+        $portal = (new Portal())->forceFill(['code' => 'danbao-general'])->setRelation('menus', collect());
+        $this->mock(PortalEntryController::class)->shouldReceive('portalContext')->andReturn(compact('user', 'portal'));
+        $controller = app(AiProductPlacementTrackingController::class);
+        $route = app('router')->getRoutes()->getByName('danbao-general.ai-product-reference.placement-evaluations.index');
+        $request = Request::create('/'.$route->uri(), 'GET', ['tab' => 'all']);
+        $route->bind($request);
+        $request->setRouteResolver(fn () => $route);
+        $mine = AiProductPlacementTracking::create(['operator_id' => 3, 'assistant_domain_store_id' => 1, 'aikaipin_product_id' => 21]);
+        $other = AiProductPlacementTracking::create(['operator_id' => 4, 'assistant_domain_store_id' => 2, 'aikaipin_product_id' => 22]);
+        $this->assertSame(0, $controller->operationIndex($request)->getData()['trackings']->total());
+        Grants::setLeader($manager, 11, 3, true);
+        $this->assertSame(2, $controller->operationIndex($request)->getData()['trackings']->total());
+        $this->assertFalse($controller->showOperation($request, $other)->getData(true)['can_edit']);
+        $request->merge(['status' => 'running', 'started_on' => '2026-12-01', 'data_cutoff_on' => '2026-12-02',
+            'metrics' => [['platform' => 'google', 'currency' => 'usd', 'orders' => 3, 'actual_spend' => 12, 'roi' => 2]]]);
+        $this->assertSame(200, $controller->update($request, $mine)->getStatusCode());
+        $this->assertSame(3, DB::table('ai_product_placement_snapshot_metrics')->value('orders'));
+        try {
+            $controller->update($request, $other);
+            $this->fail('Leaders cannot edit other operators’ data');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
+        Grants::setLeader($manager, 11, 3, false);
+        try {
+            $controller->showOperation($request, $mine);
+            $this->fail('Revoked product should no longer be visible');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(404, $e->getStatusCode());
+        }
     }
 
     public function test_cannot_assign_people_outside_managed_team(): void

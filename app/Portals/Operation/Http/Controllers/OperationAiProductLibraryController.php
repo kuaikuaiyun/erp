@@ -87,6 +87,37 @@ class OperationAiProductLibraryController extends Controller
         ]);
     }
 
+    public function leaders(Request $request): Response|View
+    {
+        $context = $this->portalContext($request);
+        if ($context instanceof Response) return $context;
+        $ids = DanbaoProductAssignments::managedIds($context['user']);
+        abort_if($ids->isEmpty(), 403);
+        $departments = \App\Models\Department::business()->whereIn('id', $ids)->orderBy('name')->pluck('name', 'id');
+        $departmentId = $request->integer('department_id', (int) $departments->keys()->first());
+
+        return view('portals.operation.ai-product-library.leaders', [
+            'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'],
+            'departments' => $departments, 'departmentId' => $departmentId,
+            'members' => DanbaoProductAssignments::leaderCandidates($context['user'], $departmentId),
+        ]);
+    }
+
+    public function updateLeader(Request $request): Response
+    {
+        $context = $this->portalContext($request);
+        if ($context instanceof Response) return $context;
+        $data = $request->validate([
+            'department_id' => ['required', 'integer', 'min:1'],
+            'user_id' => ['required', 'integer', 'min:1'],
+            'enabled' => ['required', 'boolean'],
+        ]);
+        DanbaoProductAssignments::setLeader($context['user'], (int) $data['department_id'], (int) $data['user_id'], (bool) $data['enabled']);
+
+        return redirect()->route('danbao-general.ai-product-reference.leaders', ['department_id' => $data['department_id']])
+            ->with('success', $data['enabled'] ? '已设为组长，可查看全部已发布产品。' : '已取消组长，保留原有产品分配。');
+    }
+
     public function assignments(Request $request, AikaipinProduct $product): JsonResponse|Response
     {
         $context = $this->portalContext($request, $product);

@@ -12,11 +12,12 @@
 @php
 $isAi = $mode === 'aikaipin';
 $statusLabels = ['unknown'=>'状态待确认','not_started'=>'未投放','running'=>'正在投放','ended'=>'已结束'];
-$indexRoute = $isAi ? 'aikaipin.placement-evaluations.index' : 'operation.ai-product-library.placement-evaluations.index';
+$libraryRoutePrefix ??= 'operation.ai-product-library';
+$indexRoute = $isAi ? 'aikaipin.placement-evaluations.index' : $libraryRoutePrefix.'.placement-evaluations.index';
 @endphp
 
 @section('content')
-<section class="content placement-page flt" data-placement-page data-mode="{{ $mode }}" data-show-template="{{ $isAi ? route('aikaipin.placement-trackings.show','__ID__') : route('operation.ai-product-library.placement-trackings.show','__ID__') }}" data-update-template="{{ $isAi ? '' : route('operation.ai-product-library.placement-trackings.update','__ID__') }}" data-material-template="{{ $isAi ? '' : route('operation.ai-product-library.placement-evaluations.material-videos',['product'=>'__PRODUCT__']) }}" data-csrf="{{ csrf_token() }}">
+<section class="content placement-page flt" data-placement-page data-mode="{{ $mode }}" data-show-template="{{ $isAi ? route('aikaipin.placement-trackings.show','__ID__') : route($libraryRoutePrefix.'.placement-trackings.show','__ID__') }}" data-update-template="{{ $isAi ? '' : route($libraryRoutePrefix.'.placement-trackings.update','__ID__') }}" data-material-template="{{ $isAi ? '' : route($libraryRoutePrefix.'.placement-evaluations.material-videos',['product'=>'__PRODUCT__']) }}" data-csrf="{{ csrf_token() }}">
     <div class="content-header"><h1>投放测评</h1><p>{{ $isAi ? '按产品、运营和店铺查看整体投放进度' : '上架成功后自动进入跟踪，可直接更新状态与累计数据' }}</p></div>
     <nav class="placement-tabs">
         @if($isAi)

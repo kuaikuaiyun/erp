@@ -52,6 +52,11 @@ class DanbaoProductAssignments
             ->wherePivotIn('position', [Department::POSITION_MEMBER, Department::POSITION_DEPUTY])
             ->pluck('admin_roles.id');
 
+        if ($departments->isNotEmpty() && $viewer->getConnection()->table('danbao_product_leaders')
+            ->where('user_id', $viewer->getKey())->whereIn('department_id', $departments)->exists()) {
+            return $products;
+        }
+
         return $products->whereIn('id', function ($query) use ($viewer, $departments) {
             $query->select('product_id')->from('danbao_product_assignments')
                 ->where('user_id', $viewer->getKey())->whereIn('department_id', $departments);
@@ -65,22 +70,52 @@ class DanbaoProductAssignments
             ->select('user_id');
     }
 
+    private static function teamMembers(Collection $ids): Collection
+    {
+        $pivot = config('admin.database.role_users_table', 'admin_role_users');
+        $scope = fn ($q) => $q->whereIn('admin_roles.id', $ids)
+            ->whereIn($pivot.'.position', [Department::POSITION_MEMBER, Department::POSITION_DEPUTY]);
+        return AdminUser::query()->select(['id', 'name', 'username'])->where('status', AdminUser::STATUS_ACTIVE)
+            ->where(fn ($q) => $q->whereNull('employment_status')->orWhere('employment_status', '!=', 'resigned'))
+            ->whereHas('departments', $scope)->with(['departments' => $scope])
+            ->orderBy('name')->orderBy('username')->get();
+    }
+
+    public static function leaderCandidates(AdminUser $actor, int $departmentId): Collection
+    {
+        abort_unless(self::managedIds($actor)->contains($departmentId), 403);
+        $leaders = $actor->getConnection()->table('danbao_product_leaders')
+            ->where('department_id', $departmentId)->pluck('user_id')->flip();
+
+        return self::teamMembers(collect([$departmentId]))->map(fn ($user) => [
+            'id' => $user->id, 'name' => $user->name, 'username' => $user->username,
+            'leader' => $leaders->has($user->id),
+        ])->sortByDesc('leader')->values();
+    }
+
+    public static function setLeader(AdminUser $actor, int $departmentId, int $userId, bool $enabled): void
+    {
+        $candidate = self::leaderCandidates($actor, $departmentId)->firstWhere('id', $userId);
+        abort_unless($candidate, 403);
+        $table = $actor->getConnection()->table('danbao_product_leaders');
+        $key = ['department_id' => $departmentId, 'user_id' => $userId];
+        if ($enabled) {
+            $table->updateOrInsert($key, ['assigned_by' => $actor->id, 'created_at' => now()]);
+        } else {
+            $table->where($key)->delete();
+        }
+    }
+
     public static function members(AikaipinProduct $product, AdminUser $actor): Collection
     {
         abort_unless(self::applies($product) && $product->is_published, 404);
         $ids = self::managedIds($actor);
         abort_unless($actor->isAdministrator() || $ids->isNotEmpty(), 403);
-        $pivot = config('admin.database.role_users_table', 'admin_role_users');
-        $scope = fn ($q) => $q->whereIn('admin_roles.id', $ids)
-            ->whereIn($pivot.'.position', [Department::POSITION_MEMBER, Department::POSITION_DEPUTY]);
         $assigned = $product->getConnection()->table('danbao_product_assignments')
             ->where('product_id', $product->getKey())->whereIn('department_id', $ids)
             ->get(['user_id', 'department_id'])->groupBy('user_id');
 
-        return AdminUser::query()->select(['id', 'name', 'username'])->where('status', AdminUser::STATUS_ACTIVE)
-            ->where(fn ($q) => $q->whereNull('employment_status')->orWhere('employment_status', '!=', 'resigned'))
-            ->whereHas('departments', $scope)->with(['departments' => $scope])
-            ->orderBy('name')->orderBy('username')->get()->map(function ($member) use ($assigned) {
+        return self::teamMembers($ids)->map(function ($member) use ($assigned) {
                 $grants = $assigned->get($member->id, collect())->pluck('department_id');
                 $department = $member->departments->first(fn ($dept) => $grants->contains($dept->id));
                 $isAssigned = $department !== null;
