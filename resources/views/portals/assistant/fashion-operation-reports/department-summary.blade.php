@@ -8,6 +8,18 @@
 .dept-report form{display:flex;gap:14px;align-items:end;flex-wrap:wrap;padding:16px}
 .dept-report label{display:block;font-size:13px;margin:0}
 .dept-report .form-control{margin-top:6px;font-weight:400;border-radius:5px}
+.ds-departments{width:220px;max-width:100%;min-width:0;margin:0}
+.ds-departments select[hidden]{display:none}
+.ds-departments details{position:relative;margin-top:6px;font-weight:400}
+.ds-departments summary{cursor:pointer;list-style:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid #ccdbe8;border-radius:5px;padding:6px 28px 6px 12px;line-height:20px}
+.ds-departments summary:after{content:'⌄';position:absolute;right:10px;color:#6082a0}
+.ds-departments .flt-picker-panel{position:absolute;z-index:1050;top:100%;left:0;width:max(100%,250px);background:white;padding:10px;border:1px solid #dae6ef;border-radius:6px;box-shadow:0 6px 18px #20476624}
+.ds-departments input[type=search]{width:100%;padding:6px;border:1px solid #ccdbe8;border-radius:4px}
+.ds-departments .flt-picker-options{max-height:min(30vh,280px);overflow:auto;margin:6px 0}
+.ds-departments .flt-picker-options label{display:flex;align-items:center;gap:7px;font-weight:400;padding:7px;cursor:pointer}
+.ds-departments .flt-picker-options label:hover,.ds-departments label:has(input:checked){background:#edf7ff}
+.ds-departments .flt-picker-actions{display:flex;justify-content:space-between}
+.ds-departments button{background:white;border:0;color:#1974a8;padding:6px}
 .dept-report .ds-note{margin:10px 0 14px;color:#506c82;line-height:1.7}
 #report-calculation-tip{box-sizing:border-box}
 .dept-report .ds-rate{background:#f2f9ff;border-left:4px solid #2185bf;display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap;padding:14px 16px}
@@ -68,15 +80,18 @@
                 <option value="{{ $code }}" @selected($selectedProject === $code)>{{ $name }}</option>
             @endforeach
         </select></label>
-        <label>运营部门<select class="form-control" name="department_id">
-            <option value="">全部可见部门</option>
-            @if($filters['department_ids'] && !$departments->contains('id', $filters['department_ids'][0]))
-                <option value="{{ $filters['department_ids'][0] }}" selected>所选部门不在当前范围</option>
-            @endif
+        <div class="form-group ds-departments">
+            <label for="ds-department">运营部门（多选）</label>
+            <select class="form-control" id="ds-department" name="department_ids[]" multiple data-filter-multiselect
+                    data-placeholder="全部可见部门" data-search-placeholder="搜索运营部门" data-selected-text="已选 :count 个部门">
+            @foreach(array_diff($filters['department_ids'], $departments->pluck('id')->all()) as $id)
+                <option value="{{ $id }}" selected>所选部门不在当前范围</option>
+            @endforeach
             @foreach($departments as $dept)
                 <option value="{{ $dept['id'] }}" @selected(in_array($dept['id'], $filters['department_ids']))>{{ $dept['name'] }}</option>
             @endforeach
-        </select></label>
+            </select>
+        </div>
         <label>运营人员<select name="exclude_resigned" class="form-control">
             <option value="0">全部人员</option><option value="1" @selected($filters['exclude_resigned'])>仅在职</option>
         </select></label>
@@ -112,20 +127,27 @@
 </section>
 @endsection
 @push('scripts')
+<script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261124-1"></script>
 <script>
 (() => {
     const form = document.querySelector('.dept-report form[method="get"]');
     const project = form.elements.project_code;
-    const department = form.elements.department_id;
+    const department = form.querySelector('#ds-department');
+    window.ErpAssistantFilterMultiselect.initialize(form, {
+        dynamic: true,
+        renderOption(select, option, label) {
+            label.querySelector('input').removeAttribute('name');
+            return label;
+        }
+    });
     const groups = @json($departmentsByProject);
     const all = [...new Map(Object.values(groups).flat().map(item => [item.id, item])).values()];
     function updateDepartments() {
-        const previous = department.value;
+        const previous = new Set(Array.from(department.selectedOptions, option => option.value));
         const items = project.value ? (groups[project.value] || []) : all;
-        department.replaceChildren(new Option('全部可见部门', ''));
-        for (const item of items) {
-            department.add(new Option(item.name, item.id, false, String(item.id) === previous));
-        }
+        department.replaceChildren(...items.map(item => new Option(item.name, item.id, false, previous.has(String(item.id)))));
+        form.querySelector('.assistant-filter-multiselect-search').value = '';
+        department.dispatchEvent(new Event('change', {bubbles: true}));
     }
     project.addEventListener('change', updateDepartments);
     window.addEventListener('pageshow', event => {

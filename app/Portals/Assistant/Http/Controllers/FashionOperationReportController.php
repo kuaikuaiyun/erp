@@ -179,8 +179,11 @@ class FashionOperationReportController extends Controller
                 abort_unless($projectOptions->has($projectCode), 403);
                 $codes = [$projectCode];
             }
-            $scope = $request->validate(['department_id' => ['nullable', 'integer', 'min:1']]);
-            $validated['department_ids'] = isset($scope['department_id']) ? [(int) $scope['department_id']] : [];
+            // Preserve links created before the summary supported multiple departments.
+            if (!isset($validated['department_ids']) && $request->filled('department_id')) {
+                $scope = $request->validate(['department_id' => ['integer', 'min:1']]);
+                $validated['department_ids'] = [(int) $scope['department_id']];
+            }
             unset($validated['operator']);
             $validated['display_mode'] = 'department';
             $validated['date_range'] = $request->filled('date_from') || $request->filled('date_to') ? 'custom' : 'yesterday';
