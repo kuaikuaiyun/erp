@@ -256,7 +256,7 @@ class FashionOperationReportController extends Controller
         $project = OperationProjectCatalog::get($projectCode);
         $timezones = $this->timezoneOptions();
         $timezone = (string) ($validated['timezone'] ?? OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE);
-        $excludeResigned = (bool) ($validated['exclude_resigned'] ?? false);
+        $excludeResigned = (bool) ($validated['exclude_resigned'] ?? $isDashboard);
         $selectedDataMode = (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
         $isTimezoneRoiMode = ! $isDashboard && $selectedDataMode === 'timezone_roi';
         $displayMode = $isTimezoneRoiMode ? 'performance' : $selectedDataMode;

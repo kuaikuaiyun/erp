@@ -163,7 +163,7 @@ class OperationReportDashboardController extends Controller
             ->orderBy('sort')->orderBy('name')->get();
         $selectedDepartmentIds = collect($validated['operation_department_ids'] ?? [])
             ->map(fn ($id) => (int) $id)->unique()->values();
-        $excludeResigned = $isOperationPortal ? true : (bool) ($validated['exclude_resigned'] ?? false);
+        $excludeResigned = $isOperationPortal ? true : (bool) ($validated['exclude_resigned'] ?? $isDashboard);
         abort_unless($selectedDepartmentIds->diff($visibleDepartmentIds)->isEmpty(), 403);
 
         $allReports = OperationReport::query()

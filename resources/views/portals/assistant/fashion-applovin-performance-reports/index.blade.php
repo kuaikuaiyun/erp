@@ -23,6 +23,14 @@
     <div class="form-group" id="fap-timezone-field" @if($isAccountTimezoneMode) hidden @endif><label>统计时区</label><select class="form-control" id="fap-timezone" name="timezone" @disabled($isAccountTimezoneMode)>@foreach($timezoneOptions as $value=>$label)<option value="{{$value}}" @selected($timezone===$value)>{{$label}}</option>@endforeach</select></div>
     @include('portals.assistant.partials.operation-department-multi-filter',['departments'=>$departmentOptions,'selectedIds'=>$selectedDepartmentIds,'inputName'=>'department_ids','label'=>'运营部门'])
     <div class="form-group"><label>运营人员</label><input class="form-control" name="operator" value="{{$operator}}" placeholder="输入姓名"></div>
+    @if($isDashboard)
+        <div class="form-group"><label>在职状态</label>
+            <select class="form-control" name="exclude_resigned">
+                <option value="1" @selected($excludeResigned)>排除离职人员</option>
+                <option value="0" @selected(!$excludeResigned)>全部人员（含离职）</option>
+            </select>
+        </div>
+    @endif
     <div class="form-group"><label>数据模式</label><select class="form-control" id="fap-data-mode" name="display_mode"><option value="performance" @selected($selectedDataMode==='performance')>业绩模式</option><option value="team" @selected($selectedDataMode==='team')>团队模式</option><option value="account_timezone" @selected($selectedDataMode==='account_timezone')>账号时区模式</option></select></div>
     <div class="form-group applovin-domain-filter"><label>店铺域名</label><select class="form-control" name="store_domain" data-filter-multiselect data-placeholder="全部店铺" data-search-placeholder="搜索店铺域名" data-no-results="没有找到匹配的店铺域名"><option value="">全部店铺</option>@foreach($domainOptions as $domain)<option value="{{$domain}}" @selected($selectedStoreDomain===$domain)>{{$domain}}</option>@endforeach</select></div>
     <div class="form-group"><label>是否有礼金</label><select class="form-control" name="gift_status"><option value="">全部</option><option value="yes" @selected($selectedGiftStatus==='yes')>有礼金</option><option value="no" @selected($selectedGiftStatus==='no')>无礼金</option></select></div>
