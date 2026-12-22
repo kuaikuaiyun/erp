@@ -119,6 +119,23 @@ class FashionOperationReportController extends Controller
         return back()->with('success', '杂费记录已删除，报表 ROI 已恢复重新计算。');
     }
 
+    public function updateSummaryExchangeRate(Request $request, SystemSettingService $settings): Response
+    {
+        $context = $this->portalEntries->portalContext($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+        $this->authorization->assertAssistantPortal($context['portal']);
+        $codes = DepartmentPerformanceSummary::projects($context['portal']->code, $context['portal']->menus, $context['user']->isAdministrator());
+        abort_if($codes === [], 403);
+        $validated = $request->validate([
+            'summary_exchange_rate' => ['required', 'numeric', 'decimal:0,4', 'min:0.0001', 'max:9999.9999'],
+        ], ['summary_exchange_rate.*' => '请输入 0.0001 至 9999.9999 的汇率，最多保留四位小数。']);
+        $settings->saveSummaryExchangeRate((string) $validated['summary_exchange_rate'], $context['user'], $request->ip(), $request->userAgent());
+
+        return back()->with('summary_rate_saved', '汇率已保存，助理系统和业绩看板的全项目汇总已共用新汇率。');
+    }
+
     public function index(Request $request): Response|View
     {
         $context = $this->portalEntries->portalContext($request);
@@ -169,6 +186,9 @@ class FashionOperationReportController extends Controller
             $validated['date_range'] = $request->filled('date_from') || $request->filled('date_to') ? 'custom' : 'yesterday';
         }
         if (! $request->boolean('_report_async')) {
+            if ($departmentMode && ! $isDashboard) {
+                $request->session()->keep(['summary_rate_saved', 'errors', '_old_input']);
+            }
             if (! $departmentMode && ! $isDashboard && $projectCode === 'danbao-general' && $context['user']->isAdministrator()) {
                 // The loading page and the report are rendered by separate requests.
                 $request->session()->keep(['success', 'errors']);
@@ -527,9 +547,9 @@ class FashionOperationReportController extends Controller
                 $dayRevenue = round((float) $dayMetrics->sum('revenue') + (float) $legacyDay->sum('sales_usd'), 2);
                 $dayOrders = (int) $dayMetrics->sum('order_count') + (int) $legacyDay->sum('orders');
                 $dayReport = $reportsByOperatorDate->get($operatorId.'|'.$date);
-                $daySpend = $dayReport && in_array($dayReport->status, [FashionAdvertisingReport::STATUS_APPROVED, FashionAdvertisingReport::STATUS_REJECTED], true)
-                    ? round((float) $dayReport->adSpendEntries->sum('actual_spend_usd'), 2)
-                    : 0.0;
+                $dayEntries = $dayReport && in_array($dayReport->status, [FashionAdvertisingReport::STATUS_APPROVED, FashionAdvertisingReport::STATUS_REJECTED], true)
+                    ? $dayReport->adSpendEntries : collect();
+                $daySpend = round((float) $dayEntries->sum('actual_spend_usd'), 2);
                 $miscFee = $miscFeesByOperatorDate->get($operatorId.'|'.$date);
                 $dayMiscRmb = $miscFee ? (float) $miscFee->amount_rmb : (float) ($dayReport?->adSpendEntries?->sum('misc_fee_rmb') ?? 0);
                 $dayMiscUsd = $miscFee ? (float) $miscFee->amount_usd : ($miscExchangeRate > 0 ? $dayMiscRmb / $miscExchangeRate : 0.0);
@@ -539,6 +559,7 @@ class FashionOperationReportController extends Controller
                 $dayTimezoneMissing = $isTimezoneRoiMode && (bool) ($dayTimezoneDecision['missing'] ?? false);
 
                 return ['date' => $date, 'order_count' => $dayOrders, 'revenue' => $dayRevenue, 'ad_spend' => $daySpend,
+                    'service_fee' => round((float) $dayEntries->sum('fee_usd'), 2),
                     'misc_fee_rmb' => round($dayMiscRmb, 2), 'misc_fee_usd' => round($dayMiscUsd, 2), 'total_cost_usd' => $dayCost,
                     'roi' => ! $dayTimezoneMissing && $dayCost > 0 ? $dayRevenue / $dayCost : null,
                     'roi_class' => $this->roiClass(! $dayTimezoneMissing && $dayCost > 0 ? $dayRevenue / $dayCost : null),
@@ -583,6 +604,7 @@ class FashionOperationReportController extends Controller
                 $dayOrders = (int) $day->sum('orders');
                 $profit = round($dayRevenue / $profitCoefficient, 2);
                 return ['date' => $date, 'order_count' => $dayOrders, 'revenue' => $dayRevenue, 'ad_spend' => 0.0,
+                    'service_fee' => 0.0,
                     'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0, 'total_cost_usd' => 0.0,
                     'roi' => null, 'roi_class' => '', 'profit' => $profit, 'profit_status' => $profit > 0 ? 'profit' : 'even'];
             })->values() : collect();
@@ -661,7 +683,10 @@ class FashionOperationReportController extends Controller
             : collect();
         $personalSummaryRows = $isPersonalMode
             ? $rows->map(function (array $row) use ($profitCoefficient, $generalFormula): array {
-                $days = collect($row['personal_days'] ?? []);
+                $formula = OperationProjectCatalog::departmentFormula($generalFormula, $row['department']);
+                $days = collect($row['personal_days'] ?? [])->map(fn (array $day) => $day + OperationProjectCatalog::generalReportFees(
+                    $formula, $day['revenue'], $day['ad_spend'], $day['misc_fee_rmb']
+                ));
                 $revenue = round((float) $days->sum('revenue'), 2);
                 $adSpend = round((float) $days->sum('ad_spend'), 2);
                 $miscFeeRmb = round((float) $days->sum('misc_fee_rmb'), 2);
@@ -673,10 +698,8 @@ class FashionOperationReportController extends Controller
                     'department' => $row['department'],
                     'operator' => $row['operator'],
                     'order_count' => (int) $days->sum('order_count'),
-                    'profit_rmb' => OperationProjectCatalog::generalReportFees(
-                        OperationProjectCatalog::departmentFormula($generalFormula, $row['department']),
-                        $revenue, $adSpend, $miscFeeRmb
-                    )['profit_rmb'],
+                    'service_fee' => round($days->sum('service_fee'), 2),
+                    ...OperationProjectCatalog::generalReportFees($formula, $revenue, $adSpend, $miscFeeRmb),
                     'revenue' => $revenue,
                     'ad_spend' => $adSpend,
                     'misc_fee_rmb' => $miscFeeRmb, 'misc_fee_usd' => $miscFeeUsd, 'total_cost_usd' => $totalCost,
@@ -716,6 +739,8 @@ class FashionOperationReportController extends Controller
         return [
             'rows' => $rows, 'personalRows' => $personalRows, 'personalSummaryRows' => $personalSummaryRows, 'isPersonalMode' => $isPersonalMode,
             'personalSummary' => ['profit' => (float) $personalSummaryRows->sum('profit'),
+                'service_fee' => $personalSummaryRows->sum('service_fee'),
+                'store_fee' => $personalSummaryRows->sum('store_fee'),
                 'profit_rmb' => $personalSummaryRows->sum('profit_rmb'),
                 'continuous_loss_people' => $personalSummaryRows->where('continuous_loss', true)->count(),
                 'continuous_loss_7_people' => $personalSummaryRows->where('continuous_loss_7', true)->count(),

@@ -46,12 +46,6 @@
                 </section>
 
                 <section class="erp-config-section">
-                    <label class="erp-config-section__title" for="summary-exchange-rate">{{ __('configuration.basic.fields.summary_exchange_rate') }}</label>
-                    <input class="form-control" style="max-width:220px" id="summary-exchange-rate" name="summary_exchange_rate" type="number" required min="0.0001" max="9999.9999" step="0.0001" value="{{ old('summary_exchange_rate', $settings['summary_exchange_rate']) }}">
-                    <div class="setting-help">助理系统和业绩看板的全项目汇总共用此汇率。保存后，重新查询历史日期也会按新汇率计算毛利和折美元杂费。</div>
-                    @error('summary_exchange_rate')<div class="text-danger">{{ $message }}</div>@enderror
-                </section>
-                <section class="erp-config-section">
                     <div class="erp-config-section__title">{{ __('configuration.basic.sections.login_expiration') }}</div>
                     <div class="erp-config-choices">
                         @foreach($expirationOptions as $seconds => $label)

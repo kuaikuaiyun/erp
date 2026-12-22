@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AdminUser;
 use App\Models\Department;
+use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\DepartmentPerformanceSummary as Summary;
 use App\Portals\Assistant\Http\Controllers\FashionOperationReportController;
@@ -119,6 +120,23 @@ class DepartmentPerformanceSummaryTest extends TestCase
         $this->view($view, $data)->assertSee('暂无可汇总');
     }
 
+    public function test_summary_rate_write_requires_assistant_portal_and_summary_menu(): void
+    {
+        $user = $this->createMock(AdminUser::class);
+        $user->method('isAdministrator')->willReturn(false);
+        $portal = (new Portal())->forceFill(['code'=>'zhuli'])->setRelation('menus', collect());
+        $entry = $this->createMock(PortalEntryController::class);
+        $entry->method('portalContext')->willReturn(compact('user', 'portal'));
+        $this->app->instance(PortalEntryController::class, $entry);
+        $settings = $this->createMock(SystemSettingService::class);
+        $settings->expects($this->never())->method('saveSummaryExchangeRate');
+        $this->app->instance(SystemSettingService::class, $settings);
+        $url = route('assistant.department-summary.exchange-rate');
+        $this->post($url, ['summary_exchange_rate'=>'7'])->assertForbidden();
+        $portal->code = 'yunying-kanban';
+        $this->post($url, ['summary_exchange_rate'=>'7'])->assertNotFound();
+    }
+
     public function test_saved_rate_replaces_cached_default_and_recalculates_profit_and_misc_cost(): void
     {
         config(['database.default'=>'summary_test', 'admin.database.connection'=>'summary_test',
@@ -130,9 +148,36 @@ class DepartmentPerformanceSummaryTest extends TestCase
             ip_address TEXT, user_agent TEXT, created_at TEXT, updated_at TEXT)');
         $settings = app(SystemSettingService::class);
         $this->assertSame(6.5, $settings->summaryExchangeRate());
-        $admin = (new AdminUser())->forceFill(['id'=>1, 'username'=>'admin']);
-        $settings->saveBasicConfiguration(['login_expiration_seconds'=>86400, 'summary_exchange_rate'=>'7'], $admin, null, null);
-        $this->assertSame(7.0, $settings->basicConfiguration()['summary_exchange_rate']);
+        $admin = new class extends AdminUser {
+            public function isAdministrator(): bool
+            {
+                return true;
+            }
+        };
+        $admin->forceFill(['id'=>1, 'username'=>'admin']);
+        $entry = $this->createMock(PortalEntryController::class);
+        $viewer = new class extends AdminUser {
+            public function isAdministrator(): bool
+            {
+                return false;
+            }
+        };
+        $viewer->forceFill(['id'=>2, 'username'=>'assistant']);
+        $portal = (new Portal())->forceFill(['code'=>'zhuli'])->setRelation('menus', collect([
+            (object) ['is_enabled'=>true, 'path'=>'/assistant/fashion-operation-reports?project_code=danbao-general'],
+        ]));
+        $entry->method('portalContext')->willReturn(['user'=>$viewer, 'portal'=>$portal]);
+        $this->app->instance(PortalEntryController::class, $entry);
+        $url = route('assistant.department-summary.exchange-rate');
+        $this->post($url, ['summary_exchange_rate'=>'0'])->assertSessionHasErrors('summary_exchange_rate');
+        $this->assertSame(6.5, $settings->summaryExchangeRate());
+        $this->from(route('assistant.department-summary'))->post($url, ['summary_exchange_rate'=>'7'])
+            ->assertRedirect(route('assistant.department-summary'))->assertSessionHas('summary_rate_saved');
+        $this->assertSame(7.0, $settings->summaryExchangeRate());
+        $this->assertSame(2, DB::table('system_setting_change_logs')->value('admin_user_id'));
+        $this->assertArrayNotHasKey('summary_exchange_rate', $settings->basicConfiguration());
+        $settings->saveBasicConfiguration(['login_expiration_seconds'=>86400], $admin, null, null);
+        $this->assertSame(7.0, $settings->summaryExchangeRate());
         $rows = collect([['misc_fee_rmb'=>70] + $this->row(1, 1, 100, 40, 'Google')]);
         $total = Summary::project('danbao-general', $rows, collect(), $settings->summaryExchangeRate())['total'];
         $this->assertSame(80.5, $total['profit_rmb']);

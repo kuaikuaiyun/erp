@@ -18,15 +18,15 @@
             $formula = $section['formula'];
             $headers = $columns;
             $hints = [
-                'order_count'=>'所选期间内各运营人员的订单量之和',
-                'revenue'=>'按项目运营报表统计的销售额之和',
-                'aov'=>'销售额 ÷ 订单量',
-                'ad_spend'=>'实际广告费减去服务费',
-                'service_fee'=>'各广告费明细的手续费之和',
-                'misc_fee_rmb'=>'各运营人员的杂费之和',
-                'roi'=>'仅计入总成本大于 0 的人员。销售额合计 ÷（广告费 + 服务费 + 杂费 ÷ '.$rate.'）',
-                'store_fee'=>'销售额 × '.($formula['store_fee_rate'] * 100).'%'.($code === 'fuzhuang' ? '，郑州单包服装免收' : ''),
-                'profit_rmb'=>'（销售额 × '.($formula['gross_margin_rate'] * 100).'% − 广告费 − 服务费 − 店铺手续费）× '.$rate.' − 杂费。按人员计算后相加。',
+                'order_count'=>'所选期间内各运营人员的订单量相加。',
+                'revenue'=>'按项目运营报表统计各运营人员的销售额，再相加，单位为美元。',
+                'aov'=>'销售额 ÷ 订单量。汇总行使用销售额合计和订单量合计计算，订单量为 0 时显示「—」。',
+                'ad_spend'=>'实际广告费 − 服务费。表中广告费和服务费分列显示。',
+                'service_fee'=>'各条广告费明细的手续费相加。每条手续费取实际广告费减去账面广告费，最低为 0。',
+                'misc_fee_rmb'=>'各运营人员的人民币杂费相加。计算 ROI 时按 1 美元 = '.$rate.' 元人民币折算。',
+                'roi'=>'有效销售额合计 ÷ 总成本合计。总成本 = 广告费 + 服务费 + 杂费 ÷ '.$rate.'。只计入总成本大于 0 的人员的销售额，总成本为 0 时显示「—」。',
+                'store_fee'=>'销售额 × '.($formula['store_fee_rate'] * 100).'%'.($code === 'fuzhuang' ? '，郑州单包服装免收' : '').'。按人员计算后相加。',
+                'profit_rmb'=>'（销售额 × '.($formula['gross_margin_rate'] * 100).'% − 广告费 − 服务费 − 店铺手续费）× '.$rate.' − 人民币杂费。按人员计算后相加。',
             ];
         @endphp
         <div class="ds-box ds-table-wrap">
@@ -34,7 +34,7 @@
                 <caption>{{ $section['name'] }} · {{ $section['rows']->count() }} 个部门</caption>
                 <thead><tr>
                     @foreach($headers as $key => $title)
-                        <th scope="col" @isset($hints[$key]) title="{{ $hints[$key] }}" @endisset
+                        <th scope="col" @isset($hints[$key]) data-formula="{{ $hints[$key] }}" @endisset
                             @if($code === 'fuzhuang' && in_array($key, ['store_fee', 'profit_rmb'], true)) data-image-skip @endif
                             @isset($imageTitles[$key]) data-image-text="{{ $imageTitles[$key] }}" @endisset>{{ $title }}</th>
                     @endforeach

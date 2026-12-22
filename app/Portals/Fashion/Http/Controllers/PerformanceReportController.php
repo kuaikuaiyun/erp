@@ -214,7 +214,7 @@ class PerformanceReportController extends Controller
             $miscFee = $miscFeesByOperatorDate->get($operatorId.'|'.$row->report_date);
             $media = $dailyReports->flatMap->adSpendEntries->groupBy(fn ($entry) => trim((string) $entry->media) ?: '未设置媒体')
                 ->map(function ($entries, string $name) use ($performanceFormula): array {
-                    $spend = round((float) $entries->sum($performanceFormula && $this->project['code'] !== 'fuzhuang' ? 'book_spend_usd' : 'actual_spend_usd'), 2);
+                    $spend = round((float) $entries->sum($performanceFormula ? 'book_spend_usd' : 'actual_spend_usd'), 2);
 
                     return ['name' => $name, 'spend' => $spend];
                 })->sortKeys()->values();

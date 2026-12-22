@@ -8,6 +8,24 @@ use Tests\TestCase;
 
 class GeneralOperationReportTest extends TestCase
 {
+    public function test_five_percent_service_fee_is_deducted_once_for_each_project(): void
+    {
+        $entry = new FashionAdSpendEntry(['book_spend_usd' => 100, 'actual_spend_usd' => 105]);
+        $this->assertSame(5.0, $entry->fee_usd);
+        foreach ([
+            ['fuzhuang', '郑州', 0.0, 120.0],
+            ['fuzhuang', '深圳', 2.0, 107.0],
+            ['danbao-general', '郑州', 2.0, 107.0],
+            ['baokuan-fashion', '深圳', 2.0, -55.5],
+            ['baokuan-general', '深圳', 3.0, -127.0],
+        ] as [$code, $department, $storeFee, $profit]) {
+            $formula = OperationProjectCatalog::departmentFormula(OperationProjectCatalog::performanceFormula($code), $department);
+            $result = OperationProjectCatalog::generalReportFees($formula, 200, (float) $entry->actual_spend_usd, 10);
+            $this->assertSame($storeFee, $result['store_fee']);
+            $this->assertSame($profit, $result['profit_rmb']);
+        }
+    }
+
     public function test_single_general_uses_unrounded_store_fee_and_sums_displayed_profits(): void
     {
         $formula = OperationProjectCatalog::performanceFormula('danbao-general');

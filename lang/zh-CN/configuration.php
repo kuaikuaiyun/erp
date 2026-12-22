@@ -234,7 +234,6 @@ return [
         ],
         'fields' => [
             'login_expiration_seconds' => '登录有效期',
-            'summary_exchange_rate' => '全项目汇总汇率（1 USD 兑换人民币）',
             'maintenance_enabled' => '系统维护',
             'maintenance_message' => '维护提示文字',
             'footer_copyright_text' => '版权文字',
@@ -285,7 +284,6 @@ return [
         ],
         'validation' => [
             'login_expiration_seconds.required' => '请选择登录有效期。',
-            'summary_exchange_rate.*' => '请输入 0.0001 至 9999.9999 的汇率，最多保留四位小数。',
             'login_expiration_seconds.integer' => '登录有效期格式无效。',
             'login_expiration_seconds.in' => '登录有效期仅支持 15 秒、1 天、3 天或 7 天。',
             'maintenance_enabled.boolean' => '维护开关格式无效。',

@@ -5,7 +5,8 @@
     $isSingleGeneral = $reportProject['code'] === 'danbao-general' && !$isPersonalMode;
     $usesTransactionAmount = \App\Models\FashionLogisticsOrder::usesNbcTransactionAmount($reportProject['code']);
     $reportScope = __('assistant.fashion_operation_report.'.($usesTransactionAmount ? 'general_scope' : 'scope'));
-    $showGeneralFees = $reportProject['code'] === 'baokuan-general' && !$isPersonalMode;
+    $showGeneralFees = $generalFormula !== null && !$isPersonalMode;
+    $showImageFees = $reportProject['code'] === 'baokuan-general' && !$isPersonalMode;
     $useSingleReportLayout = $isSingleGeneral || ($reportProject['code'] === 'fuzhuang' && !$isPersonalMode);
     $canImportLegacyPerformance = $useFashionTemplate && $reportProject['code'] === 'danbao-general' && $user->isAdministrator();
     $supportsMiscFee = \App\Portals\Fashion\OperationProjectCatalog::supportsMiscFeeRmb($reportProject['code']);
@@ -94,7 +95,7 @@
                     ['orders', 'fa-list-alt', 'blue', $summary['orders']],
                     ['revenue', 'fa-usd', 'cyan', '$'.number_format($summary['revenue'], 2)],
                     ['aov', 'fa-shopping-cart', 'blue', $summary['aov'] !== null ? '$'.number_format($summary['aov'], 2) : '—'],
-                    ['ad_spend', 'fa-bullhorn', 'orange', '$'.number_format($summary['ad_spend'], 2)],
+                    ['实际广告费', 'fa-bullhorn', 'orange', '$'.number_format($summary['ad_spend'], 2)],
                 ];
                 if ($supportsMiscFee) {
                     $stats[] = ['misc_fee', 'fa-calculator', 'gray', '¥'.number_format($summary['misc_fee_rmb'], 2), '≈ $'.number_format($summary['misc_fee_usd'], 2)];
@@ -116,7 +117,7 @@
                 <article class="flt-stat" data-stat-tone="{{ $tone }}">
                     <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
                     <div>
-                        <h3>{{ in_array($label, ['服务费', '店铺手续费', '毛利'], true) ? $label : __('assistant.fashion_operation_report.metrics.'.$label) }}</h3>
+                        <h3>{{ in_array($label, ['实际广告费', '服务费', '店铺手续费', '毛利'], true) ? $label : __('assistant.fashion_operation_report.metrics.'.$label) }}</h3>
                         <strong>{{ $value }}</strong>
                         @isset($stat[4])<small>{{ $stat[4] }}</small>@endisset
                     </div>
@@ -125,7 +126,7 @@
         </div>
     </section>
 @else
-<div class="report-summary"><div class="report-card"><span>运营人数</span><strong>{{ $summary['people'] }}</strong></div><div class="report-card"><span>店铺数量</span><strong>{{ $summary['stores'] }}</strong></div><div class="report-card"><span>订单量</span><strong>{{ $summary['orders'] }}</strong></div><div class="report-card"><span>总业绩</span><strong>${{ number_format($summary['revenue'],2) }}</strong></div><div class="report-card"><span>客单价</span><strong>{{ $summary['aov']!==null?'$'.number_format($summary['aov'],2):'—' }}</strong></div><div class="report-card"><span>广告费</span><strong>${{ number_format($summary['ad_spend'],2) }}</strong></div>@if($supportsMiscFee)<div class="report-card"><span>杂费</span><strong>¥{{ number_format($summary['misc_fee_rmb'],2) }}</strong><small>≈ ${{ number_format($summary['misc_fee_usd'],2) }}</small></div><div class="report-card"><span>广告费＋杂费</span><strong>${{ number_format($summary['total_cost_usd'],2) }}</strong></div>@endif<div class="report-card"><span>总 ROI</span><strong>{{ $summary['roi']!==null?number_format($summary['roi'],2):'—' }}</strong></div>
+<div class="report-summary"><div class="report-card"><span>运营人数</span><strong>{{ $summary['people'] }}</strong></div><div class="report-card"><span>店铺数量</span><strong>{{ $summary['stores'] }}</strong></div><div class="report-card"><span>订单量</span><strong>{{ $summary['orders'] }}</strong></div><div class="report-card"><span>总业绩</span><strong>${{ number_format($summary['revenue'],2) }}</strong></div><div class="report-card"><span>客单价</span><strong>{{ $summary['aov']!==null?'$'.number_format($summary['aov'],2):'—' }}</strong></div><div class="report-card"><span>实际广告费</span><strong>${{ number_format($summary['ad_spend'],2) }}</strong></div>@if($supportsMiscFee)<div class="report-card"><span>杂费</span><strong>¥{{ number_format($summary['misc_fee_rmb'],2) }}</strong><small>≈ ${{ number_format($summary['misc_fee_usd'],2) }}</small></div><div class="report-card"><span>广告费＋杂费</span><strong>${{ number_format($summary['total_cost_usd'],2) }}</strong></div>@endif<div class="report-card"><span>总 ROI</span><strong>{{ $summary['roi']!==null?number_format($summary['roi'],2):'—' }}</strong></div>
 @if($showGeneralFees)
     <div class="report-card"><span>服务费</span><strong>${{ number_format($summary['service_fee'], 2) }}</strong></div>
     <div class="report-card"><span>店铺手续费</span><strong>${{ number_format($summary['store_fee'], 2) }}</strong></div>
@@ -155,9 +156,9 @@
 <div class="report-note"><i class="fa fa-info-circle"></i> {{ $reportScope }}@if($supportsMiscFee)杂费由助理按人民币录入，按 1 美元={{ number_format($miscExchangeRate,2) }} 元人民币折算；总 ROI＝总业绩÷（实际广告费＋杂费美元）。@else 总 ROI＝总业绩÷全部实际广告费。@endif</div>
 <div class="report-note"><b>ROI 颜色：</b><span class="roi-tier roi-excellent">＞1.8 优秀</span> <span class="roi-tier roi-good">1.6～1.8 不错</span> <span class="roi-tier roi-warning">1.4～1.6 警戒</span> <span class="roi-tier roi-poor">1.2～1.4 较差</span> <span class="roi-tier roi-danger">＜1.2 高危</span></div>
 @endif
-@if($showGeneralFees)
+@if($generalFormula)
     <div class="report-note">
-        实际广告费已含服务费。店铺手续费＝营业额 × {{ $generalFormula['store_fee_rate'] * 100 }}%。
+        实际广告费已含服务费，计算毛利时只扣一次。店铺手续费＝营业额 × {{ $generalFormula['store_fee_rate'] * 100 }}%{{ isset($generalFormula['exempt_region']) ? '，'.$generalFormula['exempt_region'].'部门免收' : '' }}。
         毛利（人民币）＝（营业额 × {{ $generalFormula['gross_margin_rate'] * 100 }}% − 实际广告费 − 店铺手续费）× {{ $generalFormula['usd_to_rmb_rate'] }} − 杂费（人民币）。
     </div>
 @endif
@@ -167,8 +168,13 @@
 @endphp
 @if($isPersonalMode)
 <div class="report-note"><i class="fa fa-user"></i> 个人模式统计 {{ $filters['date_from'] }} 至 {{ $filters['date_to'] }}，按每天计算：<b>当天营业额 ÷ {{ number_format((float)$filters['profit_coefficient'], 2) }} − 当天实际广告费 − 折美元杂费</b>。人民币毛利按项目公式单独计算，不使用盈亏测算系数。筛选区间内连续亏损达到 7 天或 14 天时姓名标红。</div>
-<div class="report-summary"><div class="report-card"><span>毛利（人民币）</span><strong>¥{{ number_format($personalSummary['profit_rmb'], 2) }}</strong></div><div class="report-card"><span>筛选期间计算结果</span><strong class="personal-profit {{ $personalSummary['profit'] > 0 ? 'profit' : ($personalSummary['profit'] < 0 ? 'loss' : 'even') }}">${{ number_format($personalSummary['profit'],2) }}</strong></div><button type="button" class="report-card report-card-button" id="continuousLossPeople"><span>连续 7 天 / 14 天亏损人数</span><strong><span class="continuous-loss-7-count">{{ $personalSummary['continuous_loss_7_people'] }}</span> / <span class="continuous-loss-14-count">{{ $personalSummary['continuous_loss_14_people'] }}</span></strong><small>点击查看具体人员</small></button></div>
-<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">个人盈亏汇总 <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · 系数 {{ number_format((float)$filters['profit_coefficient'], 2) }}</small></h3></div><div class="table-responsive"><table class="table table-bordered fashion-report-table personal-fashion-report-table"><thead><tr><th>运营部门</th><th>人员</th><th>订单量</th><th>筛选期间营业额($)</th><th>系数</th><th>广告费($)</th>@if($supportsMiscFee)<th>杂费（RMB / USD）</th><th>总成本($)</th>@endif<th>ROI</th><th>计算结果($)</th><th>毛利(¥)</th><th>详情</th></tr></thead><tbody>@forelse($personalSummaryRows as $row)<tr class="report-main-row"><td>{{ $row['department'] }}</td><td><b class="{{ $row['continuous_loss_14'] ? 'continuous-loss-14' : ($row['continuous_loss_7'] ? 'continuous-loss-7' : '') }}" @if($row['continuous_loss']) title="筛选区间内连续亏损达到 {{ $row['continuous_loss_14'] ? 14 : 7 }} 天" @endif>{{ $row['operator'] }}</b></td><td class="text-right">{{ $row['order_count'] }}</td><td class="text-right">${{ number_format($row['revenue'],2) }}</td><td class="text-right">{{ number_format((float)$filters['profit_coefficient'],2) }}</td><td class="text-right">${{ number_format($row['ad_spend'],2) }}</td>@if($supportsMiscFee)<td class="text-center">¥{{ number_format($row['misc_fee_rmb'],2) }} / ${{ number_format($row['misc_fee_usd'],2) }}</td><td class="text-right">${{ number_format($row['total_cost_usd'],2) }}</td>@endif<td class="text-center roi"><span class="roi-tier {{ $row['roi_class'] }}">{{ $row['roi']!==null?number_format($row['roi'],2):'—' }}</span></td><td class="text-right personal-profit {{ $row['profit'] > 0 ? 'profit' : ($row['profit'] < 0 ? 'loss' : 'even') }}">${{ number_format($row['profit'],2) }}</td><td class="text-right">¥{{ number_format($row['profit_rmb'],2) }}</td><td class="text-center"><button type="button" class="btn btn-info btn-xs personal-detail-trigger" data-personal-index="{{ $loop->index }}"><i class="fa fa-eye"></i> 查看详情</button></td></tr>@empty<tr><td colspan="{{ $supportsMiscFee ? 12 : 10 }}" class="empty"><i class="fa fa-inbox fa-2x"></i><br>当前筛选范围暂无人员数据</td></tr>@endforelse</tbody></table></div></div>
+<div class="report-summary"><div class="report-card"><span>服务费</span><strong>${{ number_format($personalSummary['service_fee'], 2) }}</strong></div>
+<div class="report-card"><span>店铺手续费</span><strong>${{ number_format($personalSummary['store_fee'], 2) }}</strong></div>
+<div class="report-card"><span>毛利（人民币）</span><strong>¥{{ number_format($personalSummary['profit_rmb'], 2) }}</strong></div><div class="report-card"><span>筛选期间计算结果</span><strong class="personal-profit {{ $personalSummary['profit'] > 0 ? 'profit' : ($personalSummary['profit'] < 0 ? 'loss' : 'even') }}">${{ number_format($personalSummary['profit'],2) }}</strong></div><button type="button" class="report-card report-card-button" id="continuousLossPeople"><span>连续 7 天 / 14 天亏损人数</span><strong><span class="continuous-loss-7-count">{{ $personalSummary['continuous_loss_7_people'] }}</span> / <span class="continuous-loss-14-count">{{ $personalSummary['continuous_loss_14_people'] }}</span></strong><small>点击查看具体人员</small></button></div>
+<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">个人盈亏汇总 <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · 系数 {{ number_format((float)$filters['profit_coefficient'], 2) }}</small></h3></div><div class="table-responsive"><table class="table table-bordered fashion-report-table personal-fashion-report-table"><thead><tr><th>运营部门</th><th>人员</th><th>订单量</th><th>筛选期间营业额($)</th><th>系数</th><th>实际广告费($)</th><th>服务费($)</th><th>店铺手续费($)</th>@if($supportsMiscFee)<th>杂费（RMB / USD）</th><th>总成本($)</th>@endif<th>ROI</th><th>计算结果($)</th><th>毛利(¥)</th><th>详情</th></tr></thead><tbody>@forelse($personalSummaryRows as $row)<tr class="report-main-row"><td>{{ $row['department'] }}</td><td><b class="{{ $row['continuous_loss_14'] ? 'continuous-loss-14' : ($row['continuous_loss_7'] ? 'continuous-loss-7' : '') }}" @if($row['continuous_loss']) title="筛选区间内连续亏损达到 {{ $row['continuous_loss_14'] ? 14 : 7 }} 天" @endif>{{ $row['operator'] }}</b></td><td class="text-right">{{ $row['order_count'] }}</td><td class="text-right">${{ number_format($row['revenue'],2) }}</td><td class="text-right">{{ number_format((float)$filters['profit_coefficient'],2) }}</td><td class="text-right">${{ number_format($row['ad_spend'],2) }}</td>
+<td class="text-right">${{ number_format($row['service_fee'], 2) }}</td>
+<td class="text-right">${{ number_format($row['store_fee'], 2) }}</td>
+@if($supportsMiscFee)<td class="text-center">¥{{ number_format($row['misc_fee_rmb'],2) }} / ${{ number_format($row['misc_fee_usd'],2) }}</td><td class="text-right">${{ number_format($row['total_cost_usd'],2) }}</td>@endif<td class="text-center roi"><span class="roi-tier {{ $row['roi_class'] }}">{{ $row['roi']!==null?number_format($row['roi'],2):'—' }}</span></td><td class="text-right personal-profit {{ $row['profit'] > 0 ? 'profit' : ($row['profit'] < 0 ? 'loss' : 'even') }}">${{ number_format($row['profit'],2) }}</td><td class="text-right">¥{{ number_format($row['profit_rmb'],2) }}</td><td class="text-center"><button type="button" class="btn btn-info btn-xs personal-detail-trigger" data-personal-index="{{ $loop->index }}"><i class="fa fa-eye"></i> 查看详情</button></td></tr>@empty<tr><td colspan="{{ $supportsMiscFee ? 14 : 12 }}" class="empty"><i class="fa fa-inbox fa-2x"></i><br>当前筛选范围暂无人员数据</td></tr>@endforelse</tbody></table></div></div>
 <div class="modal fade" id="personalReportDetailModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title" id="personalReportDetailTitle">个人每日数据</h4></div><div class="modal-body table-responsive" id="personalReportDetailBody"></div></div></div></div>
 <div class="modal fade" id="continuousLossModal" tabindex="-1" role="dialog"><div class="modal-dialog" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-exclamation-triangle text-red"></i> 亏损人员</h4></div><div class="modal-body table-responsive" id="continuousLossBody"></div></div></div></div>
 @else
@@ -363,7 +369,7 @@ $(function(){
     if ($supportsMiscFee) {
         array_splice($imageTableTotal, 7, 0, ['¥'.number_format($imageMiscRmb, 2).' / $'.number_format($imageMiscUsd, 2), '$'.number_format($imageTotalCost, 2)]);
     }
-    if ($showGeneralFees) {
+    if ($showImageFees) {
         $serviceTotal = '$'.number_format($imageRows->sum('service_fee'), 2);
         $storeTotal = '$'.number_format($imageRows->sum('store_fee'), 2);
         $profitTotal = '¥'.number_format($imageRows->sum('profit_rmb'), 2);
@@ -387,12 +393,12 @@ $(function(){
     var headers=['运营部门','人名','订单量','总业绩($)','客单价($)','各媒体 / 广告费','广告费($)'];
     var widths=[180,145,110,150,130,420,140],padding=34,lineHeight=24;
     if(supportsMiscFee){headers.push('杂费(RMB / USD)','总成本($)');widths.push(190,140);}headers.push('总 ROI');widths.push(110);
-    @if($showGeneralFees)
+    @if($showImageFees)
     headers.splice(6, 1, '实际广告费($)', '服务费($)', '店铺手续费($)');
     widths.splice(6, 1, 165, 140, 150);
     @endif
     var roiIndex=headers.length-1;
-    @if($showGeneralFees)
+    @if($showImageFees)
     headers.push('毛利(¥)');
     widths.push(165);
     @endif
@@ -400,11 +406,11 @@ $(function(){
     function valueRows(row){
         var media=(row.media||[]).map(function(item){return (item.name||'未设置媒体')+'  '+money(item.spend);});
         var values=[row.department||'—',(row.operator||'—')+(row.is_resigned?'（离职）':''),String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),media.length?media.join('\n'):'暂无已审核的广告费',money(row.ad_spend)];
-    @if($showGeneralFees)
+    @if($showImageFees)
         values.push(money(row.service_fee), money(row.store_fee));
     @endif
         if(supportsMiscFee){values.push('¥'+Number(row.misc_fee_rmb||0).toFixed(2)+' / '+money(row.misc_fee_usd),money(row.total_cost_usd));}values.push(row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2));
-        @if($showGeneralFees)
+        @if($showImageFees)
         values.push('¥'+Number(row.profit_rmb).toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2}));
         @endif
         return values;
@@ -487,8 +493,8 @@ $(function(){
     }
     function openPersonalDetail(row){
         title.text((row.operator||'')+' · {{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} 每日数据');
-        var html='<table class="table table-bordered table-hover"><thead><tr><th>日期</th><th>订单量</th><th>当天营业额($)</th><th>当天广告费($)</th>'+(supportsMiscFee?'<th>杂费(RMB / USD)</th><th>总成本($)</th>':'')+'<th>ROI</th><th>计算结果($)</th><th>状态</th></tr></thead><tbody>';
-        (row.days||[]).forEach(function(day){var status=day.profit_status==='profit'?'正收益':(day.profit_status==='loss'?'亏损':'持平');html+='<tr><td>'+escapeHtml(day.date)+'</td><td class="text-right">'+Number(day.order_count||0)+'</td><td class="text-right">'+money(day.revenue)+'</td><td class="text-right">'+money(day.ad_spend)+'</td>'+(supportsMiscFee?'<td class="text-right">¥'+Number(day.misc_fee_rmb||0).toFixed(2)+' / '+money(day.misc_fee_usd)+'</td><td class="text-right">'+money(day.total_cost_usd)+'</td>':'')+'<td class="text-center">'+(day.roi==null?'—':Number(day.roi).toFixed(2))+'</td><td class="text-right '+escapeHtml(day.profit_status)+'">'+money(day.profit)+'</td><td class="text-center">'+status+'</td></tr>';});
+        var html='<table class="table table-bordered table-hover"><thead><tr><th>日期</th><th>订单量</th><th>当天营业额($)</th><th>实际广告费($)</th><th>服务费($)</th><th>店铺手续费($)</th><th>毛利(¥)</th>'+(supportsMiscFee?'<th>杂费(RMB / USD)</th><th>总成本($)</th>':'')+'<th>ROI</th><th>计算结果($)</th><th>状态</th></tr></thead><tbody>';
+        (row.days||[]).forEach(function(day){var status=day.profit_status==='profit'?'正收益':(day.profit_status==='loss'?'亏损':'持平');html+='<tr><td>'+escapeHtml(day.date)+'</td><td class="text-right">'+Number(day.order_count||0)+'</td><td class="text-right">'+money(day.revenue)+'</td><td class="text-right">'+money(day.ad_spend)+'</td><td class="text-right">'+money(day.service_fee)+'</td><td class="text-right">'+money(day.store_fee)+'</td><td class="text-right">¥'+Number(day.profit_rmb).toFixed(2)+'</td>'+(supportsMiscFee?'<td class="text-right">¥'+Number(day.misc_fee_rmb||0).toFixed(2)+' / '+money(day.misc_fee_usd)+'</td><td class="text-right">'+money(day.total_cost_usd)+'</td>':'')+'<td class="text-center">'+(day.roi==null?'—':Number(day.roi).toFixed(2))+'</td><td class="text-right '+escapeHtml(day.profit_status)+'">'+money(day.profit)+'</td><td class="text-center">'+status+'</td></tr>';});
         body.html(html+'</tbody></table>'+buildProfitLineChart(row.days));modal.modal('show');
     }
     $(document).on('click','.personal-detail-trigger',function(){

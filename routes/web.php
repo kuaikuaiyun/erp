@@ -483,6 +483,7 @@ Route::post('/assistant/fashion-advertising-reviews/{report}/review', [FashionAd
 Route::delete('/assistant/fashion-advertising-reviews/{report}', [FashionAdvertisingReviewController::class, 'destroy'])->whereNumber('report')->name('assistant.fashion-advertising-reviews.destroy');
 Route::get('/assistant/fashion-advertising-reviews/screenshots/{type}/{entry}', [FashionAdvertisingReviewController::class, 'screenshot'])->whereIn('type', ['performance', 'advertising'])->whereNumber('entry')->name('assistant.fashion-advertising-reviews.screenshot');
 Route::get('/assistant/department-summary', [FashionOperationReportController::class, 'index'])->name('assistant.department-summary');
+Route::post('/assistant/department-summary/exchange-rate', [FashionOperationReportController::class, 'updateSummaryExchangeRate'])->name('assistant.department-summary.exchange-rate');
 Route::get('/assistant/fashion-operation-reports', [FashionOperationReportController::class, 'index'])->name('assistant.fashion-operation-reports.index');
 Route::get('/assistant/operation-misc-fees', [OperationMiscFeeController::class, 'index'])->name('assistant.operation-misc-fees.index');
 Route::post('/assistant/operation-misc-fees', [OperationMiscFeeController::class, 'store'])->name('assistant.operation-misc-fees.store');

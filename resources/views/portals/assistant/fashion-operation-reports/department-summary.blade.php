@@ -1,6 +1,7 @@
 @extends('portal.layout')
 @section('page_title', '全项目汇总')
 @push('styles')
+<link rel="stylesheet" href="{{ asset('css/report-calculations.css') }}?v=20261218-6">
 <style>
 .dept-report{color:#183952;font-variant-numeric:tabular-nums}
 .dept-report .ds-box{margin-bottom:16px;background:white;border:1px solid #dae6ef;border-radius:10px;box-shadow:0 3px 12px #20476608}
@@ -8,12 +9,23 @@
 .dept-report label{display:block;font-size:13px;margin:0}
 .dept-report .form-control{margin-top:6px;font-weight:400;border-radius:5px}
 .dept-report .ds-note{margin:10px 0 14px;color:#506c82;line-height:1.7}
+#report-calculation-tip{box-sizing:border-box}
+.dept-report .ds-rate{background:#f2f9ff;border-left:4px solid #2185bf;display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap;padding:14px 16px}
+.dept-report .ds-rate h2{font-size:16px;font-weight:600;margin:0 0 6px;color:#145d8c}
+.dept-report .ds-rate p{margin:0;line-height:1.6;color:#47647a}
+.dept-report .ds-rate form,.dept-report .ds-rate label{display:flex;gap:8px;align-items:center;padding:0;flex-wrap:wrap}
+.dept-report .ds-rate input.form-control{width:112px;margin:0}
+.dept-report .ds-rate [role=alert]{flex-basis:100%}
 .ds-table-wrap{overflow:auto;border-radius:10px}
 .ds-table{width:100%;font-size:13px;white-space:nowrap}
 .ds-table caption{padding:13px 16px;background:#cee4f5;color:#153851;font-weight:bold;font-size:16px}
 .ds-table td,.ds-table th{padding:11px 10px;text-align:right;border:1px solid #dce7ef}
 .ds-table th{background:#edf5fb;font-weight:600}
-.ds-table th[title]{text-decoration:underline dotted #6796b7;text-underline-offset:4px;cursor:help}
+.ds-table th[data-formula]{padding:0}
+.ds-formula{display:flex;align-items:center;justify-content:flex-end;gap:4px;width:100%;padding:11px 8px;border:0;background:none;font:inherit;color:inherit;white-space:nowrap;cursor:pointer}
+.ds-formula:after{content:'i';display:inline-grid;place-items:center;width:14px;height:14px;border:1px solid currentColor;border-radius:50%;font:bold 10px Arial;color:#2577a8}
+.ds-formula:hover,.ds-formula:focus-visible,.ds-formula[aria-describedby]{color:#056395;background:#d9ecfb}
+.ds-table td .ds-formula{display:none}
 .ds-table tr>:nth-child(-n+4){text-align:left}
 .ds-table tbody tr:nth-child(even){background:#f8fbfd}
 .ds-table tbody tr:hover{background:#eff8ff}
@@ -29,6 +41,9 @@
 .ds-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:8px;border-bottom:1px solid #dce7ef}
 .ds-table tr td{border:none;text-align:left;padding:5px;white-space:normal;overflow-wrap:anywhere}
 .ds-table td:before{display:block;content:attr(data-label);font-size:11px;color:#587389;font-weight:400}
+.ds-table td.ds-has-formula:before{display:none}
+.ds-table td .ds-formula{display:flex;justify-content:flex-start;font-size:12px;color:#28577b;padding:5px 0;min-height:32px}
+.ds-table td .ds-formula:before{content:attr(data-label)}
 .ds-table tfoot td:nth-child(n+2):nth-child(-n+4){display:none}
 .ds-table tfoot td:first-child{grid-column:1/-1}
 .ds-table tfoot td:first-child:before{display:none}
@@ -71,13 +86,35 @@
             <button type="button" class="btn btn-default" id="ds-download"><i class="fa fa-download"></i> 下载图片</button>
         @endif
     </form>
+    @if($portal->code === 'zhuli')
+        @if(session('summary_rate_saved'))
+            <div class="alert alert-success" role="status">{{ session('summary_rate_saved') }}</div>
+        @endif
+        <section class="ds-box ds-rate" aria-labelledby="ds-rate-title">
+            <div>
+                <h2 id="ds-rate-title"><i class="fa fa-exchange" aria-hidden="true"></i> 全项目汇总汇率设置</h2>
+                <p id="ds-rate-help">在此输入汇率，点击「保存汇率」后对所有用户生效。助理系统和业绩看板重新查询时，历史报表也会按新汇率计算毛利和折美元杂费。</p>
+            </div>
+            <form action="{{ route('assistant.department-summary.exchange-rate') }}" method="post">
+                @csrf
+                <label>1 美元 =
+                    <input class="form-control" type="number" name="summary_exchange_rate" aria-describedby="ds-rate-help" min="0.0001" max="9999.9999" step="0.0001" required value="{{ old('summary_exchange_rate', $filters['exchange_rate']) }}"> 人民币
+                </label>
+                <button type="submit" class="btn btn-primary"><i class="fa fa-save" aria-hidden="true"></i> 保存汇率</button>
+                @error('summary_exchange_rate')<span class="text-danger" role="alert">{{ $message }}</span>@enderror
+            </form>
+        </section>
+    @endif
+    @if($sections->isNotEmpty())
+        <p class="ds-note">点击带 ⓘ 的指标标题查看计算公式，电脑上也可将鼠标悬停在标题上。</p>
+    @endif
     @include('portals.assistant.fashion-operation-reports.department-tables')
 </section>
 @endsection
 @push('scripts')
 <script>
 (() => {
-    const form = document.querySelector('.dept-report form');
+    const form = document.querySelector('.dept-report form[method="get"]');
     const project = form.elements.project_code;
     const department = form.elements.department_id;
     const groups = @json($departmentsByProject);
@@ -96,5 +133,6 @@
     });
 })();
 </script>
+<script src="{{ asset('js/department-report-formulas.js') }}"></script>
 <script src="{{ asset('js/department-report-image.js') }}?v=3"></script>
 @endpush
