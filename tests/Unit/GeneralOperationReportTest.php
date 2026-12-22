@@ -24,9 +24,9 @@ class GeneralOperationReportTest extends TestCase
         foreach ([
             ['fuzhuang', '郑州', 0.0, 607.5],
             ['fuzhuang', '深圳', 2.0, 594.5],
-            ['danbao-general', '郑州', 2.0, 107.0],
-            ['baokuan-fashion', '深圳', 2.0, -55.5],
-            ['baokuan-general', '深圳', 3.0, -127.0],
+            ['danbao-general', '郑州', 2.0, 594.5],
+            ['baokuan-fashion', '深圳', 2.0, 594.5],
+            ['baokuan-general', '深圳', 3.0, 588.0],
         ] as [$code, $department, $storeFee, $profit]) {
             $formula = OperationProjectCatalog::departmentFormula(OperationProjectCatalog::performanceFormula($code), $department);
             $result = OperationProjectCatalog::generalReportFees($formula, 200, (float) $entry->actual_spend_usd, 10);
@@ -42,8 +42,8 @@ class GeneralOperationReportTest extends TestCase
             ->map(fn ($values) => OperationProjectCatalog::generalReportFees($formula, $values[0], $values[1], 0));
 
         $this->assertSame([0.0, 0.48, 2.94, 1.93], $rows->pluck('store_fee')->all());
-        $this->assertSame([-229.78, 147.71, 381.61, 305.24], $rows->pluck('profit_rmb')->all());
-        $this->assertSame(604.78, round($rows->sum('profit_rmb'), 2));
+        $this->assertSame([-229.78, 264.81, 1098.75, 776.85], $rows->pluck('profit_rmb')->all());
+        $this->assertSame(1910.63, round($rows->sum('profit_rmb'), 2));
     }
 
     public function test_popular_general_deducts_actual_spend_once_and_misc_in_rmb(): void
@@ -53,7 +53,7 @@ class GeneralOperationReportTest extends TestCase
         $this->assertSame(5.79, $entry->fee_usd);
         $result = OperationProjectCatalog::generalReportFees($formula, 179.96, (float) $entry->actual_spend_usd, 10);
         $this->assertSame(2.70, $result['store_fee']);
-        $this->assertSame(-188.80, $result['profit_rmb']);
+        $this->assertSame(454.56, $result['profit_rmb']);
         $this->assertSame(-10.0, OperationProjectCatalog::generalReportFees($formula, 0, 0, 10)['profit_rmb']);
     }
 }

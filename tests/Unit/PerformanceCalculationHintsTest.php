@@ -33,12 +33,12 @@ class PerformanceCalculationHintsTest extends TestCase
 
         self::assertSame(2.0, $result['misc_fee_usd']);
         self::assertSame(100 / 22, $result['total_roi']);
-        self::assertSame(286.38, $result['profit_rmb']);
+        self::assertSame(558.25, $result['profit_rmb']);
         $hints = PerformanceCalculationHints::financials($result + [
             'revenue' => 100, 'misc_fee_detail' => ['source' => 'assistant', 'exchange_rate' => 7.25],
         ], $formula, '运营当日');
         self::assertStringContainsString('¥14.50 ÷ 7.25 = $2.00', $hints['misc_fee']);
-        self::assertStringContainsString('× 7.25 − ¥14.50 = ¥286.38', $hints['profit']);
+        self::assertStringContainsString('× 7.25 − ¥14.50 = ¥558.25', $hints['profit']);
     }
 
     public function test_daily_hints_use_all_stores_and_include_misc_in_roi(): void
@@ -56,7 +56,7 @@ class PerformanceCalculationHintsTest extends TestCase
         self::assertStringContainsString('$50.00 − $48.00 = $2.00', $hints['service_fee']);
         self::assertStringContainsString('¥6.50 ÷ 6.5 = $1.00', $hints['misc_fee']);
         self::assertStringContainsString('$100.25 × 1% = $1.00', $hints['store_fee']);
-        self::assertStringContainsString('$100.25 × 62.5% − $50.00 − $100.25 × 1%', $hints['profit']);
+        self::assertStringContainsString('$100.25 × 100% − $50.00 − $100.25 × 1%', $hints['profit']);
         self::assertStringContainsString('$43.87 ÷ 2 = $21.94', PerformanceCalculationHints::sales(43.87, 2, '本店当日')['average']);
     }
 

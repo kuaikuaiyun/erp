@@ -17,17 +17,17 @@ class OperationProjectPerformanceFormulaTest extends TestCase
     public function test_four_project_formulas_use_the_operating_exchange_rate(): void
     {
         self::assertSame([
-            'gross_margin_rate' => 0.625,
+            'gross_margin_rate' => 1.0,
             'store_fee_rate' => 0.01,
             'usd_to_rmb_rate' => 6.5,
         ], OperationProjectCatalog::performanceFormula('danbao-general'));
         self::assertSame([
-            'gross_margin_rate' => 0.50,
+            'gross_margin_rate' => 1.0,
             'store_fee_rate' => 0.01,
             'usd_to_rmb_rate' => 6.5,
         ], OperationProjectCatalog::performanceFormula('baokuan-fashion'));
         self::assertSame([
-            'gross_margin_rate' => 0.45,
+            'gross_margin_rate' => 1.0,
             'store_fee_rate' => 0.015,
             'usd_to_rmb_rate' => 6.5,
         ], OperationProjectCatalog::performanceFormula('baokuan-general'));

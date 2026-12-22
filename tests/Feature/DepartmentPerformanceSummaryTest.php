@@ -94,6 +94,16 @@ class DepartmentPerformanceSummaryTest extends TestCase
         $this->assertSame(56.0, $report['total']['ad_spend']);
     }
 
+    public function test_project_summaries_use_full_sales_and_deduct_service_fee_only_once(): void
+    {
+        $rows = collect([['misc_fee_rmb'=>10] + $this->row(1, 2, 200, 105, 'Google')]);
+        foreach (['danbao-general'=>594.5, 'baokuan-fashion'=>594.5, 'baokuan-general'=>588.0] as $code => $profit) {
+            $section = Summary::project($code, $rows, collect(), 6.5);
+            $this->assertSame($profit, $section['rows']->first()['profit_rmb']);
+            $this->assertSame($profit, $section['total']['profit_rmb']);
+        }
+    }
+
     public function test_single_fashion_department_fees_and_grand_total(): void
     {
         $rows = collect([$this->row(10, 2, 100, 50, 'Pinterest')]);
@@ -113,8 +123,8 @@ class DepartmentPerformanceSummaryTest extends TestCase
             ->assertSee('316.11')->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥62,923.32"', false);
         $data['sections']->put('danbao-general', Summary::project('danbao-general', $rows, collect(), 6.5));
         $viewResult = $this->view($view, $data);
-        $viewResult->assertSee('<strong>¥62,998.07</strong>', false)
-            ->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥62,998.07"', false);
+        $viewResult->assertSee('<strong>¥63,241.82</strong>', false)
+            ->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥63,241.82"', false);
         $this->assertSame(2, substr_count((string) $viewResult, 'data-image-skip'));
         $data['sections'] = collect();
         $this->view($view, $data)->assertSee('暂无可汇总');
@@ -180,7 +190,7 @@ class DepartmentPerformanceSummaryTest extends TestCase
         $this->assertSame(7.0, $settings->summaryExchangeRate());
         $rows = collect([['misc_fee_rmb'=>70] + $this->row(1, 1, 100, 40, 'Google')]);
         $total = Summary::project('danbao-general', $rows, collect(), $settings->summaryExchangeRate())['total'];
-        $this->assertSame(80.5, $total['profit_rmb']);
+        $this->assertSame(343.0, $total['profit_rmb']);
         $this->assertEquals(2, $total['roi']);
     }
 
