@@ -8,13 +8,22 @@ use Tests\TestCase;
 
 class GeneralOperationReportTest extends TestCase
 {
+    public function test_single_fashion_uses_full_revenue_without_product_cost(): void
+    {
+        $formula = OperationProjectCatalog::departmentFormula(
+            OperationProjectCatalog::performanceFormula('fuzhuang'), '单包服装郑州运营部'
+        );
+        $result = OperationProjectCatalog::generalReportFees($formula, 4413.95, 3062.17, 0);
+        $this->assertSame(8786.57, $result['profit_rmb']);
+    }
+
     public function test_five_percent_service_fee_is_deducted_once_for_each_project(): void
     {
         $entry = new FashionAdSpendEntry(['book_spend_usd' => 100, 'actual_spend_usd' => 105]);
         $this->assertSame(5.0, $entry->fee_usd);
         foreach ([
-            ['fuzhuang', '郑州', 0.0, 120.0],
-            ['fuzhuang', '深圳', 2.0, 107.0],
+            ['fuzhuang', '郑州', 0.0, 607.5],
+            ['fuzhuang', '深圳', 2.0, 594.5],
             ['danbao-general', '郑州', 2.0, 107.0],
             ['baokuan-fashion', '深圳', 2.0, -55.5],
             ['baokuan-general', '深圳', 3.0, -127.0],

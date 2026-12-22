@@ -106,7 +106,7 @@ final class OperationProjectCatalog
     public static function performanceFormula(string $code): ?array
     {
         return match ($code) {
-            'fuzhuang' => ['gross_margin_rate' => 0.625, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5, 'exempt_region' => '郑州'],
+            'fuzhuang' => ['gross_margin_rate' => 1.0, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5, 'exempt_region' => '郑州'],
             'danbao-general' => ['gross_margin_rate' => 0.625, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5],
             'baokuan-fashion' => ['gross_margin_rate' => 0.50, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5],
             'baokuan-general' => ['gross_margin_rate' => 0.45, 'store_fee_rate' => 0.015, 'usd_to_rmb_rate' => 6.5],

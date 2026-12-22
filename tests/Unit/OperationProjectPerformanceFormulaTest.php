@@ -32,7 +32,7 @@ class OperationProjectPerformanceFormulaTest extends TestCase
             'usd_to_rmb_rate' => 6.5,
         ], OperationProjectCatalog::performanceFormula('baokuan-general'));
         $formula = OperationProjectCatalog::performanceFormula('fuzhuang');
-        self::assertSame(0.625, $formula['gross_margin_rate']);
+        self::assertSame(1.0, $formula['gross_margin_rate']);
         self::assertSame(6.5, $formula['usd_to_rmb_rate']);
         self::assertSame(0.0, OperationProjectCatalog::departmentFormula($formula, '单包服装郑州运营部')['store_fee_rate']);
         self::assertSame(0.01, OperationProjectCatalog::departmentFormula($formula, '西安')['store_fee_rate']);

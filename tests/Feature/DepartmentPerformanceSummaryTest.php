@@ -103,18 +103,18 @@ class DepartmentPerformanceSummaryTest extends TestCase
         ]), collect(), 6.5);
         $this->assertSame(4.51, $fashion['total']['store_fee']);
         $this->assertSame(0.0, $fashion['rows']->first()['store_fee']);
-        $this->assertSame(-265.08, $fashion['rows']->last()['profit_rmb']);
+        $this->assertSame(834.08, $fashion['rows']->last()['profit_rmb']);
         $data = ['filters'=>['date_from'=>'2026-12-20', 'date_to'=>'2026-12-20', 'timezone'=>'-08:00', 'exchange_rate'=>6.5],
             'timezoneOptions'=>['-08:00'=>'UTC-8'], 'sections'=>collect(['fuzhuang'=>$fashion])];
         $view = 'portals.assistant.fashion-operation-reports.department-tables';
         $this->view($view, $data)->assertSee('单包服装')->assertSee('<tfoot>', false)
-            ->assertSee('店铺手续费')->assertSee('毛利')->assertSee('¥6,185.93')->assertSee('1 USD = 6.5 RMB')
+            ->assertSee('店铺手续费')->assertSee('毛利')->assertSee('¥62,923.32')->assertSee('1 USD = 6.5 RMB')
             ->assertSee('data-image-text="实际广告费"', false)->assertSee('data-image-text="318.11"', false)
-            ->assertSee('316.11')->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥6,185.93"', false);
+            ->assertSee('316.11')->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥62,923.32"', false);
         $data['sections']->put('danbao-general', Summary::project('danbao-general', $rows, collect(), 6.5));
         $viewResult = $this->view($view, $data);
-        $viewResult->assertSee('<strong>¥6,260.68</strong>', false)
-            ->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥6,260.68"', false);
+        $viewResult->assertSee('<strong>¥62,998.07</strong>', false)
+            ->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥62,998.07"', false);
         $this->assertSame(2, substr_count((string) $viewResult, 'data-image-skip'));
         $data['sections'] = collect();
         $this->view($view, $data)->assertSee('暂无可汇总');
