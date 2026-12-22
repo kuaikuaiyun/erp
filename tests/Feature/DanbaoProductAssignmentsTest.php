@@ -66,6 +66,24 @@ class DanbaoProductAssignmentsTest extends TestCase
         $push->pushFromLibrary($product, $a, [3]);
     }
 
+    public function test_ai_department_and_subteams_can_view_published_products_without_assignment_or_push_rights(): void
+    {
+        DB::statement("INSERT INTO admin_roles VALUES (14,'AI开品','dept-000029',NULL),(15,'开品组','ai-team',14)");
+        DB::statement("INSERT INTO aikaipin_products VALUES (23,'shopline',0,'C','C'),(24,'shopify',1,'D','D')");
+        $viewer = AdminUser::findOrFail(3);
+        $membership = DB::table('admin_role_users')->where('user_id', 3);
+        foreach ([14, 15] as $departmentId) {
+            $membership->update(['role_id' => $departmentId]);
+            $this->assertSame([21, 22], Grants::visibleProducts($viewer)->orderBy('id')->pluck('id')->all());
+            $this->assertTrue(Grants::visibleProducts($viewer)->whereKey(22)->exists());
+            $this->assertTrue(Grants::managedIds($viewer)->isEmpty());
+            $this->assertFalse(app(AiProductListingPushService::class)->canPushFromLibrary($viewer, true));
+        }
+
+        $membership->update(['role_id' => 11]);
+        $this->assertFalse(Grants::visibleProducts($viewer)->exists());
+    }
+
     public function test_cannot_assign_people_outside_managed_team(): void
     {
         $this->expectException(ValidationException::class);

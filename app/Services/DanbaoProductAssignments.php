@@ -6,6 +6,7 @@ use App\Models\AdminUser;
 use App\Models\AikaipinProduct;
 use App\Models\Department;
 use App\Portal\Services\PortalDomainService;
+use App\Portals\Aikaipin\AikaipinPortalAuthorizationService;
 use App\Portals\Fashion\OperationProjectCatalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -41,7 +42,8 @@ class DanbaoProductAssignments
         $products = AikaipinProduct::query()->where('is_published', true)
             ->whereIn('source_platform', ['shopline', 'xshoppy']);
         $ids = OperationProjectCatalog::departmentIds('danbao-general');
-        if ($viewer->isAdministrator() || self::managedIds($viewer, $ids)->isNotEmpty()) {
+        if (self::managedIds($viewer, $ids)->isNotEmpty()
+            || app(AikaipinPortalAuthorizationService::class)->canManageProductLibrary($viewer)) {
             return $products;
         }
 
