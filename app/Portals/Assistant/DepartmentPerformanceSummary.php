@@ -49,13 +49,12 @@ final class DepartmentPerformanceSummary
     {
         $formula = OperationProjectCatalog::performanceFormula($code);
         $formula['usd_to_rmb_rate'] = $rate;
-        $rows = $rows->map(function (array $row) use ($formula, $rate) {
+        $rows = $rows->map(function (array $row) use ($formula) {
             $formula = OperationProjectCatalog::departmentFormula($formula, $row['department']);
             // 实际广告费含服务费，计算毛利时只扣一次。
             $actual = $row['ad_spend'];
             $fees = OperationProjectCatalog::generalReportFees($formula, $row['revenue'], $actual, $row['misc_fee_rmb']);
             $row['ad_spend'] = round($actual - $row['service_fee'], 2);
-            $row['total_cost_usd'] = round($actual + $row['misc_fee_rmb'] / $rate, 2);
 
             return array_replace($row, $fees);
         });
@@ -82,8 +81,7 @@ final class DepartmentPerformanceSummary
     {
         $orders = (int) $rows->sum('order_count');
         $sales = round($rows->sum('revenue'), 2);
-        $cost = round($rows->sum('total_cost_usd'), 2);
-        $eligible = $rows->where('total_cost_usd', '>', 0)->sum('revenue');
+        $actualSpend = round($rows->sum('ad_spend') + $rows->sum('service_fee'), 2);
 
         return [
             'order_count' => $orders,
@@ -93,7 +91,7 @@ final class DepartmentPerformanceSummary
             'service_fee' => round($rows->sum('service_fee'), 2),
             'store_fee' => round($rows->sum('store_fee'), 2),
             'misc_fee_rmb' => round($rows->sum('misc_fee_rmb'), 2),
-            'roi' => $cost > 0 ? $eligible / $cost : null,
+            'roi' => $actualSpend > 0 ? $sales / $actualSpend : null,
             'profit_rmb' => round($rows->sum('profit_rmb'), 2),
         ];
     }

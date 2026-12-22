@@ -111,7 +111,7 @@ class OperationMiscFeeController extends Controller
         $context = $this->context($request);
         $this->authorizedOperator($context['user'], (string) $miscFee->project_code, (int) $miscFee->operator_user_id);
         $miscFee->delete();
-        return back()->with('success', '杂费记录已删除，相关报表 ROI 将自动重新计算。');
+        return back()->with('success', '杂费记录已删除，相关报表毛利 将自动重新计算。');
     }
 
     private function context(Request $request): array

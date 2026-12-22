@@ -10,7 +10,7 @@
     $useSingleReportLayout = $isSingleGeneral || ($reportProject['code'] === 'fuzhuang' && !$isPersonalMode);
     $canImportLegacyPerformance = $useFashionTemplate && $reportProject['code'] === 'danbao-general' && $user->isAdministrator();
     $supportsMiscFee = \App\Portals\Fashion\OperationProjectCatalog::supportsMiscFeeRmb($reportProject['code']);
-    // 杂费统一在助理系统“杂费管理”菜单维护，本报表仅展示并参与 ROI 计算。
+    // 杂费统一在助理系统“杂费管理”菜单维护，本报表在毛利中扣除杂费。
     $canEditMiscFee = false;
     $miscExchangeRate = (float) (\App\Portals\Fashion\OperationProjectCatalog::usdToRmbRate($reportProject['code']) ?? 0);
 @endphp
@@ -193,13 +193,16 @@
         </div>
     </div>
 @else
-<div class="report-note"><i class="fa fa-info-circle"></i> {{ $reportScope }}@if($supportsMiscFee)杂费由助理按人民币录入，按 1 美元={{ number_format($miscExchangeRate,2) }} 元人民币折算；总 ROI＝总业绩÷（实际广告费＋杂费美元）。@else 总 ROI＝总业绩÷全部实际广告费。@endif</div>
+<div class="report-note"><i class="fa fa-info-circle"></i> {{ $reportScope }}@if($supportsMiscFee)杂费由助理按人民币录入，按 1 美元={{ number_format($miscExchangeRate,2) }} 元人民币折算；总 ROI＝总业绩÷（账面广告费＋服务费），杂费不计入 ROI。@else 总 ROI＝总业绩÷全部实际广告费。@endif</div>
 <div class="report-note"><b>ROI 颜色：</b><span class="roi-tier roi-excellent">＞1.8 优秀</span> <span class="roi-tier roi-good">1.6～1.8 不错</span> <span class="roi-tier roi-warning">1.4～1.6 警戒</span> <span class="roi-tier roi-poor">1.2～1.4 较差</span> <span class="roi-tier roi-danger">＜1.2 高危</span></div>
 @endif
 @if($generalFormula)
     <div class="report-note">
         实际广告费已含服务费，计算毛利时只扣一次。店铺手续费＝营业额 × {{ $generalFormula['store_fee_rate'] * 100 }}%{{ isset($generalFormula['exempt_region']) ? '，'.$generalFormula['exempt_region'].'部门免收' : '' }}。
         毛利（人民币）＝（营业额 × {{ $generalFormula['gross_margin_rate'] * 100 }}% − 实际广告费 − 店铺手续费）× {{ $generalFormula['usd_to_rmb_rate'] }} − 杂费（人民币）。
+        @foreach(($generalFormula['department_margin_rates'] ?? []) as $dept => $margin)
+            {{ $dept }}按营业额的 {{ $margin * 100 }}% 计算。
+        @endforeach
     </div>
 @endif
 @php
@@ -218,6 +221,7 @@
 @if($personalSummaryRows->isNotEmpty())
     @php
         $periodRevenue = $personalSummaryRows->sum('revenue');
+        $periodSpend = $personalSummaryRows->sum('ad_spend');
         $periodCost = $personalSummaryRows->sum('total_cost_usd');
     @endphp
     <tfoot><tr class="text-right">
@@ -232,7 +236,7 @@
             <td>¥{{ number_format($personalSummaryRows->sum('misc_fee_rmb'), 2) }} / ${{ number_format($personalSummaryRows->sum('misc_fee_usd'), 2) }}</td>
             <td>${{ number_format($periodCost, 2) }}</td>
         @endif
-        <td class="text-center">{{ $periodCost > 0 ? number_format($periodRevenue / $periodCost, 2) : '—' }}</td>
+        <td class="text-center">{{ $periodSpend > 0 ? number_format($periodRevenue / $periodSpend, 2) : '—' }}</td>
         <td>${{ number_format($personalSummary['profit'], 2) }}</td>
         <td>¥{{ number_format($personalSummary['profit_rmb'], 2) }}</td>
         <td></td>
@@ -405,10 +409,7 @@ $(function(){
     $imageTotalCost = (float) $imageRows->sum('total_cost_usd');
     $imageOrders = (int) $imageRows->sum('order_count');
     $imageAov = $imageOrders > 0 ? $imageRevenue / $imageOrders : null;
-    $imageRoiRevenue = (float) $imageRows
-        ->filter(fn (array $row): bool => (float) ($row['total_cost_usd'] ?? $row['ad_spend']) > 0)
-        ->sum('revenue');
-    $imageRoi = $imageTotalCost > 0 ? $imageRoiRevenue / $imageTotalCost : null;
+    $imageRoi = ! ($isTimezoneRoiMode && $imageRows->contains('roi_timezone_missing', true)) && $imageAdSpend > 0 ? $imageRevenue / $imageAdSpend : null;
     $imageFilterSummary = '日期：'.$filters['date_from'].' 至 '.$filters['date_to']
         .'　时区：'.($isTimezoneRoiMode ? '按广告账号时区统计' : $timezoneOptions[$filters['timezone']])
         .'　运营部门：'.($departmentOptions->whereIn('id',$filters['department_ids']??[])->pluck('name')->implode('、') ?: '全部')

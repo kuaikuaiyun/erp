@@ -124,13 +124,16 @@
             @endif
             <li>{{ __($copy.'advertising_rule') }}</li>
             @if($operationProject['code'] === 'fuzhuang')
-                <li>各媒体显示账面广告费。实际广告费＝账面广告费＋服务费，总 ROI＝营业额÷（实际广告费＋折美元杂费）。</li>
-                <li>毛利＝（营业额 − 账面广告费 − 服务费 − 店铺手续费）× {{ $performanceFormula['usd_to_rmb_rate'] }} − 人民币杂费。店铺手续费按营业额的 1% 计算，郑州部门免收。</li>
+                <li>各媒体显示账面广告费。实际广告费＝账面广告费＋服务费，总 ROI＝营业额÷（账面广告费＋服务费）。</li>
+                <li>毛利＝（营业额 × {{ $percent($performanceFormula['gross_margin_rate']) }}% − 账面广告费 − 服务费 − 店铺手续费）× {{ $performanceFormula['usd_to_rmb_rate'] }} − 人民币杂费。店铺手续费按营业额的 1% 计算，郑州部门免收。</li>
             @elseif($performanceFormula)
                 <li>{{ __($copy.'general_fee_rule', ['fee' => $percent($performanceFormula['store_fee_rate'])]) }}</li>
                 <li>{{ __($copy.'profit_rule', ['margin' => $percent($performanceFormula['gross_margin_rate']), 'rate' => $appliedRate ?? number_format($performanceFormula['usd_to_rmb_rate'], 1)]) }}</li>
+                @foreach(($performanceFormula['department_margin_rates'] ?? []) as $dept => $margin)
+                    <li>{{ $dept }}按营业额的 {{ $percent($margin) }}% 计算。</li>
+                @endforeach
                 @if($isSingleGeneral)
-                    <li>输入汇率后按回车或移出输入框，自动重算毛利、折美元杂费和总 ROI。留空时毛利使用项目汇率，助理杂费使用原记录的美元金额。</li>
+                    <li>输入汇率后按回车或移出输入框，自动重算毛利和折美元杂费。留空时毛利使用项目汇率，助理杂费使用原记录的美元金额。</li>
                 @endif
             @else
                 <li>{{ __($copy.'actual_roi_rule') }}</li>

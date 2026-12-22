@@ -12,7 +12,7 @@
 @endphp
 <div id="ds-content">
     <h4 id="ds-period" data-title="{{ ($selectedProject ?? '') === '' ? '全项目汇总' : $projectOptions[$selectedProject].'汇总' }}">{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ $timezoneOptions[$filters['timezone']] }}</h4>
-    <p class="ds-note" data-image-text="本次汇率 1 USD = {{ $rate }} RMB。未标注金额均为美元。实际广告费已含服务费，杂费按本次汇率折算计入 ROI。">本次汇率 1 USD = {{ $rate }} RMB。未标注金额均为美元。广告费不含服务费，杂费按本次汇率折算计入 ROI。</p>
+    <p class="ds-note" data-image-text="本次汇率 1 USD = {{ $rate }} RMB。未标注金额均为美元。实际广告费已含服务费，杂费从毛利中扣除，不计入 ROI。">本次汇率 1 USD = {{ $rate }} RMB。未标注金额均为美元。广告费不含服务费，杂费从毛利中扣除，不计入 ROI。</p>
     @forelse($sections as $code => $section)
         @php
             $formula = $section['formula'];
@@ -23,11 +23,14 @@
                 'aov'=>'销售额 ÷ 订单量。汇总行使用销售额合计和订单量合计计算，订单量为 0 时显示「—」。',
                 'ad_spend'=>'实际广告费 − 服务费。表中广告费和服务费分列显示。',
                 'service_fee'=>'各条广告费明细的手续费相加。每条手续费取实际广告费减去账面广告费，最低为 0。',
-                'misc_fee_rmb'=>'各运营人员的人民币杂费相加。计算 ROI 时按 1 美元 = '.$rate.' 元人民币折算。',
-                'roi'=>'有效销售额合计 ÷ 总成本合计。总成本 = 广告费 + 服务费 + 杂费 ÷ '.$rate.'。只计入总成本大于 0 的人员的销售额，总成本为 0 时显示「—」。',
+                'misc_fee_rmb'=>'各运营人员的人民币杂费相加。按人民币从毛利中扣除。',
+                'roi'=>'销售额合计 ÷（广告费合计 + 服务费合计）。实际广告费不大于 0 时显示「—」。',
                 'store_fee'=>'销售额 × '.($formula['store_fee_rate'] * 100).'%'.($code === 'fuzhuang' ? '，郑州单包服装免收' : '').'。按人员计算后相加。',
                 'profit_rmb'=>'（销售额 × '.($formula['gross_margin_rate'] * 100).'% − 广告费 − 服务费 − 店铺手续费）× '.$rate.' − 人民币杂费。按人员计算后相加。',
             ];
+            foreach ($formula['department_margin_rates'] ?? [] as $department => $margin) {
+                $hints['profit_rmb'] .= $department.'按销售额的 '.($margin * 100).'% 计算。';
+            }
         @endphp
         <div class="ds-box ds-table-wrap">
             <table class="ds-table">

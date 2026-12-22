@@ -8,13 +8,13 @@ use Tests\TestCase;
 
 class GeneralOperationReportTest extends TestCase
 {
-    public function test_single_fashion_uses_full_revenue_without_product_cost(): void
+    public function test_single_fashion_applies_margin_before_deducting_actual_spend(): void
     {
         $formula = OperationProjectCatalog::departmentFormula(
             OperationProjectCatalog::performanceFormula('fuzhuang'), '单包服装郑州运营部'
         );
         $result = OperationProjectCatalog::generalReportFees($formula, 4413.95, 3062.17, 0);
-        $this->assertSame(8786.57, $result['profit_rmb']);
+        $this->assertSame(-1972.43, $result['profit_rmb']);
     }
 
     public function test_five_percent_service_fee_is_deducted_once_for_each_project(): void
@@ -22,11 +22,11 @@ class GeneralOperationReportTest extends TestCase
         $entry = new FashionAdSpendEntry(['book_spend_usd' => 100, 'actual_spend_usd' => 105]);
         $this->assertSame(5.0, $entry->fee_usd);
         foreach ([
-            ['fuzhuang', '郑州', 0.0, 607.5],
-            ['fuzhuang', '深圳', 2.0, 594.5],
-            ['danbao-general', '郑州', 2.0, 594.5],
-            ['baokuan-fashion', '深圳', 2.0, 594.5],
-            ['baokuan-general', '深圳', 3.0, 588.0],
+            ['fuzhuang', '郑州', 0.0, 120.0],
+            ['fuzhuang', '深圳', 2.0, 107.0],
+            ['danbao-general', '郑州', 2.0, 107.0],
+            ['baokuan-fashion', '深圳', 2.0, -55.5],
+            ['baokuan-general', '深圳', 2.0, -120.5],
         ] as [$code, $department, $storeFee, $profit]) {
             $formula = OperationProjectCatalog::departmentFormula(OperationProjectCatalog::performanceFormula($code), $department);
             $result = OperationProjectCatalog::generalReportFees($formula, 200, (float) $entry->actual_spend_usd, 10);
@@ -42,8 +42,8 @@ class GeneralOperationReportTest extends TestCase
             ->map(fn ($values) => OperationProjectCatalog::generalReportFees($formula, $values[0], $values[1], 0));
 
         $this->assertSame([0.0, 0.48, 2.94, 1.93], $rows->pluck('store_fee')->all());
-        $this->assertSame([-229.78, 264.81, 1098.75, 776.85], $rows->pluck('profit_rmb')->all());
-        $this->assertSame(1910.63, round($rows->sum('profit_rmb'), 2));
+        $this->assertSame([-229.78, 147.71, 381.61, 305.24], $rows->pluck('profit_rmb')->all());
+        $this->assertSame(604.78, round($rows->sum('profit_rmb'), 2));
     }
 
     public function test_popular_general_deducts_actual_spend_once_and_misc_in_rmb(): void
@@ -52,8 +52,8 @@ class GeneralOperationReportTest extends TestCase
         $entry = new FashionAdSpendEntry(['book_spend_usd' => 100, 'actual_spend_usd' => 105.79]);
         $this->assertSame(5.79, $entry->fee_usd);
         $result = OperationProjectCatalog::generalReportFees($formula, 179.96, (float) $entry->actual_spend_usd, 10);
-        $this->assertSame(2.70, $result['store_fee']);
-        $this->assertSame(454.56, $result['profit_rmb']);
+        $this->assertSame(1.80, $result['store_fee']);
+        $this->assertSame(-182.95, $result['profit_rmb']);
         $this->assertSame(-10.0, OperationProjectCatalog::generalReportFees($formula, 0, 0, 10)['profit_rmb']);
     }
 }

@@ -73,7 +73,7 @@ class DepartmentPerformanceSummaryTest extends TestCase
         $this->assertCount(4, Summary::projects('zhuli', collect(), true));
     }
 
-    public function test_department_and_project_totals_use_eligible_revenue_and_weighted_ratios(): void
+    public function test_department_and_project_totals_use_all_revenue_and_weighted_ratios(): void
     {
         $rows = collect([
             $this->row(10, 2, 100, 50, 'Facebook'),
@@ -88,16 +88,16 @@ class DepartmentPerformanceSummaryTest extends TestCase
         $this->assertSame(60.0, $first['aov']);
         $this->assertSame(3.0, $first['roi']);
         $this->assertNull($report['rows']->last()['roi']);
-        $this->assertSame(3.0, $report['total']['roi']);
+        $this->assertSame(4.0, $report['total']['roi']);
         $this->assertSame(240.0, $report['total']['revenue']);
         $this->assertSame(4.0, $report['total']['service_fee']);
         $this->assertSame(56.0, $report['total']['ad_spend']);
     }
 
-    public function test_project_summaries_use_full_sales_and_deduct_service_fee_only_once(): void
+    public function test_project_summaries_apply_project_rates_and_deduct_service_fee_only_once(): void
     {
         $rows = collect([['misc_fee_rmb'=>10] + $this->row(1, 2, 200, 105, 'Google')]);
-        foreach (['danbao-general'=>594.5, 'baokuan-fashion'=>594.5, 'baokuan-general'=>588.0] as $code => $profit) {
+        foreach (['danbao-general'=>107.0, 'baokuan-fashion'=>-55.5, 'baokuan-general'=>-120.5] as $code => $profit) {
             $section = Summary::project($code, $rows, collect(), 6.5);
             $this->assertSame($profit, $section['rows']->first()['profit_rmb']);
             $this->assertSame($profit, $section['total']['profit_rmb']);
@@ -113,18 +113,18 @@ class DepartmentPerformanceSummaryTest extends TestCase
         ]), collect(), 6.5);
         $this->assertSame(4.51, $fashion['total']['store_fee']);
         $this->assertSame(0.0, $fashion['rows']->first()['store_fee']);
-        $this->assertSame(834.08, $fashion['rows']->last()['profit_rmb']);
+        $this->assertSame(-265.08, $fashion['rows']->last()['profit_rmb']);
         $data = ['filters'=>['date_from'=>'2026-12-20', 'date_to'=>'2026-12-20', 'timezone'=>'-08:00', 'exchange_rate'=>6.5],
             'timezoneOptions'=>['-08:00'=>'UTC-8'], 'sections'=>collect(['fuzhuang'=>$fashion])];
         $view = 'portals.assistant.fashion-operation-reports.department-tables';
         $this->view($view, $data)->assertSee('单包服装')->assertSee('<tfoot>', false)
-            ->assertSee('店铺手续费')->assertSee('毛利')->assertSee('¥62,923.32')->assertSee('1 USD = 6.5 RMB')
+            ->assertSee('店铺手续费')->assertSee('毛利')->assertSee('销售额 × 62.5%')->assertSee('¥6,185.93')->assertSee('1 USD = 6.5 RMB')
             ->assertSee('data-image-text="实际广告费"', false)->assertSee('data-image-text="318.11"', false)
-            ->assertSee('316.11')->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥62,923.32"', false);
+            ->assertSee('316.11')->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥6,185.93"', false);
         $data['sections']->put('danbao-general', Summary::project('danbao-general', $rows, collect(), 6.5));
         $viewResult = $this->view($view, $data);
-        $viewResult->assertSee('<strong>¥63,241.82</strong>', false)
-            ->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥63,241.82"', false);
+        $viewResult->assertSee('<strong>¥6,260.68</strong>', false)
+            ->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥6,260.68"', false);
         $this->assertSame(2, substr_count((string) $viewResult, 'data-image-skip'));
         $data['sections'] = collect();
         $this->view($view, $data)->assertSee('暂无可汇总');
@@ -190,8 +190,29 @@ class DepartmentPerformanceSummaryTest extends TestCase
         $this->assertSame(7.0, $settings->summaryExchangeRate());
         $rows = collect([['misc_fee_rmb'=>70] + $this->row(1, 1, 100, 40, 'Google')]);
         $total = Summary::project('danbao-general', $rows, collect(), $settings->summaryExchangeRate())['total'];
-        $this->assertSame(343.0, $total['profit_rmb']);
-        $this->assertEquals(2, $total['roi']);
+        $this->assertSame(80.5, $total['profit_rmb']);
+        $this->assertEquals(2.5, $total['roi']);
+    }
+
+    public function test_excel_examples_and_department_override_use_configured_rate_and_one_percent_fee(): void
+    {
+        foreach ([
+            ['danbao-general', 32.98, 180.88, 60, -1184.18],
+            ['baokuan-fashion', 1466.62, 486.77, 152.55, 1470.57],
+        ] as [$project, $sales, $spend, $misc, $profit]) {
+            $rows = collect([['misc_fee_rmb' => $misc] + $this->row(1, 1, $sales, $spend, 'Google')]);
+            $total = Summary::project($project, $rows, collect(), 7)['total'];
+            $this->assertSame($profit, $total['profit_rmb']);
+            $this->assertEqualsWithDelta($sales / $spend, $total['roi'], 0.00001);
+        }
+
+        $rows = collect([
+            ['department' => '爆款百货孵化二部'] + $this->row(1, 1, 100, 20, 'Google'),
+            $this->row(2, 1, 100, 20, 'Google'),
+        ]);
+        $total = Summary::project('baokuan-general', $rows, collect(), 7)['total'];
+        $this->assertSame(2.0, $total['store_fee']);
+        $this->assertSame(476.0, $total['profit_rmb']);
     }
 
     private function row(int $id, int $orders, float $sales, float $cost, string $media): array

@@ -116,7 +116,7 @@ class FashionOperationReportController extends Controller
         $this->miscFeeOperator($context['user'], (string) $miscFee->project_code, (int) $miscFee->operator_user_id);
         $miscFee->delete();
 
-        return back()->with('success', '杂费记录已删除，报表 ROI 已恢复重新计算。');
+        return back()->with('success', '杂费记录已删除，报表毛利已重新计算。');
     }
 
     public function updateSummaryExchangeRate(Request $request, SystemSettingService $settings): Response
@@ -564,8 +564,8 @@ class FashionOperationReportController extends Controller
                 return ['date' => $date, 'order_count' => $dayOrders, 'revenue' => $dayRevenue, 'ad_spend' => $daySpend,
                     'service_fee' => round((float) $dayEntries->sum('fee_usd'), 2),
                     'misc_fee_rmb' => round($dayMiscRmb, 2), 'misc_fee_usd' => round($dayMiscUsd, 2), 'total_cost_usd' => $dayCost,
-                    'roi' => ! $dayTimezoneMissing && $dayCost > 0 ? $dayRevenue / $dayCost : null,
-                    'roi_class' => $this->roiClass(! $dayTimezoneMissing && $dayCost > 0 ? $dayRevenue / $dayCost : null),
+                    'roi' => ! $dayTimezoneMissing && $daySpend > 0 ? $dayRevenue / $daySpend : null,
+                    'roi_class' => $this->roiClass(! $dayTimezoneMissing && $daySpend > 0 ? $dayRevenue / $daySpend : null),
                     'roi_timezone_missing' => $dayTimezoneMissing,
                     'roi_timezone' => $dayTimezoneDecision['timezone'] ?? null,
                     'roi_timezone_account' => $dayTimezoneDecision['account_number'] ?? null,
@@ -581,8 +581,8 @@ class FashionOperationReportController extends Controller
                 'service_fee' => ($departmentMode || $generalFormula) ? round((float) $spendEntries->sum('fee_usd'), 2) : 0.0,
                 'media' => $media, 'ad_spend' => $totalSpend, 'misc_fee_rmb' => $miscFeeRmb, 'misc_fee_usd' => $miscFeeUsd,
                 'misc_fees' => $operatorMiscFees->values(), 'total_cost_usd' => $totalCostUsd,
-                'roi' => ! $timezoneMissing && $totalCostUsd > 0 ? $revenue / $totalCostUsd : null,
-                'roi_class' => $this->roiClass(! $timezoneMissing && $totalCostUsd > 0 ? $revenue / $totalCostUsd : null),
+                'roi' => ! $timezoneMissing && $totalSpend > 0 ? $revenue / $totalSpend : null,
+                'roi_class' => $this->roiClass(! $timezoneMissing && $totalSpend > 0 ? $revenue / $totalSpend : null),
                 'roi_timezone_missing' => $timezoneMissing,
                 'roi_timezone' => $roiTimezones->count() === 1 ? $roiTimezones->first() : null,
                 'roi_timezones' => $roiTimezones->all(),
@@ -706,8 +706,8 @@ class FashionOperationReportController extends Controller
                     'revenue' => $revenue,
                     'ad_spend' => $adSpend,
                     'misc_fee_rmb' => $miscFeeRmb, 'misc_fee_usd' => $miscFeeUsd, 'total_cost_usd' => $totalCost,
-                    'roi' => $totalCost > 0 ? $revenue / $totalCost : null,
-                    'roi_class' => $this->roiClass($totalCost > 0 ? $revenue / $totalCost : null),
+                    'roi' => $adSpend > 0 ? $revenue / $adSpend : null,
+                    'roi_class' => $this->roiClass($adSpend > 0 ? $revenue / $adSpend : null),
                     'profit' => $profit,
                     'continuous_loss_7' => $this->hasConsecutiveLosses($days, 7),
                     'continuous_loss_14' => $this->hasConsecutiveLosses($days, 14),
@@ -734,11 +734,8 @@ class FashionOperationReportController extends Controller
         $summaryMiscRmb = (float) $rows->sum('misc_fee_rmb');
         $summaryMiscUsd = (float) $rows->sum('misc_fee_usd');
         $summaryCost = (float) $rows->sum('total_cost_usd');
-        $roiRevenue = (float) $rows
-            ->filter(fn (array $row): bool => (float) ($row['total_cost_usd'] ?? 0) > 0)
-            ->sum('revenue');
         $summaryTimezoneMissing = $isTimezoneRoiMode && $rows->contains('roi_timezone_missing', true);
-        $summaryRoi = ! $summaryTimezoneMissing && $summaryCost > 0 ? $roiRevenue / $summaryCost : null;
+        $summaryRoi = ! $summaryTimezoneMissing && $summarySpend > 0 ? $summaryRevenue / $summarySpend : null;
         return [
             'rows' => $rows, 'personalRows' => $personalRows, 'personalSummaryRows' => $personalSummaryRows, 'isPersonalMode' => $isPersonalMode,
             'personalSummary' => ['profit' => (float) $personalSummaryRows->sum('profit'),
