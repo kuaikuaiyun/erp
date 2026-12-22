@@ -290,7 +290,7 @@
                         </tr>
                     @empty
                         <tr class="aikaipin-empty-row"><td colspan="7">
-                            <div class="aikaipin-empty-state"><i class="fa fa-search"></i><p>{{ ($libraryRoutePrefix === 'danbao-general.ai-product-reference' && !$canPushProducts) ? '暂无符合条件的产品，仅显示主管已分配给你的产品。' : __('aikaipin.messages.no_records') }}</p></div>
+                            <div class="aikaipin-empty-state"><i class="fa fa-search"></i><p>{{ __('aikaipin.messages.no_records') }}</p></div>
                         </td></tr>
                     @endforelse
                     </tbody>
@@ -302,7 +302,7 @@
     </div>
 </section>
 
-@if($canPushProducts)
+@if($canPushProducts || ($canAssignProducts ?? false))
 <div class="modal fade" id="operation-ai-product-push-modal" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog" role="document"><div class="modal-content">
         <div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-paper-plane"></i> 定点推送上架任务</h4></div>
@@ -498,7 +498,7 @@
                 members = data.members || [];
                 members.forEach(function (member) { if (member.assigned && assigning) selectedIds.add(member.id); });
                 productBox.textContent = data.product.code + ' · ' + data.product.name
-                    + (assigning ? '。可多选，取消勾选并保存可撤销权限。保存后可另行推送。' : restricted ? '。仅显示已分配该产品的组员。' : '');
+                    + (assigning ? '。可多选，取消勾选并保存可撤销权限。' : restricted ? '。仅显示已分配该产品的组员。' : '');
                 submit.disabled = !members.length;
                 renderMembers();
             })

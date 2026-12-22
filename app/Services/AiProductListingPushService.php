@@ -110,7 +110,7 @@ class AiProductListingPushService
             ->pluck('assignee_user_id')->map(fn ($id): int => (int) $id)->unique();
 
         if ($danbao) {
-            return DanbaoProductAssignments::members($product, $actor)->where('assigned', true)
+            return DanbaoProductAssignments::members($product, $actor, forPush: true)->where('assigned', true)
                 ->map(fn ($member) => $member + [
                     'is_published' => $publishedUserIds->contains($member['id']),
                     'has_pending_task' => $pendingUserIds->contains($member['id']),

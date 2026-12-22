@@ -107,6 +107,46 @@ class DanbaoProductAssignmentsTest extends TestCase
         $this->assertFalse(Grants::visibleProducts(AdminUser::findOrFail(4))->exists());
     }
 
+    public function test_leader_can_assign_and_revoke_only_in_their_department(): void
+    {
+        $manager = AdminUser::findOrFail(2);
+        $leader = AdminUser::findOrFail(3);
+        $member = AdminUser::findOrFail(4);
+        $product = AikaipinProduct::findOrFail(21);
+        Grants::save($product, $manager, [3]);
+        Grants::save($product, AdminUser::findOrFail(5), [6]);
+        Grants::setLeader($manager, 11, 3, true);
+        $this->assertSame([4], Grants::members($product, $leader)->pluck('id')->all());
+        Grants::save($product, $leader, [4]);
+        $this->assertTrue(Grants::visibleProducts($member)->whereKey(21)->exists());
+        $this->assertFalse(app(AiProductListingPushService::class)->canPushFromLibrary($leader, true));
+        $this->assertTrue(Grants::managedIds($leader)->isEmpty());
+        try {
+            Grants::save($product, $leader, [6]);
+            $this->fail('Cross-department assignment was accepted');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('member_ids', $e->errors());
+        }
+        Grants::save($product, $leader, []);
+        $this->assertFalse(Grants::visibleProducts($member)->exists());
+        $this->assertSame([3, 6], DB::table('danbao_product_assignments')->orderBy('user_id')->pluck('user_id')->all());
+        Grants::setLeader($manager, 11, 3, false);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        Grants::save($product, $leader, [4]);
+    }
+
+    public function test_dual_role_can_assign_but_not_push_in_led_department(): void
+    {
+        $actor = AdminUser::findOrFail(5);
+        DB::table('admin_role_users')->insert(['role_id' => 11, 'user_id' => 5, 'position' => 'member']);
+        Grants::setLeader(AdminUser::findOrFail(2), 11, 5, true);
+        $product = AikaipinProduct::findOrFail(21);
+        Grants::save($product, $actor, [3, 6]);
+        $this->assertSame([6], app(AiProductListingPushService::class)->libraryPushMembers($product, $actor)->pluck('id')->all());
+        DB::table('admin_role_users')->where(['role_id' => 11, 'user_id' => 5])->delete();
+        $this->assertSame([12], Grants::assignableIds($actor)->all());
+    }
+
     public function test_leader_grants_reject_self_promotion_other_teams_and_resigned_users(): void
     {
         DB::table('admin_users')->where('id', 4)->update(['employment_status' => 'resigned']);

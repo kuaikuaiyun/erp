@@ -67,7 +67,8 @@ class OperationAiProductLibraryController extends Controller
         $filters = $this->filters($request);
         $danbao = $request->route('library_portal') === 'danbao-general';
         $canPush = $this->listingPush->canPushFromLibrary($context['user'], $danbao);
-        $scope = $danbao && !$canPush ? DanbaoProductAssignments::visibleProducts($context['user']) : null;
+        $canAssign = $danbao && ($canPush || DanbaoProductAssignments::assignableIds($context['user'])->isNotEmpty());
+        $scope = $danbao && !$canAssign ? DanbaoProductAssignments::visibleProducts($context['user']) : null;
 
         return view('portals.operation.ai-product-library.index', [
             'portal' => $context['portal']->loadMissing('menus'),
@@ -79,7 +80,7 @@ class OperationAiProductLibraryController extends Controller
                 ->paginate($filters['per_page'])->withQueryString(),
             'filters' => $filters,
             'categories' => $this->categoryOptions($filters['sources'], $scope),
-            'canAssignProducts' => $danbao && $canPush,
+            'canAssignProducts' => $canAssign,
             'canPushProducts' => $canPush,
             'libraryRoutePrefix' => $this->libraryRoutePrefix($request),
             'librarySources' => $filters['sources'],
@@ -129,7 +130,7 @@ class OperationAiProductLibraryController extends Controller
             ]);
             DanbaoProductAssignments::save($product, $context['user'], $data['member_ids']);
 
-            return response()->json(['message' => '分配已保存，共 '.count($data['member_ids']).' 名组员可查看。']);
+            return response()->json(['message' => '分配已保存，已选 '.count($data['member_ids']).' 名组员。']);
         }
 
         return response()->json([

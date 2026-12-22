@@ -37,6 +37,22 @@ class DanbaoProductAssignments
             ->wherePivot('position', Department::POSITION_MANAGER)->pluck('admin_roles.id');
     }
 
+    public static function assignableIds(AdminUser $actor): Collection
+    {
+        $ids = OperationProjectCatalog::departmentIds('danbao-general');
+        $managed = self::managedIds($actor, $ids);
+        if ($actor->isAdministrator()) return $managed;
+
+        $leaders = $actor->getConnection()->table('danbao_product_leaders')
+            ->where('user_id', $actor->getKey())->select('department_id');
+        $led = $actor->departments()->whereIn('admin_roles.id', $ids)
+            ->whereIn('admin_roles.id', $leaders)
+            ->wherePivotIn('position', [Department::POSITION_MEMBER, Department::POSITION_DEPUTY])
+            ->pluck('admin_roles.id');
+
+        return $managed->merge($led)->unique()->values();
+    }
+
     public static function visibleProducts(AdminUser $viewer): Builder
     {
         $products = AikaipinProduct::query()->where('is_published', true)
@@ -106,16 +122,24 @@ class DanbaoProductAssignments
         }
     }
 
-    public static function members(AikaipinProduct $product, AdminUser $actor): Collection
+    public static function members(AikaipinProduct $product, AdminUser $actor, bool $forPush = false): Collection
+    {
+        $ids = $forPush ? self::managedIds($actor) : self::assignableIds($actor);
+
+        return self::membersIn($product, $actor, $ids);
+    }
+
+    private static function membersIn(AikaipinProduct $product, AdminUser $actor, Collection $ids): Collection
     {
         abort_unless(self::applies($product) && $product->is_published, 404);
-        $ids = self::managedIds($actor);
         abort_unless($actor->isAdministrator() || $ids->isNotEmpty(), 403);
         $assigned = $product->getConnection()->table('danbao_product_assignments')
             ->where('product_id', $product->getKey())->whereIn('department_id', $ids)
             ->get(['user_id', 'department_id'])->groupBy('user_id');
 
-        return self::teamMembers($ids)->map(function ($member) use ($assigned) {
+        return self::teamMembers($ids)
+            ->reject(fn ($member) => $member->is($actor))
+            ->map(function ($member) use ($assigned) {
                 $grants = $assigned->get($member->id, collect())->pluck('department_id');
                 $department = $member->departments->first(fn ($dept) => $grants->contains($dept->id));
                 $isAssigned = $department !== null;
@@ -133,14 +157,16 @@ class DanbaoProductAssignments
     {
         $product->getConnection()->transaction(function () use ($product, $actor, $memberIds) {
             $locked = AikaipinProduct::query()->lockForUpdate()->findOrFail($product->getKey());
-            $members = self::members($locked, $actor)->keyBy('id');
+            $ids = self::assignableIds($actor);
+            $members = self::membersIn($locked, $actor, $ids)->keyBy('id');
             if (array_diff($memberIds, $members->keys()->all())) {
                 throw ValidationException::withMessages(['member_ids' => '请选择当前管理组内的有效成员。']);
             }
 
             $table = $product->getConnection()->table('danbao_product_assignments');
             (clone $table)->where('product_id', $product->id)
-                ->whereIn('department_id', self::managedIds($actor))
+                ->whereIn('department_id', $ids)
+                ->where('user_id', '!=', $actor->getKey())
                 ->whereNotIn('user_id', $memberIds)->delete();
             foreach ($members->only($memberIds) as $member) {
                 if (!$member['assigned']) {

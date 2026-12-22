@@ -98,7 +98,7 @@
             </div>
             <button type="button" class="al-action al-reset" id="leader-reset"><i class="fa fa-undo"></i>重置筛选</button>
         </div>
-        <div class="al-note"><i class="fa fa-info-circle" aria-hidden="true"></i><span>每个部门可设置多名组长。组长可查看单包百货全部已发布的 AI 产品和对应投放测评，分配和推送权限不变。取消组长后保留原有产品分配。</span></div>
+        <div class="al-note"><i class="fa fa-info-circle" aria-hidden="true"></i><span>每个部门可设置多名组长。组长可查看单包百货全部已发布的 AI 产品和对应投放测评，并可向本部门成员分配产品。推送和组长配置权限不变。取消组长后保留原有产品分配。</span></div>
     </div>
     <div class="al-panel">
         <div class="al-toolbar">
