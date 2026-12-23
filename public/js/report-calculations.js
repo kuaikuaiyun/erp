@@ -36,9 +36,8 @@
     rule('各媒体/广告费|各媒体/账面广告费|各媒体/实际广告费', '按广告媒体分组，分别合计对应的广告消耗。');
     if (formula) {
         const fee = Number((formula.store_fee_rate * 100).toFixed(6)) + '%';
-        const margin = Number((formula.gross_margin_rate * 100).toFixed(6)) + '%';
         rule('店铺手续费', '营业额 × ' + fee);
-        rule('毛利', '（营业额 × 地区比例 − 实际广告费 − 营业额 × ' + fee + '）× ' + formula.usd_to_rmb_rate + ' − 人民币杂费。默认比例为 ' + margin + '。');
+        rule('毛利', '（营业额 × 销售额 / ROI − 实际广告费 − 营业额 × ' + fee + '）× ' + formula.usd_to_rmb_rate + ' − 人民币杂费。');
     }
     if (coefficient) {
         rule('计算结果|盈亏|每日盈亏|期间盈亏|盈亏结果', (subscription ? '首单营业额' : '营业额') + ' ÷ ' + coefficient + ' − 实际广告费' + (misc ? ' − 折合美元的杂费' : ''));
