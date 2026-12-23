@@ -78,12 +78,39 @@ class AikaipinSkuStatisticsTest extends TestCase
         $controller->productDetails($own, 335);
     }
 
+    public function test_product_with_publications_also_counts_unclaimed_sku_lines_across_stores(): void
+    {
+        DB::table('assistant_domain_stores')->insert(['id'=>2, 'shop_name'=>'Other', 'site_builder'=>'shopify']);
+        DB::table('logistics_orders')->where('id', 6)->update(['assistant_domain_store_id'=>2]);
+        DB::table('logistics_order_items')->insert([
+            'id'=>10, 'logistics_order_id'=>1, 'shopify_sku'=>'original',
+            'shopify_product_id'=>'other', 'quantity'=>2, 'line_revenue_usd'=>6,
+        ]);
+        $filters = ['keyword'=>'337', 'date_from'=>'2026-12-19', 'date_to'=>'2026-12-21'];
+        $request = Request::create('/', 'GET', $filters);
+        $view = $this->controller->index($request);
+        $this->assertSame(2, $view['products']->first()->order_statistics['order_count']);
+        $this->assertSame(513.0, $view['summary']['all_revenue']);
+        $details = $this->controller->productDetails($request, 337)->getData(true);
+        $this->assertSame(2, $details['summary']['order_count']);
+        $this->assertSame(2, $details['summary']['store_count']);
+        $this->assertEquals(513, $details['summary']['revenue']);
+        $this->assertEquals(7, $details['publications'][0]['revenue']);
+        $this->assertSame(1, $details['publications'][0]['order_count']);
+        $other = $this->controller->index(Request::create('/', 'GET', $filters + ['store_id'=>2]));
+        $this->assertSame(1, $other['summary']['new_order_count']);
+        $this->assertSame(0, $other['summary']['new_publication_count']);
+        $published = $this->controller->index(Request::create('/', 'GET', $filters + ['published_by'=>42]));
+        $this->assertSame(7.0, $published['summary']['all_revenue']);
+    }
+
     public function test_mixed_order_is_counted_once_and_publication_has_priority_even_when_filtered(): void
     {
         $range = ['date_from'=>'2026-12-18','date_to'=>'2026-12-21'];
         $view = $this->controller->index(Request::create('/', 'GET', $range));
-        $this->assertSame(1, $view['summary']['all_order_count']);
-        $this->assertSame(42.0, $view['summary']['new_revenue']);
+        // o6 的商品 ID 不匹配上架记录，但 original 是 337 独有的 SKU。
+        $this->assertSame(2, $view['summary']['all_order_count']);
+        $this->assertSame(542.0, $view['summary']['new_revenue']);
         $this->assertSame(1, $view['summary']['new_publication_count']);
         $this->assertSame(2, $view['summary']['converted_new_product_count']);
         $request = Request::create('/', 'GET', $range + ['keyword'=>'335','platform'=>'shopify','created_by'=>42]);

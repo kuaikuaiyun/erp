@@ -31,7 +31,7 @@
     <header class="stats-page-head">
         <div class="stats-title-wrap">
             <span class="stats-title-icon"><i class="fa fa-line-chart"></i></span>
-            <div><h2>出单统计 · 新品周期分析</h2><p>按首次成功上架日期识别新品。无上架记录时，仅补入唯一 SKU 匹配到订单的产品，按建档日期判断新品，不计入上架记录数。</p></div>
+            <div><h2>出单统计 · 新品周期分析</h2><p>按首次成功上架日期识别新品。未关联上架记录的订单商品按唯一 SKU 补充匹配，不增加上架次数。产品从未成功上架时按建档日期判断新品。</p></div>
         </div>
         <span class="stats-range-chip"><i class="fa fa-calendar"></i> {{ $filters['date_from'] }} 至 {{ $filters['date_to'] }}</span>
     </header>
@@ -277,8 +277,12 @@
                 '<div class="table-responsive"><table class="publication-detail-table"><thead><tr><th>平台</th><th>运营人员</th><th>上架店铺</th><th>SKU</th><th>上架时间</th><th>本期上架</th><th>订单数</th><th>商品件数</th><th>营业额</th></tr></thead><tbody>' + publicationRows + '</tbody></table></div>' +
             '</section>';
 
-            if (!publications.length) {
-                publicationSection = '<p>无成功上架记录，以下订单通过唯一 SKU 匹配。</p>';
+            if (!visiblePublications.length) publicationSection = '';
+            var skuOrders = visibleOrders.filter(function (order) {
+                return order.items.some(function (item) { return item.publication_id === null; });
+            });
+            if (skuOrders.length) {
+                publicationSection += '<p>有 ' + skuOrders.length + ' 单包含唯一 SKU 补充匹配的商品，已计入订单总数，同一订单只计一次。</p>';
             }
 
             var rows = visibleOrders.map(function (order) {
@@ -286,7 +290,7 @@
                     var variant = item.variant_title ? '<small>' + escapeHtml(item.variant_title) + '</small>' : '';
                     return '<div class="order-detail-product"><strong>' + escapeHtml(item.product_title || '—') + '</strong>' + variant + '</div>';
                 }).join('');
-                var skus = (order.items || []).map(function (item) { return escapeHtml(item.sku || '—'); }).join('<br>');
+                var skus = (order.items || []).map(function (item) { return escapeHtml(item.sku || '—') + (item.publication_id === null ? ' <small>SKU 匹配</small>' : ''); }).join('<br>');
                 return '<tr>' +
                     '<td><strong>' + escapeHtml(order.order_number || '—') + '</strong><br><small>' + escapeHtml(order.shopify_order_id || '') + '</small></td>' +
                     '<td>' + dateTime(order.ordered_at) + '</td>' +

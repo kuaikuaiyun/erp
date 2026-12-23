@@ -46,7 +46,8 @@ class ProductOrderStatisticsController extends Controller
         $previousFrom = $from->subDays($days);
         [$candidates, $skuItems] = $this->fallbackItems($filters, $context['user'], $canViewAllStatistics, $previousFrom, $toExclusive);
         $publicationIndex = (clone $query)->get(['id', 'aikaipin_product_id', 'assistant_domain_store_id', 'platform', 'published_at']);
-        $firstPublishedAt = $this->firstPublishedAt($publicationIndex->pluck('aikaipin_product_id')->unique());
+        $firstPublishedAt = $this->firstPublishedAt($publicationIndex->pluck('aikaipin_product_id')
+            ->concat($skuItems->pluck('product_id'))->unique());
         $period = $this->period($publicationIndex, $firstPublishedAt, $candidates, $skuItems, $from, $toExclusive);
         $previous = $this->period($publicationIndex, $firstPublishedAt, $candidates, $skuItems, $previousFrom, $from)['summary'];
         $previous['date_from'] = $previousFrom->setTimezone($timezone)->toDateString();
@@ -100,7 +101,7 @@ class ProductOrderStatisticsController extends Controller
                 return (object) [
                     'product' => $product, 'aikaipin_product_id' => $productId, 'sku' => $product->sku,
                     'order_statistics' => $productStatistics->get($productId), 'publication_count' => 0,
-                    'platform_publication_counts' => [], 'first_published_at' => null, 'sku_match' => true,
+                    'platform_publication_counts' => [], 'first_published_at' => $firstPublishedAt->get($productId), 'sku_match' => true,
                     'is_new_product' => $newProductIds->contains($productId),
                     'product_sort_position' => $pagePositions->get($productId),
                 ];
@@ -163,13 +164,12 @@ class ProductOrderStatisticsController extends Controller
             ->orderBy('published_at')
             ->orderBy('id')
             ->get();
-        if ($publications->isEmpty()) {
-            [, $items] = $this->fallbackItems($filters, $context['user'], $canViewAllStatistics, $from, $to, $product);
-            abort_if($items->isEmpty(), 404);
-            $orders = $this->statistics->formatOrders($items);
-        } else {
-            $orders = $this->statistics->ordersForPublications($publications->pluck('id')->all(), $from, $to);
-        }
+        [, $fallback] = $this->fallbackItems($filters, $context['user'], $canViewAllStatistics, $from, $to, $product);
+        abort_if($publications->isEmpty() && $fallback->isEmpty(), 404);
+        $items = $this->matchedItems($publications, $fallback, $from, $to);
+        $orders = $this->statistics->formatOrders($items->sortBy([
+            ['order_created_at', 'desc'], ['order_id', 'desc'], ['item_id', 'asc'],
+        ]));
 
         return new JsonResponse([
             'publications' => $publications->map(function (AiProductShopifyPublication $publication) use ($orders, $from, $to): array {
@@ -382,10 +382,8 @@ class ProductOrderStatisticsController extends Controller
     {
         if ($filters['published_by'] !== '') return [collect(), collect()];
 
-        $query = AikaipinProduct::query()->whereNotExists(fn ($q) => $q->selectRaw('1')
-            ->from('ai_product_shopify_publications as p')
-            ->whereColumn('p.aikaipin_product_id', 'aikaipin_products.id')
-            ->where('p.status', 'success')->whereNotNull('p.published_at'));
+        // 同一产品可能只在部分店铺有上架记录。skuItems 按订单商品行排除已归属的记录。
+        $query = AikaipinProduct::query();
         if (! $all) $query->where('created_by', $user->getKey());
         if ($filters['created_by'] !== '') $query->where('created_by', (int) $filters['created_by']);
         if ($productId !== null) $query->whereKey($productId);
@@ -409,14 +407,19 @@ class ProductOrderStatisticsController extends Controller
         return [$products, $items];
     }
 
+    private function matchedItems(Collection $publications, Collection $fallback, CarbonImmutable $from, CarbonImmutable $to): Collection
+    {
+        return $this->statistics->publicationItems($publications->pluck('id')->all(), $from, $to)
+            ->keyBy('item_id')->union($fallback->keyBy('item_id'));
+    }
+
     private function period(Collection $index, Collection $firstPublishedAt, Collection $products, Collection $skuItems, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $publications = $index->filter(fn ($row) => $row->published_at->lt($to));
         $start = $from->toDateTimeString();
         $end = $to->toDateTimeString();
         $fallback = $skuItems->filter(fn ($item) => $item->order_created_at >= $start && $item->order_created_at < $end);
-        $items = $this->statistics->publicationItems($publications->pluck('id')->all(), $from, $to)
-            ->keyBy('item_id')->union($fallback->keyBy('item_id'));
+        $items = $this->matchedItems($publications, $fallback, $from, $to);
         $productIds = $publications->pluck('aikaipin_product_id')->concat($items->pluck('product_id'))
             ->map(fn ($id) => (int) $id)->unique()->values();
         $newProductIds = $productIds->filter(function ($id) use ($firstPublishedAt, $products, $from, $to) {
