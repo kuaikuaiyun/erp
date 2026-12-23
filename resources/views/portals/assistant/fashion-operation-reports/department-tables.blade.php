@@ -28,9 +28,6 @@
                 'store_fee'=>'默认按销售额 × '.($formula['store_fee_rate'] * 100).'%'.'。按人员计算后相加。',
                 'profit_rmb'=>'（销售额 × 地区比例 − 广告费 − 服务费 − 店铺手续费）× '.$rate.' − 人民币杂费。按人员计算后相加，默认比例为 '.($formula['gross_margin_rate'] * 100).'%。',
             ];
-            foreach ($formula['department_margin_rates'] ?? [] as $department => $margin) {
-                $hints['profit_rmb'] .= $department.'按销售额的 '.($margin * 100).'% 计算。';
-            }
         @endphp
         <div class="ds-box ds-table-wrap">
             <table class="ds-table">

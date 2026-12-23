@@ -200,9 +200,6 @@
     <div class="report-note">
         实际广告费已含服务费，计算毛利时只扣一次。店铺手续费＝营业额 × {{ $generalFormula['store_fee_rate'] * 100 }}%。
         毛利（人民币）＝（营业额 × 地区比例 − 实际广告费 − 店铺手续费）× {{ $generalFormula['usd_to_rmb_rate'] }} − 杂费（人民币）。默认比例 {{ $generalFormula['gross_margin_rate'] * 100 }}%。
-        @foreach(($generalFormula['department_margin_rates'] ?? []) as $dept => $margin)
-            {{ $dept }}按营业额的 {{ $margin * 100 }}% 计算。
-        @endforeach
     </div>
 @endif
 @php

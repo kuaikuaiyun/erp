@@ -3,9 +3,9 @@
 @endpush
 @push('scripts')
     @php
-        unset($calculationConfig['formula']['exempt_region'], $calculationConfig['formula']['department_regions']);
+        unset($calculationConfig['formula']['exempt_region'], $calculationConfig['formula']['department_regions'], $calculationConfig['formula']['department_margin_rates']);
     @endphp
-    <script defer src="{{ asset('js/report-calculations.js') }}?v=20261222-3"
+    <script defer src="{{ asset('js/report-calculations.js') }}?v=20261222-4"
             data-report-config="{{ json_encode($calculationConfig, JSON_THROW_ON_ERROR) }}"></script>
 @endpush
 

@@ -108,11 +108,6 @@
             if (config.roiRevenue != null) text += '\n计入首单营业额 $' + Number(config.roiRevenue).toFixed(2);
         }
         if (dashboard && key === '总ROI') text += '\n汇总时用全部营业额除以实际广告费合计。';
-        if (key === '毛利') {
-            for (const [department, rate] of Object.entries(formula?.department_margin_rates ?? {})) {
-                text += '\n' + department + '按营业额的 ' + Number((rate * 100).toFixed(2)) + '% 计算。';
-            }
-        }
         if (dashboard && ['店铺手续费','毛利'].includes(key)) text += '\n汇总时按人员分别计算后相加。';
         if (kind === 'performance' && ['店铺手续费','毛利','总ROI'].includes(key)) {
             text += '\n按该运营当日符合条件的全部店铺汇总。';
