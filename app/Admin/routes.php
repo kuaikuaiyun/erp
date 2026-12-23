@@ -3,6 +3,7 @@
 use App\Admin\Controllers\AuthController;
 use App\Admin\Controllers\HomeController;
 use App\Admin\Controllers\ConfigurationCenter\BasicConfigurationController;
+use App\Admin\Controllers\ConfigurationCenter\RevenuePercentageController;
 use App\Admin\Controllers\ConfigurationCenter\CaptchaController;
 use App\Admin\Controllers\ConfigurationCenter\WatermarkController;
 use App\Admin\Controllers\Organization\AccountController;
@@ -94,5 +95,7 @@ Route::group([
     $router->get('configuration/payment-collection', [\App\PaymentCollection\DashboardController::class, 'index'])->middleware(RequireSystemAdministrator::class)->name('configuration.payment-collection');
     $router->put('configuration/payment-collection/company-bindings', [\App\PaymentCollection\DashboardController::class, 'saveCompanyBindings'])->middleware(RequireSystemAdministrator::class)->name('configuration.payment-collection.company-bindings');
     $router->get('configuration/basic', [BasicConfigurationController::class, 'index'])->middleware('admin.permission:check,configuration.basic')->name('configuration.basic');
+    $router->get('configuration/revenue-percentages', [RevenuePercentageController::class, 'index'])->middleware('admin.permission:check,configuration.revenue-percentages')->name('configuration.revenue-percentages');
     $router->post('configuration/basic', [BasicConfigurationController::class, 'save'])->middleware('admin.permission:check,configuration.basic')->name('configuration.basic.save');
+    $router->post('configuration/revenue-percentages', [RevenuePercentageController::class, 'save'])->middleware('admin.permission:check,configuration.revenue-percentages')->name('configuration.revenue-percentages.save');
 });

@@ -26,7 +26,7 @@
                 'misc_fee_rmb'=>'各运营人员的人民币杂费相加。按人民币从毛利中扣除。',
                 'roi'=>'销售额合计 ÷（广告费合计 + 服务费合计）。实际广告费不大于 0 时显示「—」。',
                 'store_fee'=>'默认按销售额 × '.($formula['store_fee_rate'] * 100).'%'.'。按人员计算后相加。',
-                'profit_rmb'=>'（销售额 × '.($formula['gross_margin_rate'] * 100).'% − 广告费 − 服务费 − 店铺手续费）× '.$rate.' − 人民币杂费。按人员计算后相加。',
+                'profit_rmb'=>'（销售额 × 地区比例 − 广告费 − 服务费 − 店铺手续费）× '.$rate.' − 人民币杂费。按人员计算后相加，默认比例为 '.($formula['gross_margin_rate'] * 100).'%。',
             ];
             foreach ($formula['department_margin_rates'] ?? [] as $department => $margin) {
                 $hints['profit_rmb'] .= $department.'按销售额的 '.($margin * 100).'% 计算。';

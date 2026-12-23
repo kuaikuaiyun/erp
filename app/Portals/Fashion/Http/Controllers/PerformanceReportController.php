@@ -11,6 +11,7 @@ use App\Models\FashionLogisticsOrder;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\ShopifyAnalyticsReferenceRateService;
 use App\Portals\Fashion\OperationProjectCatalog;
+use App\Portals\Fashion\ReportRevenueRates;
 use App\Services\DepartmentAuthorizationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -190,7 +191,7 @@ class PerformanceReportController extends Controller
             ->whereBetween('report_date', [$dateFrom, $dateTo])
             ->whereIn('submitter_id', $scopeOperatorIds)
             ->with('adSpendEntries')->get();
-        $performanceFormula = OperationProjectCatalog::performanceFormula($this->project['code']);
+        $performanceFormula = app(ReportRevenueRates::class)->formula($this->project['code']);
         $customRate = $this->project['code'] === 'danbao-general' && isset($validated['exchange_rate'])
             ? (float) $validated['exchange_rate'] : null;
         if ($customRate !== null) {
@@ -207,7 +208,7 @@ class PerformanceReportController extends Controller
             $profile = $operatorProfiles->get($operatorId);
             $department = $departmentsByOperator->get($operatorId);
             if ($performanceFormula) {
-                $performanceFormula = OperationProjectCatalog::departmentFormula($performanceFormula, (string) $department?->name);
+                $performanceFormula = OperationProjectCatalog::departmentFormula($performanceFormula, (string) $department?->name, $department?->id);
             }
             $dailyRevenue = (float) ($operatorDailyRevenue->get($operatorId.'|'.$row->report_date)->revenue ?? 0);
             $dailyReports = $reportsByOperatorDate->get($operatorId.'|'.$row->report_date, collect());
@@ -242,7 +243,7 @@ class PerformanceReportController extends Controller
         if (isset($performanceFormula['exempt_region']) || isset($performanceFormula['department_margin_rates'])) {
             foreach ($operatorDailyRevenue as $day) {
                 $department = $departmentsByOperator->get((int) $day->owner_user_id);
-                $formula = OperationProjectCatalog::departmentFormula($performanceFormula, (string) $department?->name);
+                $formula = OperationProjectCatalog::departmentFormula($performanceFormula, (string) $department?->name, $department?->id);
                 if ($formula['store_fee_rate'] === 0.0) {
                     $exemptRevenue += (float) $day->revenue;
                 }

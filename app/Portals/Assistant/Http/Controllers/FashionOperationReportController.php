@@ -16,6 +16,7 @@ use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\DepartmentPerformanceSummary;
 use App\Portals\Assistant\OperationDashboardDepartmentScopeService;
 use App\Portals\Fashion\OperationProjectCatalog;
+use App\Portals\Fashion\ReportRevenueRates;
 use App\Services\SystemSettingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -231,7 +232,10 @@ class FashionOperationReportController extends Controller
         }
         $managers = DepartmentPerformanceSummary::managers($projects->flatMap(fn ($rows) => $rows->pluck('department_id')));
         $rate = app(SystemSettingService::class)->summaryExchangeRate();
-        $sections = $projects->map(fn ($rows, $code) => DepartmentPerformanceSummary::project($code, $rows, $managers, $rate));
+        $rates = app(ReportRevenueRates::class);
+        $sections = $projects->map(fn ($rows, $code) => DepartmentPerformanceSummary::project(
+            $code, $rows, $managers, $rate, $rates->formula($code)
+        ));
 
         return view('portals.assistant.fashion-operation-reports.department-summary', [
             ...$context, 'sections' => $sections, 'departments' => $departmentsByProject->get($projectCode, $departments),
@@ -473,7 +477,7 @@ class FashionOperationReportController extends Controller
             ? collect($validated['department_ids'] ?? [])->map(fn ($id) => (int) $id)->intersect($fashionDepartmentIds)->unique()->values()->all()
             : [];
         $departmentMode = $displayMode === 'department';
-        $generalFormula = $departmentMode ? null : OperationProjectCatalog::performanceFormula($projectCode);
+        $generalFormula = $departmentMode ? null : app(ReportRevenueRates::class)->formula($projectCode);
         $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($departmentMode, $generalFormula, $operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
             $operator = $operators->get($operatorId);
             if (! $operator) {
@@ -664,7 +668,7 @@ class FashionOperationReportController extends Controller
 
         if ($generalFormula) {
             $rows = $rows->map(fn (array $row) => $row + OperationProjectCatalog::generalReportFees(
-                OperationProjectCatalog::departmentFormula($generalFormula, $row['department']),
+                OperationProjectCatalog::departmentFormula($generalFormula, $row['department'], $row['department_id']),
                 $row['revenue'], $row['ad_spend'], $row['misc_fee_rmb']
             ));
         }
@@ -686,7 +690,7 @@ class FashionOperationReportController extends Controller
             : collect();
         $personalSummaryRows = $isPersonalMode
             ? $rows->map(function (array $row) use ($profitCoefficient, $generalFormula): array {
-                $formula = OperationProjectCatalog::departmentFormula($generalFormula, $row['department']);
+                $formula = OperationProjectCatalog::departmentFormula($generalFormula, $row['department'], $row['department_id']);
                 $days = collect($row['personal_days'] ?? [])->map(fn (array $day) => $day + OperationProjectCatalog::generalReportFees(
                     $formula, $day['revenue'], $day['ad_spend'], $day['misc_fee_rmb']
                 ));
