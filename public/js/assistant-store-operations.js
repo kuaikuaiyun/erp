@@ -100,14 +100,16 @@
             const region = original ? original.region : (teams.length === 1 && info.teams[teams[0]]);
             fields.region.value = region || '';
         }
-        showLocation(teams, fields.region.value);
+        showLocation(teams, fields.region.value, original?.preserved);
     }
-    function showLocation(teams, region) {
+    function showLocation(teams, region, preserved = false) {
         fields.team.value = teams.join(' / ');
         fields.region.value = region || '';
         fields.region.dispatchEvent(new Event('change'));
-        find('[data-location-warning]').hidden = !fields.region.disabled || !fields.owner_user_id.value
-            || !fields.operation_department_id.value || (teams.length > 0 && !!fields.region.value);
+        const warning = find('[data-location-warning]');
+        warning.textContent = preserved ? text.location_preserved : text.location_unresolved;
+        warning.hidden = !fields.region.disabled || !fields.owner_user_id.value || !fields.operation_department_id.value
+            || (!preserved && teams.length > 0 && !!fields.region.value);
     }
     function resetPreview() {
         pendingPreview = null;
@@ -181,6 +183,13 @@
             if (changed) tr.className = 'op-diff';
             else same.push(tr);
             tr.append(node('th', text.fields[key]), node('td', before), node('td', after));
+            // A live store can already have the new location while the recorded period still has the old one.
+            if (current && row && ['team', 'region'].includes(key) && differs(row, current, key) && differs(row, result, key)) {
+                const history = body.insertRow();
+                history.className = 'op-diff';
+                history.append(node('th', text.history_field.replace(':field', text.fields[key])),
+                    node('td', display(row, key)), node('td', after));
+            }
         }
         const empty = node('div', text.same, 'op-same');
         preview.append(empty, table);
@@ -324,7 +333,7 @@
             const response = await request({...values, id: editing, version: info.version, confirmation: pendingPreview?.confirmation});
             if (response.confirmation) {
                 pendingPreview = response;
-                showLocation(response.result.team, response.result.region);
+                showLocation(response.result.team, response.result.region, response.locationPreserved);
                 showPreview(response);
                 submit.textContent = text.save;
             } else {

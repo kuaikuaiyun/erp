@@ -90,6 +90,8 @@ return [
         'region_required' => '选择刷单备用部门时，请填写地区。',
         'region_team_ambiguous' => '所选地区没有唯一对应的团队，请核对「团队与企业」中的地区配置。',
         'location_unresolved' => '无法确定完整的团队和地区。请核对归属人的所属企业、运营部门和「团队与企业」中的地区配置。',
+        'location_preserved' => '当前配置无法确定团队和地区，已保留原值。请核对归属人的所属企业、运营部门和「团队与企业」配置。',
+        'history_field' => '运营历史 · :field',
         'saved' => '运营记录已保存。',
         'refreshing' => '保存成功，正在刷新运营历史…',
         'refresh_failed' => '保存成功，列表刷新失败。请重新加载列表，无需重复保存。',

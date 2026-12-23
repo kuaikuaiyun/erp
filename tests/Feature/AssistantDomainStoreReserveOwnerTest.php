@@ -436,8 +436,8 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
             'effective_from' => '2026-12-02T00:00:00'] + $values;
         $send($edit + ['confirmation' => $send($edit)['confirmation']]);
         self::assertSame('old.test', $first->fresh()->revisions[0]['domain']);
-        self::assertSame(['A'], $first->fresh()->team);
-        self::assertSame('xiamen', $first->fresh()->region);
+        self::assertSame(['B'], $first->fresh()->team);
+        self::assertSame('xian', $first->fresh()->region);
         self::assertSame('corrected.test', $first->fresh()->domain);
         self::assertSame('2026-12-01 16:00:00', $first->fresh()->effective_from->toDateTimeString());
         $unchanged();
@@ -617,11 +617,11 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         $row = app(StoreOperations::class)->rows($store)->first();
         $row->update(['team' => [], 'region' => 'xian']);
         DB::table('assistant_store_team_regions')->where('team', 'ZZ')->delete();
-        self::assertSame(['manual' => false, 'team' => [], 'region' => 'xian'], $read()['editDefaults'][$row->id]);
+        self::assertSame(['manual' => false, 'team' => [], 'region' => 'xian', 'preserved' => true], $read()['editDefaults'][$row->id]);
         self::assertSame([], $send($input)['result']['team']);
         self::assertSame('xian', $send($input)['result']['region']);
         $row->update(['team' => ['XA'], 'region' => null]);
-        self::assertSame(['manual' => false, 'team' => ['XA'], 'region' => null], $read()['editDefaults'][$row->id]);
+        self::assertSame(['manual' => false, 'team' => ['XA'], 'region' => null, 'preserved' => true], $read()['editDefaults'][$row->id]);
         self::assertSame(['XA'], $send($input)['result']['team']);
         self::assertNull($send($input)['result']['region']);
     }
@@ -671,7 +671,7 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         self::assertSame($before, $store->ownerHistories()->get()->toArray());
     }
 
-    public function test_operation_company_precedes_department_and_a_complete_historical_pair_is_kept(): void
+    public function test_operation_company_precedes_department_even_for_a_complete_historical_pair(): void
     {
         [$store, $read, $send, $input] = $this->locationFixture(false);
         (require database_path('migrations/2026_12_07_000001_create_assistant_store_team_department_mappings.php'))->up();
@@ -681,9 +681,53 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         self::assertSame(['ZZ'], $read()['editDefaults'][$row->id]['team']);
         self::assertSame('zhengzhou', $send($input)['result']['region']);
         $row->update(['region' => 'xiamen']);
-        self::assertSame(['刷单备用团队'], $read()['editDefaults'][$row->id]['team']);
-        self::assertSame('xiamen', $send($input)['result']['region']);
-        self::assertSame(['刷单备用团队'], $send($input)['result']['team']);
+        self::assertSame(['ZZ'], $read()['editDefaults'][$row->id]['team']);
+        self::assertSame('zhengzhou', $send($input)['result']['region']);
+        self::assertSame(['ZZ'], $send($input)['result']['team']);
+    }
+
+    public function test_corrected_company_replaces_both_old_values_only_on_the_confirmed_period(): void
+    {
+        [$store, $read, $send, $input] = $this->locationFixture(false);
+        $row = app(StoreOperations::class)->rows($store)->first();
+        $original = ['team' => ['蒋总团队'], 'region' => 'jiang'];
+        $row->update($original);
+        DB::table('assistant_store_team_company_mappings')->where('company_id', 42)->update(['team' => '雨果团队']);
+        DB::table('assistant_store_team_regions')->insert([
+            ['team' => '蒋总团队', 'region' => 'jiang'], ['team' => '雨果团队', 'region' => 'yuguo'],
+        ]);
+
+        $before = $store->fresh()->getRawOriginal();
+        $history = $read();
+        $expected = ['team' => ['雨果团队'], 'region' => 'yuguo'];
+        self::assertSame(['manual' => false] + $expected, $history['editDefaults'][$row->id]);
+        self::assertSame($original['team'], $history['rows'][1]['team']);
+        self::assertSame($original['region'], $history['rows'][1]['region']);
+        $preview = $send($input);
+        self::assertSame($expected['team'], $preview['result']['team']);
+        self::assertSame($expected['region'], $preview['result']['region']);
+        self::assertFalse($preview['locationPreserved']);
+        self::assertSame($original, $row->fresh()->only(['team', 'region']));
+
+        $post = ['confirmation' => $preview['confirmation']] + $input;
+        DB::table('assistant_store_team_regions')->where('team', '雨果团队')->delete();
+        self::assertSame(['manual' => false] + $original + ['preserved' => true], $read()['editDefaults'][$row->id]);
+        $fallback = $send($input);
+        self::assertTrue($fallback['locationPreserved']);
+        self::assertSame($original['team'], $fallback['result']['team']);
+        self::assertSame($original['region'], $fallback['result']['region']);
+        try {
+            $send($post);
+            self::fail('The company mapping changed after preview');
+        } catch (ValidationException $e) {
+            self::assertArrayHasKey('owner_effective_at', $e->errors());
+        }
+        self::assertSame($original, $row->fresh()->only(['team', 'region']));
+        DB::table('assistant_store_team_regions')->insert(['team' => '雨果团队', 'region' => 'yuguo']);
+        self::assertFalse($send($post)['current']);
+        self::assertSame($expected, $row->fresh()->only(['team', 'region']));
+        self::assertSame($history['rows'][0], $read()['rows'][0]);
+        self::assertSame($before, $store->fresh()->getRawOriginal());
     }
 
     public function test_new_and_changed_operation_owners_never_inherit_another_team_without_a_match(): void

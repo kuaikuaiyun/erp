@@ -1195,7 +1195,7 @@ class DomainStoreController extends Controller
                 $this->ensureQuickOptionValuesAreAllowed(['project' => $target->project], $user, $store);
             }
             // Recompute the suggestion for both preview and confirmation. Never trust posted teams.
-            $this->storeTeams->populateOperation($target, $same ? $row : null, $values['region'] ?? null);
+            $locationPreserved = $this->storeTeams->populateOperation($target, $same ? $row : null, $values['region'] ?? null);
             $this->requireBrushRegion($target);
             $data = $operations->snapshot($target);
             if ($same) {
@@ -1203,6 +1203,7 @@ class DomainStoreController extends Controller
                 $data['operation_department_name_snapshot'] = $row->operation_department_name_snapshot;
             }
             $preview = [
+                'locationPreserved' => $locationPreserved,
                 'current' => $next ? null : $operations->snapshot($store),
                 'ownership' => $next ? null : $operations->ownerPlan($store, $row, $at, $data),
                 'from' => $at->copy()->timezone('Asia/Shanghai')->toDateTimeString(),
