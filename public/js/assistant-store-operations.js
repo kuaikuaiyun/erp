@@ -6,7 +6,7 @@
     const text = JSON.parse(find('[data-labels]').textContent);
     const form = find('form'), fields = form.elements, message = find('[data-message]');
     const preview = find('.op-preview'), submit = find('[type=submit]');
-    let url, info, editing, confirmation, saving = false, refresh = false, sequence = 0;
+    let url, info, editing, pendingPreview, saving = false, refresh = false, sequence = 0;
 
     form.querySelectorAll('select').forEach(select => {
         select.dataset.filterMultiselect = '';
@@ -53,6 +53,8 @@
     async function request(payload) {
         const response = await fetch(url, {
             method: payload ? 'POST' : 'GET',
+            cache: 'no-store',
+            signal: payload ? undefined : AbortSignal.timeout?.(15000),
             headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': fields._token.value},
             body: payload ? JSON.stringify(payload) : undefined,
         });
@@ -74,7 +76,7 @@
         options(fields.owner_user_id, list.map(user => [user.id, user.name + ' (' + user.username + ')' +
             (user.is_disabled ? ' [' + text.disabled + ']' : '')]), row?.owner_user_id, row?.owner_name_snapshot);
     }
-    function defaults(timeOnly = false) {
+    function defaults(keepRegion = false) {
         const dept = info.departments.find(d => d.id === Number(fields.operation_department_id.value));
         const owner = info.owners[dept?.id]?.find(u => u.id === Number(fields.owner_user_id.value));
         const row = info.rows.find(item => item.id === editing);
@@ -83,21 +85,29 @@
         const start = fields.effective_from.value.replace('T', ' ').padEnd(19, ':00');
         const previous = info.rows.find(item => item.from < start && item.until && item.until > start);
         const source = row || previous || info.current;
-        const teams = !same && owner?.team ? [owner.team] : (source.team || []);
-        fields.team.value = teams.join(' / ');
-        fields.region.disabled = !dept?.manual;
+        const original = same ? info.editDefaults[row.id] : null;
+        const manual = original?.manual ?? !!dept?.manual;
+        let teams = original?.team ?? (owner?.team ? [owner.team] : (source.team || []));
+        fields.region.disabled = !manual;
         fields.region.nextElementSibling.inert = fields.region.disabled;
-        fields.region.required = !!dept?.manual;
-        find('[data-op-required]').hidden = !fields.region.required;
-        if (!dept?.manual) {
-            fields.region.value = same ? row.region || '' : (teams.length === 1 && info.teams[teams[0]]) || '';
-        } else if (!timeOnly) {
-            fields.region.value = same ? row.region || '' : '';
+        fields.region.required = manual;
+        find('[data-op-required]').hidden = !manual;
+        if (manual) {
+            if (!keepRegion) fields.region.value = original?.region || '';
+            const selected = fields.region.value;
+            if (!original || selected !== (original.region || '')) {
+                const match = info.teamsByRegion[selected];
+                teams = match ? [match] : [];
+            }
+        } else {
+            const region = original ? original.region : (teams.length === 1 && info.teams[teams[0]]);
+            fields.region.value = region || '';
         }
+        fields.team.value = teams.join(' / ');
         fields.region.dispatchEvent(new Event('change'));
     }
     function resetPreview() {
-        confirmation = '';
+        pendingPreview = null;
         preview.hidden = true;
         submit.textContent = text.preview;
     }
@@ -196,13 +206,14 @@
         preview.append(impact);
         preview.hidden = false;
     }
-    function draw() {
+    function draw(savedRow) {
         find('[data-shop]').textContent = info.current.shop_name;
         find('[data-add]').hidden = !info.editable;
         historyBody.replaceChildren();
         for (const row of info.rows) {
             const tr = historyBody.insertRow();
             if (!row.until) tr.className = 'is-current';
+            if (row === savedRow) tr.classList.add('is-saved');
             tr.insertCell().append(status(row.until));
             const period = tr.insertCell();
             period.className = 'op-period';
@@ -235,21 +246,46 @@
             }
             details.append(line);
         }
+        if (savedRow) {
+            find('.op-table').scrollLeft = 0;
+            historyBody.querySelector('.is-saved').scrollIntoView({block: 'nearest', inline: 'nearest'});
+        }
     }
-    async function load(success) {
+    function confirmedRow(result, saved) {
+        // Rows are newest first. A new entry has no client ID, but its start is unique.
+        const index = result.rows.findIndex(row => row.from === saved.from && (saved.id === null || row.id === saved.id));
+        const row = result.rows[index];
+        const previous = result.rows[index + 1];
+        if (!result.version || result.version === saved.version || !row || row.until !== saved.until
+            || (previous && previous.until !== row.from)
+            || columns.some(key => JSON.stringify(row[key]) !== JSON.stringify(saved.result[key]))) {
+            throw new Error(text.refresh_failed);
+        }
+        return row;
+    }
+    async function load(saved = null) {
         const ticket = ++sequence;
         form.hidden = true;
         historyBody.replaceChildren();
         find('[data-add]').hidden = true;
-        notify(text.loading);
+        notify(saved ? text.refreshing : text.loading);
         try {
             const result = await request();
             if (ticket !== sequence) return;
+            const savedRow = saved && confirmedRow(result, saved);
             info = result;
-            draw();
-            notify(success || (info.rows.length ? '' : text.empty));
+            draw(savedRow);
+            notify(saved ? text.saved : (info.rows.length ? '' : text.empty));
         } catch (e) {
-            if (ticket === sequence) notify(e.message, true);
+            if (ticket !== sequence) return;
+            historyBody.replaceChildren();
+            find('[data-add]').hidden = true;
+            notify(saved ? text.refresh_failed : (e.message || text.error), true);
+            const retry = node('button', text.reload, 'btn btn-sm btn-default');
+            retry.type = 'button';
+            retry.onclick = () => load(saved);
+            message.append(' ', retry);
+            message.scrollIntoView({block: 'nearest'});
         }
     }
     document.addEventListener('click', event => {
@@ -269,27 +305,29 @@
     form.onchange = event => {
         resetPreview();
         if (event.target === fields.operation_department_id) owners();
-        if (['operation_department_id', 'owner_user_id', 'effective_from'].includes(event.target.name)) {
-            defaults(event.target === fields.effective_from);
+        if (['operation_department_id', 'owner_user_id', 'effective_from', 'region'].includes(event.target.name)) {
+            defaults(event.target === fields.effective_from || event.target === fields.region);
         }
     };
     form.onsubmit = async event => {
         event.preventDefault();
-        if (saving) return;
+        if (saving || form.hidden) return;
         const values = Object.fromEntries(new FormData(form));
         delete values._token;
         delete values.team;
         saving = find('fieldset').disabled = true;
         notify('');
         try {
-            const response = await request({...values, id: editing, version: info.version, confirmation});
+            const response = await request({...values, id: editing, version: info.version, confirmation: pendingPreview?.confirmation});
             if (response.confirmation) {
-                confirmation = response.confirmation;
+                pendingPreview = response;
                 showPreview(response);
                 submit.textContent = text.save;
             } else {
                 refresh ||= response.current;
-                await load(response.message);
+                const {from, until, result} = pendingPreview;
+                resetPreview();
+                await load({id: editing, version: info.version, from, until, result});
             }
         } catch (e) {
             resetPreview();

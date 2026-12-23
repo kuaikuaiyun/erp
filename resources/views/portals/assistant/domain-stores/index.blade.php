@@ -156,7 +156,7 @@
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/assistant-store-review.css') }}?v=20261221-2">
-    <link rel="stylesheet" href="{{ asset('css/assistant-store-operations.css') }}?v=20261221-4">
+    <link rel="stylesheet" href="{{ asset('css/assistant-store-operations.css') }}?v=20261223-1">
     @if ($canManageDepartmentAccess)
         <link rel="stylesheet" href="{{ asset('css/assistant-domain-store-permissions.css') }}?v=20261204-1">
         <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
@@ -977,7 +977,7 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.js?v=20261023-1"></script>
     <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261207-3"></script>
     <script src="{{ asset('js/assistant-domain-store-editor.js') }}?v=20261221-3"></script>
-    <script src="{{ asset('js/assistant-store-operations.js') }}?v=20261221-4"></script>
+    <script src="{{ asset('js/assistant-store-operations.js') }}?v=20261223-2"></script>
     <script src="{{ asset('js/assistant-store-review.js') }}?v=20261221-2"></script>
     @if ($canManageDepartmentAccess)
         <script src="{{ asset('js/assistant-store-team-mapping.js') }}?v=20261210-1"></script>

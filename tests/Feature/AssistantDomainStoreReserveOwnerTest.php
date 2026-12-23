@@ -13,9 +13,11 @@ use App\Portals\Assistant\AssistantDomainStoreHistoryService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerTimelineService;
 use App\Portals\Assistant\Http\Controllers\DomainStoreController;
+use App\Portals\Assistant\StoreOperations;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -516,6 +518,142 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         $this->expectException(ValidationException::class);
         $store->project = 'New';
         $ops->record($store, null, $this->actor, 'edited');
+    }
+
+    private function locationFixture(bool $manual): array
+    {
+        [$store, $dept, $owner] = $this->operationFixture();
+        Schema::table('admin_users', fn (Blueprint $t) => $t->unsignedBigInteger('company_id')->nullable());
+        Schema::create('assistant_domain_store_quick_options', function (Blueprint $t) {
+            $t->string('field'); $t->string('value');
+        });
+        Schema::create('assistant_store_team_company_mappings', function (Blueprint $t) {
+            $t->unsignedBigInteger('company_id'); $t->string('team');
+        });
+        Schema::create('assistant_store_team_regions', function (Blueprint $t) {
+            $t->string('team'); $t->string('region');
+        });
+        DB::table('assistant_store_team_regions')->insert([
+            ['team' => 'ZZ', 'region' => 'zhengzhou'],
+            ['team' => 'XA', 'region' => 'xian'],
+            ['team' => 'SZ', 'region' => 'shenzhen'],
+        ]);
+        if ($manual) {
+            $dept->update(['name' => '刷单备用部门']);
+        } else {
+            $owner->forceFill(['company_id' => 42])->save();
+            DB::table('assistant_store_team_company_mappings')->insert(['company_id' => 42, 'team' => 'ZZ']);
+        }
+
+        $ops = app(StoreOperations::class);
+        $past = clone $store;
+        $past->team = $manual ? ['XA'] : [];
+        $past->region = null;
+        $ops->baseline($past, now()->subDays(5), $this->actor);
+        $ops->record($store, now()->subDay(), $this->actor, 'edited');
+        $controller = app(DomainStoreController::class);
+        $read = fn () => $controller->operations(Request::create('/'), $store, $ops)->getData(true);
+        $send = fn ($data) => $controller->saveOperation(Request::create('/', 'POST', $data), $store, $ops)->getData(true);
+        $history = $read();
+        $row = $history['rows'][1];
+        $input = [
+            'version' => $history['version'], 'id' => $row['id'], 'effective_from' => $row['from'],
+            'shop_name' => $row['shop_name'], 'domain' => $row['domain'], 'project' => $row['project'],
+            'owner_user_id' => $owner->id, 'operation_department_id' => $dept->id,
+            'team' => ['forged'], 'region' => 'shenzhen', 'reason' => 'correction',
+        ];
+        return [$store, $read, $send, $input];
+    }
+
+    public function test_operation_editor_fills_only_missing_location_and_keeps_history_isolated(): void
+    {
+        [$store, $read, $send, $input] = $this->locationFixture(false);
+        $before = $store->fresh()->getRawOriginal();
+        $history = $read();
+        $id = $input['id'];
+        // The original owner is no longer in the department picker.
+        self::assertSame([], $history['rows'][1]['team']);
+        self::assertSame(['manual' => false, 'team' => ['ZZ'], 'region' => 'zhengzhou'], $history['editDefaults'][$id]);
+        $preview = $send($input);
+        self::assertSame(['ZZ'], $preview['result']['team']);
+        self::assertSame('zhengzhou', $preview['result']['region']);
+        self::assertSame([], $read()['rows'][1]['team']);
+        $send($input + ['confirmation' => $preview['confirmation']]);
+        $after = $read();
+        self::assertSame(['ZZ'], $after['rows'][1]['team']);
+        self::assertSame('zhengzhou', $after['rows'][1]['region']);
+        self::assertSame($history['rows'][0], $after['rows'][0]);
+        self::assertSame($before, $store->fresh()->getRawOriginal());
+
+        $row = app(StoreOperations::class)->rows($store)->first();
+        $row->update(['team' => ['XA'], 'region' => null]);
+        $input['version'] = $read()['version'];
+        self::assertSame('xian', $send($input)['result']['region']);
+        self::assertSame(['XA'], $send($input)['result']['team']);
+        $row->update(['team' => [], 'region' => 'xian']);
+        self::assertSame([], $send($input)['result']['team']);
+        self::assertSame('xian', $send($input)['result']['region']);
+    }
+
+    public function test_manual_region_relinks_team_and_rechecks_mapping_at_confirmation(): void
+    {
+        [$store, $read, $send, $input] = $this->locationFixture(true);
+        $before = $store->fresh()->getRawOriginal();
+        self::assertTrue($read()['editDefaults'][$input['id']]['manual']);
+        self::assertSame('SZ', $read()['teamsByRegion']['shenzhen']);
+        $preview = $send($input);
+        self::assertSame(['SZ'], $preview['result']['team']);
+        self::assertSame('shenzhen', $preview['result']['region']);
+        $post = $input + ['confirmation' => $preview['confirmation']];
+        DB::table('assistant_store_team_regions')->where('team', 'SZ')->update(['team' => 'New']);
+        try {
+            $send($post);
+            self::fail('A changed mapping must invalidate the preview');
+        } catch (ValidationException $e) {
+            self::assertArrayHasKey('owner_effective_at', $e->errors());
+        }
+        DB::table('assistant_store_team_regions')->insert(['team' => 'SZ', 'region' => 'shenzhen']);
+        self::assertArrayNotHasKey('shenzhen', $read()['teamsByRegion']);
+        foreach (['shenzhen', 'xiamen'] as $region) {
+            try {
+                $send(['region' => $region] + $input);
+                self::fail('Ambiguous or missing team mapping accepted');
+            } catch (ValidationException $e) {
+                self::assertArrayHasKey('region', $e->errors());
+            }
+        }
+        DB::table('assistant_store_team_regions')->where('team', 'New')->delete();
+        $send($post);
+        self::assertSame(['SZ'], $read()['rows'][1]['team']);
+        self::assertSame('shenzhen', $read()['rows'][1]['region']);
+        self::assertSame($before, $store->fresh()->getRawOriginal());
+        $row = app(StoreOperations::class)->rows($store)->first();
+        $row->update(['team' => ['Reserve']]);
+        $input['version'] = $read()['version'];
+        self::assertSame(['Reserve'], $send($input)['result']['team']);
+        $row->update(['team' => []]);
+        self::assertSame(['SZ'], $send($input)['result']['team']);
+    }
+
+    public function test_reserve_region_fills_the_live_store_without_creating_a_handover(): void
+    {
+        $this->mock(AssistantDomainStoreHistoryService::class)->shouldReceive('recordUpdated')->once();
+        [$store, $read, $send, $input] = $this->locationFixture(true);
+        $row = $read()['rows'][0];
+        $oldOwnership = $store->ownerHistories()->get()->toArray();
+        $live = ['id' => $row['id'], 'effective_from' => $row['from']] + $input;
+        $preview = $send($live);
+        self::assertNull($preview['ownership']);
+        self::assertSame(['SZ'], $preview['result']['team']);
+        self::assertSame(['A'], $store->fresh()->team);
+        $send($live + ['confirmation' => $preview['confirmation']]);
+        self::assertSame(['SZ'], $store->fresh()->team);
+        self::assertSame('shenzhen', $store->fresh()->region);
+        self::assertSame($oldOwnership, $store->ownerHistories()->get()->toArray());
+
+        $new = ['id' => null, 'version' => $read()['version'], 'effective_from' => '2026-12-19 12:00:00',
+            'region' => 'xian', 'owner_user_id' => AdminUser::where('username', 'replacement')->firstOrFail()->id] + $input;
+        self::assertSame(['XA'], $send($new)['result']['team']);
     }
 
     public function test_overlapping_owners_block_preview_and_a_stale_handover_then_allow_return_after_repair(): void

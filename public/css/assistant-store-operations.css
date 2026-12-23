@@ -32,6 +32,15 @@
 #store-operations .op-period small { display: inline-block; min-width: 1.7em; margin-right: 5px; color: #667f94; }
 #store-operations .op-period div + div, #store-operations td:nth-child(3) div + div { margin-top: 3px; color: #526d83; }
 #store-operations .op-table :is(.is-current, .is-current + .op-meta) td { background: #f1fbf7; }
+#store-operations .op-table :is(.is-saved, .is-saved + .op-meta) td {
+    animation: store-operation-saved 3s ease-out;
+}
+@keyframes store-operation-saved {
+    0%, 60% { background-color: #d9efff; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #store-operations .op-table :is(.is-saved, .is-saved + .op-meta) td { animation-timing-function: step-end; }
+}
 #store-operations .op-table .op-meta td { padding: 0 12px 10px; border-bottom: 1px solid #dbe7ef; }
 #store-operations .op-table .op-meta:last-child td { border: 0; }
 #store-operations .op-meta td > div, #store-operations .op-heading, #store-operations .op-impact {

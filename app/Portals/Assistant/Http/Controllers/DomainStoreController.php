@@ -1117,6 +1117,10 @@ class DomainStoreController extends Controller
         $editable = $this->canReviseOperations($user);
         $options = $editable ? $this->ownerAssignmentFormData($user) : [];
         $presets = $editable ? AssistantDomainStoreQuickOption::valuesByField() : [];
+        $regions = $options['teamRegions'] ?? collect();
+        if ($editable && $options['ownerOperationDepartments']->isEmpty() && $rows->isNotEmpty()) {
+            $regions = $this->storeTeams->regions();
+        }
 
         return response()->json([
             'version' => $operations->version($rows),
@@ -1135,7 +1139,9 @@ class DomainStoreController extends Controller
             'owners' => $options['ownerCandidatesByDepartment'] ?? [],
             'projects' => $presets['project'] ?? [],
             'regions' => AssistantDomainStore::regionLabels(),
-            'teams' => $options['teamRegions'] ?? [],
+            'teams' => $regions,
+            'teamsByRegion' => $this->storeTeams->teamsByRegion($regions),
+            'editDefaults' => $editable ? $this->storeTeams->operationDefaults($rows, $regions) : [],
         ])->header('Cache-Control', 'no-store');
     }
 
@@ -1187,14 +1193,10 @@ class DomainStoreController extends Controller
                 }
                 $this->ensureQuickOptionValuesAreAllowed(['project' => $target->project], $user, $store);
             }
-            // Preserve a historical snapshot across unrelated edits. Never trust posted teams.
+            // Recompute the suggestion for both preview and confirmation. Never trust posted teams.
             $source = $row ?? ($next ? $previous : null);
             if ($source) $target->team = $source->team;
-            if ($same) {
-                $target->region = $target->allowsManualRegion() ? ($values['region'] ?? null) : $row->region;
-            } else {
-                $this->storeTeams->populate($target, $values['region'] ?? '');
-            }
+            $this->storeTeams->populateOperation($target, $same ? $row : null, $values['region'] ?? null);
             $this->requireBrushRegion($target);
             $data = $operations->snapshot($target);
             if ($same) {
