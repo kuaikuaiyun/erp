@@ -40,6 +40,8 @@ class SystemSettingService
 
     private const SUMMARY_EXCHANGE_RATE = 'reports.department_summary.exchange_rate';
 
+    public const REPORT_REVENUE_PERCENTAGES = 'reports.revenue_percentages';
+
     public const BASIC_CONFIGURATION_KEYS = [
         'auth.login_expiration_seconds',
         'system.maintenance.enabled',
@@ -150,6 +152,26 @@ class SystemSettingService
             'footer_copyright_text' => $this->string('ui.footer.copyright_text', 200),
             'footer_contact_information' => $this->string('ui.footer.contact_information', 500),
         ];
+    }
+
+    /** @return array<string, array<string, float>> */
+    public function reportRevenuePercentages(): array
+    {
+        return json_decode($this->get(self::REPORT_REVENUE_PERCENTAGES, '{}'), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    public function saveReportRevenuePercentages(array $percentages, Administrator $actor, ?string $ip, ?string $userAgent): void
+    {
+        $values = [];
+        foreach ($percentages as $project => $regions) {
+            foreach ($regions as $region => $value) {
+                if (filled($value)) {
+                    $values[$project][$region] = (float) $value;
+                }
+            }
+        }
+
+        $this->set(self::REPORT_REVENUE_PERCENTAGES, json_encode($values, JSON_THROW_ON_ERROR), false, $actor, $ip, $userAgent);
     }
 
     public function summaryExchangeRate(): float
@@ -323,6 +345,15 @@ class SystemSettingService
             ->whereIn('key', self::WATERMARK_KEYS)
             ->latest('id')
             ->limit($limit)
+            ->get();
+    }
+
+    public function recentRevenuePercentageChanges(): Collection
+    {
+        return SystemSettingChangeLog::query()
+            ->where('key', self::REPORT_REVENUE_PERCENTAGES)
+            ->latest('id')
+            ->limit(12)
             ->get();
     }
 

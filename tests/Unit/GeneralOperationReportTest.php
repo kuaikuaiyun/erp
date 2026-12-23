@@ -25,8 +25,8 @@ class GeneralOperationReportTest extends TestCase
             ['fuzhuang', '郑州', 0.0, 120.0],
             ['fuzhuang', '深圳', 2.0, 107.0],
             ['danbao-general', '郑州', 2.0, 107.0],
-            ['baokuan-fashion', '深圳', 2.0, -55.5],
-            ['baokuan-general', '深圳', 2.0, -120.5],
+            ['baokuan-fashion', '深圳', 2.0, 107.0],
+            ['baokuan-general', '深圳', 2.0, 107.0],
         ] as [$code, $department, $storeFee, $profit]) {
             $formula = OperationProjectCatalog::departmentFormula(OperationProjectCatalog::performanceFormula($code), $department);
             $result = OperationProjectCatalog::generalReportFees($formula, 200, (float) $entry->actual_spend_usd, 10);
@@ -53,7 +53,7 @@ class GeneralOperationReportTest extends TestCase
         $this->assertSame(5.79, $entry->fee_usd);
         $result = OperationProjectCatalog::generalReportFees($formula, 179.96, (float) $entry->actual_spend_usd, 10);
         $this->assertSame(1.80, $result['store_fee']);
-        $this->assertSame(-182.95, $result['profit_rmb']);
+        $this->assertSame(21.76, $result['profit_rmb']);
         $this->assertSame(-10.0, OperationProjectCatalog::generalReportFees($formula, 0, 0, 10)['profit_rmb']);
     }
 }

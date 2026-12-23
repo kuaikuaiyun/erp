@@ -25,12 +25,9 @@
                 'service_fee'=>'各条广告费明细的手续费相加。每条手续费取实际广告费减去账面广告费，最低为 0。',
                 'misc_fee_rmb'=>'各运营人员的人民币杂费相加。按人民币从毛利中扣除。',
                 'roi'=>'销售额合计 ÷（广告费合计 + 服务费合计）。实际广告费不大于 0 时显示「—」。',
-                'store_fee'=>'销售额 × '.($formula['store_fee_rate'] * 100).'%'.($code === 'fuzhuang' ? '，郑州单包服装免收' : '').'。按人员计算后相加。',
-                'profit_rmb'=>'（销售额 × '.($formula['gross_margin_rate'] * 100).'% − 广告费 − 服务费 − 店铺手续费）× '.$rate.' − 人民币杂费。按人员计算后相加。',
+                'store_fee'=>'默认按销售额 × '.($formula['store_fee_rate'] * 100).'%'.'。按人员计算后相加。',
+                'profit_rmb'=>'（营业额 / ROI − 实际广告费 − 店铺手续费）× '.$rate.' − 杂费（人民币）。按人员计算后相加。',
             ];
-            foreach ($formula['department_margin_rates'] ?? [] as $department => $margin) {
-                $hints['profit_rmb'] .= $department.'按销售额的 '.($margin * 100).'% 计算。';
-            }
         @endphp
         <div class="ds-box ds-table-wrap">
             <table class="ds-table">

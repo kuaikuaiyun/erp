@@ -31,7 +31,7 @@
     <header class="stats-page-head">
         <div class="stats-title-wrap">
             <span class="stats-title-icon"><i class="fa fa-line-chart"></i></span>
-            <div><h2>出单统计 · 新品周期分析</h2><p>按首次成功上架日期识别新品，复盘新品与全部产品的期间产出</p></div>
+            <div><h2>出单统计 · 新品周期分析</h2><p>按首次成功上架日期识别新品。无上架记录时，仅补入唯一 SKU 匹配到订单的产品，按建档日期判断新品，不计入上架记录数。</p></div>
         </div>
         <span class="stats-range-chip"><i class="fa fa-calendar"></i> {{ $filters['date_from'] }} 至 {{ $filters['date_to'] }}</span>
     </header>
@@ -62,7 +62,7 @@
         <div class="flt-card cycle-metric"><h3>本期新品产出</h3><div class="cycle-metric-values"><span>期间订单数<strong>{{ number_format($summary['new_order_count']) }} 单</strong></span><span>商品营业额<strong class="money">${{ number_format($summary['new_revenue'], 2) }}</strong></span></div><div class="cycle-note">仅统计本期新品匹配的订单商品行</div></div>
         <div class="flt-card cycle-metric is-all"><h3>全部产品产出（新品＋老品）</h3><div class="cycle-metric-values"><span>期间总订单数<strong>{{ number_format($summary['all_order_count']) }} 单</strong></span><span>总商品营业额<strong class="money">${{ number_format($summary['all_revenue'], 2) }}</strong></span></div><div class="cycle-note">本区域已包含新品产出，两组数据不能相加</div></div>
     </div>
-    <div class="statistics-method-note"><i class="fa fa-info-circle"></i> 新品按系统完整历史中的首次成功上架日期判定；订单按当前筛选范围和业务时区统计。上一期：{{ $previousSummary['date_from'] }} 至 {{ $previousSummary['date_to'] }}。出单率变化仅用于周期观察，不代表选品质量的因果结论。</div>
+    <div class="statistics-method-note"><i class="fa fa-info-circle"></i> 订单按当前筛选范围和业务时区统计。同一订单包含多个产品时，各产品分别计单，总订单数去重。上一期：{{ $previousSummary['date_from'] }} 至 {{ $previousSummary['date_to'] }}。出单率变化仅用于周期观察，不代表选品质量的因果结论。</div>
 
     <div class="flt-card flt-records statistics-records">
         <div class="statistics-toolbar">
@@ -86,9 +86,9 @@
                     @endphp
                     <tr>
                         <td>@if($productThumbnailUrl)<a class="statistics-product-image" href="{{ $productImageUrl }}" target="_blank" rel="noopener noreferrer" title="查看产品图片"><img src="{{ $productThumbnailUrl }}" alt="{{ $publication->product?->name ?: '产品图片' }}" loading="lazy" decoding="async" width="56" height="56"></a>@else<span class="statistics-product-image" title="暂无产品图片"><i class="fa fa-picture-o" aria-hidden="true"></i></span>@endif</td>
-                        <td class="product-cell"><button class="link product-name order-detail-trigger" type="button" data-order-detail-url="{{ route('aikaipin.product-order-statistics.products.details', ['product' => $publication->aikaipin_product_id] + $filters) }}" data-order-detail-title="{{ $publication->product?->name ?: $publication->sku ?: '产品详情' }}">{{ $publication->product?->name ?: '产品已删除' }}</button><span class="product-meta"><span class="product-code">{{ $publication->product?->product_code ?: '—' }}</span>@foreach(trans('aikaipin.upload.source_options') as $code => $label)<span class="platform-count is-{{ $code }}">{{ $label }} {{ number_format($publication->platform_publication_counts[$code] ?? 0) }}</span>@endforeach</span></td>
+                        <td class="product-cell"><button class="link product-name order-detail-trigger" type="button" data-order-detail-url="{{ route('aikaipin.product-order-statistics.products.details', ['product' => $publication->aikaipin_product_id] + $filters) }}" data-order-detail-title="{{ $publication->product?->name ?: $publication->sku ?: '产品详情' }}">{{ $publication->product?->name ?: '产品已删除' }}</button><span class="product-meta"><span class="product-code">{{ $publication->product?->product_code ?: '—' }}</span>@if($publication->sku_match ?? false)<span class="platform-count">SKU 匹配</span>@else @foreach(trans('aikaipin.upload.source_options') as $code => $label)<span class="platform-count is-{{ $code }}">{{ $label }} {{ number_format($publication->platform_publication_counts[$code] ?? 0) }}</span>@endforeach @endif</span></td>
                         <td>{{ $publication->product?->created_by_name ?: '—' }}</td>
-                        <td>{{ $publication->first_published_at?->setTimezone(config('app.timezone'))->format('Y-m-d') ?: '待修复' }}</td>
+                        <td>{{ $publication->first_published_at?->setTimezone(config('app.timezone'))->format('Y-m-d') ?: '—' }}</td>
                         <td><span class="product-type {{ $publication->is_new_product ? '' : 'is-old' }}">{{ $publication->is_new_product ? '本期新品' : '老品' }}</span></td>
                         <td><button class="listing-link order-detail-trigger" type="button" data-order-detail-url="{{ route('aikaipin.product-order-statistics.products.details', ['product' => $publication->aikaipin_product_id] + $filters) }}" data-order-detail-title="{{ $publication->product?->name ?: '产品详情' }}">{{ number_format($publication->publication_count) }} 条</button></td>
                         <td><span class="order-badge {{ $stats['order_count'] > 0 ? '' : 'is-zero' }}">{{ number_format($stats['order_count']) }}</span></td>
@@ -225,6 +225,12 @@
             if (storeId) storeLabels[storeId] = publication.store || '未知店铺';
         });
 
+        orders.forEach(function (order) {
+            if (order.store_id && !storeLabels[order.store_id]) {
+                storeLabels[order.store_id] = order.store_name || order.store_domain || '未知店铺';
+            }
+        });
+
         function renderStore(selectedStoreId) {
             selectedStoreId = String(selectedStoreId || '');
             var visiblePublications = publications.filter(function (publication) {
@@ -270,6 +276,10 @@
                 '<h5>运营与上架店铺出单明细（' + visiblePublications.length.toLocaleString() + ' 条上架记录 / ' + Object.keys(visibleStoreCount).filter(Boolean).length.toLocaleString() + ' 家店铺）</h5>' +
                 '<div class="table-responsive"><table class="publication-detail-table"><thead><tr><th>平台</th><th>运营人员</th><th>上架店铺</th><th>SKU</th><th>上架时间</th><th>本期上架</th><th>订单数</th><th>商品件数</th><th>营业额</th></tr></thead><tbody>' + publicationRows + '</tbody></table></div>' +
             '</section>';
+
+            if (!publications.length) {
+                publicationSection = '<p>无成功上架记录，以下订单通过唯一 SKU 匹配。</p>';
+            }
 
             var rows = visibleOrders.map(function (order) {
                 var items = (order.items || []).map(function (item) {

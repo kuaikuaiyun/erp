@@ -48,6 +48,8 @@
 @media(max-width:900px){
 .dept-report form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .dept-report .form-control{min-width:0;width:100%}
+}
+@media(max-width:900px) and (pointer:fine){
 .ds-table,.ds-table caption,.ds-table tbody,.ds-table tfoot{display:block}
 .ds-table thead{display:none}
 .ds-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:8px;border-bottom:1px solid #dce7ef}
@@ -60,9 +62,10 @@
 .ds-table tfoot td:first-child{grid-column:1/-1}
 .ds-table tfoot td:first-child:before{display:none}
 }
-@media(min-width:620px) and (max-width:900px){.ds-table tbody{display:grid;grid-template-columns:1fr 1fr}.ds-table tfoot tr{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:620px) and (max-width:900px) and (pointer:fine){.ds-table tbody{display:grid;grid-template-columns:1fr 1fr}.ds-table tfoot tr{grid-template-columns:repeat(4,1fr)}}
 </style>
 @endpush
+@include('portals.partials.report-responsive')
 @section('content')
 <section class="content-header"><h1>全项目汇总 <small>按运营部门统计 · 不含 Shopify 订阅</small></h1></section>
 <section class="content dept-report">

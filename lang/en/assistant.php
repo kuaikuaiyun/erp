@@ -139,7 +139,7 @@ return [
     ],
     'domain_stores_v2' => [
         'renewal' => [
-            'summary' => 'Domains for :count stores expire within 30 days',
+            'summary' => 'Domains for :count stores expire within :window days',
             'expand' => 'View details',
             'collapse' => 'Hide details',
             'scope' => 'Includes all accessible stores across all pages and filters. Stores marked “No renewal needed” are excluded.',
@@ -159,7 +159,7 @@ return [
             'created_at' => 'Created on',
             'updated_at' => 'Last updated',
             'domain_renewal_status' => 'Domain renewal',
-            'expiring' => 'Due within 30 days',
+            'expiring' => 'Due within :window days',
             'exempt' => 'No renewal needed',
             'user_name' => 'Store user',
             'invalid_range' => 'The end date cannot precede the start date.',

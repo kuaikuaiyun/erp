@@ -1,0 +1,102 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AdminUser;
+use App\Models\Portal;
+use App\Portal\Http\Controllers\PortalEntryController;
+use App\Portals\Aikaipin\AikaipinPortalAuthorizationService;
+use App\Portals\Aikaipin\Http\Controllers\ProductOrderStatisticsController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\TestCase;
+
+class AikaipinSkuStatisticsTest extends TestCase
+{
+    private ProductOrderStatisticsController $controller;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default'=>'sku_test', 'admin.database.connection'=>'sku_test',
+            'database.connections.sku_test'=>['driver'=>'sqlite', 'database'=>':memory:'], 'app.timezone'=>'UTC']);
+        DB::connection()->getPdo()->sqliteCreateFunction('SUBSTRING_INDEX', static fn ($s, $delimiter, $n) =>
+            $s === null ? null : last(explode($delimiter, $s)), 3);
+        DB::unprepared(<<<'SQL'
+            CREATE TABLE aikaipin_products (id INTEGER PRIMARY KEY, product_code TEXT, name TEXT, images TEXT, sku TEXT,
+                created_by INTEGER, created_by_name TEXT, created_at TEXT, updated_at TEXT);
+            CREATE TABLE ai_product_shopify_publications (id INTEGER PRIMARY KEY, aikaipin_product_id INTEGER, platform TEXT,
+                assistant_domain_store_id INTEGER, status TEXT, published_at TEXT, published_by INTEGER, published_by_name TEXT,
+                shopify_product_id TEXT, shopify_variant_id TEXT, external_product_id TEXT, sku TEXT);
+            CREATE TABLE assistant_domain_stores (id INTEGER PRIMARY KEY, shop_name TEXT, domain TEXT, site_builder TEXT);
+            CREATE TABLE assistant_shopify_store_orders (id INTEGER PRIMARY KEY, assistant_domain_store_id INTEGER,
+                shopify_order_id TEXT, is_test INTEGER, shopify_cancelled_at TEXT);
+            CREATE TABLE logistics_orders (id INTEGER PRIMARY KEY, assistant_domain_store_id INTEGER, paid_at TEXT,
+                payment_status TEXT, shopify_order_number TEXT, shopify_order_id TEXT, store_name TEXT, source_shop_domain TEXT);
+            CREATE TABLE logistics_order_items (id INTEGER PRIMARY KEY, logistics_order_id INTEGER, shopify_product_id TEXT,
+                shopify_variant_id TEXT, shopify_sku TEXT COLLATE NOCASE, quantity INTEGER, line_revenue_usd REAL, product_title TEXT, variant_title TEXT);
+            INSERT INTO assistant_domain_stores VALUES (1,'Store','shop.example','shopify');
+            INSERT INTO aikaipin_products (id,product_code,sku,created_by,created_at) VALUES
+                (335,'kky-335',' A,a，B;duplicate',42,'2026-12-18'), (336,'kky-336','DUPLICATE',99,'2026-12-18'),
+                (337,'kky-337','original',42,'2026-12-18');
+            INSERT INTO ai_product_shopify_publications VALUES (1,337,'shopify',1,'success','2026-12-19',42,'User','pkg',NULL,'pkg','original');
+            INSERT INTO logistics_orders (id,assistant_domain_store_id,paid_at,payment_status,shopify_order_id) VALUES
+                (1,1,'2026-12-21 09:00:00','paid','o1'), (2,1,'2026-12-21 10:00:00','paid','o2'),
+                (3,1,'2026-12-21 10:00:00','pending','o3'), (4,1,'2026-12-21 10:00:00','paid','o4'),
+                (5,1,'2026-12-22 00:00:00','paid','o5'), (6,1,'2026-12-21 10:00:00','paid','o6');
+            INSERT INTO assistant_shopify_store_orders VALUES (1,1,'o2',1,NULL),(2,1,'o4',0,'2026-12-21');
+            INSERT INTO logistics_order_items (id,logistics_order_id,shopify_product_id,shopify_sku,quantity,line_revenue_usd) VALUES
+                (1,1,'p1','A',2,20),(2,1,'p2','B',1,15),(3,1,'pkg','A',1,7),(4,1,'p3','duplicate',1,500),
+                (5,2,'p1','A',1,500),(6,3,'p1','A',1,500),(7,4,'p1','A',1,500),(8,5,'p1','A',1,500),
+                (9,6,'different','original',1,500);
+        SQL);
+        $user = new class extends AdminUser {
+            public function isAdministrator(): bool { return true; }
+        };
+        $user->forceFill(['id'=>42]);
+        $portal = (new Portal())->forceFill(['code'=>'aikaipin'])->setRelation('menus', collect());
+        $entry = $this->createMock(PortalEntryController::class);
+        $entry->method('portalContext')->willReturn(compact('user', 'portal'));
+        $this->app->instance(PortalEntryController::class, $entry);
+        $this->controller = app(ProductOrderStatisticsController::class);
+    }
+
+    public function test_regular_creator_cannot_read_another_creators_fallback_and_store_filter_is_respected(): void
+    {
+        $authorization = $this->createMock(AikaipinPortalAuthorizationService::class);
+        $authorization->method('canViewAllOrderStatistics')->willReturn(false);
+        $this->app->instance(AikaipinPortalAuthorizationService::class, $authorization);
+        $controller = app(ProductOrderStatisticsController::class);
+        $range = ['date_from'=>'2026-12-18', 'date_to'=>'2026-12-21', 'keyword'=>'335'];
+        $own = Request::create('/', 'GET', $range + ['store_id'=>1]);
+        $this->assertSame(1, $controller->index($own)['products']->total());
+        $this->assertSame(0, $controller->index(Request::create('/', 'GET', $range + ['store_id'=>2]))['products']->total());
+        DB::table('aikaipin_products')->where('id', 335)->update(['created_by'=>99]);
+        $this->assertSame(0, $controller->index($own)['products']->total());
+        $this->expectException(NotFoundHttpException::class);
+        $controller->productDetails($own, 335);
+    }
+
+    public function test_mixed_order_is_counted_once_and_publication_has_priority_even_when_filtered(): void
+    {
+        $range = ['date_from'=>'2026-12-18','date_to'=>'2026-12-21'];
+        $view = $this->controller->index(Request::create('/', 'GET', $range));
+        $this->assertSame(1, $view['summary']['all_order_count']);
+        $this->assertSame(42.0, $view['summary']['new_revenue']);
+        $this->assertSame(1, $view['summary']['new_publication_count']);
+        $this->assertSame(2, $view['summary']['converted_new_product_count']);
+        $request = Request::create('/', 'GET', $range + ['keyword'=>'335','platform'=>'shopify','created_by'=>42]);
+        $view = $this->controller->index($request);
+        $this->assertSame(35.0, $view['summary']['all_revenue']);
+        $this->assertSame(1, $view['products']->first()->order_statistics['order_count']);
+        $details = $this->controller->productDetails($request, 335)->getData(true);
+        $this->assertSame([], $details['publications']);
+        $this->assertCount(1, $details['orders']);
+        $this->assertEquals(3, $details['summary']['item_quantity']);
+        $this->assertEquals(35, $details['summary']['revenue']);
+        $this->assertSame(1, $details['summary']['store_count']);
+        $this->expectException(NotFoundHttpException::class);
+        $this->controller->productDetails(Request::create('/', 'GET', $range + ['published_by'=>42]), 335);
+    }
+}

@@ -45,12 +45,12 @@ final class DepartmentPerformanceSummary
                 ->map(fn ($user) => $user->name ?: $user->username)->implode('、')]);
     }
 
-    public static function project(string $code, Collection $rows, Collection $managers, float $rate): array
+    public static function project(string $code, Collection $rows, Collection $managers, float $rate, ?array $formula = null): array
     {
-        $formula = OperationProjectCatalog::performanceFormula($code);
+        $formula ??= OperationProjectCatalog::performanceFormula($code);
         $formula['usd_to_rmb_rate'] = $rate;
         $rows = $rows->map(function (array $row) use ($formula) {
-            $formula = OperationProjectCatalog::departmentFormula($formula, $row['department']);
+            $formula = OperationProjectCatalog::departmentFormula($formula, $row['department'], $row['department_id']);
             // 实际广告费含服务费，计算毛利时只扣一次。
             $actual = $row['ad_spend'];
             $fees = OperationProjectCatalog::generalReportFees($formula, $row['revenue'], $actual, $row['misc_fee_rmb']);

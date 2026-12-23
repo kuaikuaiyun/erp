@@ -92,6 +92,7 @@ window.initializeStoreRecords = function (context) {
     };
     const reminders = root.querySelector('[data-renewal]');
     const renewal = JSON.parse(reminders.dataset.renewal);
+    const renewalDays = Number(reminders.dataset.renewalDays);
     const urgency = days => days <= 7 ? 'urgent' : days <= 15 ? 'near' : 'upcoming';
     const remaining = days => days === 0 ? renewal.today
         : (days === 1 ? renewal.day : renewal.days).replace(':days',days);
@@ -111,7 +112,7 @@ window.initializeStoreRecords = function (context) {
         const due = [];
         for (const item of rows) {
             item.daysLeft = Date.parse(item.store.domain_expires_at) / 86400000 - today;
-            item.due = !item.exemption && item.daysLeft >= 0 && item.daysLeft <= 30;
+            item.due = !item.exemption && item.daysLeft >= 0 && item.daysLeft <= renewalDays;
             paintExpiry(item);
             if (item.due && settings.visible(item)) due.push(item);
         }

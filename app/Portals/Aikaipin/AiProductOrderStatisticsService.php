@@ -2,6 +2,7 @@
 
 namespace App\Portals\Aikaipin;
 
+use App\Models\AikaipinProduct;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -65,76 +66,19 @@ class AiProductOrderStatisticsService
      */
     public function forProducts(array $publicationIds, ?CarbonInterface $from = null, ?CarbonInterface $to = null): Collection
     {
-        $publicationIds = collect($publicationIds)
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->filter(static fn (int $id): bool => $id > 0)
-            ->unique()
-            ->values()
-            ->all();
-        if ($publicationIds === []) return collect();
+        return $this->publicationItems($publicationIds, $from, $to)->groupBy('product_id')
+            ->map(fn ($items) => $this->itemTotals($items));
+    }
 
-        $placeholders = implode(',', array_fill(0, count($publicationIds), '?'));
-        $currentMatch = $this->identifierMatchSql('publications', 'items');
-        $candidateMatch = $this->identifierMatchSql('candidate', 'items');
-        $bindings = $publicationIds;
-        $dateSql = '';
-        if ($from !== null) {
-            $dateSql .= ' AND orders.paid_at >= ?';
-            $bindings[] = $from->toDateTimeString();
-        }
-        if ($to !== null) {
-            $dateSql .= ' AND orders.paid_at < ?';
-            $bindings[] = $to->toDateTimeString();
-        }
-
-        $sql = <<<SQL
-            SELECT
-                publications.aikaipin_product_id AS product_id,
-                COUNT(DISTINCT orders.id) AS order_count,
-                COALESCE(SUM(items.quantity), 0) AS item_quantity,
-                COALESCE(SUM(items.line_revenue_usd), 0) AS revenue,
-                MIN(orders.paid_at) AS first_order_at,
-                MAX(orders.paid_at) AS last_order_at
-            FROM ai_product_shopify_publications AS publications
-            INNER JOIN logistics_orders AS orders
-                ON orders.assistant_domain_store_id = publications.assistant_domain_store_id
-                AND orders.paid_at >= publications.published_at
-            INNER JOIN logistics_order_items AS items
-                ON items.logistics_order_id = orders.id
-                AND {$currentMatch}
-            LEFT JOIN assistant_shopify_store_orders AS source_orders
-                ON source_orders.assistant_domain_store_id = orders.assistant_domain_store_id
-                AND source_orders.shopify_order_id = orders.shopify_order_id
-            WHERE publications.id IN ({$placeholders})
-                AND publications.status = 'success'
-                AND publications.published_at IS NOT NULL
-                AND orders.paid_at IS NOT NULL
-                AND {$this->eligiblePaymentStatusSql('orders')}
-                AND (source_orders.id IS NULL OR (source_orders.is_test = 0 AND source_orders.shopify_cancelled_at IS NULL))
-                {$dateSql}
-                AND publications.id = (
-                    SELECT candidate.id
-                    FROM ai_product_shopify_publications AS candidate
-                    WHERE candidate.status = 'success'
-                        AND candidate.published_at IS NOT NULL
-                        AND candidate.assistant_domain_store_id = orders.assistant_domain_store_id
-                        AND candidate.published_at <= orders.paid_at
-                        AND {$candidateMatch}
-                    ORDER BY candidate.published_at DESC, candidate.id DESC
-                    LIMIT 1
-                )
-            GROUP BY publications.aikaipin_product_id
-        SQL;
-
-        return collect(DB::connection(config('admin.database.connection') ?: config('database.default'))
-            ->select($sql, array_values($bindings)))
-            ->mapWithKeys(static fn (object $row): array => [(int) $row->product_id => [
-                'order_count' => (int) $row->order_count,
-                'item_quantity' => (float) $row->item_quantity,
-                'revenue' => (float) $row->revenue,
-                'first_order_at' => $row->first_order_at ?: null,
-                'last_order_at' => $row->last_order_at ?: null,
-            ]]);
+    public function itemTotals(Collection $items): array
+    {
+        return [
+            'order_count' => $items->pluck('order_id')->unique()->count(),
+            'item_quantity' => (float) $items->sum('quantity'),
+            'revenue' => round((float) $items->sum('line_revenue_usd'), 4),
+            'first_order_at' => $items->min('order_created_at'),
+            'last_order_at' => $items->max('order_created_at'),
+        ];
     }
 
     /**
@@ -157,6 +101,11 @@ class AiProductOrderStatisticsService
      * }>
      */
     public function ordersForPublications(array $publicationIds, ?CarbonInterface $from = null, ?CarbonInterface $to = null): Collection
+    {
+        return $this->formatOrders($this->publicationItems($publicationIds, $from, $to));
+    }
+
+    public function publicationItems(array $publicationIds, ?CarbonInterface $from, ?CarbonInterface $to): Collection
     {
         $publicationIds = collect($publicationIds)
             ->map(static fn (mixed $id): int => (int) $id)
@@ -186,6 +135,7 @@ class AiProductOrderStatisticsService
         $sql = <<<SQL
             SELECT
                 publications.id AS publication_id,
+                publications.aikaipin_product_id AS product_id,
                 publications.published_by_name,
                 orders.id AS order_id,
                 orders.shopify_order_number,
@@ -234,8 +184,66 @@ class AiProductOrderStatisticsService
         $rows = DB::connection(config('admin.database.connection') ?: config('database.default'))
             ->select($sql, $bindings);
 
-        return collect($rows)
-            ->groupBy(static fn (object $row): int => (int) $row->order_id)
+        return collect($rows)->keyBy('item_id')->values();
+    }
+
+    /** 全库判重，不能先按创建人或关键词缩小范围。 */
+    public function uniqueSkuOwners(): array
+    {
+        $owners = [];
+        foreach (AikaipinProduct::query()->select(['id', 'sku'])->lazyById() as $product) {
+            foreach ($product->skuValues() as $value) {
+                $sku = mb_strtolower(trim($value));
+                if ($sku === '') continue;
+                $owners[$sku] ??= (int) $product->id;
+                if ($owners[$sku] !== (int) $product->id) $owners[$sku] = 0;
+            }
+        }
+
+        return array_filter($owners);
+    }
+
+    /** 已被任何有效上架记录认领的订单行不能再按 SKU 归属，即使该记录不在当前筛选范围内。 */
+    public function skuItems(array $owners, array $filters, CarbonInterface $from, CarbonInterface $to): Collection
+    {
+        $db = DB::connection(config('admin.database.connection') ?: config('database.default'));
+        $match = $this->identifierMatchSql('candidate', 'items');
+        $items = collect();
+        foreach (array_chunk(array_keys($owners), 1000) as $skus) {
+            $query = $db->table('logistics_order_items as items')
+                ->join('logistics_orders as orders', 'orders.id', '=', 'items.logistics_order_id')
+                ->leftJoin('assistant_domain_stores as stores', 'stores.id', '=', 'orders.assistant_domain_store_id')
+                ->leftJoin('assistant_shopify_store_orders as source_orders', function ($join) {
+                    $join->on('source_orders.assistant_domain_store_id', '=', 'orders.assistant_domain_store_id')
+                        ->on('source_orders.shopify_order_id', '=', 'orders.shopify_order_id');
+                })
+                ->whereIn('items.shopify_sku', $skus)
+                ->where('orders.paid_at', '>=', $from)->where('orders.paid_at', '<', $to)
+                ->whereRaw($this->eligiblePaymentStatusSql('orders'))
+                ->whereRaw('(source_orders.id IS NULL OR (source_orders.is_test = 0 AND source_orders.shopify_cancelled_at IS NULL))')
+                ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ai_product_shopify_publications as candidate')
+                    ->where('candidate.status', 'success')
+                    ->whereColumn('candidate.assistant_domain_store_id', 'orders.assistant_domain_store_id')
+                    ->whereColumn('candidate.published_at', '<=', 'orders.paid_at')->whereRaw($match))
+                ->selectRaw('NULL AS publication_id, NULL AS published_by_name, orders.id AS order_id,
+                    orders.shopify_order_number, orders.shopify_order_id, orders.assistant_domain_store_id,
+                    orders.store_name, orders.source_shop_domain, orders.paid_at AS order_created_at,
+                    items.id AS item_id, items.product_title, items.variant_title, items.shopify_sku,
+                    items.quantity, items.line_revenue_usd, stores.shop_name, stores.domain');
+            if ($filters['store_id']) $query->where('orders.assistant_domain_store_id', $filters['store_id']);
+            if ($filters['platform'] !== '') $query->where('stores.site_builder', $filters['platform']);
+            foreach ($query->get() as $row) {
+                $row->product_id = $owners[mb_strtolower(trim($row->shopify_sku))] ?? null;
+                if ($row->product_id) $items->put($row->item_id, $row);
+            }
+        }
+
+        return $items->sortBy([['order_created_at', 'desc'], ['order_id', 'desc'], ['item_id', 'asc']])->values();
+    }
+
+    public function formatOrders(Collection $rows): Collection
+    {
+        return $rows->groupBy(static fn (object $row): int => (int) $row->order_id)
             ->map(static function (Collection $items): array {
                 $order = $items->first();
 
@@ -248,11 +256,11 @@ class AiProductOrderStatisticsService
                     'store_domain' => trim((string) $order->source_shop_domain),
                     'ordered_at' => $order->order_created_at ?: null,
                     'publishers' => $items->pluck('published_by_name')->filter()->unique()->values()->all(),
-                    'publication_ids' => $items->pluck('publication_id')->map(static fn (mixed $id): int => (int) $id)->unique()->values()->all(),
+                    'publication_ids' => $items->pluck('publication_id')->filter()->map(static fn (mixed $id): int => (int) $id)->unique()->values()->all(),
                     'item_quantity' => (float) $items->sum(static fn (object $item): float => (float) $item->quantity),
                     'revenue' => (float) $items->sum(static fn (object $item): float => (float) $item->line_revenue_usd),
                     'items' => $items->map(static fn (object $item): array => [
-                        'publication_id' => (int) $item->publication_id,
+                        'publication_id' => $item->publication_id === null ? null : (int) $item->publication_id,
                         'product_title' => trim((string) $item->product_title),
                         'variant_title' => trim((string) $item->variant_title),
                         'sku' => trim((string) $item->shopify_sku),

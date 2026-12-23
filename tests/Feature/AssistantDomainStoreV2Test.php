@@ -79,6 +79,17 @@ class AssistantDomainStoreV2Test extends TestCase
         }
     }
 
+    public function test_domain_renewal_window_includes_today_and_day_ten_in_shanghai(): void
+    {
+        config(['admin.database.connection' => null, 'database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+        DB::purge('sqlite');
+        $this->travelTo(now('UTC')->setDate(2026, 12, 21)->setTime(16, 1));
+        DB::statement('CREATE TABLE assistant_domain_stores (id INTEGER PRIMARY KEY, domain_expires_at DATE, domain_renewal_reminder_exempt INTEGER)');
+        DB::statement("INSERT INTO assistant_domain_stores VALUES
+            (1,'2026-12-21',0),(2,'2026-12-22',0),(3,'2027-01-01',0),(4,'2027-01-02',0),(5,'2026-12-25',1),(6,NULL,0)");
+        $this->assertSame([2, 3], \App\Models\AssistantDomainStore::query()->dueForDomainRenewal()->orderBy('id')->pluck('id')->all());
+    }
+
     public function test_both_locales_have_matching_keys_and_preview_status_codes(): void
     {
         $zh = require lang_path('zh-CN/assistant.php');

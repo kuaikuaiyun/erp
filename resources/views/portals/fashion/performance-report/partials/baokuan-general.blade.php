@@ -21,9 +21,6 @@
         ['roi', $summary['roi'] === null ? '—' : number_format($summary['roi'], 2), null, 'line-chart', 'orange'],
     ];
     $costCards = [[$adLabel, $money($showFeeColumns ? $summary['ad_spend'] : $summary['actual_ad_spend']), 'usd', 'bullhorn', 'blue']];
-    if ($performanceFormula) {
-        $resultCards[] = ['profit', $yuan($summary['profit_rmb']), 'rmb', 'area-chart', 'green'];
-    }
     if ($showFeeColumns) {
         $costCards[] = ['service_fee', $money($summary['service_fee']), 'usd', 'handshake-o', 'cyan'];
         $costCards[] = ['store_fee', $money($summary['store_fee']), 'usd', 'credit-card', 'gray'];
@@ -104,7 +101,7 @@
                     <article class="flt-stat" data-stat-tone="{{ $tone }}">
                         <span class="flt-stat-icon"><i class="fa fa-{{ $icon }}" aria-hidden="true"></i></span>
                         <div><h3>{{ __($copy.$key) }}</h3><p>
-                            <strong @class(['bg-performance-negative' => $key === 'profit' && $summary['profit_rmb'] < 0])>{{ $value }}</strong>
+                            <strong>{{ $value }}</strong>
                             @if($unit)<span>{{ __($copy.$unit) }}</span>@endif
                         </p></div>
                     </article>
@@ -125,15 +122,11 @@
             <li>{{ __($copy.'advertising_rule') }}</li>
             @if($operationProject['code'] === 'fuzhuang')
                 <li>各媒体显示账面广告费。实际广告费＝账面广告费＋服务费，总 ROI＝营业额÷（账面广告费＋服务费）。</li>
-                <li>毛利＝（营业额 × {{ $percent($performanceFormula['gross_margin_rate']) }}% − 账面广告费 − 服务费 − 店铺手续费）× {{ $performanceFormula['usd_to_rmb_rate'] }} − 人民币杂费。店铺手续费按营业额的 1% 计算，郑州部门免收。</li>
+                <li>店铺手续费默认按营业额的 {{ $percent($performanceFormula['store_fee_rate']) }}% 计算。</li>
             @elseif($performanceFormula)
                 <li>{{ __($copy.'general_fee_rule', ['fee' => $percent($performanceFormula['store_fee_rate'])]) }}</li>
-                <li>{{ __($copy.'profit_rule', ['margin' => $percent($performanceFormula['gross_margin_rate']), 'rate' => $appliedRate ?? number_format($performanceFormula['usd_to_rmb_rate'], 1)]) }}</li>
-                @foreach(($performanceFormula['department_margin_rates'] ?? []) as $dept => $margin)
-                    <li>{{ $dept }}按营业额的 {{ $percent($margin) }}% 计算。</li>
-                @endforeach
                 @if($isSingleGeneral)
-                    <li>输入汇率后按回车或移出输入框，自动重算毛利和折美元杂费。留空时毛利使用项目汇率，助理杂费使用原记录的美元金额。</li>
+                    <li>输入汇率后按回车或移出输入框，自动重算折美元杂费。留空时助理杂费使用原记录的美元金额。</li>
                 @endif
             @else
                 <li>{{ __($copy.'actual_roi_rule') }}</li>
@@ -145,7 +138,7 @@
         <div class="flt-toolbar">
             <div class="flt-selection">{{ __('frontend_list_template.records', ['count' => $rows->total()]) }}</div>
             @if($isSingleGeneral)
-                <strong>{{ $filters['exchange_rate'] === '' ? '默认毛利汇率' : '本次汇率' }} · 1 USD = {{ $appliedRate }} CNY</strong>
+                <strong>{{ $filters['exchange_rate'] === '' ? '默认汇率' : '本次汇率' }} · 1 USD = {{ $appliedRate }} CNY</strong>
             @endif
         </div>
         @if($rows->isNotEmpty())
@@ -157,7 +150,6 @@
                         <th scope="col" class="bg-col-media">{{ __($copy.'media', ['label' => __($copy.$adLabel)]) }}</th>
                         @foreach($costColumns as $column => $unit)<th scope="col">{{ __($copy.'with_unit', ['label' => __($copy.$column), 'unit' => __($copy.$unit)]) }}</th>@endforeach
                         <th scope="col">{{ __($copy.'roi') }}</th>
-                        @if($performanceFormula)<th scope="col">{{ __($copy.'with_unit', ['label' => __($copy.'profit'), 'unit' => __($copy.'rmb')]) }}</th>@endif
                     </tr></thead>
                     @foreach($groups as $group)
                         <tbody class="bg-performance-group">
@@ -195,9 +187,6 @@
                                             @if($row->misc_fee_detail['remark'])<span title="{{ $row->misc_fee_detail['remark'] }}">{{ $row->misc_fee_detail['remark'] }}</span>@endif
                                         </td>
                                         <td rowspan="{{ $group->count() }}"><span>{{ $row->total_roi === null ? '—' : number_format($row->total_roi, 2) }}</span></td>
-                                        @if($performanceFormula)
-                                            <td @class(['bg-performance-money', 'bg-performance-negative' => $row->profit_rmb < 0]) rowspan="{{ $group->count() }}"><span>{{ $yuan($row->profit_rmb) }}</span></td>
-                                        @endif
                                     @endif
                                 </tr>
                             @endforeach

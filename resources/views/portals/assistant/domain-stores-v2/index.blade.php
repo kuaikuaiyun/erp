@@ -8,7 +8,8 @@
 
 @section('content')
 @php
-    $text = __('assistant.domain_stores_v2');
+    $renewalDays = \App\Models\AssistantDomainStore::DOMAIN_RENEWAL_DAYS;
+    $text = __('assistant.domain_stores_v2', ['window' => $renewalDays]);
     $options = $text['options'];
     $options['email_bound'] = $options['boolean'];
     $options['email_purchased'] = $options['boolean'] + array_intersect_key($text['records'], array_flip(['missing','unsynced']));
@@ -130,7 +131,7 @@
         </div>
     </form>
 
-    <details class="v2-renewal" data-renewal='@json($text["renewal"])' hidden>
+    <details class="v2-renewal" data-renewal-days="{{ $renewalDays }}" data-renewal='@json($text["renewal"])' hidden>
         <summary>
             <i class="fa fa-bell-o" aria-hidden="true"></i>
             <strong data-renewal-count aria-live="polite"></strong>
@@ -273,6 +274,6 @@
     <script src="{{ asset('js/assistant-domain-stores-v2-operations.js') }}?v=20261217-10"></script>
     <script src="{{ asset('js/assistant-domain-stores-v2-assignment.js') }}?v=20261217-10"></script>
     <script src="{{ asset('js/assistant-domain-stores-v2-settings.js') }}?v=20261217-10"></script>
-    <script src="{{ asset('js/assistant-domain-stores-v2-records.js') }}?v=20261217-10"></script>
+    <script src="{{ asset('js/assistant-domain-stores-v2-records.js') }}?v=20261222-1"></script>
     <script src="{{ asset('js/assistant-domain-stores-v2.js') }}?v=20261217-10"></script>
 @endpush

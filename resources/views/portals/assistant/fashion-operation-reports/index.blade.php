@@ -198,11 +198,8 @@
 @endif
 @if($generalFormula)
     <div class="report-note">
-        实际广告费已含服务费，计算毛利时只扣一次。店铺手续费＝营业额 × {{ $generalFormula['store_fee_rate'] * 100 }}%{{ isset($generalFormula['exempt_region']) ? '，'.$generalFormula['exempt_region'].'部门免收' : '' }}。
-        毛利（人民币）＝（营业额 × {{ $generalFormula['gross_margin_rate'] * 100 }}% − 实际广告费 − 店铺手续费）× {{ $generalFormula['usd_to_rmb_rate'] }} − 杂费（人民币）。
-        @foreach(($generalFormula['department_margin_rates'] ?? []) as $dept => $margin)
-            {{ $dept }}按营业额的 {{ $margin * 100 }}% 计算。
-        @endforeach
+        实际广告费已含服务费，计算毛利时只扣一次。店铺手续费＝营业额 × {{ $generalFormula['store_fee_rate'] * 100 }}%。
+        毛利（人民币）＝（营业额 / ROI − 实际广告费 − 店铺手续费）× {{ $generalFormula['usd_to_rmb_rate'] }} − 杂费（人民币）。
     </div>
 @endif
 @php

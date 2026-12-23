@@ -102,22 +102,31 @@ final class OperationProjectCatalog
         return self::supportsMiscFeeRmb($code) ? 6.5 : null;
     }
 
-    /** @return array{gross_margin_rate:float,store_fee_rate:float,usd_to_rmb_rate:float,exempt_region?:string,department_margin_rates?:array<string,float>}|null */
+    public const DEFAULT_REVENUE_PERCENTAGE = 62.5;
+
     public static function performanceFormula(string $code): ?array
     {
-        return match ($code) {
-            'fuzhuang' => ['gross_margin_rate' => 0.625, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5, 'exempt_region' => '郑州'],
-            'danbao-general' => ['gross_margin_rate' => 0.625, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5],
-            'baokuan-fashion' => ['gross_margin_rate' => 0.50, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5],
-            'baokuan-general' => ['gross_margin_rate' => 0.45, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5, 'department_margin_rates' => ['孵化二部' => 0.65]],
-            default => null,
-        };
+        if (! isset(self::all()[$code])) {
+            return null;
+        }
+
+        $formula = [
+            'gross_margin_rate' => self::DEFAULT_REVENUE_PERCENTAGE / 100,
+            'store_fee_rate' => 0.01,
+            'usd_to_rmb_rate' => 6.5,
+        ];
+        if ($code === 'fuzhuang') {
+            $formula['exempt_region'] = '郑州';
+        }
+
+        return $formula;
     }
 
-    public static function departmentFormula(array $formula, string $department): array
+    public static function departmentFormula(array $formula, string $department, ?int $departmentId = null): array
     {
+        $region = $formula['department_regions'][$departmentId] ?? null;
         foreach ($formula['department_margin_rates'] ?? [] as $name => $margin) {
-            if (str_contains($department, $name)) {
+            if ($region !== null ? $region === $name : str_contains($department, $name)) {
                 $formula['gross_margin_rate'] = $margin;
                 break;
             }

@@ -3,6 +3,9 @@
 @section('page_title', __('assistant.domain_stores.title'))
 
 @php
+    $renewalDays = \App\Models\AssistantDomainStore::DOMAIN_RENEWAL_DAYS;
+    $renewalStart = now('Asia/Shanghai')->startOfDay();
+    $renewalEnd = $renewalStart->copy()->addDays($renewalDays)->endOfDay();
     $portalOrigin = rtrim(request()->getSchemeAndHttpHost(), '/');
     $t = static fn (string $key, array $replace = []): string => __('assistant.domain_stores.'.$key, $replace);
     $isWebLink = static fn (?string $value): bool => str_starts_with(strtolower(trim((string) $value)), 'http://')
@@ -298,7 +301,7 @@
                                 <label for="filter-domain-renewal-status">域名续费提醒</label>
                                 <select id="filter-domain-renewal-status" class="form-control" name="domain_renewal_status" data-filter-multiselect data-placeholder="全部" data-search-placeholder="搜索域名续费状态">
                                     <option value="">全部</option>
-                                    <option value="expiring" @selected($filters['domain_renewal_status'] === 'expiring')>30天内到期（需要续费）</option>
+                                    <option value="expiring" @selected($filters['domain_renewal_status'] === 'expiring')>{{ $renewalDays }}天内到期（需要续费）</option>
                                     <option value="exempt" @selected($filters['domain_renewal_status'] === 'exempt')>已设置无需续费</option>
                                 </select>
                             </div>
@@ -368,7 +371,7 @@
             <details class="assistant-domain-renewal-box">
                 <summary>
                     <i class="fa fa-bell-o fa-lg"></i>
-                    <div><strong>{{ number_format($domainRenewalReminderStores->count()) }} 家店铺域名将在30天内到期</strong><div>点击查看具体店铺；确认无需续费的店铺可直接关闭提醒。</div></div>
+                    <div><strong>{{ number_format($domainRenewalReminderStores->count()) }} 家店铺域名将在{{ $renewalDays }}天内到期</strong><div>点击查看具体店铺；确认无需续费的店铺可直接关闭提醒。</div></div>
                     <i class="fa fa-angle-down"></i>
                 </summary>
                 <div class="assistant-domain-renewal-table-wrap table-responsive">
@@ -577,7 +580,7 @@
                                         <span class="assistant-field-value">{{ $store->domain_expires_at?->format('Y-m-d') ?: $t('common.empty') }}</span>
                                         @if ($store->domain_renewal_reminder_exempt)
                                             <span class="assistant-domain-expiry-meta label label-default">{{ $t('common.no_renewal_needed') }}</span>
-                                        @elseif ($store->domain_expires_at && $store->domain_expires_at->betweenIncluded(now('Asia/Shanghai')->startOfDay(), now('Asia/Shanghai')->addDays(30)->endOfDay()))
+                                        @elseif ($store->domain_expires_at && $store->domain_expires_at->betweenIncluded($renewalStart, $renewalEnd))
                                             <span class="assistant-domain-expiry-meta label label-warning">{{ $t('list_headers.expiring') }}</span>
                                         @endif
                                     </dd>
