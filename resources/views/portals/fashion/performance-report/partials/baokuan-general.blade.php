@@ -50,7 +50,9 @@
     </h1>
 </section>
 <section class="content flt bg-performance" data-bg-performance>
-    <form class="flt-card flt-filters" method="get" action="{{ $reportUrl }}" data-performance-filter data-loading="region" data-loading-target="#bg-performance-records">
+    <form class="flt-card flt-filters" method="get" action="{{ $reportUrl }}" data-performance-filter
+          @if(!empty($departmentOptions)) data-operator-departments="{{ json_encode($operatorDepartments, JSON_THROW_ON_ERROR) }}" @endif
+          data-loading="region" data-loading-target="#bg-performance-records">
         <input type="hidden" name="per_page" value="{{ $rows->perPage() }}">
         <div class="flt-filter-grid bg-performance-filters">
             <label>{{ __($copy.'start') }}<input type="date" name="date_from" value="{{ $filters['date_from'] }}"></label>
@@ -65,6 +67,13 @@
                 'selected' => $filters['site_builder'],
             ])
             @if($canSelectOperator)
+                @if(!empty($departmentOptions))
+                    @include('portals.fashion.partials.baokuan-general-single-picker', [
+                        'name' => 'department_id', 'label' => '运营部门',
+                        'options' => ['' => '全部部门'] + $departmentOptions,
+                        'selected' => $filters['department_id'], 'searchable' => true,
+                    ])
+                @endif
                 @include('portals.fashion.partials.baokuan-general-single-picker', [
                     'name' => 'operator_id', 'label' => __($copy.'operator'),
                     'options' => ['' => __($copy.'all_operators')] + $operatorNames->all(),
@@ -265,6 +274,6 @@
 </section>
 
 @push('scripts')
-    <script src="{{ asset('js/baokuan-general-list-controls.js') }}?v=20261126-1" defer></script>
+    <script src="{{ asset('js/baokuan-general-list-controls.js') }}?v=20261223-1" defer></script>
     <script src="{{ asset('js/baokuan-general-performance-report.js') }}?v=20261218-5" defer></script>
 @endpush

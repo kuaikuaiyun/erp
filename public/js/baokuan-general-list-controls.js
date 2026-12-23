@@ -8,12 +8,17 @@
         const options = [...picker.querySelectorAll('[data-picker-option]')];
         const empty = picker.querySelector('[data-picker-empty]');
 
+        const form = picker.closest('form[data-operator-departments]');
+        const departments = form && picker.querySelector('input[name="operator_id"]')
+            ? JSON.parse(form.dataset.operatorDepartments) : null;
+
         function filterOptions() {
             const keyword = search?.value.trim().toLocaleLowerCase() || '';
             let count = 0;
             for (const option of options) {
                 const key = option.textContent + ' ' + option.dataset.pickerKeywords;
-                option.hidden = !key.toLocaleLowerCase().includes(keyword);
+                const radio = option.querySelector('input[type=radio]');
+                option.hidden = Boolean(radio?.disabled) || !key.toLocaleLowerCase().includes(keyword);
                 if (!option.hidden) count++;
             }
             empty.hidden = count !== 0;
@@ -26,6 +31,23 @@
             summary.title = summary.textContent;
         }
 
+        if (departments) {
+            function syncOperators() {
+                const department = form.elements.department_id.value;
+                for (const radio of picker.querySelectorAll('input[name="operator_id"]')) {
+                    radio.disabled = Boolean(department && radio.value && String(departments[radio.value]) !== department);
+                    if (radio.disabled && radio.checked) picker.querySelector('input[value=""]').checked = true;
+                }
+                if (search) search.value = '';
+                filterOptions();
+                updateSummary();
+            }
+            form.addEventListener('change', event => {
+                if (event.target.name === 'department_id') syncOperators();
+            });
+            window.addEventListener('pageshow', syncOperators);
+            syncOperators();
+        }
         search?.addEventListener('input', filterOptions);
         picker.addEventListener('change', (event) => {
             if (!event.target.matches('input[type=radio]')) return;
