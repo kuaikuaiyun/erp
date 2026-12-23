@@ -42,37 +42,19 @@ class ProductOrderStatisticsController extends Controller
         $toExclusive = CarbonImmutable::parse($filters['date_to'], $timezone)->addDay()->startOfDay()->utc();
         $query = $this->publicationQuery($filters, $context['user'], $canViewAllStatistics)
             ->where('published_at', '<', $toExclusive);
-        $publicationIndex = (clone $query)->get([
-            'ai_product_shopify_publications.id', 'ai_product_shopify_publications.aikaipin_product_id',
-            'ai_product_shopify_publications.assistant_domain_store_id', 'ai_product_shopify_publications.platform',
-            'ai_product_shopify_publications.published_at',
-        ]);
-        $publicationIds = $publicationIndex->pluck('id')->map(fn ($id): int => (int) $id)->all();
-        $productPublicationIds = $publicationIndex
-            ->groupBy('aikaipin_product_id')
-            ->map(fn (Collection $rows): array => $rows->pluck('id')->map(fn ($id): int => (int) $id)->all());
-        $firstPublishedAt = $this->firstPublishedAt($productPublicationIds->keys());
-        $newProductIds = $productPublicationIds->keys()->filter(function ($productId) use ($firstPublishedAt, $from, $toExclusive): bool {
-            $first = $firstPublishedAt->get((int) $productId);
-            return $first !== null && $first->greaterThanOrEqualTo($from) && $first->lessThan($toExclusive);
-        })->map(fn ($id): int => (int) $id)->values();
-        $newPublicationIds = $publicationIndex->whereIn('aikaipin_product_id', $newProductIds)
-            ->pluck('id')->map(fn ($id): int => (int) $id)->all();
-        $productStatistics = $this->statistics->forProducts($publicationIds, $from, $toExclusive);
-        $allOrders = $this->statistics->ordersForPublications($publicationIds, $from, $toExclusive);
-        $newOrders = $this->statistics->ordersForPublications($newPublicationIds, $from, $toExclusive);
-        $summary = $this->cycleSummary($newProductIds, $publicationIndex, $newOrders, $allOrders, $from, $toExclusive);
-        $previous = $this->previousPeriodSummary(
-            $filters,
-            $from,
-            $toExclusive,
-            $context['user'],
-            $canViewAllStatistics,
-        );
-
-        $displayProductIds = $filters['product_scope'] === 'all'
-            ? $productPublicationIds->keys()->map(fn ($id): int => (int) $id)->values()
-            : $newProductIds;
+        $days = (int) $from->diffInDays($toExclusive);
+        $previousFrom = $from->subDays($days);
+        [$candidates, $skuItems] = $this->fallbackItems($filters, $context['user'], $canViewAllStatistics, $previousFrom, $toExclusive);
+        $publicationIndex = (clone $query)->get(['id', 'aikaipin_product_id', 'assistant_domain_store_id', 'platform', 'published_at']);
+        $firstPublishedAt = $this->firstPublishedAt($publicationIndex->pluck('aikaipin_product_id')->unique());
+        $period = $this->period($publicationIndex, $firstPublishedAt, $candidates, $skuItems, $from, $toExclusive);
+        $previous = $this->period($publicationIndex, $firstPublishedAt, $candidates, $skuItems, $previousFrom, $from)['summary'];
+        $previous['date_from'] = $previousFrom->setTimezone($timezone)->toDateString();
+        $previous['date_to'] = $from->subSecond()->setTimezone($timezone)->toDateString();
+        $summary = $period['summary'];
+        $newProductIds = $period['newProductIds'];
+        $productStatistics = $period['statistics'];
+        $displayProductIds = $filters['product_scope'] === 'all' ? $period['productIds'] : $newProductIds;
         if ($filters['sold_status'] !== '') {
             $displayProductIds = $displayProductIds->filter(function (int $productId) use ($filters, $productStatistics): bool {
                 $sold = ($productStatistics->get($productId, $this->emptyStatistics())['order_count'] ?? 0) > 0;
@@ -105,7 +87,7 @@ class ProductOrderStatisticsController extends Controller
             ->get()
             ->groupBy('aikaipin_product_id');
 
-        $pageProducts = $pageProductIds->map(function (int $productId) use ($pagePublications, $pagePositions, $productStatistics, $firstPublishedAt, $newProductIds, $from, $toExclusive) {
+        $pageProducts = $pageProductIds->map(function (int $productId) use ($candidates, $pagePublications, $pagePositions, $productStatistics, $firstPublishedAt, $newProductIds, $from, $toExclusive) {
             /** @var Collection<int, AiProductShopifyPublication> $group */
             $group = $pagePublications->get($productId, collect());
             /** @var AiProductShopifyPublication|null $productRow */
@@ -113,7 +95,16 @@ class ProductOrderStatisticsController extends Controller
                 ['published_at', 'desc'],
                 ['id', 'desc'],
             ])->first();
-            if (! $productRow) return null;
+            if (! $productRow) {
+                $product = $candidates->get($productId);
+                return (object) [
+                    'product' => $product, 'aikaipin_product_id' => $productId, 'sku' => $product->sku,
+                    'order_statistics' => $productStatistics->get($productId), 'publication_count' => 0,
+                    'platform_publication_counts' => [], 'first_published_at' => null, 'sku_match' => true,
+                    'is_new_product' => $newProductIds->contains($productId),
+                    'product_sort_position' => $pagePositions->get($productId),
+                ];
+            }
 
             $productRow->setAttribute('order_statistics', $productStatistics->get($productId, $this->emptyStatistics()));
             $periodRows = $group->filter(fn (AiProductShopifyPublication $row): bool => $row->published_at !== null
@@ -143,9 +134,11 @@ class ProductOrderStatisticsController extends Controller
             ...$context,
             'products' => $products,
             'filters' => $filters,
-            'productCreatorOptions' => $this->productCreatorOptions($context['user'], $canViewAllStatistics),
+            'productCreatorOptions' => $this->productCreatorOptions($context['user'], $canViewAllStatistics, $candidates),
             'publisherOptions' => $this->publisherOptions($context['user'], $canViewAllStatistics),
-            'storeOptions' => $this->storeOptions($context['user'], $canViewAllStatistics),
+            'storeOptions' => $this->storeOptions($context['user'], $canViewAllStatistics)
+                ->union($skuItems->mapWithKeys(fn ($item) => [(int) $item->assistant_domain_store_id =>
+                    $this->storeLabel($item->shop_name ?: $item->store_name, $item->domain ?: $item->source_shop_domain)]))->sort(),
             'canViewAllStatistics' => $canViewAllStatistics,
             'summary' => $summary,
             'previousSummary' => $previous,
@@ -170,13 +163,13 @@ class ProductOrderStatisticsController extends Controller
             ->orderBy('published_at')
             ->orderBy('id')
             ->get();
-        abort_if($publications->isEmpty(), 404);
-
-        $orders = $this->statistics->ordersForPublications(
-            $publications->pluck('id')->map(fn ($id): int => (int) $id)->all(),
-            $from,
-            $to,
-        );
+        if ($publications->isEmpty()) {
+            [, $items] = $this->fallbackItems($filters, $context['user'], $canViewAllStatistics, $from, $to, $product);
+            abort_if($items->isEmpty(), 404);
+            $orders = $this->statistics->formatOrders($items);
+        } else {
+            $orders = $this->statistics->ordersForPublications($publications->pluck('id')->all(), $from, $to);
+        }
 
         return new JsonResponse([
             'publications' => $publications->map(function (AiProductShopifyPublication $publication) use ($orders, $from, $to): array {
@@ -216,10 +209,10 @@ class ProductOrderStatisticsController extends Controller
             'orders' => $orders,
             'summary' => [
                 'publication_count' => $publications->count(),
-                'store_count' => $publications->pluck('assistant_domain_store_id')->unique()->count(),
+                'store_count' => $publications->pluck('assistant_domain_store_id')->concat($orders->pluck('store_id'))->unique()->count(),
                 'order_count' => $orders->count(),
                 'item_quantity' => (float) $orders->sum('item_quantity'),
-                'revenue' => (float) $orders->sum('revenue'),
+                'revenue' => round((float) $orders->sum('revenue'), 4),
             ],
         ]);
     }
@@ -310,7 +303,7 @@ class ProductOrderStatisticsController extends Controller
     }
 
     /** @return Collection<int, string> */
-    private function productCreatorOptions(AdminUser $user, bool $canViewAllStatistics): Collection
+    private function productCreatorOptions(AdminUser $user, bool $canViewAllStatistics, Collection $candidates): Collection
     {
         $productIds = $this->visiblePublications($user, $canViewAllStatistics)
             ->pluck('aikaipin_product_id')
@@ -320,7 +313,7 @@ class ProductOrderStatisticsController extends Controller
             ->values();
 
         return AikaipinProduct::query()
-            ->whereIn('id', $productIds->all())
+            ->whereIn('id', $productIds->concat($candidates->keys())->all())
             ->whereNotNull('created_by')
             ->orderBy('created_by_name')
             ->get(['created_by', 'created_by_name'])
@@ -385,75 +378,71 @@ class ProductOrderStatisticsController extends Controller
             ]);
     }
 
-    private function cycleSummary(
-        Collection $newProductIds,
-        Collection $publications,
-        Collection $newOrders,
-        Collection $allOrders,
-        CarbonImmutable $from,
-        CarbonImmutable $toExclusive,
-    ): array {
-        $newRows = $publications
-            ->whereIn('aikaipin_product_id', $newProductIds)
-            ->filter(fn (AiProductShopifyPublication $row): bool => $row->published_at !== null
-                && $row->published_at->greaterThanOrEqualTo($from) && $row->published_at->lessThan($toExclusive))
-            ->unique(fn (AiProductShopifyPublication $row): string => (int) $row->aikaipin_product_id.'|'.strtolower((string) $row->platform).'|'.(int) $row->assistant_domain_store_id);
-        $newProductCount = $newProductIds->count();
-        $newProductOrders = $newOrders->flatMap(fn (array $order): array => collect($order['items'] ?? [])
-            ->pluck('publication_id')->all())->unique();
-        $publicationProductMap = $publications->pluck('aikaipin_product_id', 'id');
-        $convertedProducts = $newProductOrders->map(fn ($publicationId): int => (int) ($publicationProductMap->get((int) $publicationId) ?? 0))
-            ->filter()->unique()->count();
+    private function fallbackItems(array $filters, AdminUser $user, bool $all, CarbonImmutable $from, CarbonImmutable $to, ?int $productId = null): array
+    {
+        if ($filters['published_by'] !== '') return [collect(), collect()];
 
-        return [
+        $query = AikaipinProduct::query()->whereNotExists(fn ($q) => $q->selectRaw('1')
+            ->from('ai_product_shopify_publications as p')
+            ->whereColumn('p.aikaipin_product_id', 'aikaipin_products.id')
+            ->where('p.status', 'success')->whereNotNull('p.published_at'));
+        if (! $all) $query->where('created_by', $user->getKey());
+        if ($filters['created_by'] !== '') $query->where('created_by', (int) $filters['created_by']);
+        if ($productId !== null) $query->whereKey($productId);
+        $products = $query->get(['id', 'product_code', 'name', 'sku', 'images', 'created_by_name', 'created_at', 'updated_at'])->keyBy('id');
+        if ($products->isEmpty()) return [collect(), collect()];
+
+        $owners = array_filter($this->statistics->uniqueSkuOwners(), fn ($id) => $products->has($id));
+        $items = $this->statistics->skuItems($owners, $filters, $from, $to);
+        if ($filters['keyword'] !== '') {
+            $keyword = mb_strtolower($filters['keyword']);
+            $items = $items->filter(function ($item) use ($products, $keyword) {
+                $product = $products->get($item->product_id);
+                foreach ([$product->product_code, $product->name, $product->sku, $item->shop_name, $item->domain, $item->store_name, $item->source_shop_domain] as $value) {
+                    if (str_contains(mb_strtolower((string) $value), $keyword)) return true;
+                }
+
+                return false;
+            });
+        }
+
+        return [$products, $items];
+    }
+
+    private function period(Collection $index, Collection $firstPublishedAt, Collection $products, Collection $skuItems, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $publications = $index->filter(fn ($row) => $row->published_at->lt($to));
+        $start = $from->toDateTimeString();
+        $end = $to->toDateTimeString();
+        $fallback = $skuItems->filter(fn ($item) => $item->order_created_at >= $start && $item->order_created_at < $end);
+        $items = $this->statistics->publicationItems($publications->pluck('id')->all(), $from, $to)
+            ->keyBy('item_id')->union($fallback->keyBy('item_id'));
+        $productIds = $publications->pluck('aikaipin_product_id')->concat($items->pluck('product_id'))
+            ->map(fn ($id) => (int) $id)->unique()->values();
+        $newProductIds = $productIds->filter(function ($id) use ($firstPublishedAt, $products, $from, $to) {
+            $date = $firstPublishedAt->get($id) ?? $products->get($id)?->created_at;
+            return $date && $date->gte($from) && $date->lt($to);
+        })->values();
+        $newIds = $newProductIds->flip();
+        $newItems = $items->filter(fn ($item) => $newIds->has($item->product_id));
+        $newRows = $publications->filter(fn ($row) => $newIds->has($row->aikaipin_product_id) && $row->published_at->gte($from))
+            ->unique(fn ($row) => $row->aikaipin_product_id.'|'.strtolower((string) $row->platform).'|'.$row->assistant_domain_store_id);
+        $newProductCount = $newProductIds->count();
+        $convertedProducts = $newItems->pluck('product_id')->unique()->count();
+        $statistics = $items->groupBy('product_id')->map(fn ($rows) => $this->statistics->itemTotals($rows));
+        $summary = [
             'new_product_count' => $newProductCount,
             'converted_new_product_count' => $convertedProducts,
             'conversion_rate' => $newProductCount > 0 ? $convertedProducts / $newProductCount * 100 : null,
             'new_publication_count' => $newRows->count(),
             'average_publications' => $newProductCount > 0 ? (float) $newRows->count() / $newProductCount : null,
-            'new_order_count' => $newOrders->count(),
-            'new_revenue' => (float) $newOrders->sum('revenue'),
-            'all_order_count' => $allOrders->count(),
-            'all_revenue' => (float) $allOrders->sum('revenue'),
+            'new_order_count' => $newItems->pluck('order_id')->unique()->count(),
+            'new_revenue' => round((float) $newItems->sum('line_revenue_usd'), 4),
+            'all_order_count' => $items->pluck('order_id')->unique()->count(),
+            'all_revenue' => round((float) $items->sum('line_revenue_usd'), 4),
         ];
-    }
 
-    private function previousPeriodSummary(
-        array $filters,
-        CarbonImmutable $from,
-        CarbonImmutable $toExclusive,
-        AdminUser $user,
-        bool $canViewAllStatistics,
-    ): array
-    {
-        $days = max(1, $from->diffInDays($toExclusive));
-        $previousTo = $from;
-        $previousFrom = $from->subDays($days);
-        $publications = $this->publicationQuery($filters, $user, $canViewAllStatistics)
-            ->where('published_at', '<', $previousTo)->get([
-            'id', 'aikaipin_product_id', 'assistant_domain_store_id', 'platform', 'published_at',
-        ]);
-        $productIds = $publications->pluck('aikaipin_product_id')->map(fn ($id): int => (int) $id)->unique()->values();
-        $firstPublishedAt = $this->firstPublishedAt($productIds);
-        $newProductIds = $productIds->filter(function (int $productId) use ($firstPublishedAt, $previousFrom, $previousTo): bool {
-            $first = $firstPublishedAt->get($productId);
-            return $first !== null && $first->greaterThanOrEqualTo($previousFrom) && $first->lessThan($previousTo);
-        })->values();
-        $allPublicationIds = $publications->pluck('id')->map(fn ($id): int => (int) $id)->all();
-        $newPublicationIds = $publications->whereIn('aikaipin_product_id', $newProductIds)->pluck('id')->map(fn ($id): int => (int) $id)->all();
-
-        return [
-            ...$this->cycleSummary(
-                $newProductIds,
-                $publications,
-                $this->statistics->ordersForPublications($newPublicationIds, $previousFrom, $previousTo),
-                $this->statistics->ordersForPublications($allPublicationIds, $previousFrom, $previousTo),
-                $previousFrom,
-                $previousTo,
-            ),
-            'date_from' => $previousFrom->setTimezone((string) config('app.timezone', 'UTC'))->toDateString(),
-            'date_to' => $previousTo->subSecond()->setTimezone((string) config('app.timezone', 'UTC'))->toDateString(),
-        ];
+        return compact('summary', 'statistics', 'productIds', 'newProductIds');
     }
 
     /** @return array{order_count:int,item_quantity:float,revenue:float,first_order_at:?string,last_order_at:?string} */
