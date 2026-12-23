@@ -83,7 +83,7 @@ final class OperationProjectCatalog
     {
         // 实际广告费已包含服务费。店铺手续费保留原始精度参与毛利计算。
         $storeFee = ($revenue - $exemptRevenue) * $formula['store_fee_rate'];
-        $profit = ($revenue * $formula['gross_margin_rate'] + $marginAdjustment - $actualSpend - $storeFee)
+        $profit = ($revenue / $formula['profit_roi'] + $marginAdjustment - $actualSpend - $storeFee)
             * $formula['usd_to_rmb_rate'] - $miscRmb;
 
         return [
@@ -102,7 +102,7 @@ final class OperationProjectCatalog
         return self::supportsMiscFeeRmb($code) ? 6.5 : null;
     }
 
-    public const DEFAULT_REVENUE_PERCENTAGE = 62.5;
+    public const DEFAULT_PROFIT_ROI = 1.65;
 
     public static function performanceFormula(string $code): ?array
     {
@@ -111,7 +111,7 @@ final class OperationProjectCatalog
         }
 
         $formula = [
-            'gross_margin_rate' => self::DEFAULT_REVENUE_PERCENTAGE / 100,
+            'profit_roi' => self::DEFAULT_PROFIT_ROI,
             'store_fee_rate' => 0.01,
             'usd_to_rmb_rate' => 6.5,
         ];
@@ -125,9 +125,9 @@ final class OperationProjectCatalog
     public static function departmentFormula(array $formula, string $department, ?int $departmentId = null): array
     {
         $region = $formula['department_regions'][$departmentId] ?? null;
-        foreach ($formula['department_margin_rates'] ?? [] as $name => $margin) {
+        foreach ($formula['department_profit_rois'] ?? [] as $name => $roi) {
             if ($region !== null ? $region === $name : str_contains($department, $name)) {
-                $formula['gross_margin_rate'] = $margin;
+                $formula['profit_roi'] = $roi;
                 break;
             }
         }

@@ -190,7 +190,8 @@ class OperationReportDashboardController extends Controller
         $operationViewerLimitedToSelf = $this->isOperationPortal($context)
             && ! $this->isBoss($context['user'])
             && $this->departmentAuthorization->managedDepartmentIds($context['user'])->intersect($visibleDepartmentIds)->isEmpty();
-        $operators = AdminUser::query()
+        $optionDepartmentIds = $isOperationPortal ? $visibleDepartmentIds : $operatorDepartmentIds;
+        $operatorOptions = AdminUser::query()
             ->with('departments')
             ->where(function ($accounts) {
                 $accounts->where('status', AdminUser::STATUS_ACTIVE)
@@ -199,19 +200,20 @@ class OperationReportDashboardController extends Controller
             ->when($excludeResigned, fn ($query) => $query->where(function ($employment) {
                 $employment->whereNull('employment_status')->orWhere('employment_status', '!=', 'resigned');
             }))
-            ->whereHas('departments', fn ($query) => $query->whereIn('admin_roles.id', $operatorDepartmentIds))
+            ->whereHas('departments', fn ($query) => $query->whereIn('admin_roles.id', $optionDepartmentIds))
             ->when($operationViewerLimitedToSelf, fn ($query) => $query->whereKey($context['user']->getKey()))
             ->orderBy('name')->orderBy('username')
             ->get()
             ->unique('id')->values();
+        $operators = $isOperationPortal && $selectedDepartmentIds->isNotEmpty()
+            ? $operatorOptions->filter(fn (AdminUser $operator) => $operator->departments
+                ->pluck('id')->intersect($selectedDepartmentIds)->isNotEmpty())->values()
+            : $operatorOptions;
         $selectedOperatorId = isset($validated['operator_user_id'])
             ? (int) $validated['operator_user_id']
             : null;
         if ($selectedOperatorId !== null) {
             abort_unless($operators->contains(fn (AdminUser $operator) => (int) $operator->getKey() === $selectedOperatorId), 403);
-        }
-        $operatorOptions = $operators;
-        if ($selectedOperatorId !== null) {
             $operators = $operators->where('id', $selectedOperatorId)->values();
         }
         $operatorIds = $operators->pluck('id')->map(fn ($id) => (int) $id)->values();

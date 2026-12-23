@@ -22,16 +22,17 @@ final class ReportRevenueRates
             return null;
         }
 
-        $percentages = $this->settings->reportRevenuePercentages()[$code] ?? [];
-        if (! $percentages) {
+        $formula['usd_to_rmb_rate'] = $this->settings->summaryExchangeRate();
+        $rois = $this->settings->reportProfitRois()[$code] ?? [];
+        if (! $rois) {
             return $formula;
         }
 
         // 部门名称为中文，不能随当前登录用户的界面语言改变匹配结果。
         $labels = __('assistant.domain_stores.regions', [], 'zh-CN');
         foreach (AssistantDomainStore::REGION_CODES as $region) {
-            if (isset($percentages[$region])) {
-                $formula['department_margin_rates'][$labels[$region]] = $percentages[$region] / 100.0;
+            if (is_numeric($rois[$region] ?? null) && $rois[$region] > 0) {
+                $formula['department_profit_rois'][$labels[$region]] = (float) $rois[$region];
             }
         }
         if ($this->departmentRegions === null) {

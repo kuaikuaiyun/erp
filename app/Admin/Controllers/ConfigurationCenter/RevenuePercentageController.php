@@ -20,12 +20,13 @@ class RevenuePercentageController extends Controller
     {
         return $content
             ->title(__('configuration.menu.configuration_center'))
-            ->description('营业额比例设置')
+            ->description('设置ROI比例')
             ->body(view('admin.configuration.revenue-percentages', [
-                'revenuePercentages' => $this->settings->reportRevenuePercentages(),
+                'profitRois' => $this->settings->reportProfitRois(),
                 'regions' => AssistantDomainStore::regionLabels(),
+                'exchangeRate' => $this->settings->summaryExchangeRate(),
                 'projects' => array_keys(OperationProjectCatalog::all()),
-                'changes' => $this->settings->recentRevenuePercentageChanges(),
+                'changes' => $this->settings->recentProfitRoiChanges(),
                 'saveUrl' => admin_url('configuration/revenue-percentages'),
             ]));
     }
@@ -35,13 +36,13 @@ class RevenuePercentageController extends Controller
         $projects = implode(',', array_keys(OperationProjectCatalog::all()));
         $regions = implode(',', AssistantDomainStore::REGION_CODES);
         $data = $request->validate([
-            'percentages' => ['required', 'array:'.$projects, 'required_array_keys:'.$projects],
-            'percentages.*' => ['required', 'array:'.$regions, 'required_array_keys:'.$regions],
-            'percentages.*.*' => ['nullable', 'numeric', 'between:0,100', 'decimal:0,2'],
-        ], ['percentages.*.*.*' => '营业额比例应为 0 到 100 之间的数字，最多保留两位小数。']);
+            'rois' => ['required', 'array:'.$projects, 'required_array_keys:'.$projects],
+            'rois.*' => ['required', 'array:'.$regions, 'required_array_keys:'.$regions],
+            'rois.*.*' => ['nullable', 'numeric', 'min:0.0001', 'decimal:0,4'],
+        ], ['rois.*.*.*' => '毛利 ROI 必须大于 0，最多保留四位小数。']);
 
-        $this->settings->saveReportRevenuePercentages($data['percentages'], Admin::user(), $request->ip(), $request->userAgent());
-        admin_success('保存成功', '毛利计算使用的营业额比例已更新。');
+        $this->settings->saveReportProfitRois($data['rois'], Admin::user(), $request->ip(), $request->userAgent());
+        admin_success('保存成功', '毛利 ROI 已更新。');
 
         return redirect(admin_url('configuration/revenue-percentages'));
     }

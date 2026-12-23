@@ -1,14 +1,15 @@
 <div class="erp-config-workspace basic-settings row">
     <div class="col-md-7 erp-config-primary">
-        <form id="revenue-percentages" method="POST" action="{{ $saveUrl }}" class="box box-primary erp-config-card">
+        <form id="profit-rois" method="POST" action="{{ $saveUrl }}" class="box box-primary erp-config-card">
             @csrf
             <div class="box-header with-border">
-                <h3 class="box-title"><i class="fa fa-percent"></i> 毛利计算 · 营业额比例</h3>
-                <p class="erp-config-card__intro">按运营所属部门的地区和项目设置。填写 60 表示营业额乘以 60%，留空使用默认值 {{ \App\Portals\Fashion\OperationProjectCatalog::DEFAULT_REVENUE_PERCENTAGE }}%。</p>
+                <h3 class="box-title"><i class="fa fa-line-chart"></i> 设置ROI比例</h3>
+                <p class="erp-config-card__intro">按运营所属部门的地区和项目设置。留空时使用默认 ROI {{ \App\Portals\Fashion\OperationProjectCatalog::DEFAULT_PROFIT_ROI }}。</p>
+                <p>毛利（人民币）＝（营业额 ÷ 配置 ROI − 实际广告费 − 店铺手续费）× {{ $exchangeRate }} − 杂费（人民币）。汇率取自助理系统的「全项目汇总」。</p>
             </div>
             <div class="box-body">
-                @if($errors->has('percentages') || $errors->has('percentages.*'))
-                    <div class="alert alert-danger">请检查各地区的比例，填写 0 至 100 的数字，最多保留两位小数。</div>
+                @if($errors->has('rois') || $errors->has('rois.*'))
+                    <div class="alert alert-danger">请填写大于 0 的 ROI，最多保留四位小数。</div>
                 @endif
                 <div class="table-responsive">
                     <table class="table table-bordered" style="min-width:540px;margin-bottom:8px">
@@ -23,14 +24,14 @@
                             <tr>
                                 <th scope="row" style="vertical-align:middle;white-space:nowrap">{{ $label }}</th>
                                 @foreach($projects as $project)
-                                    <td @class(['has-error' => $errors->has("percentages.$project.$region")])>
+                                    <td @class(['has-error' => $errors->has("rois.$project.$region")])>
                                         <div class="input-group input-group-sm">
-                                            <input class="form-control" type="number" step="0.01" min="0" max="100"
-                                                aria-label="{{ $label }}{{ \App\Portals\Fashion\OperationProjectCatalog::shortName($project) }}营业额比例"
-                                                name="percentages[{{ $project }}][{{ $region }}]"
-                                                placeholder="{{ \App\Portals\Fashion\OperationProjectCatalog::DEFAULT_REVENUE_PERCENTAGE }}"
-                                                value="{{ old("percentages.$project.$region", $revenuePercentages[$project][$region] ?? '') }}">
-                                            <span class="input-group-addon">%</span>
+                                            <input class="form-control" type="number" step="0.0001" min="0.0001"
+                                                aria-label="{{ $label }}{{ \App\Portals\Fashion\OperationProjectCatalog::shortName($project) }}毛利 ROI"
+                                                name="rois[{{ $project }}][{{ $region }}]"
+                                                placeholder="{{ \App\Portals\Fashion\OperationProjectCatalog::DEFAULT_PROFIT_ROI }}"
+                                                value="{{ old("rois.$project.$region", $profitRois[$project][$region] ?? '') }}">
+                                            <span class="input-group-addon">ROI</span>
                                         </div>
                                     </td>
                                 @endforeach
@@ -39,10 +40,10 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="setting-help">保存后重新查询即生效，历史报表也会按新比例计算毛利。营业额、ROI、汇率和各项费用保持不变。</div>
+                <div class="setting-help">保存后重新查询即生效，历史报表也会按新配置计算毛利。报表中的实际投放 ROI 保持不变。</div>
             </div>
             <div class="box-footer">
-                <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> 保存营业额比例</button>
+                <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> 保存毛利 ROI</button>
             </div>
         </form>
     </div>
@@ -70,7 +71,7 @@
                                 @forelse((json_decode($change->new_value, true) ?: []) as $code => $values)
                                     <div>{{ \App\Portals\Fashion\OperationProjectCatalog::shortName($code) }}
                                         @foreach($values as $region => $value)
-                                            {{ $regions[$region] ?? $region }} {{ $value }}%
+                                            {{ $regions[$region] ?? $region }} {{ $value }}
                                         @endforeach
                                     </div>
                                 @empty

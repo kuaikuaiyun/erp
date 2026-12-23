@@ -68,6 +68,18 @@
 .bg-performance.flt .bg-col-operator_info { width: 170px; }
 .bg-performance.flt .bg-col-store_info { width: 178px; }
 .bg-performance.flt .bg-col-orders { width: 84px; }
+.bg-performance.flt .bg-col-daily-orders { min-width: 104px; white-space: nowrap; }
+.bg-performance.flt .bg-order-totals :is(th, td) {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding: 10px;
+    background: #e5f4fb;
+    border-top: 1px solid #bdd9eb;
+    color: #134e76;
+    text-align: center;
+    font-weight: 700;
+}
 .bg-performance.flt .bg-col-media { width: 160px; }
 
 .bg-performance .bg-performance-owner {

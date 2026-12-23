@@ -1,0 +1,38 @@
+.operator-trend {
+    background: white;
+    border: 1px solid #dce8f2;
+    border-radius: 10px;
+    margin: 14px 0;
+    padding: 16px;
+    color: #183954;
+    font-size: 13px;
+    min-width: 0;
+}
+.operator-trend header, .operator-trend .trend-values {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+}
+.operator-trend header strong { font-size: 15px; }
+.operator-trend header span, .operator-trend time { color: #536d84; }
+.operator-trend .trend-values { margin: 12px 0; font-variant-numeric: tabular-nums; }
+.operator-trend .trend-values label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    min-height: 34px;
+    cursor: pointer;
+    color: #0876bd;
+    font-weight: 500;
+}
+.operator-trend .trend-values label:last-of-type { color: #b25300; }
+.operator-trend .trend-values input { margin: 0; accent-color: currentColor; color: inherit; cursor: pointer; }
+.operator-trend .trend-values input:not(:checked) ~ b { display: none; }
+.operator-trend svg { display: block; width: 100%; height: 226px; touch-action: pan-y; }
+.operator-trend svg text { font-size: 11px; }
+@media (max-width: 560px) {
+    .operator-trend { padding: 10px; }
+    .operator-trend .trend-values { gap: 6px 10px; font-size: 12px; }
+}

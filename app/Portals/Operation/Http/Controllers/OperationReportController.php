@@ -289,26 +289,30 @@ class OperationReportController extends Controller
             ), 403);
         }
 
-        $operatorOptions = $isBoss
-            ? $this->bossReportOperatorOptions($operationDepartments, $selectedDepartmentId)
-            : $this->reportOperatorOptions($user, $selectedDepartmentId);
-        $canSelectOperator = $isBoss || $operatorOptions->count() > 1;
+        $canSelectOperator = $isBoss || $isReportDepartmentLeader;
+        $operatorOptions = AdminUser::query()
+            ->with('departments')
+            ->where('status', AdminUser::STATUS_ACTIVE)
+            ->where(fn ($query) => $query->whereNull('employment_status')->orWhere('employment_status', '!=', 'resigned'))
+            ->when($canSelectOperator,
+                fn ($query) => $query->whereHas('departments', fn ($departments) => $departments
+                    ->whereIn('admin_roles.id', $operationDepartments->pluck('id'))),
+                fn ($query) => $query->whereKey($user->getKey())
+            )
+            ->orderBy('name')->orderBy('username')
+            ->get(['id', 'name', 'username']);
+        $operators = $selectedDepartmentId === null ? $operatorOptions : $operatorOptions
+            ->filter(fn (AdminUser $operator) => $operator->departments->contains('id', $selectedDepartmentId));
         $selectAllOperators = ($validated['operator_user_id'] ?? 'all') === 'all';
-        $defaultOperatorId = $operatorOptions->contains('id', $user->getKey())
-            ? (int) $user->getKey()
-            : (int) ($operatorOptions->first()?->getKey() ?? $user->getKey());
-        $operatorId = $canSelectOperator && ! $selectAllOperators
-            ? (int) ($validated['operator_user_id'] ?? $defaultOperatorId)
-            : $defaultOperatorId;
-
+        $operatorId = (int) ($validated['operator_user_id'] ?? 0);
         if (! $selectAllOperators) {
-            $this->assertReportOperatorAccess($user, $operatorId, $operatorOptions);
+            $this->assertReportOperatorAccess($user, $operatorId, $operators);
         }
 
         $operatorIds = $selectAllOperators
-            ? $operatorOptions->pluck('id')->map(fn ($id) => (int) $id)->values()
+            ? $operators->pluck('id')->map(fn ($id) => (int) $id)->values()
             : collect([$operatorId]);
-        $selectedOperator = $selectAllOperators ? null : $operatorOptions->firstWhere('id', $operatorId);
+        $selectedOperator = $selectAllOperators ? null : $operators->firstWhere('id', $operatorId);
         $periods = collect();
         $cursor = $rangeStart->copy();
         while ($cursor->lte($rangeEnd)) {

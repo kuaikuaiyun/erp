@@ -16,7 +16,7 @@
     <form class="flt-card flt-filters weekly-filter" method="get" action="{{ route('operation.weekly-reports.index') }}">
         <div class="weekly-filter-grid">
             @if($isBoss || $isReportDepartmentLeader)
-                @include('portals.operation.reports.partials.weekly-single-picker', ['label'=>'运营部门','name'=>'operation_department_id','selected'=>$selectedDepartmentId === null ? '' : (string)$selectedDepartmentId,'options'=>[''=>'全部运营部门'] + $operationDepartments->mapWithKeys(fn($department)=>[(int)$department->id=>$department->name])->all(),'autoSubmit'=>true,'departmentPicker'=>true])
+                @include('portals.operation.reports.partials.weekly-single-picker', ['label'=>'运营部门','name'=>'operation_department_id','selected'=>$selectedDepartmentId === null ? '' : (string)$selectedDepartmentId,'options'=>[''=>'全部运营部门'] + $operationDepartments->mapWithKeys(fn($department)=>[(int)$department->id=>$department->name])->all(),'departmentPicker'=>true])
             @endif
             @if($canSelectOperator)
                 @include('portals.operation.reports.partials.weekly-single-picker', ['label'=>'运营人员','name'=>'operator_user_id','selected'=>$selectAllOperators ? 'all' : (string)($selectedOperator?->id ?? ''),'options'=>['all'=>'全部运营人员'] + $operatorOptions->mapWithKeys(fn($option)=>[(int)$option->id=>($option->name ?: $option->username)])->all(),'searchable'=>true,'searchPlaceholder'=>'搜索运营人员'])
@@ -58,6 +58,22 @@
 <script>
 (function () {
     var pickers = Array.prototype.slice.call(document.querySelectorAll('[data-weekly-single-picker]'));
+    @if($canSelectOperator)
+    const memberships = {{ Illuminate\Support\Js::from($operatorOptions->mapWithKeys(fn ($operator) => [$operator->id => $operator->departments->pluck('id')->intersect($operationDepartments->modelKeys())->values()->all()])) }};
+    function syncOperators() {
+        const department = document.querySelector('[name="operation_department_id"]:checked')?.value;
+        const all = document.querySelector('[name="operator_user_id"][value="all"]');
+        const picker = all.closest('[data-weekly-single-picker]');
+        picker.querySelectorAll('[name="operator_user_id"]').forEach(function (input) {
+            input.disabled = !!department && input !== all && !memberships[input.value].includes(Number(department));
+            if (input.disabled && input.checked) all.checked = true;
+        });
+        picker.querySelector('[data-picker-summary]').textContent = picker.querySelector('input:checked').closest('label').textContent.trim();
+        const search = picker.querySelector('[data-picker-search]');
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+    }
+    @endif
     pickers.forEach(function (picker) {
         var summary = picker.querySelector('[data-picker-summary]');
         var search = picker.querySelector('[data-picker-search]');
@@ -68,7 +84,8 @@
                 var keyword = search.value.trim().toLocaleLowerCase();
                 var visibleCount = 0;
                 options.forEach(function (option) {
-                    var matched = !keyword || option.textContent.trim().toLocaleLowerCase().indexOf(keyword) !== -1;
+                    var matched = !option.querySelector('input').disabled &&
+                        (!keyword || option.textContent.trim().toLocaleLowerCase().includes(keyword));
                     option.hidden = !matched;
                     if (matched) visibleCount++;
                 });
@@ -79,7 +96,7 @@
                     search.focus();
                 } else {
                     search.value = '';
-                    options.forEach(function (option) { option.hidden = false; });
+                    search.dispatchEvent(new Event('input'));
                     if (empty) empty.hidden = true;
                 }
             });
@@ -88,13 +105,14 @@
             input.addEventListener('change', function () {
                 summary.textContent = input.closest('label').querySelector('span').textContent;
                 picker.removeAttribute('open');
-                if (picker.dataset.autoSubmit === '1') {
-                    if (picker.dataset.departmentPicker === '1') document.querySelectorAll('[name="operator_user_id"]').forEach(function (field) { field.disabled = true; });
-                    picker.closest('form').submit();
-                }
+                if (picker.dataset.departmentPicker === '1') syncOperators();
             });
         });
     });
+    @if($canSelectOperator)
+    syncOperators();
+    window.addEventListener('pageshow', syncOperators);
+    @endif
     document.addEventListener('click', function (event) { pickers.forEach(function (picker) { if (!picker.contains(event.target)) picker.removeAttribute('open'); }); });
     document.querySelectorAll('.weekly-detail-toggle').forEach(function (button) {
         button.addEventListener('click', function () {

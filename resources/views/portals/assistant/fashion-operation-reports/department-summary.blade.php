@@ -111,7 +111,7 @@
         <section class="ds-box ds-rate" aria-labelledby="ds-rate-title">
             <div>
                 <h2 id="ds-rate-title"><i class="fa fa-exchange" aria-hidden="true"></i> 全项目汇总汇率设置</h2>
-                <p id="ds-rate-help">在此输入汇率，点击「保存汇率」后对所有用户生效。助理系统和业绩看板重新查询时，历史报表也会按新汇率计算毛利和折美元杂费。</p>
+                <p id="ds-rate-help">在此输入汇率，点击「保存汇率」后对所有用户生效。四个项目的业绩报表和全项目汇总共用此毛利汇率，重新查询历史报表也会按新汇率计算毛利。</p>
             </div>
             <form action="{{ route('assistant.department-summary.exchange-rate') }}" method="post">
                 @csrf
