@@ -549,6 +549,8 @@
             var wrapperRect=wrapper.getBoundingClientRect(),headHeight=head.getBoundingClientRect().height;
             var visible=wrapperRect.top<fixedTop&&wrapperRect.bottom>fixedTop+headHeight;
             var offset=visible?Math.min(fixedTop-wrapperRect.top,Math.max(0,wrapperRect.height-headHeight)):0;
+            // The scroll offset is in viewport pixels, but the header moves inside the scaled table.
+            if(table.classList.contains('rp-fit'))offset/=(parseFloat(getComputedStyle(table).zoom)||1);
             head.style.transform=offset>0?'translate3d(0,'+offset+'px,0)':'';
             head.classList.toggle('is-page-sticky',offset>0);
         });
@@ -558,6 +560,7 @@
         scheduled=true;
         window.requestAnimationFrame(update);
     }
+    tables.forEach(function(table){table.addEventListener('report-layout-change',schedule);});
     window.addEventListener('scroll',schedule,{passive:true});
     window.addEventListener('resize',schedule);
     document.querySelectorAll('.detail-column-toggle').forEach(function(button){button.addEventListener('click',schedule);});

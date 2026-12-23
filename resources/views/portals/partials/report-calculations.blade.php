@@ -10,7 +10,7 @@
             $calculationConfig['formula']['gross_margin_rate']
         );
     @endphp
-    <script defer src="{{ asset('js/report-calculations.js') }}?v=20261222-6"
+    <script defer src="{{ asset('js/report-calculations.js') }}?v=20261222-7"
             data-report-config="{{ json_encode($calculationConfig, JSON_THROW_ON_ERROR) }}"></script>
 @endpush
 

@@ -122,7 +122,7 @@ class DepartmentPerformanceSummaryTest extends TestCase
             'timezoneOptions'=>['-08:00'=>'UTC-8'], 'sections'=>collect(['fuzhuang'=>$fashion])];
         $view = 'portals.assistant.fashion-operation-reports.department-tables';
         $this->view($view, $data)->assertSee('单包服装')->assertSee('<tfoot>', false)
-            ->assertSee('店铺手续费')->assertSee('毛利')->assertSee('销售额 × 销售额 / ROI')
+            ->assertSee('店铺手续费')->assertSee('毛利')->assertSee('（营业额 / ROI − 实际广告费 − 店铺手续费）× 6.5 − 杂费（人民币）')
             ->assertDontSee('默认比例')->assertDontSee('地区比例')->assertSee('¥6,185.93')->assertSee('1 USD = 6.5 RMB')
             ->assertSee('data-image-text="实际广告费"', false)->assertSee('data-image-text="318.11"', false)
             ->assertSee('316.11')->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥6,185.93"', false);
