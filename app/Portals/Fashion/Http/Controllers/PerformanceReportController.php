@@ -41,7 +41,7 @@ class PerformanceReportController extends Controller
 
         $timezoneOptions = $this->timezoneOptions();
         $siteBuilderOptions = $this->siteBuilderOptions();
-        $supportsDepartmentFilter = in_array($this->project['code'], ['fuzhuang', 'danbao-general'], true);
+        $supportsDepartmentFilter = in_array($this->project['code'], ['fuzhuang', 'danbao-general', 'baokuan-fashion', 'baokuan-general'], true);
         $validated = $request->validate([
             'department_id' => [Rule::excludeIf(! $supportsDepartmentFilter), 'nullable', 'integer', 'min:1'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
@@ -88,13 +88,15 @@ class PerformanceReportController extends Controller
         $operators = $this->reportOperators($user, $managedDepartmentIds);
         // 人员筛选排除离职账号，部门及历史业绩仍按原有可见范围统计。
         $selectableOperators = $operators->keyBy('id');
-        if ($supportsDepartmentFilter && $canSelectOperator) {
-            $selectableOperators = $selectableOperators->reject(fn (AdminUser $operator) => $operator->employment_status === 'resigned');
-        }
         $departmentOptions = collect();
         $operatorDepartments = [];
         $selectedDepartmentId = (int) ($validated['department_id'] ?? 0);
         if ($supportsDepartmentFilter && $canSelectOperator) {
+            // 尚未绑定店铺的项目也能按项目部门选择人员。
+            if ($user->isAdministrator() && $operators->isEmpty()) {
+                $operators = $this->departmentOperators($managedDepartmentIds);
+            }
+            $selectableOperators = $operators->reject(fn (AdminUser $operator) => $operator->employment_status === 'resigned')->keyBy('id');
             $operators->load(['departments' => fn ($query) => $query->whereIn('admin_roles.id', $projectDepartmentIds)
                 ->select('admin_roles.id', 'admin_roles.name')]);
             foreach ($operators as $operator) {
@@ -826,6 +828,11 @@ class PerformanceReportController extends Controller
             return collect([$user]);
         }
 
+        return $this->departmentOperators($managedDepartmentIds);
+    }
+
+    private function departmentOperators($managedDepartmentIds)
+    {
         return AdminUser::query()
             ->where('status', AdminUser::STATUS_ACTIVE)
             ->whereHas('departments', fn ($query) => $query->whereIn(
@@ -835,19 +842,6 @@ class PerformanceReportController extends Controller
             ->orderBy('name')->orderBy('username')
             ->get(['id', 'name', 'username', 'employment_status'])
             ->unique('id')->values();
-    }
-
-    private function fashionOperators()
-    {
-        $departmentIds = $this->fashionDepartmentIds();
-        if ($departmentIds->isEmpty()) {
-            return collect();
-        }
-
-        return AdminUser::query()
-            ->where('status', AdminUser::STATUS_ACTIVE)
-            ->whereHas('departments', fn ($query) => $query->whereIn('id', $departmentIds->all()))
-            ->get(['id', 'name', 'username']);
     }
 
     private function projectStoreOperators()
