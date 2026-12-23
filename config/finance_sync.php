@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'xe_import_token_sha256' => env('FINANCE_XE_IMPORT_TOKEN_SHA256', ''),
     'enabled' => (bool) env('FINANCE_SYNC_ENABLED', false),
     'token_sha256' => env('FINANCE_SYNC_TOKEN_SHA256', ''),
     'token_expires_at' => (int) env('FINANCE_SYNC_TOKEN_EXPIRES_AT', 0),

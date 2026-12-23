@@ -1,15 +1,19 @@
 # 财务只读同步接口 v1
 
-ERP 按已确认的字段白名单提供数据。调用方使用现有 HTTPS 域名，发送 `Authorization: Bearer <token>`。令牌授权本版本全部开放资源，额度按财务客户端计算，出口 IP 变化后继续使用同一额度。PayPal 余额和交易沿用现有中转接口。Worldpay 暂缓接入。
+ERP 按已确认的字段白名单提供数据。调用方使用现有 HTTPS 域名，发送 `Authorization: Bearer <token>`。令牌授权本版本全部开放资源，额度按财务客户端计算，出口 IP 变化后继续使用同一额度。PayPal 余额和交易仅读取 ERP 已保存的快照、流水及导入原文。Worldpay 暂缓接入。
 
 ## 路由
 
 | 方法和路径 | 用途 | 查询参数 |
 | --- | --- | --- |
+| `GET /api/v1/finance-sync/paypal-accounts/{account}/balances` | 启用的正式账户最新同一批次的各币种余额 | 无 |
+| `GET /api/v1/finance-sync/paypal-accounts/{account}/transactions` | 按事件时间、主键排序读取账户流水 | `start_date`、`end_date` 为 UTC 整秒，含首尾，最多连续 30 天。页码 `page` 从 1 开始，`page_size` 为 1 至 500 |
 | `GET /api/v1/finance-sync/snapshot/{resource}` | 首次同步或重建本地数据，按来源主键升序分页 | `limit`、`cursor` |
 | `GET /api/v1/finance-sync/changes/{resource}` | 按发布版本升序同步最近变更 | `cursor` 必填，`limit` 可选 |
 | `GET /api/v1/finance-sync/orders/{id}/logistics` | 获取指定订单的最新物流详情 | 无 |
 | `GET /api/v1/finance-sync/orders/{id}/logistics-logs` | 获取指定订单的脱敏物流日志，按日志主键倒序 | `limit`、`cursor` |
+
+PayPal 交易响应中，`report.total_items` 仅统计流水表记录。`additional_events` 仅在第一页返回。系统核对同一正式账户、同一商户与查询时间相交的成功或部分导入批次，从校验通过的原文中补回同号冻结或解冻。重复事件取批次 ID 最大的有效版本，流水表已返回的同一事件不会重复补入。按账户、交易号和事件代码去重，不能仅按交易号合并。跨页 `revision` 或 `covered_until` 变化时重读整段。导入覆盖截至 `covered_until`，为空说明查询起点尚无成功导入记录。若 `unverified_disputes` 大于零，存在无法核实的争议事件或批次原文缺失，须保留补查标记。接口不会触发 PayPal 采集，也不会生成不存在的事件。
 
 默认每页 100 条，最多 200 条。参数名区分大小写。游标由服务端签发，分别绑定到快照资源、增量资源或指定订单的日志，调用方应原样保存。
 

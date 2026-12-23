@@ -18,13 +18,16 @@ final class AuthenticateFinanceSync
 
     public function handle(Request $request, Closure $next): Response
     {
-        if (! config('finance_sync.enabled')) {
+        $import = $request->routeIs('finance-sync.xe-import');
+        if ($import ? ! config('finance_sync.xe_import_token_sha256') : ! config('finance_sync.enabled')) {
             abort(404);
         }
-        if ((app()->isProduction() || config('finance_sync.require_https')) && ! $request->isSecure()) {
+        $localImport = $import && app()->environment('local')
+            && $request->server('REMOTE_ADDR') === '127.0.0.1';
+        if (! $localImport && (app()->isProduction() || config('finance_sync.require_https')) && ! $request->isSecure()) {
             abort(403, 'HTTPS_REQUIRED');
         }
-        if (! $this->hasValidToken($request->bearerToken())) {
+        if (! $this->hasValidToken($request->bearerToken(), $import)) {
             abort(401, '', ['WWW-Authenticate' => 'Bearer']);
         }
 
@@ -52,13 +55,16 @@ final class AuthenticateFinanceSync
         }
     }
 
-    private function hasValidToken(?string $token): bool
+    private function hasValidToken(?string $token, bool $import): bool
     {
         if ($token === null || ! preg_match('/^[A-Za-z0-9_\-]{43,128}$/D', $token)) {
             return false;
         }
 
         $hash = hash('sha256', $token);
+        if ($import) {
+            return hash_equals(strtolower((string) config('finance_sync.xe_import_token_sha256')), $hash);
+        }
         $now = time();
         $current = (string) config('finance_sync.token_sha256');
         $previous = (string) config('finance_sync.previous_token_sha256');
