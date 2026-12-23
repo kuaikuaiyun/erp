@@ -12,6 +12,7 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\ShopifyAnalyticsReferenceRateService;
 use App\Portals\Fashion\OperationProjectCatalog;
 use App\Portals\Fashion\ReportRevenueRates;
+use App\Portals\Fashion\ReportStoreProjects;
 use App\Services\DepartmentAuthorizationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -29,6 +30,7 @@ class PerformanceReportController extends Controller
         private readonly PortalEntryController $portalEntries,
         private readonly DepartmentAuthorizationService $departmentAuthorization,
         private readonly ShopifyAnalyticsReferenceRateService $referenceRates,
+        private readonly ReportStoreProjects $storeProjects,
     ) {}
 
     public function index(Request $request): Response|View
@@ -156,7 +158,8 @@ class PerformanceReportController extends Controller
             ->whereNotNull('orders.paid_at_utc')
             ->whereBetween(DB::raw($orderTimestampSql), [$storageFrom, $storageTo]);
 
-        $base->whereIn(DB::raw('TRIM(stores.project)'), OperationProjectCatalog::storeProjectNames($this->project));
+        $this->storeProjects->stores($base, $this->project, 'stores.', $storageFrom, $storageTo);
+        $this->storeProjects->payments($base, $this->project, $storageFrom, $storageTo, 'orders.');
         $base->whereRaw("LOWER(TRIM(orders.source_platform)) = CASE WHEN LOWER(TRIM(stores.site_builder)) = 'xshopy' THEN 'xshoppy' ELSE LOWER(TRIM(stores.site_builder)) END");
         $base->where(function ($paid): void {
             $paid->whereNotIn(DB::raw('LOWER(TRIM(orders.source_platform))'), ['nbc', 'shopyy'])
@@ -690,7 +693,7 @@ class PerformanceReportController extends Controller
         $store = DB::connection(config('admin.database.connection') ?: config('database.default'))
             ->table('assistant_domain_stores')
             ->where('id', (int) $validated['store_id'])
-            ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($this->project))
+            ->tap(fn ($query) => $this->storeProjects->stores($query, $this->project, from: $storageFrom, to: $storageTo))
             ->when(! $user->isAdministrator(), function ($query) use ($visibleOperatorIds, $visibleOperatorNames): void {
                 $query->where(function ($binding) use ($visibleOperatorIds, $visibleOperatorNames): void {
                     if ($visibleOperatorIds !== []) {
@@ -715,6 +718,7 @@ class PerformanceReportController extends Controller
             ->whereNotNull('paid_at_utc')
             ->whereBetween(DB::raw($orderTimestampSql), [$storageFrom, $storageTo])
             ->when(in_array($sourcePlatform, ['nbc', 'shopyy'], true), fn ($query) => $query->where('payment_status', '230'));
+        $this->storeProjects->payments($ordersQuery, $this->project, $storageFrom, $storageTo);
         $revenueSql = FashionLogisticsOrder::reportRevenueSql($this->project['code']);
         $amount = (float) (clone $ordersQuery)->sum(DB::raw($revenueSql));
         $orders = $ordersQuery
@@ -901,7 +905,7 @@ class PerformanceReportController extends Controller
     {
         $stores = DB::connection(config('admin.database.connection') ?: config('database.default'))
             ->table('assistant_domain_stores')
-            ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($this->project))
+            ->tap(fn ($query) => $this->storeProjects->stores($query, $this->project))
             ->get(['owner_user_id', 'user_name']);
         $ids = $stores->pluck('owner_user_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values();
         $names = $stores->pluck('user_name')->filter()->map(fn ($name): string => trim((string) $name))->unique()->values();
@@ -925,7 +929,7 @@ class PerformanceReportController extends Controller
     {
         return DB::connection(config('admin.database.connection') ?: config('database.default'))
             ->table('assistant_domain_stores')
-            ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($this->project))
+            ->tap(fn ($query) => $this->storeProjects->stores($query, $this->project))
             ->whereNotNull('site_builder')
             ->pluck('site_builder')
             ->map(function ($platform): string {
