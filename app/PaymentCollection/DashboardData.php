@@ -26,13 +26,14 @@ final class DashboardData
         $projects = DB::table('payment_collection_daily as daily')->joinSub($lastDays, 'recent', function ($join): void {
             $join->on('recent.project_key', '=', 'daily.project_key')->on('recent.last_date', '=', 'daily.stat_date');
         })->orderBy('daily.channel_name')->orderBy('daily.project_name')->orderBy('daily.project_key')
-            ->get(['daily.project_key', 'daily.project_name', 'daily.channel_name'])
+            ->get(['daily.project_key', 'daily.project_name', 'daily.channel_name', 'daily.provider'])
             ->map(function ($record) use ($days, $now, $periods, $reference, $schedules): array {
                 $snapshots = $periods->get($record->project_key);
                 $schedule = $schedules->get($record->project_key);
 
                 return [
                     'key' => $record->project_key, 'name' => $record->project_name, 'channel' => $record->channel_name,
+                    'failure_details' => in_array($record->provider, ['adyen', 'conflux', 'fintrixtech'], true),
                     'periods' => [
                         'today' => $this->period($snapshots?->get($days['today']), $this->expectedCutoff($schedule, $now, $reference)),
                         'yesterday' => $this->period($snapshots?->get($days['yesterday']), $days['yesterday'].' 23:59:59'),

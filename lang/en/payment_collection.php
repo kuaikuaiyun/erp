@@ -41,6 +41,12 @@ return [
     'empty' => 'No projects match these filters',
     'detail' => 'View details',
     'detail_empty' => 'No details for this day',
+    'failure_detail' => 'Failure details',
+    'failure_empty' => 'No failure reasons for this day',
+    'failure_reason' => 'Failure reason',
+    'failure_count' => 'Failures',
+    'failure_share' => 'Share',
+    'failure_total' => '{count} failures after deduplication',
     'detail_error' => 'Could not load details. Close and try again.',
     'company_binding' => [
         'title' => 'Project company bindings',

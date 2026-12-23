@@ -41,6 +41,12 @@ return [
     'empty' => '暂无符合条件的项目',
     'detail' => '查看明细',
     'detail_empty' => '当天暂无可展示的明细',
+    'failure_detail' => '失败明细',
+    'failure_empty' => '该日暂无失败原因数据',
+    'failure_reason' => '失败原因',
+    'failure_count' => '失败笔数',
+    'failure_share' => '占比',
+    'failure_total' => '失败 {count} 笔（去重后）',
     'detail_error' => '加载明细失败，请关闭后重试。',
     'company_binding' => [
         'title' => '项目企业绑定',

@@ -161,11 +161,17 @@
                 companyList.append(...names.map(name => element('span', name)));
                 name.append(companyList);
             }
-            const actions = element('td');
+            const actions = element('td', undefined, 'payment-row-actions');
             const detail = element('button', copy.detail, 'flt-row-action');
             detail.type = 'button';
             detail.onclick = () => showDetail(record);
             actions.append(detail);
+            if (record.failure_details) {
+                const failures = element('button', copy.failure_detail, 'flt-row-action');
+                failures.type = 'button';
+                failures.onclick = () => showDetail(record, true);
+                actions.append(failures);
+            }
             row.append(mark, name, ...days.map(day => periodCell(record, day)), actions);
             return row;
         }));
@@ -228,16 +234,16 @@
         query();
     }
 
-    function showDetail(record) {
-        dialog.querySelector('h3').textContent = record.name;
+    function showDetail(record, failures = false) {
+        dialog.querySelector('h3').textContent = failures ? record.name + ' · ' + copy.failure_detail : record.name;
         dialog.querySelectorAll('[data-payment-period]').forEach(button => {
-            button.onclick = () => showPeriodDetails(record, button.dataset.paymentPeriod);
+            button.onclick = () => showPeriodDetails(record, button.dataset.paymentPeriod, failures);
         });
         dialog.showModal();
-        showPeriodDetails(record, 'today');
+        showPeriodDetails(record, 'today', failures);
     }
 
-    async function showPeriodDetails(record, day) {
+    async function showPeriodDetails(record, day, failures) {
         detailRequest?.abort();
         const request = new AbortController();
         detailRequest = request;
@@ -252,17 +258,23 @@
         metadata.append(stateBadge(period.status));
         if (period.covered) metadata.append(element('span', copy.covered_at.replace('{time}', period.covered)));
         if (period.received) metadata.append(element('span', copy.received_at.replace('{time}', period.received)));
-        const detailsPanel = element('div', period.id ? copy.loading : copy.detail_empty);
-        panel.replaceChildren(metrics({...periodMetrics(period), ...financialMetrics(period)}), metadata, detailsPanel);
+        const empty = failures ? copy.failure_empty : copy.detail_empty;
+        const detailsPanel = element('div', period.id ? copy.loading : empty);
+        panel.replaceChildren(metadata, detailsPanel);
+        if (!failures) panel.prepend(metrics({...periodMetrics(period), ...financialMetrics(period)}));
         if (!period.id) return;
         try {
             const url = new URL(root.dataset.endpoint);
             url.searchParams.set('detail', period.id);
             const response = await fetch(url, {headers: {Accept: 'application/json'}, signal: request.signal});
             if (!response.ok) throw new Error();
-            const details = await response.json();
+            const details = (await response.json()).filter(detail => (detail.dimension === 'failureReason') === failures);
             if (!details.length) {
-                detailsPanel.textContent = copy.detail_empty;
+                detailsPanel.textContent = empty;
+                return;
+            }
+            if (failures) {
+                renderFailureReasons(detailsPanel, details);
                 return;
             }
             const byDimension = new Map();
@@ -293,6 +305,25 @@
         } catch {
             if (!request.signal.aborted) detailsPanel.textContent = copy.detail_error;
         }
+    }
+
+    function renderFailureReasons(panel, reasons) {
+        const total = reasons.reduce((sum, entry) => sum + Number(entry.total_orders), 0);
+        const group = element('section', undefined, 'payment-detail-group payment-failure-group');
+        const detailTable = element('table');
+        const header = detailTable.createTHead().insertRow();
+        for (const label of [copy.failure_reason, copy.failure_count, copy.failure_share]) {
+            const cell = element('th', label);
+            cell.scope = 'col';
+            header.append(cell);
+        }
+        const body = detailTable.createTBody();
+        for (const {site, total_orders} of reasons) {
+            body.insertRow().append(element('td', site), element('td', total_orders),
+                element('td', (100 * total_orders / total).toFixed(2) + '%'));
+        }
+        group.append(element('h4', copy.failure_total.replace('{count}', total)), detailTable);
+        panel.replaceChildren(group);
     }
 
     function initCompanyBindings() {

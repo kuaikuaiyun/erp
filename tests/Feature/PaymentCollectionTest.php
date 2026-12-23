@@ -107,14 +107,23 @@ final class PaymentCollectionTest extends TestCase
         ];
         $this->withToken(self::TOKEN)->postJson(self::URL, $this->snapshot([
             'provider' => 'adyen', 'currency' => null, 'totals' => $totals,
-            'details' => [['site' => 'Apple Pay - Visa', 'dimension' => 'hppPaymentMethod',
-                'total_orders' => 23, 'success_orders' => 23, 'rate_orders' => 23]],
+            'details' => [
+                ['site' => 'Apple Pay - Visa', 'dimension' => 'hppPaymentMethod',
+                    'total_orders' => 23, 'success_orders' => 23, 'rate_orders' => 23],
+                ['site' => 'Card declined', 'dimension' => 'failureReason',
+                    'total_orders' => 2, 'success_orders' => 0, 'rate_orders' => null],
+            ],
         ]))->assertOk()->assertJsonPath('result', 'updated');
 
         $this->assertDatabaseHas('payment_collection_daily', [
             'provider' => 'adyen', 'total_orders' => 29, 'success_orders' => 27, 'rate_orders' => 29,
         ]);
         $this->assertDatabaseHas('payment_collection_details', ['site' => 'Apple Pay - Visa', 'dimension' => 'hppPaymentMethod']);
+        $id = DB::table('payment_collection_daily')->where('provider', 'adyen')->value('id');
+        $failure = app(\App\PaymentCollection\DashboardData::class)->details($id)->firstWhere('dimension', 'failureReason');
+        $this->assertSame('Card declined', $failure->site);
+        $this->assertSame(2, $failure->total_orders);
+        $this->assertTrue(app(\App\PaymentCollection\DashboardData::class)->overview()['projects']->first()['failure_details']);
     }
 
     public function test_old_coverage_cannot_replace_latest_snapshot_and_failed_attempt_preserves_counts(): void

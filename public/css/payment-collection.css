@@ -219,6 +219,16 @@
     padding: 10px 12px;
     border-bottom: 1px solid #dbe6ee;
 }
+.payment-collection .payment-row-actions .flt-row-action {
+    display: block;
+    margin-inline: auto;
+    white-space: nowrap;
+}
+.payment-collection .payment-failure-group :is(th, td):first-child {
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .payment-collection .payment-binding-dialog header {
     padding: 10px 18px;
 }

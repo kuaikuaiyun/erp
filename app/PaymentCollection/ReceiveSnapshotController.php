@@ -44,7 +44,7 @@ final class ReceiveSnapshotController
             'details' => 'present_if:status,success|prohibited_unless:status,success|array|list|max:3000',
             'details.*' => 'array:site,dimension,total_orders,success_orders,rate_orders,reported_rate,reported_block_rate,amounts',
             'details.*.site' => 'required|string|max:255',
-            'details.*.dimension' => ['required', Rule::in(['site', 'cardType', 'country', 'hppPaymentMethod'])],
+            'details.*.dimension' => ['required', Rule::in(['site', 'cardType', 'country', 'hppPaymentMethod', 'failureReason'])],
             'details.*.total_orders' => 'required|integer|between:0,4294967295',
             'details.*.success_orders' => 'required|integer|between:0,4294967295',
             'details.*.rate_orders' => 'present|nullable|integer|between:0,4294967295',
@@ -65,6 +65,9 @@ final class ReceiveSnapshotController
             foreach ($data['details'] as $detail) {
                 abort_if($detail['success_orders'] > $detail['total_orders'] || ($detail['rate_orders'] !== null
                     && ($detail['rate_orders'] < $detail['success_orders'] || $detail['rate_orders'] > $detail['total_orders'])),
+                    422, __('payment_collection.invalid_counts'));
+                abort_if($detail['dimension'] === 'failureReason' && ((int) $detail['total_orders'] === 0
+                    || (int) $detail['success_orders'] !== 0 || $detail['rate_orders'] !== null),
                     422, __('payment_collection.invalid_counts'));
                 $this->validateAmountCurrencies($detail['amounts'] ?? []);
             }
