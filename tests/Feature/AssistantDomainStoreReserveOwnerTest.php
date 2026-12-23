@@ -568,7 +568,7 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         return [$store, $read, $send, $input];
     }
 
-    public function test_operation_editor_fills_only_missing_location_and_keeps_history_isolated(): void
+    public function test_operation_editor_fills_missing_location_and_keeps_history_isolated(): void
     {
         [$store, $read, $send, $input] = $this->locationFixture(false);
         $before = $store->fresh()->getRawOriginal();
@@ -587,15 +587,43 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         self::assertSame('zhengzhou', $after['rows'][1]['region']);
         self::assertSame($history['rows'][0], $after['rows'][0]);
         self::assertSame($before, $store->fresh()->getRawOriginal());
+    }
 
+    public function test_operation_editor_rematches_the_pair_when_only_one_location_field_is_present(): void
+    {
+        [$store, $read, $send, $input] = $this->locationFixture(false);
+        $before = $store->fresh()->getRawOriginal();
         $row = app(StoreOperations::class)->rows($store)->first();
-        $row->update(['team' => ['XA'], 'region' => null]);
-        $input['version'] = $read()['version'];
-        self::assertSame('xian', $send($input)['result']['region']);
-        self::assertSame(['XA'], $send($input)['result']['team']);
+        $match = ['team' => ['ZZ'], 'region' => 'zhengzhou'];
+        foreach ([['team' => ['XA'], 'region' => null], ['team' => [], 'region' => 'xian']] as $partial) {
+            $row->update($partial);
+            $history = $read();
+            self::assertSame(['manual' => false] + $match, $history['editDefaults'][$row->id]);
+            self::assertSame($partial, $row->fresh()->only(['team', 'region']));
+            $preview = $send($input);
+            self::assertSame($match['team'], $preview['result']['team']);
+            self::assertSame($match['region'], $preview['result']['region']);
+            self::assertSame($partial, $row->fresh()->only(['team', 'region']));
+        }
+        $send($input + ['confirmation' => $preview['confirmation']]);
+        self::assertSame($match, $row->fresh()->only(['team', 'region']));
+        self::assertSame($before, $store->fresh()->getRawOriginal());
+        self::assertSame($history['rows'][0], $read()['rows'][0]);
+    }
+
+    public function test_operation_editor_preserves_original_values_without_a_complete_match(): void
+    {
+        [$store, $read, $send, $input] = $this->locationFixture(false);
+        $row = app(StoreOperations::class)->rows($store)->first();
         $row->update(['team' => [], 'region' => 'xian']);
+        DB::table('assistant_store_team_regions')->where('team', 'ZZ')->delete();
+        self::assertSame(['manual' => false, 'team' => [], 'region' => 'xian'], $read()['editDefaults'][$row->id]);
         self::assertSame([], $send($input)['result']['team']);
         self::assertSame('xian', $send($input)['result']['region']);
+        $row->update(['team' => ['XA'], 'region' => null]);
+        self::assertSame(['manual' => false, 'team' => ['XA'], 'region' => null], $read()['editDefaults'][$row->id]);
+        self::assertSame(['XA'], $send($input)['result']['team']);
+        self::assertNull($send($input)['result']['region']);
     }
 
     public function test_live_operation_replaces_leftover_reserve_team_by_department_after_confirmation_only(): void

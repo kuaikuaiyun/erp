@@ -17,8 +17,6 @@ final class AssistantStoreTeamService
 {
     private const TABLE = 'assistant_store_team_company_mappings';
     private const REGIONS = 'assistant_store_team_regions';
-    // Stored team identifier, independent of the UI language.
-    private const RESERVE_TEAM = '刷单备用团队';
 
     public function __construct(private readonly AssistantDomainStoreHistoryService $history) {}
 
@@ -46,7 +44,7 @@ final class AssistantStoreTeamService
     public function operationDefaults(Collection $rows, Collection $regions, Collection $departmentTeams): Collection
     {
         // A historical owner may no longer be in the department's candidate list.
-        $missing = $rows->filter(fn (Operation $row) => $this->needsOwnerTeam($row))
+        $missing = $rows->filter(fn (Operation $row) => !$row->region || !AssistantDomainStore::normalizeMultiValue($row->team))
             ->pluck('owner_user_id')->filter()->unique();
         $companies = $missing->isEmpty() ? collect() : AdminUser::query()->whereKey($missing)->pluck('company_id', 'id');
         $teams = $companies->filter()->isEmpty() ? collect() : $this->mappings();
@@ -64,12 +62,6 @@ final class AssistantStoreTeamService
         });
     }
 
-    private function needsOwnerTeam(Operation $row): bool
-    {
-        $team = AssistantDomainStore::normalizeMultiValue($row->team);
-        return !$team || (!$row->region && $team === [self::RESERVE_TEAM]);
-    }
-
     private function existingLocation(Operation $row, bool $manual, ?string $ownerTeam, Collection $regions): array
     {
         $team = AssistantDomainStore::normalizeMultiValue($row->team);
@@ -78,19 +70,12 @@ final class AssistantStoreTeamService
             if (!$team && $region && ($match = $this->teamsByRegion($regions)->get($region))) {
                 $team = [$match];
             }
-        } else {
-            // Replace a leftover reserve team only with a complete match. Preserve historical pairs.
+        } elseif ((!$team || !$region) && $ownerTeam) {
+            // An incomplete historical pair may contain a previous owner's team or region.
             $matchedRegion = $regions->get($ownerTeam);
-            if (!$region && $team === [self::RESERVE_TEAM]) {
-                if ($ownerTeam && $matchedRegion) {
-                    $team = [$ownerTeam];
-                    $region = $matchedRegion;
-                }
-            } elseif (!$team && $ownerTeam && (!$region || $matchedRegion === $region)) {
+            if ($matchedRegion || (!$team && !$region)) {
                 $team = [$ownerTeam];
                 $region = $matchedRegion;
-            } elseif (!$region && count($team) === 1) {
-                $region = $regions->get($team[0]);
             }
         }
         return compact('team', 'region');
@@ -118,7 +103,7 @@ final class AssistantStoreTeamService
             return;
         }
         $ownerTeam = null;
-        if (!$manual && (!$unchangedOwner || $this->needsOwnerTeam($unchangedOwner))) {
+        if (!$manual) {
             $owner = $target->ownerUser()->sharedLock()->first();
             if ($owner) {
                 $department = $target->owner_operation_department_id;
@@ -131,7 +116,7 @@ final class AssistantStoreTeamService
         if ($manual) {
             $query->where('region', $manualRegion);
         } else {
-            $query->whereIn('team', array_filter([...$stored, $ownerTeam]));
+            $query->where('team', $ownerTeam);
         }
         $regions = $query->sharedLock()->pluck('region', 'team');
         if (!$unchangedOwner) {
