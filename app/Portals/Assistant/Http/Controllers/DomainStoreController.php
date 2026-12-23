@@ -90,7 +90,6 @@ class DomainStoreController extends Controller
         $storeActions = $this->permissions->forUser($context['user']);
         $canManageStoreOwnership = $storeActions['edit'] && $this->authorization->canAssignStoreOwners($context['user']);
         $canConfigureStoreOwnership = $this->authorization->canManageAllDomainStores($context['user']);
-        $today = now('Asia/Shanghai')->toDateString();
         $domainRenewalReminderStores = $this->scopedStoreQuery($context['user'])
             ->with([
                 'ownerUser:id,name,username,employment_status,resigned_at',
@@ -99,9 +98,7 @@ class DomainStoreController extends Controller
                     ->whereNull('effective_to')
                     ->orderByDesc('effective_from'),
             ])
-            ->whereNotNull('domain_expires_at')
-            ->whereBetween('domain_expires_at', [$today, now('Asia/Shanghai')->addDays(30)->toDateString()])
-            ->where('domain_renewal_reminder_exempt', false)
+            ->dueForDomainRenewal()
             ->orderBy('domain_expires_at')
             ->orderBy('domain')
             ->get();
@@ -1423,9 +1420,7 @@ class DomainStoreController extends Controller
         }
 
         if ($filters['domain_renewal_status'] === 'expiring') {
-            $query->whereNotNull('domain_expires_at')
-                ->whereBetween('domain_expires_at', [now('Asia/Shanghai')->toDateString(), now('Asia/Shanghai')->addDays(30)->toDateString()])
-                ->where('domain_renewal_reminder_exempt', false);
+            $query->dueForDomainRenewal();
         } elseif ($filters['domain_renewal_status'] === 'exempt') {
             $query->where('domain_renewal_reminder_exempt', true);
         }

@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class AssistantDomainStore extends Model
 {
+    public const DOMAIN_RENEWAL_DAYS = 10;
+
     public const DOMAIN_CHECK_NOT_CHECKED = 'not_checked';
 
     public const DOMAIN_CHECK_NORMAL = 'normal';
@@ -103,6 +105,15 @@ class AssistantDomainStore extends Model
     private const OTHER_PAYMENT_OPTIONS = [
         'payments' => 'payments',
     ];
+
+    public function scopeDueForDomainRenewal(\Illuminate\Database\Eloquent\Builder $query): void
+    {
+        $today = now('Asia/Shanghai')->startOfDay();
+        $query->whereBetween('domain_expires_at', [
+            $today->toDateString(),
+            $today->copy()->addDays(self::DOMAIN_RENEWAL_DAYS)->toDateString(),
+        ])->where('domain_renewal_reminder_exempt', false);
+    }
 
     protected $fillable = [
         'owner_department_id',

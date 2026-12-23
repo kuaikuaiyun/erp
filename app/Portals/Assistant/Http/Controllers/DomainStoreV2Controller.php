@@ -37,6 +37,7 @@ class DomainStoreV2Controller extends Controller
         $prefixes = ['XM', 'SZ', 'ZZ', 'XA', 'YG', 'JZ'];
         $brands = ['northbay', 'fernleaf', 'seablue', 'oaklane', 'lilac', 'pinehill'];
         $stores = [];
+        $renewalDays = \App\Models\AssistantDomainStore::DOMAIN_RENEWAL_DAYS;
         $today = now('Asia/Shanghai')->toImmutable()->startOfDay();
         for ($i = 0; $i < 30; $i++) {
             $group = $i % count($prefixes);
@@ -55,7 +56,7 @@ class DomainStoreV2Controller extends Controller
             $stores[] = [
                 'created_at' => $today->subDays(2 * $i + 1)->toDateString(),
                 'updated_at' => $today->subDays($i + 1)->setTime(9, $i)->toDateTimeString(),
-                'domain_expires_at' => $today->addDays([0, 30, 31, -1][$i] ?? ($i * 3))->toDateString(),
+                'domain_expires_at' => $today->addDays([0, $renewalDays, $renewalDays + 1, -1][$i] ?? ($i * 3))->toDateString(),
                 'plan_expires_at' => $i % 5 === 4 ? '' : $today->addDays(2 * $i + 7)->toDateString(),
                 'shop_login_url' => 'https://'.$handle.'.example.com/admin',
                 'user_name' => $samples['groups'][($group + 1) % count($prefixes)][2],

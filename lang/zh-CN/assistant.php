@@ -138,7 +138,7 @@ return [
     ],
     'domain_stores_v2' => [
         'renewal' => [
-            'summary' => ':count 家店铺的域名将在 30 天内到期',
+            'summary' => ':count 家店铺的域名将在 :window 天内到期',
             'expand' => '查看详情',
             'collapse' => '收起详情',
             'scope' => '统计当前可访问的全部店铺，不受列表筛选和分页影响。已排除「无需续费」的店铺。',
@@ -158,7 +158,7 @@ return [
             'created_at' => '创建日期',
             'updated_at' => '操作时间',
             'domain_renewal_status' => '域名续费状态',
-            'expiring' => '30天内到期（需要续费）',
+            'expiring' => ':window 天内到期（需要续费）',
             'exempt' => '已设置无需续费',
             'user_name' => '使用人',
             'invalid_range' => '结束日期不能早于开始日期。',
