@@ -302,7 +302,25 @@
                                     <dd class="logistics-order-identifier-value">{{ $usesAliExpress ? $tongtuNotApplicable : $display($order->tongtu_order_number) }}</dd>
                                 </dl>
                             </td>
-                            <td class="logistics-store-information"><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.orders.store_identifiers.store_name') }}</span><span class="logistics-store-information-value">{{ $display($order->store_name) }}</span></div><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.common.store_domain') }}</span><span class="logistics-store-information-value">{{ $historicalDomains[$order->getKey()] ?? __('logistics.common.historical_domain_unknown') }}</span></div><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.orders.store_identifiers.login_address') }}</span><span class="logistics-store-information-value">{{ $display($order->source_shop_domain) }}</span></div><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.orders.list.owner') }}</span><span class="logistics-store-information-value">{{ $display($order->assigned_owner_name ?: __('logistics.orders.list.owner_unassigned')) }}</span></div><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.orders.list.operator') }}</span><span class="logistics-store-information-value">{{ $display($order->operator_name) }}</span></div><div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ __('logistics.orders.store_identifiers.group_names') }}</span><span class="logistics-store-information-value">{{ $display($order->group_names) }}</span></div></td>
+                            <td class="logistics-store-information">
+                                @php
+                                    $operation = $operatingHistory[$order->getKey()];
+                                    $storeInformation = [
+                                        __('logistics.orders.store_identifiers.store_name') => $order->store_name,
+                                        __('logistics.common.store_domain') => $historicalDomains[$order->getKey()] ?? __('logistics.common.historical_domain_unknown'),
+                                        __('logistics.orders.store_identifiers.login_address') => $order->source_shop_domain,
+                                        __('logistics.orders.operating_history.department').'：' => $operation['department'],
+                                        __('logistics.orders.list.owner') => $operation['owner'] ?: __('logistics.orders.list.owner_unassigned'),
+                                        __('logistics.orders.list.operator') => $order->operator_name,
+                                        __('logistics.orders.store_identifiers.group_names') => $operation['team'],
+                                        __('logistics.orders.operating_history.region').'：' => $operation['region'],
+                                        __('logistics.orders.operating_history.project').'：' => $operation['project'],
+                                    ];
+                                @endphp
+                                @foreach ($storeInformation as $label => $value)
+                                    <div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ $label }}</span><span class="logistics-store-information-value">{{ $display($value) }}</span></div>
+                                @endforeach
+                            </td>
                             <td class="logistics-subscription-information"><div class="logistics-subscription-information-line"><span class="logistics-subscription-information-label">{{ __('logistics.orders.subscription_identifiers.add_on') }}</span><span class="logistics-subscription-information-value {{ $hasAddOn ? 'is-positive' : 'is-negative' }}">{{ $hasAddOn ? __('logistics.orders.subscription_identifiers.added') : __('logistics.orders.subscription_identifiers.not_added') }}</span></div><div class="logistics-subscription-information-line"><span class="logistics-subscription-information-label">{{ __('logistics.orders.subscription_identifiers.subscription_type') }}</span><span class="logistics-subscription-information-value {{ $hasSubscription ? 'is-subscription' : 'is-negative' }}">{{ $display($order->subscription_type) }}</span></div><div class="logistics-subscription-information-line"><span class="logistics-subscription-information-label">{{ __('logistics.orders.subscription_identifiers.subscription_status') }}</span><span class="logistics-subscription-information-value {{ $subscriptionStatusTone }}">{{ $display($order->subscription_status) }}</span></div></td><td>{{ $display($order->subscription_origin_order_id) }}</td>
                             <td class="logistics-sale-product-details">
                                 @foreach ($saleProductDetails as $saleProductDetail)

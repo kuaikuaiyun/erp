@@ -518,6 +518,87 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         $ops->record($store, null, $this->actor, 'edited');
     }
 
+    public function test_overlapping_owners_block_preview_and_a_stale_handover_then_allow_return_after_repair(): void
+    {
+        [$store, $dept, $current, $prior, $latest] = $this->operationFixture();
+        $latest->update(['effective_from' => '2026-12-19 05:10:00']);
+        Schema::create('assistant_store_team_regions', function (Blueprint $table) {
+            $table->string('team');
+            $table->string('region');
+        });
+        $ops = app(\App\Portals\Assistant\StoreOperations::class);
+        $ops->baseline($store, $latest->effective_from);
+        $this->mock(AssistantDomainStoreHistoryService::class)->shouldReceive('recordUpdated')->once();
+        $controller = app(DomainStoreController::class);
+        $values = [
+            'version' => $ops->version($ops->rows($store)->get()), 'shop_name' => 'Demo', 'domain' => 'now.test',
+            'project' => 'Demo', 'operation_department_id' => $dept->id, 'owner_user_id' => $prior->id,
+            'effective_from' => '2026-12-20T12:00:00', 'reason' => 'handover',
+        ];
+        $send = fn ($extra = []) => $controller->saveOperation(
+            Request::create('/', 'POST', $extra + $values), $store, $ops
+        )->getData(true);
+        $firstPreview = $send();
+        $stuck = $store->ownerHistories()->create([
+            'event' => 'assigned', 'owner_user_id' => $prior->id, 'operation_department_id' => $dept->id,
+            'owner_name_snapshot' => $prior->name, 'effective_from' => '2026-12-10 04:27:00',
+        ]);
+        $timeline = app(AssistantStoreOwnerTimelineService::class);
+        $at = Carbon::parse('2026-12-20 04:00:00', 'UTC');
+        self::assertSame($current->id, $timeline->resolveAt($store, $at)['owner_user_id']);
+        foreach ([fn () => $send(), fn () => $send(['confirmation' => $firstPreview['confirmation']]),
+            fn () => $timeline->assign($store, $prior, $dept, $at, $this->actor, appendOnly: true)] as $attempt) {
+            try {
+                $attempt();
+                self::fail('An overlapping assignment was accepted');
+            } catch (ValidationException $e) {
+                $error = $e->errors()['owner_effective_at'][0];
+                foreach ([$prior->name, $current->name, '2026-12-10 12:27:00', '2026-12-19 13:10:00'] as $value) {
+                    self::assertStringContainsString($value, $error);
+                }
+            }
+        }
+        $batch = $controller->assignOwnerBatch(Request::create('/', 'POST', [
+            'review' => 'preview', 'selected_ids' => [$store->id], 'owner_user_id' => $prior->id,
+            'operation_department_id' => $dept->id, 'owner_effective_at' => '2026-12-20T12:00',
+        ], [], [], ['HTTP_ACCEPT' => 'application/json']))->getData(true);
+        self::assertNull($batch['confirmation']);
+        self::assertStringContainsString($prior->name, $batch['rows'][0]['error']);
+        self::assertSame(1, $ops->rows($store)->count());
+        self::assertSame(2, $store->ownerHistories()->count());
+        self::assertSame($current->id, $store->fresh()->owner_user_id);
+
+        $stuck->update(['effective_to' => $latest->effective_from]);
+        $preview = $send();
+        self::assertSame('assign', $preview['ownership']['action']);
+        $send(['confirmation' => $preview['confirmation']]);
+        self::assertTrue($latest->fresh()->effective_to->eq($at));
+        self::assertSame($current->id, $timeline->resolveAt($store, $at->copy()->subSecond())['owner_user_id']);
+        self::assertSame($prior->id, $timeline->resolveAt($store, $at)['owner_user_id']);
+        self::assertSame(1, $store->ownerHistories()->whereNull('effective_to')->count());
+        self::assertSame(2, $ops->rows($store)->count());
+        try {
+            $send(['confirmation' => $preview['confirmation']]);
+            self::fail('A repeated confirmation was accepted');
+        } catch (ValidationException $e) {
+            self::assertArrayHasKey('owner_effective_at', $e->errors());
+        }
+        self::assertSame(3, $store->ownerHistories()->count());
+    }
+
+    public function test_empty_legacy_interval_is_not_an_overlap_or_a_second_assignment(): void
+    {
+        [$store, $dept, $current, $next, $baseline] = $this->operationFixture();
+        $store->ownerHistories()->create([
+            'owner_user_id' => $next->id, 'operation_department_id' => $dept->id, 'event' => 'assigned',
+            'effective_from' => $baseline->effective_from, 'effective_to' => $baseline->effective_from,
+        ]);
+        $timeline = app(AssistantStoreOwnerTimelineService::class);
+        self::assertTrue($timeline->assign($store, $next, $dept, now(), $this->actor, appendOnly: true));
+        self::assertSame(1, $store->ownerHistories()->whereNull('effective_to')->count());
+        self::assertTrue($baseline->fresh()->effective_to->eq(now()));
+    }
+
     public function test_brush_region_required_on_save(): void
     {
         $store = new AssistantDomainStore(['owner_operation_department_id' => 3]);

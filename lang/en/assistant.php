@@ -107,6 +107,7 @@ return [
         'orders' => 'Update ownership history and recalculate assignments for approximately :count orders created from :from.',
         'unchanged' => 'Ownership history and order assignments stay unchanged.',
         'conflict' => 'Check the current assignment and effective time against the existing ownership history before saving.',
+        'history_overlap' => 'Overlapping assignments for :store. Both :first and :second are active in the same period. Correct the legacy history before transferring ownership. Times are in Shanghai time.',
         'period' => 'Effective period',
         'actor' => 'Recorded by',
         'note' => 'Reason for change',

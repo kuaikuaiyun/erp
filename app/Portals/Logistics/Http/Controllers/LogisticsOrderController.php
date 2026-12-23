@@ -14,6 +14,7 @@ use App\Models\ProductRequestLinkSku;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portal\Services\PortalDomainService;
 use App\Portals\Logistics\LogisticsOrderSpreadsheetService;
+use App\Portals\Logistics\LogisticsOrderOperations;
 use App\Portals\Logistics\LogisticsOrderItemService;
 use App\Portals\Logistics\LogisticsOrderPaymentReferenceService;
 use App\Portals\Logistics\LogisticsPortalService;
@@ -70,6 +71,7 @@ class LogisticsOrderController extends Controller
         private readonly LogisticsOrderPaymentReferenceService $paymentReferences,
         private readonly PayPalOrderAssociationService $paypalAssociations,
         private readonly AssistantStoreOwnerTimelineService $ownerTimeline,
+        private readonly LogisticsOrderOperations $operations,
     ) {
     }
 
@@ -81,7 +83,8 @@ class LogisticsOrderController extends Controller
         }
 
         $filters = $this->filters($request);
-        $orders = $this->orderQuery($filters)
+        $query = $this->orderQuery($filters)->select('logistics_orders.*');
+        $orders = $this->operations->selectValues($query)
             ->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled')
             ->with([
                 'items' => fn ($query) => $query->orderBy('id'),
@@ -100,6 +103,8 @@ class LogisticsOrderController extends Controller
         return view('portals.logistics.orders.index', [
             ...$this->viewContext($context),
             'orders' => $orders,
+            'operatingHistory' => $orders->getCollection()->mapWithKeys(fn (LogisticsOrder $order) =>
+                [$order->getKey() => $this->operations->values($order)]),
             'historicalDomains' => app(\App\Portals\Assistant\AssistantStoreDomainTimelineService::class)
                 ->domainsForOrders($orders->getCollection()),
             'filters' => $filters,
@@ -536,6 +541,7 @@ class LogisticsOrderController extends Controller
 
         return view('portals.logistics.orders.detail', [
             'order' => $order,
+            'operatingHistory' => $this->operations->forOrder($order),
             'shopifyPayload' => $this->decodePayload($order->shopify_payload),
             'tongtuPayload' => $this->decodePayload($order->tongtu_payload),
             'fulfillmentPayload' => $this->decodePayload($order->fulfillment_payload),
@@ -561,8 +567,8 @@ class LogisticsOrderController extends Controller
             $query->whereKey($validated['selected_ids']);
         }
 
-        $orders = $query
-            ->select($this->spreadsheets->requiredOrderColumns())
+        $query->select($this->spreadsheets->requiredOrderColumns());
+        $orders = $this->operations->selectValues($query)
             ->with([
                 'items' => fn ($items) => $items->orderBy('id')->select([
                     'id', 'logistics_order_id', 'tongtu_product_code', 'tongtu_sku', 'tongtu_product_name',
@@ -1113,10 +1119,10 @@ class LogisticsOrderController extends Controller
     /** @param array<string, string|int|list<string>> $filters */
     private function orderQuery(array $filters): Builder
     {
-        $query = $this->listedOrders()->manualDelivery($filters['manual_delivery']);
+        $query = $this->operations->join($this->listedOrders()->manualDelivery($filters['manual_delivery']));
         $textColumns = [
             'id', 'shopify_order_id', 'shopify_order_number', 'tongtu_order_number', 'store_name',
-            'group_names', 'staff_status', 'buyer_name', 'buyer_email',
+            'staff_status', 'buyer_name', 'buyer_email',
             'buyer_phone', 'is_add_on', 'subscription_status', 'payment_method', 'payment_gateway',
             'collection_account_email', 'transaction_id', 'logistics_status', 'data_status',
             'time_zone', 'source_shop_domain',
@@ -1145,12 +1151,11 @@ class LogisticsOrderController extends Controller
             $query->where('collection_account', $filters['collection_account']);
         }
 
-        if ($this->ownerSnapshotColumnsExist()) {
-            if ($filters['owner_assignment'] === 'unassigned') {
-                $query->whereNull('assigned_owner_user_id');
-            } elseif ($filters['owner_assignment'] !== '' && ctype_digit((string) $filters['owner_assignment'])) {
-                $query->where('assigned_owner_user_id', (int) $filters['owner_assignment']);
-            }
+        if ($filters['group_names'] !== '') {
+            $this->operations->filterTeam($query, $filters['group_names']);
+        }
+        if ($filters['owner_assignment'] !== '' && $this->ownerSnapshotColumnsExist()) {
+            $this->operations->filterOwner($query, $filters['owner_assignment']);
         }
 
         if ($filters['shopify_sku'] !== '') {
@@ -1330,22 +1335,13 @@ class LogisticsOrderController extends Controller
                 ->all();
         };
 
+        $withOperations = $this->operations->join($this->listedOrders());
         return [
             'stores' => $values('store_name'),
             'owners' => $this->ownerSnapshotColumnsExist()
-                ? LogisticsOrder::query()
-                    ->whereNotNull('assigned_owner_user_id')
-                    ->selectRaw('assigned_owner_user_id, MAX(assigned_owner_name) as assigned_owner_name')
-                    ->groupBy('assigned_owner_user_id')
-                    ->orderBy('assigned_owner_name')
-                    ->get()
-                    ->map(static fn ($owner): array => [
-                        'id' => (int) $owner->assigned_owner_user_id,
-                        'name' => trim((string) $owner->assigned_owner_name) ?: ('成员 #'.$owner->assigned_owner_user_id),
-                    ])
-                    ->all()
+                ? $this->operations->ownerOptions(clone $withOperations)
                 : [],
-            'groups' => $values('group_names'),
+            'groups' => $this->operations->teamOptions($withOperations),
             'paymentMethods' => $values('payment_method'),
             'paymentGateways' => $values('payment_gateway'),
             'collectionAccounts' => $values('collection_account'),

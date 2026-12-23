@@ -404,6 +404,11 @@ return [
             'operator_name' => '运营人员：',
             'group_names' => '所属团队：',
         ],
+        'operating_history' => [
+            'department' => '运营部门',
+            'region' => '地区',
+            'project' => '项目',
+        ],
         'subscription_identifiers' => [
             'add_on' => '加购：',
             'subscription_type' => '订阅类型：',

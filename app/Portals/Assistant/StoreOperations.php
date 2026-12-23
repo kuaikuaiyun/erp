@@ -119,29 +119,26 @@ class StoreOperations
             || (int) $store->owner_operation_department_id !== $data['operation_department_id'];
         if (!$changed && (!$row || $row->effective_from->eq($at))) return null;
 
-        $history = $store->ownerHistories()->orderByDesc('effective_from')->orderByDesc('id')->lockForUpdate()->get();
-        $last = $history->first();
+        $history = OwnerTimelineGuard::locked($store);
+        $last = OwnerTimelineGuard::latest($history);
         $linked = $last && $row && $last->effective_from->eq($row->effective_from)
             && (int) $last->owner_user_id === $row->owner_user_id
             && (int) $last->operation_department_id === $row->operation_department_id;
         if (!$changed && !$linked) return null;
-        if ($last && ($last->effective_to || $last->effective_from->isFuture()
-            || (int) $last->owner_user_id !== (int) $store->owner_user_id
-            || (int) $last->operation_department_id !== (int) $store->owner_operation_department_id)) {
-            $this->fail('conflict');
-        }
+        OwnerTimelineGuard::check($store, $history);
 
         if ($linked) {
+            if ($last !== $history->last()) $this->fail('conflict');
             // V1 reschedule re-chains the original timeline. Reject pre-existing gaps or
             // overlaps here so this correction cannot repair unrelated legacy periods.
             foreach ($history as $index => $item) {
-                if ($index && (!$item->effective_to?->eq($history[$index - 1]->effective_from)
+                if ($item !== $last && (!$item->effective_to?->eq($history[$index + 1]->effective_from)
                     || $item->effective_from->gte($item->effective_to) || $item->effective_from->gte($at))) {
                     $this->fail('conflict');
                 }
             }
-        } elseif ($last && $last->effective_from->gte($at)) {
-            $this->fail('conflict');
+        } else {
+            OwnerTimelineGuard::checkAppend($store, $last, $at);
         }
         $from = $linked && $last->effective_from->lt($at) ? $last->effective_from : $at;
         return [
@@ -158,7 +155,7 @@ class StoreOperations
         CarbonInterface $at, AdminUser $actor, array $plan): void
     {
         if ($plan['action'] === 'assign') {
-            if (!$timeline->assign($store, $target->ownerUser, $target->ownerOperationDepartment, $at, $actor)) {
+            if (!$timeline->assign($store, $target->ownerUser, $target->ownerOperationDepartment, $at, $actor, appendOnly: true)) {
                 $this->fail('conflict');
             }
         } else {

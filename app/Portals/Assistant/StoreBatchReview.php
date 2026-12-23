@@ -64,15 +64,15 @@ final class StoreBatchReview
                 if ($assignment && $copy->owner_operation_department_id && $copy->allowsManualRegion() && !$copy->region) {
                     $error = __('assistant.operations.region_required');
                 }
-                if ($assignment && $copy->isDirty(['owner_user_id', 'owner_operation_department_id'])) {
-                    $owner = $store->ownerHistories()->reorder('effective_from', 'desc')->lockForUpdate()->first();
+                if (!$error && $assignment && $copy->isDirty(['owner_user_id', 'owner_operation_department_id'])) {
+                    $history = OwnerTimelineGuard::locked($store);
+                    $owner = OwnerTimelineGuard::latest($history);
                     $query = LogisticsOrder::query()->where('assistant_domain_store_id', $store->id);
-                    $last = $owner?->effective_from ?? \Illuminate\Support\Carbon::parse((clone $query)->min('order_created_at') ?: $store->created_at);
-                    if ($at->copy()->startOfSecond()->lte($last)) {
-                        $error = __('assistant.review.later', ['time' => $last->copy()->timezone('Asia/Shanghai')->toDateTimeString()]);
-                    } elseif ($owner && ((int) $owner->owner_user_id !== (int) $store->owner_user_id ||
-                        (int) $owner->operation_department_id !== (int) $store->owner_operation_department_id)) {
-                        $error = __('assistant.operations.conflict');
+                    try {
+                        OwnerTimelineGuard::check($store, $history);
+                        OwnerTimelineGuard::checkAppend($store, $owner, $at);
+                    } catch (ValidationException $exception) {
+                        $error = $exception->errors()['owner_effective_at'][0];
                     }
                     $orders = $query->where('order_created_at', '>=', $at)->count();
                 }

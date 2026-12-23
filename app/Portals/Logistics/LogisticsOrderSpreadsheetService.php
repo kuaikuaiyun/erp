@@ -24,9 +24,10 @@ class LogisticsOrderSpreadsheetService
 
     private const TYPE_MULTILINE = 'multiline';
 
-    public function __construct(private readonly StreamedXlsxWriter $streamedWriter)
-    {
-    }
+    public function __construct(
+        private readonly StreamedXlsxWriter $streamedWriter,
+        private readonly LogisticsOrderOperations $operations,
+    ) {}
 
     /**
      * @return list<array{0: string, 1: string, 2: string, 3: float|int}>
@@ -76,6 +77,9 @@ class LogisticsOrderSpreadsheetService
             ['物流状态', 'logistics_status', self::TYPE_TEXT, 16],
             ['订单创建时间', 'order_created_at', self::TYPE_TEXT, 20],
             ['数据状态', 'data_status', self::TYPE_TEXT, 20],
+            [__('logistics.orders.operating_history.department'), 'operating_department', self::TYPE_TEXT, 24],
+            [__('logistics.orders.operating_history.region'), 'operating_region', self::TYPE_TEXT, 16],
+            [__('logistics.orders.operating_history.project'), 'operating_project', self::TYPE_TEXT, 29],
         ];
     }
 
@@ -83,7 +87,7 @@ class LogisticsOrderSpreadsheetService
     public function requiredOrderColumns(): array
     {
         return array_values(array_unique(array_merge(
-            ['id', 'shopify_payload', 'procurement_channel'],
+            ['id', 'assistant_domain_store_id', 'shopify_payload', 'procurement_channel'],
             array_filter(
                 array_column(self::columns(), 1),
                 static fn (string $field): bool => !in_array($field, [
@@ -93,6 +97,9 @@ class LogisticsOrderSpreadsheetService
                     'credit_card_refund_reasons',
                     'paypal_dispute_ids',
                     'actual_refund_total_usd',
+                    'operating_department',
+                    'operating_region',
+                    'operating_project',
                 ], true),
             ),
         )));
@@ -277,9 +284,9 @@ class LogisticsOrderSpreadsheetService
                 ->filter(static fn (string $value): bool => $value !== '')
                 ->uniqueStrict()
                 ->implode("\n"),
-            'assigned_owner_name' => filled($order->assigned_owner_name)
-                ? $order->assigned_owner_name
-                : __('logistics.orders.list.owner_unassigned'),
+            'assigned_owner_name' => $this->operations->values($order)['owner'] ?: __('logistics.orders.list.owner_unassigned'),
+            'group_names' => $this->operations->values($order)['team'],
+            'operating_region' => $this->operations->values($order)['region'],
             'tongtu_product_code', 'tongtu_sku', 'tongtu_product_name' => $this->exportTongtuItemField($order, $field),
             'actual_refund_total_usd' => round((float) $paypalRefunds->sum('refund_amount_usd') + (float) $creditCardRefunds->sum('refund_amount_usd'), 2),
             'paypal_actual_refunds' => $paypalRefunds->map(function (LogisticsPayPalRefund $refund): string {

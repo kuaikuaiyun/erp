@@ -29,6 +29,17 @@ class AssistantStoreOwnerTimelineService
 
         if ($existing) return $existing;
 
+        return $store->getConnection()->transaction(function () use ($store, $actor, $from, $fallback) {
+            // Initial orders and edits can reach an empty timeline concurrently.
+            $locked = AssistantDomainStore::query()->lockForUpdate()->findOrFail($store->getKey());
+
+            return OwnerTimelineGuard::locked($locked)->first()
+                ?? $this->createBaseline($locked, $actor, $from, $fallback);
+        });
+    }
+
+    private function createBaseline(AssistantDomainStore $store, ?AdminUser $actor, ?CarbonInterface $from, ?CarbonInterface $fallback): AssistantDomainStoreOwnerHistory
+    {
         $owner = $this->ownerForStore($store);
         $firstOrderAt = LogisticsOrder::query()
             ->where('assistant_domain_store_id', $store->getKey())
@@ -50,24 +61,29 @@ class AssistantStoreOwnerTimelineService
 
     public function assign(AssistantDomainStore $store, ?AdminUser $newOwner, ?Department $operationDepartment, CarbonInterface $effectiveAt, ?AdminUser $actor = null, bool $appendOnly = false): bool
     {
-        $effectiveAt = Carbon::instance($effectiveAt)->utc()->startOfSecond();
-        $this->ensureBaseline($store, $actor, fallback: $store->created_at);
+        return $store->getConnection()->transaction(function () use ($store, $newOwner, $operationDepartment, $effectiveAt, $actor, $appendOnly) {
+            $locked = AssistantDomainStore::query()->lockForUpdate()->findOrFail($store->getKey());
+            if ((int) $locked->owner_user_id !== (int) $store->owner_user_id
+                || (int) $locked->owner_operation_department_id !== (int) $store->owner_operation_department_id) {
+                throw ValidationException::withMessages(['owner_effective_at' => __('assistant.operations.stale')]);
+            }
 
-        $histories = AssistantDomainStoreOwnerHistory::query()
-            ->where('assistant_domain_store_id', $store->getKey())
-            ->orderBy('effective_from')
-            ->orderBy('id')
-            ->lockForUpdate()
-            ->get();
+            return $this->assignLocked($store, $newOwner, $operationDepartment, $effectiveAt, $actor, $appendOnly);
+        });
+    }
+
+    private function assignLocked(AssistantDomainStore $store, ?AdminUser $newOwner, ?Department $operationDepartment, CarbonInterface $effectiveAt, ?AdminUser $actor, bool $appendOnly): bool
+    {
+        $effectiveAt = Carbon::instance($effectiveAt)->utc()->startOfSecond();
+        $histories = OwnerTimelineGuard::locked($store);
+        if ($histories->isEmpty()) {
+            $histories->push($this->createBaseline($store, $actor, null, $store->created_at));
+        }
+        OwnerTimelineGuard::check($store, $histories);
         // Daily edits can only start a new period, even if the operations table
         // has not yet been initialized or the old ownership timeline is newer.
-        $latest = $histories->last();
-        if ($appendOnly && $latest && $effectiveAt->lte($latest->effective_from)) {
-            throw ValidationException::withMessages([
-                'owner_effective_at' => __('assistant.review.later', [
-                    'time' => $latest->effective_from->timezone('Asia/Shanghai')->toDateTimeString(),
-                ]),
-            ]);
+        if ($appendOnly) {
+            OwnerTimelineGuard::checkAppend($store, OwnerTimelineGuard::latest($histories), $effectiveAt);
         }
         if ($histories->contains(fn ($history) => $history->effective_from->equalTo($effectiveAt))) {
             throw ValidationException::withMessages([
@@ -77,7 +93,7 @@ class AssistantStoreOwnerTimelineService
             ]);
         }
 
-        $active = $histories->first(static fn (AssistantDomainStoreOwnerHistory $history): bool =>
+        $active = $histories->last(static fn (AssistantDomainStoreOwnerHistory $history): bool =>
             $history->effective_from->lessThanOrEqualTo($effectiveAt)
             && ($history->effective_to === null || $history->effective_to->greaterThan($effectiveAt))
         );
@@ -90,7 +106,10 @@ class AssistantStoreOwnerTimelineService
             && (int) ($active->operation_department_id ?? 0) === (int) ($newOperationDepartmentId ?? 0)
         ) return false;
 
-        $next = $histories->first(static fn (AssistantDomainStoreOwnerHistory $history): bool => $history->effective_from->greaterThan($effectiveAt));
+        $next = $histories->first(static fn (AssistantDomainStoreOwnerHistory $history): bool =>
+            $history->effective_from->greaterThan($effectiveAt)
+            && (!$history->effective_to || $history->effective_to->gt($history->effective_from))
+        );
         $active?->update(['effective_to' => $effectiveAt]);
         AssistantDomainStoreOwnerHistory::query()->create([
             'assistant_domain_store_id' => $store->getKey(),
@@ -233,6 +252,7 @@ class AssistantStoreOwnerTimelineService
         $histories = AssistantDomainStoreOwnerHistory::query()
             ->where('assistant_domain_store_id', $store->getKey())
             ->orderByDesc('effective_from')
+            ->orderByDesc('id')
             ->get();
         $count = 0;
         LogisticsOrder::query()

@@ -8,6 +8,7 @@ use App\Models\LogisticsCreditCardRefund;
 use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Logistics\Http\Controllers\LogisticsOrderController;
+use App\Portals\Logistics\LogisticsOrderOperations;
 use App\Portals\Logistics\LogisticsOrderSpreadsheetService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -105,6 +106,7 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             $table->string('operator_name')->nullable();
             foreach (array_diff($columns, ['id']) as $column) $table->text($column)->nullable();
         });
+        $this->installOperationsHistory();
         Schema::create('logistics_order_items', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('logistics_order_id');
@@ -138,6 +140,7 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             'id' => 1, 'order_created_at' => '2026-11-02 00:00:00', 'collection_account_email' => 'only-email@example.com',
             'shopify_payload' => json_encode(['customAttributes' => [['key' => 'yx_payments_alias', 'value' => '测试账号']]]),
             'assigned_owner_name' => '订单归属人', 'operator_name' => '店铺使用人',
+            'assistant_domain_store_id' => 195,
             'payment_gateway_order_id' => 'HQRTLTGDV8J46JZ3',
         ]);
         DB::table('logistics_orders')->insert([
@@ -148,6 +151,13 @@ class LogisticsOrderSpreadsheetTest extends TestCase
         ]);
         DB::table('logistics_orders')->insert([
             'id' => 3, 'order_created_at' => '2026-10-31 00:00:00', 'procurement_channel' => LogisticsOrder::PROCUREMENT_ALIEXPRESS,
+        ]);
+        $this->operationHistoryRow([
+            'owner_name_snapshot' => '历史归属人',
+            'operation_department_name_snapshot' => '订阅郑州运营部',
+            'team' => json_encode(['郑州团队', '协作团队'], JSON_THROW_ON_ERROR),
+            'region' => 'zhengzhou',
+            'project' => '郑州-shopify白牌项目',
         ]);
         DB::table('logistics_order_items')->insert([
             ['id' => 10, 'logistics_order_id' => 1, 'tongtu_product_code' => 'zz-qiesidao-0929', 'tongtu_sku' => 'sku-1', 'tongtu_product_name' => '配货一'],
@@ -200,9 +210,15 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             self::assertSame('0001234567890123456789', (string) $legacyGateway->getValue());
             self::assertSame('', (string) $sheet->getCell([$gatewayIndex + 1, 4])->getValue());
             self::assertSame('真实归属人', (string) $sheet->getCell('G1')->getValue());
-            self::assertSame('订单归属人', (string) $sheet->getCell('G2')->getValue());
+            self::assertSame('历史归属人', (string) $sheet->getCell('G2')->getValue());
             self::assertSame('未分配', (string) $sheet->getCell('G3')->getValue());
             self::assertSame('所属组', (string) $sheet->getCell('H1')->getValue());
+            self::assertSame('郑州团队,协作团队', (string) $sheet->getCell('H2')->getValue());
+            foreach (['运营部门' => '订阅郑州运营部', '地区' => '郑州', '项目' => '郑州-shopify白牌项目'] as $label => $expected) {
+                $column = array_search($label, $headers, true);
+                self::assertNotFalse($column);
+                self::assertSame($expected, (string) $sheet->getCell([$column + 1, 2])->getValue());
+            }
             self::assertSame(1, count(array_keys($headers, '收款账号', true)));
             $total = array_search('退款合计（USD）', $headers, true) + 1;
             $cell = $sheet->getCell([$total, 2]);
@@ -241,5 +257,81 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             }
             $book->disconnectWorksheets();
         } finally { @unlink($path); }
+    }
+
+    public function test_orders_follow_the_corrected_history_for_their_own_effective_period(): void
+    {
+        Schema::create('logistics_orders', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('assistant_domain_store_id');
+            $table->dateTime('order_created_at')->nullable();
+            $table->unsignedBigInteger('assigned_owner_user_id');
+            $table->string('assigned_owner_name');
+            $table->string('group_names');
+        });
+        $this->installOperationsHistory();
+        $boundary = '2026-11-07 05:42:40';
+        $earlier = $this->operationHistoryRow(['effective_to' => $boundary, 'project' => '郑州-shopify白牌项目']);
+        $this->operationHistoryRow(['effective_from' => $boundary, 'owner_user_id' => 8, 'owner_name_snapshot' => '新归属人',
+            'team' => '[]', 'project' => 'shopify订阅']);
+        foreach ([
+            [1, 195, '2026-11-01 00:00:00'],
+            [2, 195, $boundary],
+            [3, 195, '2025-12-31 23:59:59'],
+            [4, 196, '2026-11-01 00:00:00'],
+        ] as [$id, $store, $date]) {
+            DB::table('logistics_orders')->insert([
+                'id' => $id, 'assistant_domain_store_id' => $store, 'order_created_at' => $date,
+                'assigned_owner_user_id' => 99, 'assigned_owner_name' => '旧快照', 'group_names' => '旧团队',
+            ]);
+        }
+
+        $operations = app(LogisticsOrderOperations::class);
+        $old = LogisticsOrder::query()->findOrFail(1);
+        self::assertSame('郑州-shopify白牌项目', $operations->forOrder($old)['project']);
+        DB::table('assistant_domain_store_operation_histories')->where('id', $earlier)->update([
+            'project' => '修正后的项目', 'owner_user_id' => 9, 'owner_name_snapshot' => '修正后的归属人', 'team' => '["郑州团队"]',
+        ]);
+        self::assertSame('修正后的项目', $operations->forOrder($old)['project']);
+        $base = fn () => $operations->join(LogisticsOrder::query());
+        $rows = $operations->selectValues($base()->select('logistics_orders.*'))->orderBy('id')->get();
+        self::assertSame(['修正后的项目', 'shopify订阅', null, null], $rows->map(fn ($row) => $operations->values($row)['project'])->all());
+        self::assertSame(['修正后的归属人', '新归属人', null, '旧快照'], $rows->map(fn ($row) => $operations->values($row)['owner'])->all());
+        self::assertSame(['郑州团队', '', '', '旧团队'], $rows->map(fn ($row) => $operations->values($row)['team'])->all());
+        self::assertSame('旧快照', $old->refresh()->assigned_owner_name);
+
+        $owned = $base();
+        $operations->filterOwner($owned, '9');
+        self::assertSame([1], $owned->pluck('id')->all());
+        $team = $base();
+        $operations->filterTeam($team, '郑州团队');
+        self::assertSame([1], $team->pluck('id')->all());
+        self::assertEqualsCanonicalizing(['旧团队', '郑州团队'], $operations->teamOptions($base()));
+        self::assertEqualsCanonicalizing([8, 9, 99], array_column($operations->ownerOptions($base()), 'id'));
+
+        $this->operationHistoryRow(['effective_from' => '2026-10-31 00:00:00', 'effective_to' => '2026-11-02 00:00:00',
+            'project' => '重叠期间']);
+        self::assertNull($operations->forOrder($old)['project']);
+        self::assertNull($operations->forOrder($old)['owner']);
+    }
+
+    private function installOperationsHistory(): void
+    {
+        (require database_path('migrations/2026_12_21_000001_create_store_operation_histories.php'))->up();
+    }
+
+    private function operationHistoryRow(array $attributes): int
+    {
+        return DB::table('assistant_domain_store_operation_histories')->insertGetId($attributes + [
+            'assistant_domain_store_id' => 195,
+            'shop_name' => '195-rj6qr-dt',
+            'domain' => 'aerynix.com',
+            'owner_user_id' => 7,
+            'owner_name_snapshot' => '历史归属人',
+            'team' => '["郑州团队"]',
+            'effective_from' => '2026-01-01 00:00:00',
+            'effective_to' => null,
+            'event' => 'initial',
+        ]);
     }
 }
