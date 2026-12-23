@@ -101,7 +101,7 @@ class DepartmentPerformanceSummaryTest extends TestCase
     public function test_project_summaries_apply_project_rates_and_deduct_service_fee_only_once(): void
     {
         $rows = collect([['misc_fee_rmb'=>10] + $this->row(1, 2, 200, 105, 'Google')]);
-        foreach (['danbao-general'=>107.0, 'baokuan-fashion'=>107.0, 'baokuan-general'=>107.0] as $code => $profit) {
+        foreach (['danbao-general'=>82.38, 'baokuan-fashion'=>82.38, 'baokuan-general'=>82.38] as $code => $profit) {
             $section = Summary::project($code, $rows, collect(), 6.5);
             $this->assertSame($profit, $section['rows']->first()['profit_rmb']);
             $this->assertSame($profit, $section['total']['profit_rmb']);
@@ -117,19 +117,19 @@ class DepartmentPerformanceSummaryTest extends TestCase
         ]), collect(), 6.5);
         $this->assertSame(4.51, $fashion['total']['store_fee']);
         $this->assertSame(0.0, $fashion['rows']->first()['store_fee']);
-        $this->assertSame(-265.08, $fashion['rows']->last()['profit_rmb']);
+        $this->assertSame(-320.60, $fashion['rows']->last()['profit_rmb']);
         $data = ['filters'=>['date_from'=>'2026-12-20', 'date_to'=>'2026-12-20', 'timezone'=>'-08:00', 'exchange_rate'=>6.5],
             'timezoneOptions'=>['-08:00'=>'UTC-8'], 'sections'=>collect(['fuzhuang'=>$fashion])];
         $view = 'portals.assistant.fashion-operation-reports.department-tables';
         $this->view($view, $data)->assertSee('单包服装')->assertSee('<tfoot>', false)
             ->assertSee('店铺手续费')->assertSee('毛利')->assertSee('（营业额 / ROI − 实际广告费 − 店铺手续费）× 6.5 − 杂费（人民币）')
-            ->assertDontSee('默认比例')->assertDontSee('地区比例')->assertSee('¥6,185.93')->assertSee('1 USD = 6.5 RMB')
+            ->assertDontSee('默认比例')->assertDontSee('地区比例')->assertSee('¥3,320.39')->assertSee('1 USD = 6.5 RMB')
             ->assertSee('data-image-text="实际广告费"', false)->assertSee('data-image-text="318.11"', false)
-            ->assertSee('316.11')->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥6,185.93"', false);
+            ->assertSee('316.11')->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥3,320.39"', false);
         $data['sections']->put('danbao-general', Summary::project('danbao-general', $rows, collect(), 6.5));
         $viewResult = $this->view($view, $data);
-        $viewResult->assertSee('<strong>¥6,260.68</strong>', false)
-            ->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥6,260.68"', false);
+        $viewResult->assertSee('<strong>¥3,382.83</strong>', false)
+            ->assertSee('data-image-text="毛利合计（不含 Shopify 订阅）  ¥3,382.83"', false);
         $this->assertSame(2, substr_count((string) $viewResult, 'data-image-skip'));
         $data['sections'] = collect();
         $this->view($view, $data)->assertSee('暂无可汇总');
@@ -181,13 +181,20 @@ class DepartmentPerformanceSummaryTest extends TestCase
         $this->assertDatabaseHas('admin_menu', ['parent_id'=>42, 'uri'=>'configuration/revenue-percentages', 'permission'=>'configuration.revenue-percentages']);
         $this->assertDatabaseCount('admin_role_menu', 1);
         $this->assertDatabaseCount('admin_role_permissions', 1);
+        $rename = require base_path('database/migrations/2026_12_23_000002_rename_revenue_percentage_menu_to_profit_roi.php');
+        $rename->up();
+        $this->assertDatabaseHas('admin_menu', ['title'=>'设置ROI比例', 'uri'=>'configuration/revenue-percentages']);
+        $this->assertDatabaseHas('admin_permissions', ['name'=>'设置ROI比例', 'slug'=>'configuration.revenue-percentages']);
+        $this->assertSame([], app(SystemSettingService::class)->reportProfitRois());
+        $rename->down();
+        $this->assertDatabaseHas('admin_menu', ['title'=>'营业额比例设置']);
         $migration->down();
         $this->assertDatabaseCount('admin_menu', 1);
         $this->assertDatabaseCount('admin_permissions', 0);
-        $this->assertSame(60, app(SystemSettingService::class)->reportRevenuePercentages()['fuzhuang']['xiamen']);
+        $this->assertDatabaseHas('system_settings', ['key'=>SystemSettingService::REPORT_REVENUE_PERCENTAGES, 'value'=>'{"fuzhuang":{"xiamen":60}}']);
     }
 
-    public function test_revenue_percentages_apply_by_project_and_department_and_allow_zero_and_reset(): void
+    public function test_profit_rois_apply_by_project_and_department_and_allow_reset_but_reject_zero(): void
     {
         $this->prepareSettings();
         DB::statement('CREATE TABLE assistant_store_team_regions(team TEXT, region TEXT)');
@@ -199,33 +206,33 @@ class DepartmentPerformanceSummaryTest extends TestCase
         $controller = app(RevenuePercentageController::class);
         $blank = array_fill_keys(array_keys(OperationProjectCatalog::all()), array_fill_keys(AssistantDomainStore::REGION_CODES, null));
         $save = fn ($matrix) => $controller->save(Request::create('/', 'POST', [
-            'percentages'=>$matrix,
+            'rois'=>$matrix,
         ]));
         $matrix = $blank;
-        $matrix['baokuan-general']['xiamen'] = '50';
-        $matrix['baokuan-general']['shenzhen'] = '70.25';
-        $matrix['fuzhuang']['xiamen'] = '0';
+        $matrix['baokuan-general']['xiamen'] = '2';
+        $matrix['baokuan-general']['shenzhen'] = '1.25';
+        $matrix['fuzhuang']['xiamen'] = '1.8';
         $save($matrix);
         $settings = app(SystemSettingService::class);
         $this->assertCount(0, $settings->recentBasicConfigurationChanges());
         $this->withViewErrors([])->view('admin.configuration.revenue-percentages', [
             'projects'=>array_keys($matrix), 'regions'=>AssistantDomainStore::regionLabels(),
-            'changes'=>$settings->recentRevenuePercentageChanges(), 'saveUrl'=>'/configuration/revenue-percentages',
-            'revenuePercentages'=>$settings->reportRevenuePercentages(),
-        ])->assertSee('70.25%')->assertSee('name="percentages[fuzhuang][xiamen]"', false);
+            'changes'=>$settings->recentProfitRoiChanges(), 'saveUrl'=>'/configuration/revenue-percentages',
+            'exchangeRate'=>$settings->summaryExchangeRate(), 'profitRois'=>$settings->reportProfitRois(),
+        ])->assertSee('1.25')->assertSee('name="rois[fuzhuang][xiamen]"', false);
         $rates = app(ReportRevenueRates::class);
         $rows = collect([
             ['department'=>'深圳一部'] + $this->row(1, 1, 100, 20, 'Google'),
             ['department'=>'深圳二部'] + $this->row(2, 1, 100, 20, 'Google'),
         ]);
         $report = Summary::project('baokuan-general', $rows, collect(), 7, $rates->formula('baokuan-general'));
-        $this->assertSame(547.75, $report['total']['profit_rmb']);
+        $this->assertSame(616.0, $report['total']['profit_rmb']);
         $this->assertEquals(5, $report['total']['roi']);
-        $this->assertEquals(0, OperationProjectCatalog::departmentFormula($rates->formula('fuzhuang'), '深圳一部', 1)['gross_margin_rate']);
-        $this->assertSame(0.625, OperationProjectCatalog::departmentFormula($rates->formula('fuzhuang'), '深圳二部', 2)['gross_margin_rate']);
+        $this->assertEquals(1.8, OperationProjectCatalog::departmentFormula($rates->formula('fuzhuang'), '深圳一部', 1)['profit_roi']);
+        $this->assertSame(1.65, OperationProjectCatalog::departmentFormula($rates->formula('fuzhuang'), '深圳二部', 2)['profit_roi']);
         $save($blank);
-        $this->assertSame([], app(SystemSettingService::class)->reportRevenuePercentages());
-        $matrix['baokuan-general']['xiamen'] = '100.01';
+        $this->assertSame([], app(SystemSettingService::class)->reportProfitRois());
+        $matrix['baokuan-general']['xiamen'] = '0';
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         $save($matrix);
     }
@@ -267,15 +274,20 @@ class DepartmentPerformanceSummaryTest extends TestCase
         $this->assertSame(7.0, $settings->summaryExchangeRate());
         $rows = collect([['misc_fee_rmb'=>70] + $this->row(1, 1, 100, 40, 'Google')]);
         $total = Summary::project('danbao-general', $rows, collect(), $settings->summaryExchangeRate())['total'];
-        $this->assertSame(80.5, $total['profit_rmb']);
+        $this->assertSame(67.24, $total['profit_rmb']);
+        foreach (array_keys(OperationProjectCatalog::all()) as $code) {
+            $formula = app(ReportRevenueRates::class)->formula($code);
+            $this->assertSame(7.0, $formula['usd_to_rmb_rate']);
+            $this->assertSame(67.24, OperationProjectCatalog::generalReportFees($formula, 100, 40, 70)['profit_rmb']);
+        }
         $this->assertEquals(2.5, $total['roi']);
     }
 
-    public function test_default_percentage_and_store_fee_across_departments(): void
+    public function test_default_profit_roi_and_store_fee_across_departments(): void
     {
         foreach ([
-            ['danbao-general', 32.98, 180.88, 60, -1184.18],
-            ['baokuan-fashion', 1466.62, 486.77, 152.55, 2753.86],
+            ['danbao-general', 32.98, 180.88, 60, -1188.55],
+            ['baokuan-fashion', 1466.62, 486.77, 152.55, 2559.42],
         ] as [$project, $sales, $spend, $misc, $profit]) {
             $rows = collect([['misc_fee_rmb' => $misc] + $this->row(1, 1, $sales, $spend, 'Google')]);
             $total = Summary::project($project, $rows, collect(), 7)['total'];
@@ -289,7 +301,7 @@ class DepartmentPerformanceSummaryTest extends TestCase
         ]);
         $total = Summary::project('baokuan-general', $rows, collect(), 7)['total'];
         $this->assertSame(2.0, $total['store_fee']);
-        $this->assertSame(581.0, $total['profit_rmb']);
+        $this->assertSame(554.48, $total['profit_rmb']);
     }
 
     private function row(int $id, int $orders, float $sales, float $cost, string $media): array

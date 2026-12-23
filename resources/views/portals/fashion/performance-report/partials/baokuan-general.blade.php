@@ -3,7 +3,7 @@
     $usesTransactionAmount = \App\Models\FashionLogisticsOrder::usesNbcTransactionAmount($operationProject['code']);
     $isSingleGeneral = $operationProject['code'] === 'danbao-general';
     if ($isSingleGeneral) {
-        $appliedRate = $filters['exchange_rate'] ?: $performanceFormula['usd_to_rmb_rate'];
+        $appliedRate = $filters['exchange_rate'] ?: \App\Portals\Fashion\OperationProjectCatalog::usdToRmbRate($operationProject['code']);
     }
     $reportUrl = route($operationRoute.'.index');
     $query = array_filter($filters, static fn ($value) => $value !== '');
@@ -82,9 +82,9 @@
                 ])
             @endif
             @if($isSingleGeneral)
-                <label>汇率（1 美元兑人民币）
+                <label>杂费汇率（1 美元兑人民币）
                     <input type="number" name="exchange_rate" min="0.000001" max="999999" step="0.000001"
-                           value="{{ $filters['exchange_rate'] }}" placeholder="默认 {{ $performanceFormula['usd_to_rmb_rate'] }}">
+                           value="{{ $filters['exchange_rate'] }}" placeholder="默认 {{ $appliedRate }}">
                     @error('exchange_rate')<span class="text-danger">{{ $message }}</span>@enderror
                 </label>
             @endif

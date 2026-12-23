@@ -35,7 +35,7 @@ final class PerformanceCalculationHints
         $misc = '¥'.number_format($data['misc_fee_rmb'], 2);
         $miscUsd = self::usd($data['misc_fee_usd']);
         $rate = $formula['usd_to_rmb_rate'];
-        $margin = ($formula['gross_margin_rate'] * 100).'%';
+        $profitRoi = $formula['profit_roi'];
         $feeRate = ($formula['store_fee_rate'] * 100).'%';
         $profit = '¥'.number_format($data['profit_rmb'], 2);
         $roi = $data['total_roi'] === null
@@ -56,8 +56,8 @@ final class PerformanceCalculationHints
             'store_fee' => "{$scope} · 店铺手续费\n营业额 × 店铺费率\n{$sales} × {$feeRate} = {$fee}",
             'misc_fee' => "{$scope} · 杂费\n{$miscNote}",
             'roi' => "{$scope} · 总 ROI\n营业额 ÷（账面广告费 + 服务费）\n{$roi}\n实际广告费已含服务费。",
-            'profit' => "{$scope} · 毛利\n（营业额 × 毛利率 − 实际广告费 − 店铺手续费）× 汇率 − 人民币杂费\n"
-                ."({$sales} × {$margin} − {$actual} − {$sales} × {$feeRate}) × {$rate} − {$misc} = {$profit}\n店铺手续费按未舍入金额计算。",
+            'profit' => "{$scope} · 毛利\n（营业额 ÷ 配置 ROI − 实际广告费 − 店铺手续费）× 汇率 − 人民币杂费\n"
+                ."({$sales} ÷ {$profitRoi} − {$actual} − {$sales} × {$feeRate}) × {$rate} − {$misc} = {$profit}\n店铺手续费按未舍入金额计算。",
         ];
     }
 }

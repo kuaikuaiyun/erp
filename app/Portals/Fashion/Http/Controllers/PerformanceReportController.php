@@ -229,7 +229,6 @@ class PerformanceReportController extends Controller
         $customRate = $this->project['code'] === 'danbao-general' && isset($validated['exchange_rate'])
             ? (float) $validated['exchange_rate'] : null;
         if ($customRate !== null) {
-            $performanceFormula['usd_to_rmb_rate'] = $customRate;
             $performanceFormula['misc_exchange_rate'] = $customRate;
         }
         $reportsByOperatorDate = $approvedReports->groupBy(fn (FashionAdvertisingReport $report) => (int) $report->submitter_id.'|'.$report->report_date->format('Y-m-d'));
@@ -274,14 +273,14 @@ class PerformanceReportController extends Controller
         $revenue = (float) ($summary->revenue ?? 0);
         // 按完整筛选范围扣除免手续费部门的销售额，不能只统计当前分页。
         $exemptRevenue = $marginAdjustment = 0.0;
-        if (isset($performanceFormula['exempt_region']) || isset($performanceFormula['department_margin_rates'])) {
+        if (isset($performanceFormula['exempt_region']) || isset($performanceFormula['department_profit_rois'])) {
             foreach ($operatorDailyRevenue as $day) {
                 $department = $departmentsByOperator->get((int) $day->owner_user_id);
                 $formula = OperationProjectCatalog::departmentFormula($performanceFormula, (string) $department?->name, $department?->id);
                 if ($formula['store_fee_rate'] === 0.0) {
                     $exemptRevenue += (float) $day->revenue;
                 }
-                $marginAdjustment += $day->revenue * ($formula['gross_margin_rate'] - $performanceFormula['gross_margin_rate']);
+                $marginAdjustment += $day->revenue / $formula['profit_roi'] - $day->revenue / $performanceFormula['profit_roi'];
             }
         }
         $summaryFinancials = $this->performanceFinancials(
