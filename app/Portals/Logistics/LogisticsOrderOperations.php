@@ -5,8 +5,10 @@ namespace App\Portals\Logistics;
 use App\Models\AssistantDomainStore;
 use App\Models\AssistantDomainStoreOperationHistory;
 use App\Models\LogisticsOrder;
+use App\Portals\Assistant\AssistantStoreDomainTimelineService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Collection;
 
 class LogisticsOrderOperations
 {
@@ -34,6 +36,7 @@ class LogisticsOrderOperations
             'operation_department_name_snapshot as operation_department',
             'region as operation_region',
             'project as operation_project',
+            'domain as operation_domain',
         ])->selectRaw('CAST(team AS CHAR) as operation_team');
         $storesWithHistory = $db->table($table)->distinct()->select('assistant_domain_store_id as operation_store_id');
 
@@ -56,7 +59,24 @@ class LogisticsOrderOperations
                 'order_operation.operation_department as operating_department',
                 'order_operation.operation_region as operating_region',
                 'order_operation.operation_project as operating_project',
+                'order_operation.operation_domain as operating_domain',
+                'operation_store.operation_store_id as operating_history_store_id',
             ]);
+    }
+
+    public function domainsForOrders(Collection $orders): array
+    {
+        [$withHistory, $withoutHistory] = $orders->partition(
+            static fn (LogisticsOrder $order): bool => isset($order->getAttributes()['operating_history_store_id'])
+        );
+
+        $domains = app(AssistantStoreDomainTimelineService::class)->domainsForOrders($withoutHistory);
+        foreach ($withHistory as $order) {
+            $domain = trim((string) $order->getAttribute('operating_domain'));
+            $domains[$order->getKey()] = $domain !== '' ? $domain : null;
+        }
+
+        return $domains;
     }
 
     /** @return array{owner:?string,team:?string,department:?string,region:?string,project:?string} */

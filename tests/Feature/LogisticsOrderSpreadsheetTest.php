@@ -270,6 +270,19 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             $table->string('group_names');
         });
         $this->installOperationsHistory();
+        Schema::create('assistant_domain_store_change_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('domain_store_id');
+            $table->string('event');
+            $table->text('changes');
+            $table->timestamps();
+        });
+        DB::table('assistant_domain_store_change_logs')->insert([
+            'domain_store_id' => 196,
+            'event' => 'updated',
+            'changes' => '{"domain":{"before":"old.example","after":"legacy.example"}}',
+            'created_at' => '2026-10-01 00:00:00',
+        ]);
         $boundary = '2026-11-07 05:42:40';
         $earlier = $this->operationHistoryRow(['effective_to' => $boundary, 'project' => '郑州-shopify白牌项目']);
         $this->operationHistoryRow(['effective_from' => $boundary, 'owner_user_id' => 8, 'owner_name_snapshot' => '新归属人',
@@ -288,13 +301,19 @@ class LogisticsOrderSpreadsheetTest extends TestCase
 
         $operations = app(LogisticsOrderOperations::class);
         $old = LogisticsOrder::query()->findOrFail(1);
+        $base = fn () => $operations->join(LogisticsOrder::query());
+        $list = fn () => $operations->selectValues($base()->select('logistics_orders.*'))->orderBy('id')->get();
         self::assertSame('郑州-shopify白牌项目', $operations->forOrder($old)['project']);
+        self::assertEquals([1 => 'aerynix.com', 2 => 'aerynix.com', 3 => null, 4 => 'legacy.example'],
+            $operations->domainsForOrders($list()));
         DB::table('assistant_domain_store_operation_histories')->where('id', $earlier)->update([
             'project' => '修正后的项目', 'owner_user_id' => 9, 'owner_name_snapshot' => '修正后的归属人', 'team' => '["郑州团队"]',
+            'domain' => 'corrected.example',
         ]);
         self::assertSame('修正后的项目', $operations->forOrder($old)['project']);
-        $base = fn () => $operations->join(LogisticsOrder::query());
-        $rows = $operations->selectValues($base()->select('logistics_orders.*'))->orderBy('id')->get();
+        $rows = $list();
+        self::assertEquals([1 => 'corrected.example', 2 => 'aerynix.com', 3 => null, 4 => 'legacy.example'],
+            $operations->domainsForOrders($rows));
         self::assertSame(['修正后的项目', 'shopify订阅', null, null], $rows->map(fn ($row) => $operations->values($row)['project'])->all());
         self::assertSame(['修正后的归属人', '新归属人', null, '旧快照'], $rows->map(fn ($row) => $operations->values($row)['owner'])->all());
         self::assertSame(['郑州团队', '', '', '旧团队'], $rows->map(fn ($row) => $operations->values($row)['team'])->all());
@@ -313,6 +332,7 @@ class LogisticsOrderSpreadsheetTest extends TestCase
             'project' => '重叠期间']);
         self::assertNull($operations->forOrder($old)['project']);
         self::assertNull($operations->forOrder($old)['owner']);
+        self::assertNull($operations->domainsForOrders($list())[1]);
     }
 
     private function installOperationsHistory(): void

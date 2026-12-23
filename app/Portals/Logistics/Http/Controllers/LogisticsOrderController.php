@@ -105,8 +105,7 @@ class LogisticsOrderController extends Controller
             'orders' => $orders,
             'operatingHistory' => $orders->getCollection()->mapWithKeys(fn (LogisticsOrder $order) =>
                 [$order->getKey() => $this->operations->values($order)]),
-            'historicalDomains' => app(\App\Portals\Assistant\AssistantStoreDomainTimelineService::class)
-                ->domainsForOrders($orders->getCollection()),
+            'historicalDomains' => $this->operations->domainsForOrders($orders->getCollection()),
             'filters' => $filters,
             'filterOptions' => $this->filterOptions(),
             'statusOptions' => LogisticsOrder::dataStatusOptions(),
