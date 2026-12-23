@@ -70,7 +70,7 @@
             @if ($useReportShortcuts)</div>@endif
             <div class="form-group" id="assistant-report-timezone-field" @if($isTimezoneRoiMode) hidden @endif><label for="assistant-report-timezone">{{ $reportText('timezone') }}</label><select class="form-control" id="assistant-report-timezone" name="timezone" @disabled($isTimezoneRoiMode)>@foreach($timezoneOptions as $value=>$label)<option value="{{$value}}" @selected($timezone===$value)>{{$label}}</option>@endforeach</select></div>
             <div class="form-group"><label for="assistant-report-departments">{{ $reportText('departments') }}</label><select class="form-control" id="assistant-report-departments" name="operation_department_ids[]" multiple data-filter-multiselect data-select-all-text="{{ __('assistant.domain_stores.filters.select_all_values') }}" data-clear-text="{{ __('assistant.domain_stores.filters.clear_values') }}" data-placeholder="{{ $reportText('all_departments') }}" data-search-placeholder="{{ $reportText('search_departments') }}" data-no-results="{{ $reportText('no_departments') }}">@foreach($departments as $department)<option value="{{ $department->id }}" @selected(in_array((int)$department->id,$selectedDepartmentIds,true))>{{ $department->name }}</option>@endforeach</select></div>
-            <div class="form-group"><label for="assistant-report-operator">{{ $reportText('operators') }}</label><select class="form-control" name="operator_user_id" id="assistant-report-operator" data-placeholder="{{ $reportText('all_operators') }}" data-search-placeholder="{{ $reportText('search_operators') }}" data-no-results="{{ $reportText('no_operators') }}"><option value="">{{ $reportText('all_operators') }}</option>@foreach($operatorOptions as $operator)<option value="{{ $operator->id }}" @selected($selectedOperatorId === (int)$operator->id)>{{ $operator->name ?: $operator->username }}{{ $operator->employment_status === 'resigned' ? ' ('.$reportText('resigned').')' : '' }}</option>@endforeach</select></div>
+            <div class="form-group"><label for="assistant-report-operator">{{ $reportText('operators') }}</label><select class="form-control" name="operator_user_id" id="assistant-report-operator" data-placeholder="{{ $reportText('all_operators') }}" data-search-placeholder="{{ $reportText('search_operators') }}" data-no-results="{{ $reportText('no_operators') }}"><option value="">{{ $reportText('all_operators') }}</option>@foreach($operatorOptions as $operator)<option value="{{ $operator->id }}" @if($isOperationPortal) data-departments="{{ $operator->departments->pluck('id')->intersect($departments->modelKeys())->implode(',') }}" @endif @selected($selectedOperatorId === (int)$operator->id)>{{ $operator->name ?: $operator->username }}{{ $operator->employment_status === 'resigned' ? ' ('.$reportText('resigned').')' : '' }}</option>@endforeach</select></div>
             @unless($isOperationPortal)<div class="form-group"><label>{{ $reportText('resigned_operators') }}</label><select class="form-control" name="exclude_resigned"><option value="0" @selected(!$excludeResigned)>{{ $reportText('include_resigned') }}</option><option value="1" @selected($excludeResigned)>{{ $reportText('exclude_resigned') }}</option></select></div>@endunless
             @if($isDashboard)<input type="hidden" name="display_mode" id="subscription-display-mode" value="{{ $isPersonalMode ? 'personal' : 'performance' }}"><div class="form-group personal-mode-setting"><label>盈利系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $profitCoefficient }}"></div>@else<div class="form-group"><label for="assistant-report-data-mode">{{ $reportText('display_mode') }}</label><select class="form-control" id="assistant-report-data-mode" name="display_mode"><option value="performance" @selected($selectedDataMode==='performance')>{{ $reportText('performance_mode') }}</option>@unless($isOperationPortal)<option value="team" @selected($selectedDataMode==='team')>{{ $reportText('team_mode') }}</option>@endunless<option value="timezone_roi" @selected($selectedDataMode==='timezone_roi')>账户时区ROI模式</option></select></div>@endif
             @if ($useReportShortcuts)
@@ -311,6 +311,29 @@
 
 @push('scripts')
 <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261124-1"></script>
+@if($isOperationPortal)
+<script>
+(function () {
+    const departments = document.getElementById('assistant-report-departments');
+    const operator = document.getElementById('assistant-report-operator');
+    function syncOperators() {
+        const selected = new Set(Array.from(departments.selectedOptions, option => option.value));
+        for (const option of operator.options) {
+            if (!option.value) continue;
+            const excluded = selected.size > 0 && !option.dataset.departments.split(',').some(id => selected.has(id));
+            option.disabled = option.hidden = excluded;
+            if (excluded && option.selected) operator.value = '';
+        }
+        const search = operator.nextElementSibling?.querySelector('input[type="search"]');
+        if (search) search.value = '';
+        operator.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    departments.addEventListener('change', syncOperators);
+    window.addEventListener('pageshow', syncOperators);
+    syncOperators();
+})();
+</script>
+@endif
 @if ($useReportShortcuts)
     <script src="{{ asset('js/assistant-subscription-report-dates.js') }}?v=20261204-1"></script>
 @endif

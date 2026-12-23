@@ -109,7 +109,7 @@
                 @foreach($cards as [$key, $value, $unit, $icon, $tone])
                     <article class="flt-stat" data-stat-tone="{{ $tone }}">
                         <span class="flt-stat-icon"><i class="fa fa-{{ $icon }}" aria-hidden="true"></i></span>
-                        <div><h3>{{ __($copy.$key) }}</h3><p>
+                        <div><h3>{{ $key === 'orders' ? '总单量' : __($copy.$key) }}</h3><p>
                             <strong>{{ $value }}</strong>
                             @if($unit)<span>{{ __($copy.$unit) }}</span>@endif
                         </p></div>
@@ -118,6 +118,28 @@
             </div>
         </section>
     @endforeach
+
+    @isset($dailyTrend)
+        <section class="operator-trend" data-operator-trend="{{ json_encode($dailyTrend) }}"
+                 data-from="{{ $filters['date_from'] }}" data-to="{{ $filters['date_to'] }}" data-operator="{{ $filters['operator_id'] }}">
+            <header>
+                <strong>{{ $operatorNames[$filters['operator_id']] }} · 每日趋势</strong>
+                <span>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · UTC{{ $filters['timezone'] }}</span>
+            </header>
+            <div class="trend-values">
+                <time></time>
+                <label><input type="checkbox" data-series="orders" checked aria-label="显示单量折线"> 单量 <b data-orders></b></label>
+                <label><input type="checkbox" data-series="roi" checked aria-label="显示 ROI 折线"> ROI <b data-roi></b></label>
+            </div>
+            <svg tabindex="0" role="img" aria-label="每日单量和 ROI，移动指针、触摸或按左右键查看每日数据"></svg>
+        </section>
+        @push('styles')
+            <link rel="stylesheet" href="{{ asset('css/operator-trend.css') }}?v=2">
+        @endpush
+        @push('scripts')
+            <script src="{{ asset('js/operator-trend.js') }}?v=2" defer></script>
+        @endpush
+    @endisset
 
     <details class="flt-guidance">
         <summary><i class="fa fa-info-circle" aria-hidden="true"></i><strong>{{ __($copy.'rules') }}</strong>
@@ -154,7 +176,9 @@
             <div class="flt-table-scroll bg-performance-scroll" tabindex="0" role="region" aria-label="{{ __($copy.'details') }}">
                 <table class="bg-performance-table">
                     <thead><tr>
-                        @foreach(['operator_info', 'store_info', 'orders'] as $column)<th scope="col" class="bg-col-{{ $column }}">{{ __($copy.$column) }}</th>@endforeach
+                        @foreach(['operator_info', 'store_info'] as $column)<th scope="col" class="bg-col-{{ $column }}">{{ __($copy.$column) }}</th>@endforeach
+                        <th scope="col" class="bg-col-daily-orders">当日总单量</th>
+                        <th scope="col" class="bg-col-orders">{{ __($copy.'orders') }}</th>
                         @foreach(['revenue', 'average'] as $column)<th scope="col">{{ __($copy.'with_unit', ['label' => __($copy.$column), 'unit' => __($copy.'usd')]) }}</th>@endforeach
                         <th scope="col" class="bg-col-media">{{ __($copy.'media', ['label' => __($copy.$adLabel)]) }}</th>
                         @foreach($costColumns as $column => $unit)<th scope="col">{{ __($copy.'with_unit', ['label' => __($copy.$column), 'unit' => __($copy.$unit)]) }}</th>@endforeach
@@ -173,6 +197,9 @@
                                         </th>
                                     @endif
                                     <td class="flt-name"><strong>{{ $row->shop_name ?: $row->domain }}</strong><small>{{ $row->domain ?: '—' }}</small><small>{{ $platformLabel($row->site_builder) }}</small></td>
+                                    @if($loop->first)
+                                        <td rowspan="{{ $group->count() }}"><strong>{{ number_format($row->operator_daily_order_count) }}</strong></td>
+                                    @endif
                                     <td><button type="button" class="flt-row-action bg-performance-order-link" aria-haspopup="dialog" data-order-date="{{ $row->report_date }}" data-store-id="{{ $row->store_id }}" data-store-name="{{ $row->shop_name ?: $row->domain }}">{{ $row->order_count }}</button></td>
                                     <td class="bg-performance-money"><span>{{ $money($row->revenue) }}</span></td>
                                     <td class="bg-performance-money"><span>{{ $row->order_count > 0 ? $money($row->revenue / $row->order_count) : '—' }}</span></td>
@@ -201,6 +228,13 @@
                             @endforeach
                         </tbody>
                     @endforeach
+                    <tfoot class="bg-order-totals">
+                        <tr>
+                            <th scope="row" colspan="2">筛选范围总单量</th>
+                            <td colspan="2">{{ number_format($summary['order_count']) }} 单</td>
+                            <td colspan="{{ 4 + count($costColumns) }}"></td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         @else

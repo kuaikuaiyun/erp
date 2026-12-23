@@ -211,7 +211,7 @@ class PerformanceReportController extends Controller
             ->withQueryString();
 
         $operatorDailyRevenue = (clone $base)
-            ->selectRaw($reportDateSql.' as report_date, '.$resolvedOwnerSql." as owner_user_id, COALESCE(SUM({$revenueSql}),0) revenue")
+            ->selectRaw($reportDateSql.' as report_date, '.$resolvedOwnerSql." as owner_user_id, COUNT(*) as order_count, COALESCE(SUM({$revenueSql}),0) revenue")
             ->whereRaw($resolvedOwnerSql.' IS NOT NULL')
             ->groupByRaw($reportDateSql.', '.$resolvedOwnerSql)
             ->get()->keyBy(fn ($item) => (int) $item->owner_user_id.'|'.$item->report_date);
@@ -242,7 +242,9 @@ class PerformanceReportController extends Controller
             if ($performanceFormula) {
                 $performanceFormula = OperationProjectCatalog::departmentFormula($performanceFormula, (string) $department?->name, $department?->id);
             }
-            $dailyRevenue = (float) ($operatorDailyRevenue->get($operatorId.'|'.$row->report_date)->revenue ?? 0);
+            $dailyTotals = $operatorDailyRevenue->get($operatorId.'|'.$row->report_date);
+            $dailyRevenue = (float) ($dailyTotals->revenue ?? 0);
+            $row->operator_daily_order_count = (int) ($dailyTotals->order_count ?? $row->order_count);
             $dailyReports = $reportsByOperatorDate->get($operatorId.'|'.$row->report_date, collect());
             $miscFee = $miscFeesByOperatorDate->get($operatorId.'|'.$row->report_date);
             $media = $dailyReports->flatMap->adSpendEntries->groupBy(fn ($entry) => trim((string) $entry->media) ?: '未设置媒体')
@@ -292,6 +294,7 @@ class PerformanceReportController extends Controller
         );
 
         return view('portals.fashion.performance-report.index', [
+            'dailyTrend' => $selectedOperatorId === null ? null : $this->dailyTrend($operatorDailyRevenue, $approvedReports),
             ...$context,
             'rows' => $rows,
             'departmentOptions' => $departmentOptions->sort()->all(),
@@ -323,6 +326,23 @@ class PerformanceReportController extends Controller
             'isShopifyPerformance' => false,
             'performanceFormula' => $performanceFormula,
         ]);
+    }
+
+    /** Reuse the full report aggregates, independent of the current store page. */
+    private function dailyTrend($dailyRevenue, $approvedReports): array
+    {
+        $sales = $dailyRevenue->groupBy('report_date');
+        $reports = $approvedReports->groupBy(fn ($report) => $report->report_date->format('Y-m-d'));
+
+        return $sales->keys()->merge($reports->keys())->unique()->mapWithKeys(function ($date) use ($sales, $reports) {
+            $orders = $sales->get($date, collect());
+            $spend = round((float) $reports->get($date, collect())->flatMap->adSpendEntries->sum('actual_spend_usd'), 2);
+
+            return [$date => [
+                'orders' => (int) $orders->sum('order_count'),
+                'roi' => $spend > 0 ? round($orders->sum('revenue') / $spend, 2) : null,
+            ]];
+        })->all();
     }
 
     private function shopifyIndex(
