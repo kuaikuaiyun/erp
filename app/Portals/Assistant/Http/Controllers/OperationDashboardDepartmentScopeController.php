@@ -87,11 +87,11 @@ class OperationDashboardDepartmentScopeController extends Controller
             'department_ids.*' => ['integer', 'distinct'],
         ]);
         $target = AdminUser::query()->where('status', AdminUser::STATUS_ACTIVE)->findOrFail((int) $data['user_id']);
-        abort_if($this->scopes->canManage($target), 422, '系统管理员账号始终拥有全部部门权限。');
+        abort_if($this->scopes->canManage($target), 422, 'Boss 账号始终拥有全部部门权限。');
         $this->scopes->save($target, $data['department_ids'] ?? [], $context['user']);
 
         return redirect()->route('operation-dashboard.department-scopes.index', ['user_id' => $target->getKey()])
-            ->with('success', empty($data['department_ids']) ? '已设置为可查看全部运营部门。' : '账号部门查看权限已保存。');
+            ->with('success', empty($data['department_ids']) ? '已清空部门授权，该账号将看不到看板报表数据。' : '账号部门查看权限已保存。');
     }
 
     private function context(Request $request): array|Response

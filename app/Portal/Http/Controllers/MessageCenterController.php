@@ -12,6 +12,7 @@ use App\Models\InternalMessageRecipient;
 use App\Models\Portal;
 use App\Portal\Services\PortalDomainService;
 use App\Services\AiProductListingPushService;
+use App\Services\DanbaoProductAssignments;
 use App\Services\InternalMessageProcessingService;
 use App\Services\InternalMessageAuthorizationService;
 use Encore\Admin\Facades\Admin;
@@ -96,7 +97,9 @@ class MessageCenterController extends Controller
                 } elseif ($assigned && $assigned->status !== AiProductListingTask::STATUS_PROCESSED) {
                     $listingAction = 'publish';
                     if ($productCode = $assigned->product?->product_code) {
-                        $businessUrl = $domains->portalUrl('yunying', route('operation.ai-product-library.index', ['keyword' => $productCode], false));
+                        $businessUrl = DanbaoProductAssignments::applies($assigned->product)
+                            ? DanbaoProductAssignments::libraryUrl($assigned->product)
+                            : $domains->portalUrl('yunying', route('operation.ai-product-library.index', ['keyword' => $productCode], false));
                     }
                 } else {
                     $canProcess = true;

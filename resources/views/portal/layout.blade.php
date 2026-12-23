@@ -97,8 +97,23 @@
     <aside class="main-sidebar">
         <section class="sidebar">
             <ul class="sidebar-menu">
-                @php($sidebarMenus = $portal->menus->reject(fn ($menu) => $menu->isLegacyInternalMessageEntry()))
-                @foreach ($sidebarMenus->where('parent_id', 0)->where('is_enabled', true) as $menu)
+                @php
+                    $sidebarMenus = $portal->menus->reject(fn ($menu) => $menu->isLegacyInternalMessageEntry());
+                    $rootMenus = $sidebarMenus->where('parent_id', 0)->where('is_enabled', true);
+                    $summaryAfter = null;
+                    if (in_array($portal->code, ['zhuli', 'yunying-kanban'], true)
+                        && \App\Portals\Assistant\DepartmentPerformanceSummary::projects($portal->code, $sidebarMenus, $user->isAdministrator())) {
+                        $summaryAfter = $rootMenus->first(fn ($item) => $item->code === 'assistant_baokuan_general_reports'
+                            || $item->path === '/operation-dashboard/fashion-operation-reports?project_code=baokuan-general')
+                            ?? $rootMenus->last(fn ($item) => in_array($item->code, [
+                                'assistant_shopify_operation_reports', 'assistant_fashion_reports',
+                                'assistant_danbao_general_reports', 'assistant_baokuan_fashion_reports',
+                                'dashboard_operation_reports',
+                            ], true) || str_starts_with((string) $item->path, '/operation-dashboard/fashion-operation-reports'))
+                            ?? $rootMenus->last();
+                    }
+                @endphp
+                @foreach ($rootMenus as $menu)
                     @include('portal.partials.menu', [
                         'menu' => $menu,
                         'menus' => $sidebarMenus,
@@ -108,6 +123,11 @@
                         'operationTaskReviewCounts' => $operationTaskReviewCounts,
                         'assistantAdvertisingReviewPendingCounts' => $assistantAdvertisingReviewPendingCounts,
                     ])
+                    @if($menu === $summaryAfter)
+                        <li class="{{ request()->routeIs('*.department-summary') ? 'active' : '' }}">
+                            <a href="{{ route($portal->code === 'zhuli' ? 'assistant.department-summary' : 'operation-dashboard.department-summary') }}"><i class="fa fa-sitemap"></i> <span class="portal-menu-label">全项目汇总</span></a>
+                        </li>
+                    @endif
                 @endforeach
             </ul>
         </section>

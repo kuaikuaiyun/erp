@@ -51,7 +51,7 @@ class AppLovinSpendReviewController extends Controller
         $visibleIds = $isDashboard
             ? $this->dashboardScopes->visibleDepartmentIds($context['user'])
             : $this->storeOwners->visibleOperationDepartmentIds($context['user']);
-        $allowedDepartmentIds = $context['user']->isAdministrator()
+        $allowedDepartmentIds = !$isDashboard && $context['user']->isAdministrator()
             ? Department::business()->pluck('id')->map(fn ($id): int => (int) $id)->all()
             : $visibleIds;
         if ($request->has('attachment_status')) {

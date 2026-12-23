@@ -53,15 +53,16 @@ final class OperationProjectCatalog
         return ['code' => $code, ...$project];
     }
 
-    public static function departmentIds(string $code): Collection
+    public static function departmentIds(string $code, ?Collection $departments = null): Collection
     {
         $project = self::get($code);
-        $roots = Department::business()->whereIn('name', $project['departments'])->pluck('id')->map(fn ($id): int => (int) $id);
+        $roots = ($departments ?? Department::business())->whereIn('name', $project['departments'])
+            ->pluck('id')->map(fn ($id): int => (int) $id);
         if ($roots->isEmpty()) {
             return collect();
         }
 
-        $departments = Department::business()->get(['id', 'parent_id']);
+        $departments ??= Department::business()->get(['id', 'parent_id']);
         $ids = $roots->unique()->values();
         do {
             $children = $departments->whereIn('parent_id', $ids)->pluck('id')->map(fn ($id): int => (int) $id)->diff($ids)->values();
@@ -78,11 +79,11 @@ final class OperationProjectCatalog
     }
 
     /** @return array{store_fee:float, profit_rmb:float} */
-    public static function generalReportFees(array $formula, float $revenue, float $actualSpend, float $miscRmb): array
+    public static function generalReportFees(array $formula, float $revenue, float $actualSpend, float $miscRmb, float $exemptRevenue = 0.0, float $marginAdjustment = 0.0): array
     {
-        // 实际广告费已包含服务费。店铺手续费保留原始精度参与盈利计算。
-        $storeFee = $revenue * $formula['store_fee_rate'];
-        $profit = ($revenue * $formula['gross_margin_rate'] - $actualSpend - $storeFee)
+        // 实际广告费已包含服务费。店铺手续费保留原始精度参与毛利计算。
+        $storeFee = ($revenue - $exemptRevenue) * $formula['store_fee_rate'];
+        $profit = ($revenue * $formula['gross_margin_rate'] + $marginAdjustment - $actualSpend - $storeFee)
             * $formula['usd_to_rmb_rate'] - $miscRmb;
 
         return [
@@ -101,15 +102,31 @@ final class OperationProjectCatalog
         return self::supportsMiscFeeRmb($code) ? 6.5 : null;
     }
 
-    /** @return array{gross_margin_rate:float,store_fee_rate:float,usd_to_rmb_rate:float}|null */
+    /** @return array{gross_margin_rate:float,store_fee_rate:float,usd_to_rmb_rate:float,exempt_region?:string,department_margin_rates?:array<string,float>}|null */
     public static function performanceFormula(string $code): ?array
     {
         return match ($code) {
+            'fuzhuang' => ['gross_margin_rate' => 0.625, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5, 'exempt_region' => '郑州'],
             'danbao-general' => ['gross_margin_rate' => 0.625, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5],
             'baokuan-fashion' => ['gross_margin_rate' => 0.50, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5],
-            'baokuan-general' => ['gross_margin_rate' => 0.45, 'store_fee_rate' => 0.015, 'usd_to_rmb_rate' => 6.5],
+            'baokuan-general' => ['gross_margin_rate' => 0.45, 'store_fee_rate' => 0.01, 'usd_to_rmb_rate' => 6.5, 'department_margin_rates' => ['孵化二部' => 0.65]],
             default => null,
         };
+    }
+
+    public static function departmentFormula(array $formula, string $department): array
+    {
+        foreach ($formula['department_margin_rates'] ?? [] as $name => $margin) {
+            if (str_contains($department, $name)) {
+                $formula['gross_margin_rate'] = $margin;
+                break;
+            }
+        }
+        if (isset($formula['exempt_region']) && str_contains($department, $formula['exempt_region'])) {
+            $formula['store_fee_rate'] = 0.0;
+        }
+
+        return $formula;
     }
 
     /** @return list<string> */

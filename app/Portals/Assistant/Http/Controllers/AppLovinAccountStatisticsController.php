@@ -290,7 +290,7 @@ class AppLovinAccountStatisticsController extends Controller
     private function appLovinPersonalReports(AdminUser $viewer, array $visibleDepartmentIds, array $selectedDepartmentIds): Collection
     {
         $query = OperationReport::query()->where('status', OperationReport::STATUS_APPROVED);
-        if (! $this->canSeeAll($viewer)) {
+        if (! $this->dashboardScopes->canManage($viewer)) {
             $visibleDepartmentIds === [] ? $query->whereRaw('1 = 0') : $query->whereIn('operation_department_id', $visibleDepartmentIds);
         }
         if ($selectedDepartmentIds !== []) $query->whereIn('operation_department_id', $selectedDepartmentIds);
@@ -404,7 +404,10 @@ class AppLovinAccountStatisticsController extends Controller
     private function accounts(AdminUser $viewer, string $project): Collection
     {
         $visibleIds = $this->visibleDepartmentIds($viewer, $project);
-        $unrestricted = $this->canSeeAll($viewer);
+        $unrestricted = $project === 'dashboard' ? $this->dashboardScopes->canManage($viewer) : $this->canSeeAll($viewer);
+        if ($project === 'dashboard' && !$unrestricted && $visibleIds === []) {
+            return collect();
+        }
         $subscriptionQuery = OperationReport::query()->where('status', OperationReport::STATUS_APPROVED);
         if (! $unrestricted) {
             if ($project === 'dashboard' || $project === 'assistant') {

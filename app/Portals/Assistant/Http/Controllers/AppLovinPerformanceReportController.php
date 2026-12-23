@@ -56,7 +56,8 @@ class AppLovinPerformanceReportController extends Controller
             abort_unless($this->authorization->isAssistantDepartmentMember($context['user']), 403);
         }
 
-        $canSeeAll = $context['user']->isAdministrator() || strcasecmp((string) $context['user']->username, 'kky_boss') === 0;
+        $canSeeAll = $this->dashboardScopes->canManage($context['user'])
+            || (! $isDashboard && $context['user']->isAdministrator());
         $managedIds = $this->departmentAuthorization->managedDepartmentIds($context['user'])
             ->intersect($this->storeOwners->operationDepartments()->pluck('id'))->map(fn ($id) => (int) $id)->values()->all();
         $operatorOnly = $isOperationPortal && ! $canSeeAll && $managedIds === [];
@@ -73,6 +74,7 @@ class AppLovinPerformanceReportController extends Controller
             'timezone' => ['nullable', Rule::in(array_keys($timezoneOptions))],
             'department_ids' => ['nullable', 'array'],
             'department_ids.*' => ['integer', 'distinct', Rule::in($visibleIds)],
+            'exclude_resigned' => ['nullable', 'boolean'],
             'operator' => ['nullable', 'string', 'max:100'],
             'display_mode' => ['nullable', Rule::in(['performance', 'team', 'account_timezone'])],
             'store_domain' => ['nullable', 'string', 'max:191'],
@@ -124,7 +126,11 @@ class AppLovinPerformanceReportController extends Controller
             [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
         }
 
+        $excludeResigned = $isDashboard && (bool) ($filters['exclude_resigned'] ?? true);
         $query = OperationReport::query()->where('status', OperationReport::STATUS_APPROVED);
+        if ($excludeResigned) {
+            $query->whereDoesntHave('operator', fn ($user) => $user->where('employment_status', 'resigned'));
+        }
         if (! $canSeeAll) {
             $operatorOnly
                 ? $query->where('operator_user_id', $context['user']->getKey())
@@ -529,6 +535,7 @@ class AppLovinPerformanceReportController extends Controller
         $paginator = new LengthAwarePaginator($rows->forPage($page, $perPage)->values(), $rows->count(), $perPage, $page, ['path' => $request->url(), 'query' => $request->query()]);
 
         return view('portals.assistant.applovin-performance-reports.index', [
+            'isDashboard' => $isDashboard, 'excludeResigned' => $excludeResigned,
             'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'], 'rows' => $paginator, 'exportRows' => $exportRows, 'totals' => $totals,
             'operator' => $filters['operator'] ?? '',
             'displayMode' => $displayMode,

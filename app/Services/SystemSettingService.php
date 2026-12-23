@@ -38,6 +38,8 @@ class SystemSettingService
         'auth.login_captcha.decay_seconds',
     ];
 
+    private const SUMMARY_EXCHANGE_RATE = 'reports.department_summary.exchange_rate';
+
     public const BASIC_CONFIGURATION_KEYS = [
         'auth.login_expiration_seconds',
         'system.maintenance.enabled',
@@ -148,6 +150,18 @@ class SystemSettingService
             'footer_copyright_text' => $this->string('ui.footer.copyright_text', 200),
             'footer_contact_information' => $this->string('ui.footer.contact_information', 500),
         ];
+    }
+
+    public function summaryExchangeRate(): float
+    {
+        $rate = (float) $this->get(self::SUMMARY_EXCHANGE_RATE);
+
+        return $rate > 0 && is_finite($rate) ? $rate : 6.5;
+    }
+
+    public function saveSummaryExchangeRate(string $rate, Administrator $actor, ?string $ip, ?string $userAgent): void
+    {
+        $this->set(self::SUMMARY_EXCHANGE_RATE, $rate, false, $actor, $ip, $userAgent);
     }
 
     public function maintenance(): array

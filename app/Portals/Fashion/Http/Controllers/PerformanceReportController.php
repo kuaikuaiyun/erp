@@ -199,10 +199,16 @@ class PerformanceReportController extends Controller
         }
         $reportsByOperatorDate = $approvedReports->groupBy(fn (FashionAdvertisingReport $report) => (int) $report->submitter_id.'|'.$report->report_date->format('Y-m-d'));
         $miscFeesByOperatorDate = $this->miscFeesByOperatorDate($scopeOperatorIds, $dateFrom, $dateTo);
-        $rows->setCollection($rows->getCollection()->map(function ($row) use ($operatorProfiles, $operatorDailyRevenue, $reportsByOperatorDate, $performanceFormula, $miscFeesByOperatorDate): object {
+        $departmentsByOperator = $operatorProfiles->map(fn ($profile) =>
+            $profile->departments->first(fn ($item) => (bool) ($item->pivot->is_primary ?? false)) ?: $profile->departments->first()
+        );
+        $rows->setCollection($rows->getCollection()->map(function ($row) use ($departmentsByOperator, $operatorProfiles, $operatorDailyRevenue, $reportsByOperatorDate, $performanceFormula, $miscFeesByOperatorDate): object {
             $operatorId = (int) $row->owner_user_id;
             $profile = $operatorProfiles->get($operatorId);
-            $department = $profile?->departments?->first(fn ($item) => (bool) ($item->pivot->is_primary ?? false)) ?: $profile?->departments?->first();
+            $department = $departmentsByOperator->get($operatorId);
+            if ($performanceFormula) {
+                $performanceFormula = OperationProjectCatalog::departmentFormula($performanceFormula, (string) $department?->name);
+            }
             $dailyRevenue = (float) ($operatorDailyRevenue->get($operatorId.'|'.$row->report_date)->revenue ?? 0);
             $dailyReports = $reportsByOperatorDate->get($operatorId.'|'.$row->report_date, collect());
             $miscFee = $miscFeesByOperatorDate->get($operatorId.'|'.$row->report_date);
@@ -231,11 +237,25 @@ class PerformanceReportController extends Controller
 
         $orderCount = (int) ($summary->order_count ?? 0);
         $revenue = (float) ($summary->revenue ?? 0);
+        // 按完整筛选范围扣除免手续费部门的销售额，不能只统计当前分页。
+        $exemptRevenue = $marginAdjustment = 0.0;
+        if (isset($performanceFormula['exempt_region']) || isset($performanceFormula['department_margin_rates'])) {
+            foreach ($operatorDailyRevenue as $day) {
+                $department = $departmentsByOperator->get((int) $day->owner_user_id);
+                $formula = OperationProjectCatalog::departmentFormula($performanceFormula, (string) $department?->name);
+                if ($formula['store_fee_rate'] === 0.0) {
+                    $exemptRevenue += (float) $day->revenue;
+                }
+                $marginAdjustment += $day->revenue * ($formula['gross_margin_rate'] - $performanceFormula['gross_margin_rate']);
+            }
+        }
         $summaryFinancials = $this->performanceFinancials(
             $revenue,
             $approvedReports->flatMap->adSpendEntries,
             $performanceFormula,
             $this->summaryMiscFees($miscFeesByOperatorDate, $reportsByOperatorDate),
+            $exemptRevenue,
+            $marginAdjustment,
         );
 
         return view('portals.fashion.performance-report.index', [
@@ -432,7 +452,7 @@ class PerformanceReportController extends Controller
     }
 
     /** @return array{book_ad_spend:float,service_fee:float,actual_ad_spend:float,store_fee:float,misc_fee_rmb:float,misc_fee_usd:float,total_roi:?float,profit_rmb:?float} */
-    private function performanceFinancials(float $revenue, $entries, ?array $formula, mixed $miscFees = null): array
+    private function performanceFinancials(float $revenue, $entries, ?array $formula, mixed $miscFees = null, float $exemptRevenue = 0.0, float $marginAdjustment = 0.0): array
     {
         $actualAdSpend = round((float) $entries->sum('actual_spend_usd'), 2);
         $fees = $miscFees instanceof AssistantOperationMiscFee
@@ -463,19 +483,17 @@ class PerformanceReportController extends Controller
 
         $bookAdSpend = round((float) $entries->sum('book_spend_usd'), 2);
         $serviceFee = round($actualAdSpend - $bookAdSpend, 2);
-        $storeFee = $revenue * $formula['store_fee_rate'];
-        $profitRmb = (($revenue * $formula['gross_margin_rate']) - $bookAdSpend - $serviceFee - $storeFee)
-            * $formula['usd_to_rmb_rate'] - $miscFeeRmb;
 
         return [
             'book_ad_spend' => $bookAdSpend,
             'service_fee' => $serviceFee,
             'actual_ad_spend' => $actualAdSpend,
-            'store_fee' => round($storeFee, 2),
+            ...OperationProjectCatalog::generalReportFees(
+                $formula, $revenue, $actualAdSpend, $miscFeeRmb, $exemptRevenue, $marginAdjustment
+            ),
             'misc_fee_rmb' => $miscFeeRmb,
             'misc_fee_usd' => $miscFeeUsd,
-            'total_roi' => $totalCostUsd > 0 ? $revenue / $totalCostUsd : null,
-            'profit_rmb' => round($profitRmb, 2),
+            'total_roi' => $actualAdSpend > 0 ? $revenue / $actualAdSpend : null,
         ];
     }
 

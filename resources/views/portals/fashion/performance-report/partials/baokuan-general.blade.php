@@ -11,7 +11,8 @@
     $money = static fn ($amount) => '$'.number_format((float) $amount, 2);
     $yuan = static fn ($amount) => '¥'.number_format((float) $amount, 2);
     $percent = static fn ($value) => rtrim(rtrim(number_format($value * 100, 2), '0'), '.');
-    $adLabel = $performanceFormula ? 'book_spend' : 'ad_spend';
+    $showFeeColumns = (bool) $performanceFormula;
+    $adLabel = $showFeeColumns ? 'book_spend' : 'ad_spend';
     $resultCards = [
         ['revenue', $money($summary['revenue']), 'usd', 'money', 'blue'],
         ['orders', number_format($summary['order_count']), 'order_unit', 'shopping-cart', 'green'],
@@ -19,15 +20,17 @@
         ['stores', number_format($summary['store_count']), 'store_unit', 'shopping-bag', 'gray'],
         ['roi', $summary['roi'] === null ? '—' : number_format($summary['roi'], 2), null, 'line-chart', 'orange'],
     ];
-    $costCards = [[$adLabel, $money($summary['ad_spend']), 'usd', 'bullhorn', 'blue']];
+    $costCards = [[$adLabel, $money($showFeeColumns ? $summary['ad_spend'] : $summary['actual_ad_spend']), 'usd', 'bullhorn', 'blue']];
     if ($performanceFormula) {
         $resultCards[] = ['profit', $yuan($summary['profit_rmb']), 'rmb', 'area-chart', 'green'];
+    }
+    if ($showFeeColumns) {
         $costCards[] = ['service_fee', $money($summary['service_fee']), 'usd', 'handshake-o', 'cyan'];
         $costCards[] = ['store_fee', $money($summary['store_fee']), 'usd', 'credit-card', 'gray'];
     }
     $costCards[] = ['misc_fee', $yuan($summary['misc_fee_rmb']), 'rmb', 'file-text-o', 'orange'];
     $costColumns = [$adLabel => 'usd'];
-    if ($performanceFormula) {
+    if ($showFeeColumns) {
         $costColumns += ['service_fee' => 'usd', 'store_fee' => 'usd'];
     }
     $costColumns += ['misc_fee' => 'rmb'];
@@ -120,11 +123,17 @@
                 <li>{{ __($copy.'transaction_rule') }}</li>
             @endif
             <li>{{ __($copy.'advertising_rule') }}</li>
-            @if($performanceFormula)
-                <li>{{ __($copy.($isSingleGeneral ? 'general_fee_rule' : 'fee_rule'), ['fee' => $percent($performanceFormula['store_fee_rate'])]) }}</li>
+            @if($operationProject['code'] === 'fuzhuang')
+                <li>各媒体显示账面广告费。实际广告费＝账面广告费＋服务费，总 ROI＝营业额÷（账面广告费＋服务费）。</li>
+                <li>毛利＝（营业额 × {{ $percent($performanceFormula['gross_margin_rate']) }}% − 账面广告费 − 服务费 − 店铺手续费）× {{ $performanceFormula['usd_to_rmb_rate'] }} − 人民币杂费。店铺手续费按营业额的 1% 计算，郑州部门免收。</li>
+            @elseif($performanceFormula)
+                <li>{{ __($copy.'general_fee_rule', ['fee' => $percent($performanceFormula['store_fee_rate'])]) }}</li>
                 <li>{{ __($copy.'profit_rule', ['margin' => $percent($performanceFormula['gross_margin_rate']), 'rate' => $appliedRate ?? number_format($performanceFormula['usd_to_rmb_rate'], 1)]) }}</li>
+                @foreach(($performanceFormula['department_margin_rates'] ?? []) as $dept => $margin)
+                    <li>{{ $dept }}按营业额的 {{ $percent($margin) }}% 计算。</li>
+                @endforeach
                 @if($isSingleGeneral)
-                    <li>输入汇率后按回车或移出输入框，自动重算盈利、折美元杂费和总 ROI。留空时盈利使用项目汇率，助理杂费使用原记录的美元金额。</li>
+                    <li>输入汇率后按回车或移出输入框，自动重算毛利和折美元杂费。留空时毛利使用项目汇率，助理杂费使用原记录的美元金额。</li>
                 @endif
             @else
                 <li>{{ __($copy.'actual_roi_rule') }}</li>
@@ -136,7 +145,7 @@
         <div class="flt-toolbar">
             <div class="flt-selection">{{ __('frontend_list_template.records', ['count' => $rows->total()]) }}</div>
             @if($isSingleGeneral)
-                <strong>{{ $filters['exchange_rate'] === '' ? '默认盈利汇率' : '本次汇率' }} · 1 USD = {{ $appliedRate }} CNY</strong>
+                <strong>{{ $filters['exchange_rate'] === '' ? '默认毛利汇率' : '本次汇率' }} · 1 USD = {{ $appliedRate }} CNY</strong>
             @endif
         </div>
         @if($rows->isNotEmpty())
@@ -174,8 +183,8 @@
                                                 <small>{{ __($copy.'no_advertising') }}</small>
                                             @endforelse
                                         </td>
-                                        <td class="bg-performance-money" rowspan="{{ $group->count() }}"><span>{{ $money($row->book_ad_spend) }}</span></td>
-                                        @if($performanceFormula)
+                                        <td class="bg-performance-money" rowspan="{{ $group->count() }}"><span>{{ $money($showFeeColumns ? $row->book_ad_spend : $row->actual_ad_spend) }}</span></td>
+                                        @if($showFeeColumns)
                                             <td class="bg-performance-money" rowspan="{{ $group->count() }}"><span>{{ $money($row->service_fee) }}</span></td>
                                             <td class="bg-performance-money" rowspan="{{ $group->count() }}"><span>{{ $money($row->store_fee) }}</span></td>
                                         @endif

@@ -20,17 +20,13 @@ class OperationDashboardDepartmentScopeService
     /** @return list<int> */
     public function visibleDepartmentIds(AdminUser $user): array
     {
-        $allIds = $this->allDepartmentIds();
         if ($this->canManage($user)) {
-            return $allIds;
+            return $this->allDepartmentIds();
         }
 
-        $configuredIds = OperationDashboardDepartmentScope::query()
-            ->where('user_id', $user->getKey())->pluck('department_id')
-            ->map(fn ($id): int => (int) $id)->all();
+        $configuredIds = $this->selectedDepartmentIds((int) $user->getKey());
 
-        // Keep existing accounts backward compatible: no saved rows means unrestricted.
-        return $configuredIds === [] ? $allIds : array_values(array_intersect($allIds, $configuredIds));
+        return $configuredIds === [] ? [] : array_values(array_intersect($this->allDepartmentIds(), $configuredIds));
     }
 
     /** @return list<int> */

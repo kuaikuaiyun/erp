@@ -21,6 +21,7 @@ use App\Portals\Operation\AiProductShoplinePublisher;
 use App\Portals\Operation\AiProductShopifyPublisher;
 use App\Portals\ProductRequests\ProductRequestAccessService;
 use App\Services\AiProductListingPushService;
+use App\Services\DanbaoProductAssignments;
 use App\Services\AiProductPlacementTrackingService;
 use App\Services\OperatorMaterialVideoNotificationService;
 use App\Support\BrowserCompatibleVideoService;
@@ -64,21 +65,77 @@ class OperationAiProductLibraryController extends Controller
             return $context;
         }
         $filters = $this->filters($request);
+        $danbao = $request->route('library_portal') === 'danbao-general';
+        $canPush = $this->listingPush->canPushFromLibrary($context['user'], $danbao);
+        $canAssign = $danbao && ($canPush || DanbaoProductAssignments::assignableIds($context['user'])->isNotEmpty());
+        $scope = $danbao && !$canAssign ? DanbaoProductAssignments::visibleProducts($context['user']) : null;
 
         return view('portals.operation.ai-product-library.index', [
             'portal' => $context['portal']->loadMissing('menus'),
             'user' => $context['user'],
-            'products' => $this->productQuery($filters)
+            'products' => $this->productQuery($filters, $scope)
                 ->select(['id', 'product_code', 'name', 'sku', 'categories', 'images', 'reference_file',
                     'source_platform', 'product_type', 'updated_at'])
                 ->selectRaw("CASE WHEN shopify_data IS NULL OR shopify_data IN ('[]', '{}', 'null') THEN 0 ELSE 1 END AS has_shopify_data")
                 ->paginate($filters['per_page'])->withQueryString(),
             'filters' => $filters,
-            'categories' => $this->categoryOptions($filters['sources']),
-            'canPushProducts' => $this->listingPush->canPushFromLibrary($context['user']),
+            'categories' => $this->categoryOptions($filters['sources'], $scope),
+            'canAssignProducts' => $canAssign,
+            'canPushProducts' => $canPush,
             'libraryRoutePrefix' => $this->libraryRoutePrefix($request),
             'librarySources' => $filters['sources'],
             'libraryPageTitle' => count($filters['sources']) > 1 ? 'AI开品' : __('aikaipin.operation_library.title'),
+        ]);
+    }
+
+    public function leaders(Request $request): Response|View
+    {
+        $context = $this->portalContext($request);
+        if ($context instanceof Response) return $context;
+        $ids = DanbaoProductAssignments::managedIds($context['user']);
+        abort_if($ids->isEmpty(), 403);
+        $departments = \App\Models\Department::business()->whereIn('id', $ids)->orderBy('name')->pluck('name', 'id');
+        $departmentId = $request->integer('department_id', (int) $departments->keys()->first());
+
+        return view('portals.operation.ai-product-library.leaders', [
+            'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'],
+            'departments' => $departments, 'departmentId' => $departmentId,
+            'members' => DanbaoProductAssignments::leaderCandidates($context['user'], $departmentId),
+        ]);
+    }
+
+    public function updateLeader(Request $request): Response
+    {
+        $context = $this->portalContext($request);
+        if ($context instanceof Response) return $context;
+        $data = $request->validate([
+            'department_id' => ['required', 'integer', 'min:1'],
+            'user_id' => ['required', 'integer', 'min:1'],
+            'enabled' => ['required', 'boolean'],
+        ]);
+        DanbaoProductAssignments::setLeader($context['user'], (int) $data['department_id'], (int) $data['user_id'], (bool) $data['enabled']);
+
+        return redirect()->route('danbao-general.ai-product-reference.leaders', ['department_id' => $data['department_id']])
+            ->with('success', $data['enabled'] ? '已设为组长，可查看全部已发布产品。' : '已取消组长，保留原有产品分配。');
+    }
+
+    public function assignments(Request $request, AikaipinProduct $product): JsonResponse|Response
+    {
+        $context = $this->portalContext($request, $product);
+        if ($context instanceof Response) return $context;
+        if ($request->isMethod('put')) {
+            $data = $request->validate([
+                'member_ids' => ['present', 'array'],
+                'member_ids.*' => ['integer', 'min:1', 'distinct'],
+            ]);
+            DanbaoProductAssignments::save($product, $context['user'], $data['member_ids']);
+
+            return response()->json(['message' => '分配已保存，已选 '.count($data['member_ids']).' 名组员。']);
+        }
+
+        return response()->json([
+            'product' => ['id' => $product->id, 'code' => $product->product_code, 'name' => $product->name],
+            'members' => DanbaoProductAssignments::members($product, $context['user']),
         ]);
     }
 
@@ -86,7 +143,7 @@ class OperationAiProductLibraryController extends Controller
     {
         $context = $this->portalContext($request);
         if ($context instanceof Response) return $context;
-        abort_unless($this->listingPush->canPushFromLibrary($context['user']), 403);
+        abort_unless($this->listingPush->canPushFromLibrary($context['user'], DanbaoProductAssignments::applies($product)), 403);
 
         return response()->json([
             'product' => ['id' => (int) $product->getKey(), 'code' => (string) $product->product_code, 'name' => (string) $product->name],
@@ -98,7 +155,7 @@ class OperationAiProductLibraryController extends Controller
     {
         $context = $this->portalContext($request);
         if ($context instanceof Response) return $context;
-        abort_unless($this->listingPush->canPushFromLibrary($context['user']), 403);
+        abort_unless($this->listingPush->canPushFromLibrary($context['user'], DanbaoProductAssignments::applies($product)), 403);
         $data = $request->validate(['member_ids' => ['required', 'array', 'min:1'], 'member_ids.*' => ['integer', 'min:1']]);
         $result = $this->listingPush->pushFromLibrary($product, $context['user'], $data['member_ids']);
 
@@ -543,8 +600,9 @@ class OperationAiProductLibraryController extends Controller
     {
         $context = $this->portalContext($request);
         if ($context instanceof Response) return $context;
-        abort_unless(AikaipinProduct::query()
-            ->whereKey($evaluation->product_id)
+        $products = $request->route('library_portal') === 'danbao-general'
+            ? DanbaoProductAssignments::visibleProducts($context['user']) : AikaipinProduct::query();
+        abort_unless($products->whereKey($evaluation->product_id)
             ->where('is_published', true)
             ->whereIn('source_platform', $this->librarySources($request))
             ->exists(), 404);
@@ -617,6 +675,10 @@ class OperationAiProductLibraryController extends Controller
             throw ValidationException::withMessages(['product_id' => '该产品不属于当前产品库。']);
         }
 
+        if ($request->route('library_portal') === 'danbao-general') {
+            $context = $this->portalContext($request, $product);
+            if ($context instanceof Response) return $context;
+        }
         $request->attributes->set('operation_material_upload_user', $user);
 
         return $this->uploadReferenceVideo($request, $product);
@@ -1362,6 +1424,9 @@ class OperationAiProductLibraryController extends Controller
         $product ??= $request->route('product');
         if ($product instanceof AikaipinProduct) {
             abort_unless($product->is_published && in_array($product->source_platform, $this->librarySources($request), true), 404);
+            if ($expectedPortal === 'danbao-general') {
+                abort_unless(DanbaoProductAssignments::visibleProducts($context['user'])->whereKey($product->id)->exists(), 404);
+            }
         }
 
         return $context;
@@ -1390,9 +1455,9 @@ class OperationAiProductLibraryController extends Controller
     }
 
     /** @param array{keyword:string,category:string,source:string,type:string,per_page?:int} $filters */
-    private function productQuery(array $filters): Builder
+    private function productQuery(array $filters, ?Builder $scope = null): Builder
     {
-        $query = AikaipinProduct::query()
+        $query = ($scope ? clone $scope : AikaipinProduct::query())
             ->with(['productPages:id,aikaipin_product_id,name,landing_page_url,is_default'])
             ->withCount('productPages')
             ->where('is_published', true)
@@ -1424,9 +1489,9 @@ class OperationAiProductLibraryController extends Controller
     }
 
     /** @return list<string> */
-    private function categoryOptions(array $sources = []): array
+    private function categoryOptions(array $sources = [], ?Builder $scope = null): array
     {
-        return AikaipinProduct::query()
+        return ($scope ? clone $scope : AikaipinProduct::query())
             ->where('is_published', true)
             ->when($sources, fn (Builder $query) => $query->whereIn('source_platform', $sources))
             ->whereNotNull('categories')

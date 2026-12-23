@@ -32,13 +32,13 @@
     rule('手续费', '账面广告费 × 结算系数');
     rule('杂费', formula?.misc_exchange_rate ? '美元杂费 = 人民币杂费 ÷ ' + formula.misc_exchange_rate + '，按运营人员和日期分别折算后合计。' : '汇总人民币杂费。美元金额优先使用助理录入时的折算金额，历史提报杂费按项目汇率折算。');
     rule('广告费＋杂费|总成本', '实际广告费 + 折合美元的杂费');
-    rule('总ROI|ROI', misc ? '营业额 ÷（实际广告费 + 折合美元的杂费）' : (subscription ? '首单营业额' : '营业额') + ' ÷ 实际广告费');
+    rule('总ROI|ROI', formula ? '营业额 ÷（账面广告费 + 服务费）' : (subscription ? '首单营业额' : '营业额') + ' ÷ 实际广告费');
     rule('各媒体/广告费|各媒体/账面广告费|各媒体/实际广告费', '按广告媒体分组，分别合计对应的广告消耗。');
     if (formula) {
         const fee = Number((formula.store_fee_rate * 100).toFixed(6)) + '%';
         const margin = Number((formula.gross_margin_rate * 100).toFixed(6)) + '%';
         rule('店铺手续费', '营业额 × ' + fee);
-        rule('盈利', '（营业额 × ' + margin + ' − 实际广告费 − 营业额 × ' + fee + '）× ' + formula.usd_to_rmb_rate + ' − 人民币杂费');
+        rule('毛利', '（营业额 × ' + margin + ' − 实际广告费 − 营业额 × ' + fee + '）× ' + formula.usd_to_rmb_rate + ' − 人民币杂费');
     }
     if (coefficient) {
         rule('计算结果|盈亏|每日盈亏|期间盈亏|盈亏结果', (subscription ? '首单营业额' : '营业额') + ' ÷ ' + coefficient + ' − 实际广告费' + (misc ? ' − 折合美元的杂费' : ''));
@@ -107,9 +107,15 @@
             text += '\n合计时仅计入实际广告费大于 0 且时区有效的分组首单营业额。';
             if (config.roiRevenue != null) text += '\n计入首单营业额 $' + Number(config.roiRevenue).toFixed(2);
         }
-        if (dashboard && key === '总ROI') text += '\n汇总时只计入总成本大于 0 的人员营业额。';
-        if (dashboard && ['店铺手续费','盈利'].includes(key)) text += '\n汇总时按人员分别计算后相加。';
-        if (kind === 'performance' && ['店铺手续费','盈利','总ROI'].includes(key)) {
+        if (dashboard && key === '总ROI') text += '\n汇总时用全部营业额除以实际广告费合计。';
+        if (key === '毛利') {
+            for (const [department, rate] of Object.entries(formula?.department_margin_rates ?? {})) {
+                text += '\n' + department + '按营业额的 ' + (rate * 100) + '% 计算。';
+            }
+        }
+        if (formula?.exempt_region && ['店铺手续费','毛利'].includes(key)) text += '\n' + formula.exempt_region + '部门免收店铺手续费。';
+        if (dashboard && ['店铺手续费','毛利'].includes(key)) text += '\n汇总时按人员分别计算后相加。';
+        if (kind === 'performance' && ['店铺手续费','毛利','总ROI'].includes(key)) {
             text += '\n按该运营当日符合条件的全部店铺汇总。';
         }
         return text;

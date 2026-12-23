@@ -13,11 +13,14 @@ use App\Models\LegacyOperationPerformance;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
+use App\Portals\Assistant\DepartmentPerformanceSummary;
 use App\Portals\Assistant\OperationDashboardDepartmentScopeService;
 use App\Portals\Fashion\OperationProjectCatalog;
+use App\Services\SystemSettingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
@@ -113,7 +116,24 @@ class FashionOperationReportController extends Controller
         $this->miscFeeOperator($context['user'], (string) $miscFee->project_code, (int) $miscFee->operator_user_id);
         $miscFee->delete();
 
-        return back()->with('success', '杂费记录已删除，报表 ROI 已恢复重新计算。');
+        return back()->with('success', '杂费记录已删除，报表毛利已重新计算。');
+    }
+
+    public function updateSummaryExchangeRate(Request $request, SystemSettingService $settings): Response
+    {
+        $context = $this->portalEntries->portalContext($request);
+        if ($context instanceof Response) {
+            return $context;
+        }
+        $this->authorization->assertAssistantPortal($context['portal']);
+        $codes = DepartmentPerformanceSummary::projects($context['portal']->code, $context['portal']->menus, $context['user']->isAdministrator());
+        abort_if($codes === [], 403);
+        $validated = $request->validate([
+            'summary_exchange_rate' => ['required', 'numeric', 'decimal:0,4', 'min:0.0001', 'max:9999.9999'],
+        ], ['summary_exchange_rate.*' => '请输入 0.0001 至 9999.9999 的汇率，最多保留四位小数。']);
+        $settings->saveSummaryExchangeRate((string) $validated['summary_exchange_rate'], $context['user'], $request->ip(), $request->userAgent());
+
+        return back()->with('summary_rate_saved', '汇率已保存，助理系统和业绩看板的全项目汇总已共用新汇率。');
     }
 
     public function index(Request $request): Response|View
@@ -122,15 +142,15 @@ class FashionOperationReportController extends Controller
         if ($context instanceof Response) {
             return $context;
         }
-        $isDashboard = $request->routeIs('operation-dashboard.fashion-operation-reports.*');
+        $departmentMode = $request->routeIs('*.department-summary');
+        $isDashboard = $request->routeIs('operation-dashboard.*');
         if ($isDashboard) {
             abort_unless($context['portal']->code === 'yunying-kanban', 404);
         } else {
             $this->authorization->assertAssistantPortal($context['portal']);
         }
-        $projectCode = (string) $request->query('project_code', 'fuzhuang');
-        abort_unless(array_key_exists($projectCode, OperationProjectCatalog::all()), 404);
-        $project = OperationProjectCatalog::get($projectCode);
+        $projectCode = $request->query('project_code') ?? ($departmentMode ? '' : 'fuzhuang');
+        abort_unless(is_string($projectCode) && (($departmentMode && $projectCode === '') || array_key_exists($projectCode, OperationProjectCatalog::all())), 404);
         $visibleDepartmentIds = $isDashboard
             ? $this->dashboardScopes->visibleDepartmentIds($context['user'])
             : ($context['user']->isAdministrator() ? null : $this->storeOwners->visibleOperationDepartmentIds($context['user']));
@@ -151,8 +171,28 @@ class FashionOperationReportController extends Controller
             'personal_range' => ['nullable', Rule::in(['7', '14', 'custom'])],
             'profit_coefficient' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
         ]);
+        if ($departmentMode) {
+            $codes = DepartmentPerformanceSummary::projects($context['portal']->code, $context['portal']->menus, $context['user']->isAdministrator());
+            abort_if(!$codes, 403);
+            $projectOptions = collect($codes)->mapWithKeys(fn ($code) => [$code => OperationProjectCatalog::shortName($code)]);
+            if ($projectCode !== '') {
+                abort_unless($projectOptions->has($projectCode), 403);
+                $codes = [$projectCode];
+            }
+            // Preserve links created before the summary supported multiple departments.
+            if (!isset($validated['department_ids']) && $request->filled('department_id')) {
+                $scope = $request->validate(['department_id' => ['integer', 'min:1']]);
+                $validated['department_ids'] = [(int) $scope['department_id']];
+            }
+            unset($validated['operator']);
+            $validated['display_mode'] = 'department';
+            $validated['date_range'] = $request->filled('date_from') || $request->filled('date_to') ? 'custom' : 'yesterday';
+        }
         if (! $request->boolean('_report_async')) {
-            if (! $isDashboard && $projectCode === 'danbao-general' && $context['user']->isAdministrator()) {
+            if ($departmentMode && ! $isDashboard) {
+                $request->session()->keep(['summary_rate_saved', 'errors', '_old_input']);
+            }
+            if (! $departmentMode && ! $isDashboard && $projectCode === 'danbao-general' && $context['user']->isAdministrator()) {
                 // The loading page and the report are rendered by separate requests.
                 $request->session()->keep(['success', 'errors']);
             }
@@ -164,13 +204,59 @@ class FashionOperationReportController extends Controller
             return view('portals.assistant.fashion-operation-reports.lazy-loading', [
                 'portal' => $context['portal']->loadMissing('menus'),
                 'user' => $context['user'],
-                'reportLoadUrl' => route($reportRoute, array_merge($request->query(), ['_report_async' => 1])),
-                'reportProjectLabel' => OperationProjectCatalog::shortName($projectCode),
+                'reportLoadUrl' => route($departmentMode ? $request->route()->getName() : $reportRoute, array_merge($request->query(), ['_report_async' => 1])),
+                'reportProjectLabel' => $departmentMode ? '全项目汇总' : OperationProjectCatalog::shortName($projectCode),
             ]);
         }
         $request->query->remove('_report_async');
+        if (!$departmentMode) {
+            return view('portals.assistant.fashion-operation-reports.index', [
+                ...$context, ...$this->projectData($request, $validated, $projectCode, $visibleDepartmentIds, $isDashboard),
+            ]);
+        }
+
+        $projects = collect();
+        $departmentRows = Department::business()->get(['id', 'name', 'slug', 'parent_id', 'sort']);
+        $departmentsByProject = $projectOptions->keys()->mapWithKeys(function ($code) use ($departmentRows, $visibleDepartmentIds) {
+            $ids = OperationProjectCatalog::departmentIds($code, $departmentRows);
+            return [$code => $this->departmentOptions($departmentRows, $ids, $visibleDepartmentIds)
+                ->map(fn ($dept) => ['id' => (int) $dept->id, 'name' => $dept->name])];
+        });
+        $departments = $departmentsByProject->flatten(1)->unique('id')->values();
+        foreach ($codes as $code) {
+            $data = $this->projectData($request, $validated, $code, $visibleDepartmentIds, $isDashboard, $departmentRows);
+            if ($data['rows']->isNotEmpty()) {
+                $projects->put($code, $data['rows']);
+            }
+        }
+        $managers = DepartmentPerformanceSummary::managers($projects->flatMap(fn ($rows) => $rows->pluck('department_id')));
+        $rate = app(SystemSettingService::class)->summaryExchangeRate();
+        $sections = $projects->map(fn ($rows, $code) => DepartmentPerformanceSummary::project($code, $rows, $managers, $rate));
+
+        return view('portals.assistant.fashion-operation-reports.department-summary', [
+            ...$context, 'sections' => $sections, 'departments' => $departmentsByProject->get($projectCode, $departments),
+            'departmentsByProject' => $departmentsByProject,
+            'projectOptions' => $projectOptions, 'selectedProject' => $projectCode,
+            'filters' => [...$data['filters'], 'exchange_rate' => $rate], 'timezoneOptions' => $timezones,
+            'reportRoute' => $request->route()->getName(),
+        ]);
+    }
+
+    private function departmentOptions(Collection $departments, Collection $projectIds, ?array $visibleIds): Collection
+    {
+        return $departments->whereIn('id', $projectIds)
+            ->when($visibleIds !== null, fn ($rows) => $rows->whereIn('id', $visibleIds))
+            ->sortBy(fn (Department $department): string => str_pad((string) ((int) $department->sort), 8, '0', STR_PAD_LEFT)
+                .mb_strtolower((string) $department->name))
+            ->values();
+    }
+
+    private function projectData(Request $request, array $validated, string $projectCode, ?array $visibleDepartmentIds, bool $isDashboard, ?Collection $departmentRows = null): array
+    {
+        $project = OperationProjectCatalog::get($projectCode);
+        $timezones = $this->timezoneOptions();
         $timezone = (string) ($validated['timezone'] ?? OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE);
-        $excludeResigned = (bool) ($validated['exclude_resigned'] ?? false);
+        $excludeResigned = (bool) ($validated['exclude_resigned'] ?? $isDashboard);
         $selectedDataMode = (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
         $isTimezoneRoiMode = ! $isDashboard && $selectedDataMode === 'timezone_roi';
         $displayMode = $isTimezoneRoiMode ? 'performance' : $selectedDataMode;
@@ -269,10 +355,10 @@ class FashionOperationReportController extends Controller
         }
         $stores = $stores->filter(fn (AssistantDomainStore $store): bool => $storesByOperator->has((int) ($store->owner_user_id
             ?: ($nameUsers->get(mb_strtolower(trim((string) $store->user_name)))?->getKey() ?? 0))))->values();
-        $departmentRows = Department::business()->get(['id', 'name', 'slug', 'parent_id', 'sort']);
+        $departmentRows ??= Department::business()->get(['id', 'name', 'slug', 'parent_id', 'sort']);
         $projectRootDepartmentIds = $departmentRows->whereIn('name', $project['departments'])->pluck('id')
             ->map(fn ($id): int => (int) $id)->values();
-        $fashionDepartmentIds = OperationProjectCatalog::departmentIds($projectCode);
+        $fashionDepartmentIds = OperationProjectCatalog::departmentIds($projectCode, $departmentRows);
         $fashionRootDepartmentId = (int) ($projectRootDepartmentIds->first() ?? 0);
         /*
         // 部门名称允许业务侧随时调整；报表归属应使用稳定 slug，避免改名后整张报表为空。
@@ -306,10 +392,12 @@ class FashionOperationReportController extends Controller
                 (int) $operatorId.'|'.$report->report_date->format('Y-m-d') => $report,
             ]);
         });
-        $accountNumbers = $reports->flatten()->flatMap->adSpendEntries
-            ->pluck('account_number')->map(fn ($number): string => trim((string) $number))->filter()->unique()->values();
-        $accountTimezones = collect(app(\App\Portals\Assistant\AppLovinAccountTimezoneService::class)
-            ->currentTimezones($operatorIds, $accountNumbers));
+        if ($isTimezoneRoiMode) {
+            $accountNumbers = $reports->flatten()->flatMap->adSpendEntries
+                ->pluck('account_number')->map(fn ($number): string => trim((string) $number))->filter()->unique()->values();
+            $accountTimezones = collect(app(\App\Portals\Assistant\AppLovinAccountTimezoneService::class)
+                ->currentTimezones($operatorIds, $accountNumbers));
+        }
         $validTimezones = array_fill_keys(array_keys($timezones), true);
         $timezoneDecisions = [];
         $cursor = CarbonImmutable::parse($dateFrom, $timezone);
@@ -381,12 +469,12 @@ class FashionOperationReportController extends Controller
                 ->map(fn (int $offset): string => CarbonImmutable::parse($dateFrom, $timezone)->addDays($offset)->toDateString())
             : collect();
 
-        $selectedDepartmentIds = $request->has('department_ids')
+        $selectedDepartmentIds = !empty($validated['department_ids'])
             ? collect($validated['department_ids'] ?? [])->map(fn ($id) => (int) $id)->intersect($fashionDepartmentIds)->unique()->values()->all()
             : [];
-        $generalFormula = ! $isPersonalMode && in_array($projectCode, ['danbao-general', 'baokuan-general'], true)
-            ? OperationProjectCatalog::performanceFormula($projectCode) : null;
-        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($generalFormula, $operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
+        $departmentMode = $displayMode === 'department';
+        $generalFormula = $departmentMode ? null : OperationProjectCatalog::performanceFormula($projectCode);
+        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($departmentMode, $generalFormula, $operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
             $operator = $operators->get($operatorId);
             if (! $operator) {
                 return null;
@@ -462,9 +550,9 @@ class FashionOperationReportController extends Controller
                 $dayRevenue = round((float) $dayMetrics->sum('revenue') + (float) $legacyDay->sum('sales_usd'), 2);
                 $dayOrders = (int) $dayMetrics->sum('order_count') + (int) $legacyDay->sum('orders');
                 $dayReport = $reportsByOperatorDate->get($operatorId.'|'.$date);
-                $daySpend = $dayReport && in_array($dayReport->status, [FashionAdvertisingReport::STATUS_APPROVED, FashionAdvertisingReport::STATUS_REJECTED], true)
-                    ? round((float) $dayReport->adSpendEntries->sum('actual_spend_usd'), 2)
-                    : 0.0;
+                $dayEntries = $dayReport && in_array($dayReport->status, [FashionAdvertisingReport::STATUS_APPROVED, FashionAdvertisingReport::STATUS_REJECTED], true)
+                    ? $dayReport->adSpendEntries : collect();
+                $daySpend = round((float) $dayEntries->sum('actual_spend_usd'), 2);
                 $miscFee = $miscFeesByOperatorDate->get($operatorId.'|'.$date);
                 $dayMiscRmb = $miscFee ? (float) $miscFee->amount_rmb : (float) ($dayReport?->adSpendEntries?->sum('misc_fee_rmb') ?? 0);
                 $dayMiscUsd = $miscFee ? (float) $miscFee->amount_usd : ($miscExchangeRate > 0 ? $dayMiscRmb / $miscExchangeRate : 0.0);
@@ -474,9 +562,10 @@ class FashionOperationReportController extends Controller
                 $dayTimezoneMissing = $isTimezoneRoiMode && (bool) ($dayTimezoneDecision['missing'] ?? false);
 
                 return ['date' => $date, 'order_count' => $dayOrders, 'revenue' => $dayRevenue, 'ad_spend' => $daySpend,
+                    'service_fee' => round((float) $dayEntries->sum('fee_usd'), 2),
                     'misc_fee_rmb' => round($dayMiscRmb, 2), 'misc_fee_usd' => round($dayMiscUsd, 2), 'total_cost_usd' => $dayCost,
-                    'roi' => ! $dayTimezoneMissing && $dayCost > 0 ? $dayRevenue / $dayCost : null,
-                    'roi_class' => $this->roiClass(! $dayTimezoneMissing && $dayCost > 0 ? $dayRevenue / $dayCost : null),
+                    'roi' => ! $dayTimezoneMissing && $daySpend > 0 ? $dayRevenue / $daySpend : null,
+                    'roi_class' => $this->roiClass(! $dayTimezoneMissing && $daySpend > 0 ? $dayRevenue / $daySpend : null),
                     'roi_timezone_missing' => $dayTimezoneMissing,
                     'roi_timezone' => $dayTimezoneDecision['timezone'] ?? null,
                     'roi_timezone_account' => $dayTimezoneDecision['account_number'] ?? null,
@@ -489,11 +578,11 @@ class FashionOperationReportController extends Controller
                 'team_position' => $position, 'team_rank' => match ($position) { Department::POSITION_MANAGER => 0, Department::POSITION_DEPUTY => 1, default => 2 },
                 'hired_at' => $operator->hired_at?->format('Y-m-d'), 'hire_days' => $hireDays, 'stores' => $storeRows,
                 'order_count' => $orderCount, 'revenue' => $revenue, 'aov' => $orderCount > 0 ? $revenue / $orderCount : null,
-                'service_fee' => $generalFormula ? round((float) $spendEntries->sum('fee_usd'), 2) : 0.0,
+                'service_fee' => ($departmentMode || $generalFormula) ? round((float) $spendEntries->sum('fee_usd'), 2) : 0.0,
                 'media' => $media, 'ad_spend' => $totalSpend, 'misc_fee_rmb' => $miscFeeRmb, 'misc_fee_usd' => $miscFeeUsd,
                 'misc_fees' => $operatorMiscFees->values(), 'total_cost_usd' => $totalCostUsd,
-                'roi' => ! $timezoneMissing && $totalCostUsd > 0 ? $revenue / $totalCostUsd : null,
-                'roi_class' => $this->roiClass(! $timezoneMissing && $totalCostUsd > 0 ? $revenue / $totalCostUsd : null),
+                'roi' => ! $timezoneMissing && $totalSpend > 0 ? $revenue / $totalSpend : null,
+                'roi_class' => $this->roiClass(! $timezoneMissing && $totalSpend > 0 ? $revenue / $totalSpend : null),
                 'roi_timezone_missing' => $timezoneMissing,
                 'roi_timezone' => $roiTimezones->count() === 1 ? $roiTimezones->first() : null,
                 'roi_timezones' => $roiTimezones->all(),
@@ -518,6 +607,7 @@ class FashionOperationReportController extends Controller
                 $dayOrders = (int) $day->sum('orders');
                 $profit = round($dayRevenue / $profitCoefficient, 2);
                 return ['date' => $date, 'order_count' => $dayOrders, 'revenue' => $dayRevenue, 'ad_spend' => 0.0,
+                    'service_fee' => 0.0,
                     'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0, 'total_cost_usd' => 0.0,
                     'roi' => null, 'roi_class' => '', 'profit' => $profit, 'profit_status' => $profit > 0 ? 'profit' : 'even'];
             })->values() : collect();
@@ -538,18 +628,15 @@ class FashionOperationReportController extends Controller
             && collect($visibleDepartmentIds)->contains((int) $row['department_id'])))->values();
         $allRows = $allRows->concat($unmatchedLegacyRows)->values();
 
+        if (($isDashboard || $departmentMode) && $visibleDepartmentIds !== null) {
+            $allRows = $allRows->whereIn('department_id', $visibleDepartmentIds);
+        }
+        if ($departmentMode && !empty($validated['department_ids'])) {
+            $selectedDepartmentIds = array_map('intval', $validated['department_ids']);
+        }
         $operatorOptions = $allRows->pluck('operator')->filter()->unique()->sort()->values();
 
-        $departmentOptions = $fashionDepartmentIds->isNotEmpty()
-            ? $departmentRows->filter(fn (Department $department): bool => $fashionDepartmentIds->contains((int) $department->id)
-                // 部门树尚未配置子部门时，项目根部门本身也必须可筛选；
-                // 否则筛选菜单会被排空，只剩“全选/清空”按钮。
-                )
-                ->when($visibleDepartmentIds !== null, fn ($departments) => $departments->whereIn('id', $visibleDepartmentIds))
-                ->sortBy(fn (Department $department): string => str_pad((string) ((int) $department->sort), 8, '0', STR_PAD_LEFT)
-                    .mb_strtolower((string) $department->name))
-                ->values()
-            : collect();
+        $departmentOptions = $departmentMode ? collect() : $this->departmentOptions($departmentRows, $fashionDepartmentIds, $visibleDepartmentIds);
 
         $rows = $allRows->filter(function (array $row) use ($validated, $selectedDepartmentIds, $fashionDepartmentIds, $fashionRootDepartmentId): bool {
             $operator = trim((string) ($validated['operator'] ?? ''));
@@ -577,8 +664,17 @@ class FashionOperationReportController extends Controller
 
         if ($generalFormula) {
             $rows = $rows->map(fn (array $row) => $row + OperationProjectCatalog::generalReportFees(
-                $generalFormula, $row['revenue'], $row['ad_spend'], $row['misc_fee_rmb']
+                OperationProjectCatalog::departmentFormula($generalFormula, $row['department']),
+                $row['revenue'], $row['ad_spend'], $row['misc_fee_rmb']
             ));
+        }
+
+        if ($departmentMode) {
+            return [
+                'rows' => $rows, 'departmentOptions' => $departmentOptions,
+                'filters' => [...$validated, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'timezone' => $timezone,
+                    'department_ids' => $selectedDepartmentIds, 'exclude_resigned' => $excludeResigned],
+            ];
         }
 
         $personalRows = $isPersonalMode
@@ -589,8 +685,11 @@ class FashionOperationReportController extends Controller
             })->sortByDesc(fn (array $row): string => $row['date'].'|'.$row['operator'])->values()
             : collect();
         $personalSummaryRows = $isPersonalMode
-            ? $rows->map(function (array $row) use ($profitCoefficient): array {
-                $days = collect($row['personal_days'] ?? []);
+            ? $rows->map(function (array $row) use ($profitCoefficient, $generalFormula): array {
+                $formula = OperationProjectCatalog::departmentFormula($generalFormula, $row['department']);
+                $days = collect($row['personal_days'] ?? [])->map(fn (array $day) => $day + OperationProjectCatalog::generalReportFees(
+                    $formula, $day['revenue'], $day['ad_spend'], $day['misc_fee_rmb']
+                ));
                 $revenue = round((float) $days->sum('revenue'), 2);
                 $adSpend = round((float) $days->sum('ad_spend'), 2);
                 $miscFeeRmb = round((float) $days->sum('misc_fee_rmb'), 2);
@@ -602,11 +701,13 @@ class FashionOperationReportController extends Controller
                     'department' => $row['department'],
                     'operator' => $row['operator'],
                     'order_count' => (int) $days->sum('order_count'),
+                    'service_fee' => round($days->sum('service_fee'), 2),
+                    ...OperationProjectCatalog::generalReportFees($formula, $revenue, $adSpend, $miscFeeRmb),
                     'revenue' => $revenue,
                     'ad_spend' => $adSpend,
                     'misc_fee_rmb' => $miscFeeRmb, 'misc_fee_usd' => $miscFeeUsd, 'total_cost_usd' => $totalCost,
-                    'roi' => $totalCost > 0 ? $revenue / $totalCost : null,
-                    'roi_class' => $this->roiClass($totalCost > 0 ? $revenue / $totalCost : null),
+                    'roi' => $adSpend > 0 ? $revenue / $adSpend : null,
+                    'roi_class' => $this->roiClass($adSpend > 0 ? $revenue / $adSpend : null),
                     'profit' => $profit,
                     'continuous_loss_7' => $this->hasConsecutiveLosses($days, 7),
                     'continuous_loss_14' => $this->hasConsecutiveLosses($days, 14),
@@ -633,14 +734,14 @@ class FashionOperationReportController extends Controller
         $summaryMiscRmb = (float) $rows->sum('misc_fee_rmb');
         $summaryMiscUsd = (float) $rows->sum('misc_fee_usd');
         $summaryCost = (float) $rows->sum('total_cost_usd');
-        $roiRevenue = (float) $rows
-            ->filter(fn (array $row): bool => (float) ($row['total_cost_usd'] ?? 0) > 0)
-            ->sum('revenue');
         $summaryTimezoneMissing = $isTimezoneRoiMode && $rows->contains('roi_timezone_missing', true);
-        $summaryRoi = ! $summaryTimezoneMissing && $summaryCost > 0 ? $roiRevenue / $summaryCost : null;
-        return view('portals.assistant.fashion-operation-reports.index', [
-            ...$context, 'rows' => $rows, 'personalRows' => $personalRows, 'personalSummaryRows' => $personalSummaryRows, 'isPersonalMode' => $isPersonalMode,
+        $summaryRoi = ! $summaryTimezoneMissing && $summarySpend > 0 ? $summaryRevenue / $summarySpend : null;
+        return [
+            'rows' => $rows, 'personalRows' => $personalRows, 'personalSummaryRows' => $personalSummaryRows, 'isPersonalMode' => $isPersonalMode,
             'personalSummary' => ['profit' => (float) $personalSummaryRows->sum('profit'),
+                'service_fee' => $personalSummaryRows->sum('service_fee'),
+                'store_fee' => $personalSummaryRows->sum('store_fee'),
+                'profit_rmb' => $personalSummaryRows->sum('profit_rmb'),
                 'continuous_loss_people' => $personalSummaryRows->where('continuous_loss', true)->count(),
                 'continuous_loss_7_people' => $personalSummaryRows->where('continuous_loss_7', true)->count(),
                 'continuous_loss_14_people' => $personalSummaryRows->where('continuous_loss_14', true)->count()],
@@ -664,7 +765,7 @@ class FashionOperationReportController extends Controller
                 'misc_fee_rmb' => $summaryMiscRmb, 'misc_fee_usd' => $summaryMiscUsd, 'total_cost_usd' => $summaryCost,
                 'aov' => $rows->sum('order_count') > 0 ? $summaryRevenue / $rows->sum('order_count') : null,
                 'roi' => $summaryRoi, 'roi_class' => $this->roiClass($summaryRoi)],
-        ]);
+        ];
     }
 
     private function miscFeeOperator(AdminUser $user, string $projectCode, int $operatorId): AdminUser

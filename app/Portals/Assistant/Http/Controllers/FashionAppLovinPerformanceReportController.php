@@ -130,6 +130,7 @@ class FashionAppLovinPerformanceReportController extends Controller
             'timezone' => ['nullable', Rule::in(array_keys($timezoneOptions))],
             'department_ids' => ['nullable', 'array'],
             'department_ids.*' => ['integer', 'distinct', Rule::in($departmentIds)],
+            'exclude_resigned' => ['nullable', 'boolean'],
             'operator' => ['nullable', 'string', 'max:100'],
             'display_mode' => ['nullable', Rule::in(['performance', 'team', 'account_timezone'])],
             'store_domain' => ['nullable', 'string', 'max:191'],
@@ -170,7 +171,9 @@ class FashionAppLovinPerformanceReportController extends Controller
         }
 
         $selectedDepartmentIds = collect($filters['department_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $excludeResigned = $isDashboard && (bool) ($filters['exclude_resigned'] ?? true);
         $reportQuery = FashionAdvertisingReport::query()
+            ->when($excludeResigned, fn ($query) => $query->whereDoesntHave('submitter', fn ($user) => $user->where('employment_status', 'resigned')))
             ->where('project_code', $projectCode)
             ->where('status', FashionAdvertisingReport::STATUS_APPROVED)
             ->whereHas('adSpendEntries', fn ($query) => $query->whereRaw("LOWER(TRIM(media)) = 'applovin'"))
@@ -507,6 +510,7 @@ class FashionAppLovinPerformanceReportController extends Controller
         $rows = new LengthAwarePaginator($rows->forPage($page, $perPage)->values(), $rows->count(), $perPage, $page, ['path' => $request->url(), 'query' => $request->query()]);
 
         return view('portals.assistant.fashion-applovin-performance-reports.index', [
+            'isDashboard' => $isDashboard, 'excludeResigned' => $excludeResigned,
             'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'], 'rows' => $rows, 'exportRows' => $exportRows, 'totals' => $totals,
             'dateFrom' => $dateFrom, 'dateTo' => $dateTo, 'operator' => $filters['operator'] ?? '',
             'displayMode' => $displayMode,

@@ -147,6 +147,12 @@ Route::prefix('danbao-general/ai-product-reference')
             ->defaults('library_route_prefix', 'danbao-general.ai-product-reference');
 
         $defaults(Route::get('/', [OperationAiProductLibraryController::class, 'index']))->name('index');
+        $defaults(Route::get('/leaders', [OperationAiProductLibraryController::class, 'leaders']))->name('leaders');
+        $defaults(Route::post('/leaders', [OperationAiProductLibraryController::class, 'updateLeader']))->name('leaders.update');
+        $defaults(Route::get('/placement-evaluations', [AiProductPlacementTrackingController::class, 'operationIndex']))->name('placement-evaluations.index');
+        $defaults(Route::get('/placement-trackings/{tracking}', [AiProductPlacementTrackingController::class, 'showOperation'])->whereNumber('tracking'))->name('placement-trackings.show');
+        $defaults(Route::put('/placement-trackings/{tracking}', [AiProductPlacementTrackingController::class, 'update'])->whereNumber('tracking'))->name('placement-trackings.update');
+        $defaults(Route::match(['GET', 'PUT'], '/{product}/assignments', [OperationAiProductLibraryController::class, 'assignments'])->whereNumber('product'))->name('assignments');
         $defaults(Route::get('/{product}/push-members', [OperationAiProductLibraryController::class, 'pushMembers'])->whereNumber('product'))->name('push-members');
         $defaults(Route::post('/{product}/push-members', [OperationAiProductLibraryController::class, 'pushToMembers'])->whereNumber('product'))->name('push-members.store');
         $defaults(Route::get('/{product}/publish', [OperationAiProductLibraryController::class, 'publishForm'])->whereNumber('product'))->name('publish.form');
@@ -452,6 +458,7 @@ Route::post('/operation-dashboard/applovin-spends/store-binding', [AppLovinSpend
     ->name('operation-dashboard.applovin-spends.store-binding');
 Route::get('/operation-dashboard/applovin-spends/screenshots/{screenshot}', [AppLovinSpendReviewController::class, 'screenshot'])
     ->whereNumber('screenshot')->name('operation-dashboard.applovin-spends.screenshot');
+Route::get('/operation-dashboard/department-summary', [FashionOperationReportController::class, 'index'])->name('operation-dashboard.department-summary');
 Route::get('/operation-dashboard/fashion-operation-reports', [FashionOperationReportController::class, 'index'])
     ->name('operation-dashboard.fashion-operation-reports.index');
 Route::get('/operation-dashboard/applovin-account-statistics', [AppLovinAccountStatisticsController::class, 'index'])
@@ -481,6 +488,8 @@ Route::put('/assistant/fashion-advertising-reviews/{report}', [FashionAdvertisin
 Route::post('/assistant/fashion-advertising-reviews/{report}/review', [FashionAdvertisingReviewController::class, 'review'])->whereNumber('report')->name('assistant.fashion-advertising-reviews.review');
 Route::delete('/assistant/fashion-advertising-reviews/{report}', [FashionAdvertisingReviewController::class, 'destroy'])->whereNumber('report')->name('assistant.fashion-advertising-reviews.destroy');
 Route::get('/assistant/fashion-advertising-reviews/screenshots/{type}/{entry}', [FashionAdvertisingReviewController::class, 'screenshot'])->whereIn('type', ['performance', 'advertising'])->whereNumber('entry')->name('assistant.fashion-advertising-reviews.screenshot');
+Route::get('/assistant/department-summary', [FashionOperationReportController::class, 'index'])->name('assistant.department-summary');
+Route::post('/assistant/department-summary/exchange-rate', [FashionOperationReportController::class, 'updateSummaryExchangeRate'])->name('assistant.department-summary.exchange-rate');
 Route::get('/assistant/fashion-operation-reports', [FashionOperationReportController::class, 'index'])->name('assistant.fashion-operation-reports.index');
 Route::get('/assistant/operation-misc-fees', [OperationMiscFeeController::class, 'index'])->name('assistant.operation-misc-fees.index');
 Route::post('/assistant/operation-misc-fees', [OperationMiscFeeController::class, 'store'])->name('assistant.operation-misc-fees.store');

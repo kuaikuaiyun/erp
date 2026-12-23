@@ -45,7 +45,8 @@
         return $menuPath === $currentPath
             || \Illuminate\Support\Str::startsWith($currentPath, rtrim($menuPath, '/').'/');
     };
-    $isCurrent = $matchesCurrentPath($path);
+    $isCurrent = $menu->code === 'danbao_general_ai_product_reference'
+        ? $currentPath === $path : $matchesCurrentPath($path);
     $hasActiveChild = $children->contains(
         fn ($child): bool => $matchesCurrentPath(trim((string) $child->path))
     );
@@ -62,6 +63,7 @@
         'link_sku_manager' => app(\App\Portals\ProductRequests\ProductRequestAccessService::class)->canManageLinkSkus($user),
         'existing_product_library' => app(\App\Portals\ProductRequests\ProductRequestAccessService::class)->canViewExistingProductLibrary($user),
         'operation_non_runnable_product_library' => app(\App\Portals\ProductRequests\ProductRequestAccessService::class)->canViewExistingProductLibrary($user),
+        'danbao_general_ai_leaders' => \App\Services\DanbaoProductAssignments::managedIds($user)->isNotEmpty(),
         'operation_ai_product_library' => app(\App\Portals\ProductRequests\ProductRequestAccessService::class)->canViewOperationAiProductLibrary($user),
         'operation_ai_placement_evaluations' => app(\App\Portals\ProductRequests\ProductRequestAccessService::class)->canViewOperationAiProductLibrary($user),
         default => true,

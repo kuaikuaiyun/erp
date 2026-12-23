@@ -4,7 +4,7 @@ namespace App\Portals\Fashion;
 
 final class PerformanceCalculationHints
 {
-    // 保留参与运算的小数位，避免用已舍入的手续费解释盈利。
+    // 保留参与运算的小数位，避免用已舍入的手续费解释毛利。
     private static function usd(float $value): string
     {
         $parts = explode('.', number_format($value, 8));
@@ -39,8 +39,8 @@ final class PerformanceCalculationHints
         $feeRate = ($formula['store_fee_rate'] * 100).'%';
         $profit = '¥'.number_format($data['profit_rmb'], 2);
         $roi = $data['total_roi'] === null
-            ? '实际广告费与折美元杂费之和不大于 0，不计算 ROI。'
-            : "{$sales} ÷ ({$actual} + {$miscUsd}) = ".number_format($data['total_roi'], 2);
+            ? '实际广告费不大于 0，不计算 ROI。'
+            : "{$sales} ÷ {$actual} = ".number_format($data['total_roi'], 2);
         $detail = $data['misc_fee_detail'] ?? null;
         $miscNote = $detail === null
             ? "按运营人员和日期汇总杂费，共 {$misc}，逐笔折合后合计 {$miscUsd}。"
@@ -55,8 +55,8 @@ final class PerformanceCalculationHints
             'service_fee' => "{$scope} · 广告服务费\n实际广告费 − 账面广告费\n{$actual} − {$book} = {$service}",
             'store_fee' => "{$scope} · 店铺手续费\n营业额 × 店铺费率\n{$sales} × {$feeRate} = {$fee}",
             'misc_fee' => "{$scope} · 杂费\n{$miscNote}",
-            'roi' => "{$scope} · 总 ROI\n营业额 ÷（实际广告费 + 折美元杂费）\n{$roi}\n实际广告费已含服务费。",
-            'profit' => "{$scope} · 盈利\n（营业额 × 毛利率 − 实际广告费 − 店铺手续费）× 汇率 − 人民币杂费\n"
+            'roi' => "{$scope} · 总 ROI\n营业额 ÷（账面广告费 + 服务费）\n{$roi}\n实际广告费已含服务费。",
+            'profit' => "{$scope} · 毛利\n（营业额 × 毛利率 − 实际广告费 − 店铺手续费）× 汇率 − 人民币杂费\n"
                 ."({$sales} × {$margin} − {$actual} − {$sales} × {$feeRate}) × {$rate} − {$misc} = {$profit}\n店铺手续费按未舍入金额计算。",
         ];
     }

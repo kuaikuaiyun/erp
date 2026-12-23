@@ -163,7 +163,7 @@ class OperationReportDashboardController extends Controller
             ->orderBy('sort')->orderBy('name')->get();
         $selectedDepartmentIds = collect($validated['operation_department_ids'] ?? [])
             ->map(fn ($id) => (int) $id)->unique()->values();
-        $excludeResigned = $isOperationPortal ? true : (bool) ($validated['exclude_resigned'] ?? false);
+        $excludeResigned = $isOperationPortal ? true : (bool) ($validated['exclude_resigned'] ?? $isDashboard);
         abort_unless($selectedDepartmentIds->diff($visibleDepartmentIds)->isEmpty(), 403);
 
         $allReports = OperationReport::query()
@@ -792,7 +792,7 @@ class OperationReportDashboardController extends Controller
             })->values()
             : collect();
 
-        $canManageDashboardScope = $this->isDashboard($context) && $this->isBoss($context['user']);
+        $canManageDashboardScope = $this->isDashboard($context) && $this->dashboardScopes->canManage($context['user']);
         $dashboardScopeUsers = collect();
         $scopeSelectedUserId = null;
         $scopeSelectedDepartmentIds = [];
@@ -801,7 +801,7 @@ class OperationReportDashboardController extends Controller
                 ->where('status', AdminUser::STATUS_ACTIVE)
                 ->where('id', '!=', $context['user']->getKey())
                 ->orderBy('name')->orderBy('username')->get()
-                ->reject(fn (AdminUser $user) => $this->isBoss($user))->values();
+                ->reject(fn (AdminUser $user) => $this->dashboardScopes->canManage($user))->values();
             $scopeSelectedUserId = isset($validated['scope_user_id'])
                 ? (int) $validated['scope_user_id']
                 : (int) ($dashboardScopeUsers->first()?->getKey() ?? 0);
@@ -886,7 +886,7 @@ class OperationReportDashboardController extends Controller
         if ($context instanceof Response) {
             return $context;
         }
-        abort_unless($this->isDashboard($context) && $this->isBoss($context['user']), 403);
+        abort_unless($this->isDashboard($context) && $this->dashboardScopes->canManage($context['user']), 403);
 
         $validated = $request->validate([
             'user_id' => ['required', 'integer'],
@@ -895,7 +895,7 @@ class OperationReportDashboardController extends Controller
         ]);
         $targetUser = AdminUser::query()->where('status', AdminUser::STATUS_ACTIVE)
             ->whereKey((int) $validated['user_id'])->firstOrFail();
-        abort_if($this->isBoss($targetUser), 422, 'Boss 账号始终拥有全部部门权限。');
+        abort_if($this->dashboardScopes->canManage($targetUser), 422, 'Boss 账号始终拥有全部部门权限。');
 
         $allDepartmentIds = $this->assistantStoreOwners->operationDepartments()
             ->pluck('id')->map(fn ($id) => (int) $id)->all();
@@ -918,7 +918,7 @@ class OperationReportDashboardController extends Controller
             });
 
         return redirect()->route('operation-dashboard.operation-reports.index', ['scope_user_id' => $targetUser->getKey()])
-            ->with('success', $departmentIds->isEmpty() ? '已设置为可查看全部运营部门。' : '账号可查看部门已保存。');
+            ->with('success', $departmentIds->isEmpty() ? '已清空部门授权，该账号将看不到看板报表数据。' : '账号可查看部门已保存。');
     }
 
     public function orderDetails(Request $request): Response|JsonResponse

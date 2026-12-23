@@ -1,4 +1,4 @@
-@php($imageRoute = $isAi ? 'aikaipin.product-library.images.show' : 'operation.ai-product-library.images.show')
+@php($imageRoute = $isAi ? 'aikaipin.product-library.images.show' : $libraryRoutePrefix.'.images.show')
 <div class="placement-product">
     <div class="placement-product-thumb">
         @if($product['has_image'])

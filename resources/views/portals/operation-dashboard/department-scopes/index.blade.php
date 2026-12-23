@@ -83,7 +83,7 @@
                             <div class="scope-empty">暂无可配置部门</div>
                         @endforelse
                     </div>
-                    <div class="scope-footer"><span class="scope-help"><i class="fa fa-info-circle"></i> 勾选后，该账号在运营看板所有报表中只能查看所选部门；全部清空表示不限制部门。</span>@if($canManage)<button class="btn btn-primary"><i class="fa fa-save"></i> 保存查看权限</button>@endif</div>
+                    <div class="scope-footer"><span class="scope-help"><i class="fa fa-info-circle"></i> 该账号在业绩看板只能查看已授权部门的数据。未配置或清空授权后，所有报表均不显示数据。</span>@if($canManage)<button class="btn btn-primary"><i class="fa fa-save"></i> 保存查看权限</button>@endif</div>
                 </form>
             @else<div class="text-muted text-center" style="padding:100px 0">请先搜索并选择账号</div>@endif
         </main>

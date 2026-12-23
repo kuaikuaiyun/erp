@@ -8,6 +8,33 @@ use Tests\TestCase;
 
 class GeneralOperationReportTest extends TestCase
 {
+    public function test_single_fashion_applies_margin_before_deducting_actual_spend(): void
+    {
+        $formula = OperationProjectCatalog::departmentFormula(
+            OperationProjectCatalog::performanceFormula('fuzhuang'), '单包服装郑州运营部'
+        );
+        $result = OperationProjectCatalog::generalReportFees($formula, 4413.95, 3062.17, 0);
+        $this->assertSame(-1972.43, $result['profit_rmb']);
+    }
+
+    public function test_five_percent_service_fee_is_deducted_once_for_each_project(): void
+    {
+        $entry = new FashionAdSpendEntry(['book_spend_usd' => 100, 'actual_spend_usd' => 105]);
+        $this->assertSame(5.0, $entry->fee_usd);
+        foreach ([
+            ['fuzhuang', '郑州', 0.0, 120.0],
+            ['fuzhuang', '深圳', 2.0, 107.0],
+            ['danbao-general', '郑州', 2.0, 107.0],
+            ['baokuan-fashion', '深圳', 2.0, -55.5],
+            ['baokuan-general', '深圳', 2.0, -120.5],
+        ] as [$code, $department, $storeFee, $profit]) {
+            $formula = OperationProjectCatalog::departmentFormula(OperationProjectCatalog::performanceFormula($code), $department);
+            $result = OperationProjectCatalog::generalReportFees($formula, 200, (float) $entry->actual_spend_usd, 10);
+            $this->assertSame($storeFee, $result['store_fee']);
+            $this->assertSame($profit, $result['profit_rmb']);
+        }
+    }
+
     public function test_single_general_uses_unrounded_store_fee_and_sums_displayed_profits(): void
     {
         $formula = OperationProjectCatalog::performanceFormula('danbao-general');
@@ -25,8 +52,8 @@ class GeneralOperationReportTest extends TestCase
         $entry = new FashionAdSpendEntry(['book_spend_usd' => 100, 'actual_spend_usd' => 105.79]);
         $this->assertSame(5.79, $entry->fee_usd);
         $result = OperationProjectCatalog::generalReportFees($formula, 179.96, (float) $entry->actual_spend_usd, 10);
-        $this->assertSame(2.70, $result['store_fee']);
-        $this->assertSame(-188.80, $result['profit_rmb']);
+        $this->assertSame(1.80, $result['store_fee']);
+        $this->assertSame(-182.95, $result['profit_rmb']);
         $this->assertSame(-10.0, OperationProjectCatalog::generalReportFees($formula, 0, 0, 10)['profit_rmb']);
     }
 }
