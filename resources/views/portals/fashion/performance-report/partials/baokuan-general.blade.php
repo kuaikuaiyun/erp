@@ -196,11 +196,19 @@
                                             <small>{{ __($copy.'hire_days') }} · {{ $row->hire_days === null ? '—' : __($copy.'days', ['count' => $row->hire_days]) }}</small>
                                         </th>
                                     @endif
-                                    <td class="flt-name"><strong>{{ $row->shop_name ?: $row->domain }}</strong><small>{{ $row->domain ?: '—' }}</small><small>{{ $platformLabel($row->site_builder) }}</small></td>
+                                    @if($row->store_id === null)
+                                        <td class="flt-name"><strong>当日无订单</strong><small>{{ $row->domain }}</small></td>
+                                    @else
+                                        <td class="flt-name"><strong>{{ $row->shop_name ?: $row->domain }}</strong><small>{{ $row->domain ?: '—' }}</small><small>{{ $platformLabel($row->site_builder) }}</small></td>
+                                    @endif
                                     @if($loop->first)
                                         <td rowspan="{{ $group->count() }}"><strong>{{ number_format($row->operator_daily_order_count) }}</strong></td>
                                     @endif
-                                    <td><button type="button" class="flt-row-action bg-performance-order-link" aria-haspopup="dialog" data-order-date="{{ $row->report_date }}" data-store-id="{{ $row->store_id }}" data-store-name="{{ $row->shop_name ?: $row->domain }}">{{ $row->order_count }}</button></td>
+                                    @if($row->store_id === null)
+                                        <td>0</td>
+                                    @else
+                                        <td><button type="button" class="flt-row-action bg-performance-order-link" aria-haspopup="dialog" data-order-date="{{ $row->report_date }}" data-store-id="{{ $row->store_id }}" data-store-name="{{ $row->shop_name ?: $row->domain }}">{{ $row->order_count }}</button></td>
+                                    @endif
                                     <td class="bg-performance-money"><span>{{ $money($row->revenue) }}</span></td>
                                     <td class="bg-performance-money"><span>{{ $row->order_count > 0 ? $money($row->revenue / $row->order_count) : '—' }}</span></td>
                                     @if($loop->first)

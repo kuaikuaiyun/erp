@@ -96,6 +96,14 @@ class PerformanceReportController extends Controller
             if ($user->isAdministrator() && $operators->isEmpty()) {
                 $operators = $this->departmentOperators($managedDepartmentIds);
             }
+            if ($user->isAdministrator()) {
+                // 已提报人员即使后来解除店铺绑定，仍可按人查询历史广告费。
+                $submitters = AdminUser::query()
+                    ->whereIn('id', $this->approvedAdvertisingQuery($dateFrom, $dateTo)->select('submitter_id'))
+                    ->whereNotIn('id', $operators->modelKeys())
+                    ->get(['id', 'name', 'username', 'employment_status']);
+                $operators = $operators->merge($submitters)->sortBy('name')->values();
+            }
             $selectableOperators = $operators->reject(fn (AdminUser $operator) => $operator->employment_status === 'resigned')->keyBy('id');
             $operators->load(['departments' => fn ($query) => $query->whereIn('admin_roles.id', $projectDepartmentIds)
                 ->select('admin_roles.id', 'admin_roles.name')]);
@@ -203,35 +211,58 @@ class PerformanceReportController extends Controller
             ])
             ->selectRaw($resolvedOwnerSql.' as owner_user_id')
             ->selectRaw("COUNT(*) as order_count, COALESCE(SUM({$revenueSql}), 0) as revenue")
-            ->groupByRaw($reportDateSql.', stores.id, stores.shop_name, stores.domain, stores.site_builder, '.$resolvedOwnerSql.', owners.name, owners.username')
-            ->orderByDesc('report_date')
-            ->orderBy('owner_name')
-            ->orderBy('stores.shop_name')
-            ->paginate((int) ($validated['per_page'] ?? 20))
-            ->withQueryString();
+            ->groupByRaw($reportDateSql.', stores.id, stores.shop_name, stores.domain, stores.site_builder, '.$resolvedOwnerSql.', owners.name, owners.username');
 
         $operatorDailyRevenue = (clone $base)
             ->selectRaw($reportDateSql.' as report_date, '.$resolvedOwnerSql." as owner_user_id, COUNT(*) as order_count, COALESCE(SUM({$revenueSql}),0) revenue")
             ->whereRaw($resolvedOwnerSql.' IS NOT NULL')
             ->groupByRaw($reportDateSql.', '.$resolvedOwnerSql)
             ->get()->keyBy(fn ($item) => (int) $item->owner_user_id.'|'.$item->report_date);
-        $scopeOperatorIds = $operatorDailyRevenue->pluck('owner_user_id')->map(fn ($id) => (int) $id)->unique()->values();
+        $adOperatorIds = match (true) {
+            $selectedOperatorId !== null => [$selectedOperatorId],
+            $selectedDepartmentId > 0 => array_keys($operatorDepartments, $selectedDepartmentId, true),
+            default => $operators->pluck('id')->all(),
+        };
+        $approvedReports = $this->approvedAdvertisingQuery($dateFrom, $dateTo)
+            ->whereIn('submitter_id', $adOperatorIds)
+            ->select(['id', 'submitter_id', 'report_date'])
+            ->with(['adSpendEntries' => function ($entries) use ($selectedSiteBuilder, $connection, $storeTable) {
+                $entries->select(['id', 'fashion_advertising_report_id', 'media', 'store_domain',
+                    'book_spend_usd', 'actual_spend_usd', 'misc_fee_rmb']);
+                if ($selectedSiteBuilder !== '') {
+                    $stores = DB::connection($connection)->table($storeTable.' as stores')->select('stores.id');
+                    $this->filterStorePlatform($stores, $selectedSiteBuilder);
+                    $entries->whereIn('assistant_domain_store_id', $stores);
+                }
+            }])->get()->filter(fn ($report) => $report->adSpendEntries->isNotEmpty());
+        $reportsByOperatorDate = $approvedReports->groupBy(fn ($report) => (int) $report->submitter_id.'|'.$report->report_date->format('Y-m-d'));
+
+        // 按运营和日期补齐无订单的提报，再统一分页，避免跨页重复补行。
+        $missingDays = $reportsByOperatorDate->diffKeys($operatorDailyRevenue);
+        if ($missingDays->isNotEmpty()) {
+            $adRows = DB::connection($connection)->table((new FashionAdvertisingReport)->getTable().' as ads')
+                ->leftJoin($userTable.' as owners', 'owners.id', '=', 'ads.submitter_id')
+                ->whereIntegerInRaw('ads.id', $missingDays->map(fn ($reports) => $reports->first()->id)->values()->all())
+                ->selectRaw('ads.report_date as report_date, NULL as store_id, NULL as shop_name, NULL as domain, NULL as site_builder')
+                ->addSelect(['owners.name as owner_name', 'owners.username as owner_username', 'ads.submitter_id as owner_user_id'])
+                ->selectRaw('0 as order_count, 0 as revenue');
+            $rows = DB::connection($connection)->query()->fromSub($rows->unionAll($adRows), 'performance_rows');
+        }
+        $rows = $rows->orderByDesc('report_date')->orderBy('owner_name')->orderBy('owner_user_id')
+            ->orderBy('shop_name')->orderBy('store_id')
+            ->paginate((int) ($validated['per_page'] ?? 20))->withQueryString();
+
+        $scopeOperatorIds = $operatorDailyRevenue->pluck('owner_user_id')->merge($approvedReports->pluck('submitter_id'))
+            ->map(fn ($id) => (int) $id)->unique()->values();
         $operatorProfiles = AdminUser::query()->with([
             'departments' => fn ($departments) => $departments->whereIn('admin_roles.id', $projectDepartmentIds),
         ])->whereIn('id', $scopeOperatorIds)->get()->keyBy('id');
-        $approvedReports = FashionAdvertisingReport::query()
-            ->where('project_code', $this->project['code'])
-            ->where('status', FashionAdvertisingReport::STATUS_APPROVED)
-            ->whereBetween('report_date', [$dateFrom, $dateTo])
-            ->whereIn('submitter_id', $scopeOperatorIds)
-            ->with('adSpendEntries')->get();
         $performanceFormula = app(ReportRevenueRates::class)->formula($this->project['code']);
         $customRate = $this->project['code'] === 'danbao-general' && isset($validated['exchange_rate'])
             ? (float) $validated['exchange_rate'] : null;
         if ($customRate !== null) {
             $performanceFormula['misc_exchange_rate'] = $customRate;
         }
-        $reportsByOperatorDate = $approvedReports->groupBy(fn (FashionAdvertisingReport $report) => (int) $report->submitter_id.'|'.$report->report_date->format('Y-m-d'));
         $miscFeesByOperatorDate = $this->miscFeesByOperatorDate($scopeOperatorIds, $dateFrom, $dateTo);
         $departmentsByOperator = $operatorProfiles->map(fn ($profile) => $this->reportDepartment($profile));
         $rows->setCollection($rows->getCollection()->map(function ($row) use ($departmentsByOperator, $operatorProfiles, $operatorDailyRevenue, $reportsByOperatorDate, $performanceFormula, $miscFeesByOperatorDate): object {
@@ -245,6 +276,9 @@ class PerformanceReportController extends Controller
             $dailyRevenue = (float) ($dailyTotals->revenue ?? 0);
             $row->operator_daily_order_count = (int) ($dailyTotals->order_count ?? $row->order_count);
             $dailyReports = $reportsByOperatorDate->get($operatorId.'|'.$row->report_date, collect());
+            if ($row->store_id === null) {
+                $row->domain = $dailyReports->flatMap->adSpendEntries->pluck('store_domain')->filter()->unique()->implode('、');
+            }
             $miscFee = $miscFeesByOperatorDate->get($operatorId.'|'.$row->report_date);
             $media = $dailyReports->flatMap->adSpendEntries->groupBy(fn ($entry) => trim((string) $entry->media) ?: '未设置媒体')
                 ->map(function ($entries, string $name) use ($performanceFormula): array {
@@ -918,7 +952,15 @@ class PerformanceReportController extends Controller
         };
     }
 
-    private function applyPerformancePlatformFilter($query, string $platform): void
+    private function approvedAdvertisingQuery(string $from, string $to)
+    {
+        return FashionAdvertisingReport::query()
+            ->where('project_code', $this->project['code'])
+            ->where('status', FashionAdvertisingReport::STATUS_APPROVED)
+            ->whereBetween('report_date', [$from, $to]);
+    }
+
+    private function filterStorePlatform($query, string $platform): string
     {
         $platform = mb_strtolower(trim($platform));
         $platform = $platform === 'xshopy' ? 'xshoppy' : $platform;
@@ -927,6 +969,12 @@ class PerformanceReportController extends Controller
         } else {
             $query->whereRaw('LOWER(TRIM(stores.site_builder)) = ?', [$platform]);
         }
+        return $platform;
+    }
+
+    private function applyPerformancePlatformFilter($query, string $platform): void
+    {
+        $platform = $this->filterStorePlatform($query, $platform);
         $query->whereRaw('LOWER(TRIM(orders.source_platform)) = ?', [$platform]);
         if (in_array($platform, ['nbc', 'shopyy'], true)) {
             $query->where('orders.payment_status', '230');
