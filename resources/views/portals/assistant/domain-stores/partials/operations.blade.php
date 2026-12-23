@@ -37,6 +37,7 @@
                         <input class="form-control" name="team" readonly>
                     </label>
                 </div>
+                <div class="text-danger" role="status" data-location-warning hidden>{{ $op['location_unresolved'] }}</div>
                 <label class="op-reason">{{ $op['note'] }} *
                     <input class="form-control" name="reason" maxlength="255" required>
                 </label>

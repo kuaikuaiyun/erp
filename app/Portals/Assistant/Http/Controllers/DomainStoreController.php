@@ -1115,7 +1115,8 @@ class DomainStoreController extends Controller
         if (!$operations->installed()) $operations->fail('migrate');
         $rows = $operations->rows($store)->get();
         $editable = $this->canReviseOperations($user);
-        $options = $editable ? $this->ownerAssignmentFormData($user) : [];
+        $departmentTeams = $editable ? $this->storeTeams->operationDepartmentTeams() : collect();
+        $options = $editable ? $this->ownerAssignmentFormData($user, departmentTeams: $departmentTeams) : [];
         $presets = $editable ? AssistantDomainStoreQuickOption::valuesByField() : [];
         $regions = $options['teamRegions'] ?? collect();
         if ($editable && $options['ownerOperationDepartments']->isEmpty() && $rows->isNotEmpty()) {
@@ -1141,7 +1142,7 @@ class DomainStoreController extends Controller
             'regions' => AssistantDomainStore::regionLabels(),
             'teams' => $regions,
             'teamsByRegion' => $this->storeTeams->teamsByRegion($regions),
-            'editDefaults' => $editable ? $this->storeTeams->operationDefaults($rows, $regions) : [],
+            'editDefaults' => $editable ? $this->storeTeams->operationDefaults($rows, $regions, $departmentTeams) : [],
         ])->header('Cache-Control', 'no-store');
     }
 
@@ -1172,7 +1173,7 @@ class DomainStoreController extends Controller
             $rows = $operations->rows($store)->lockForUpdate()->get();
             if ($operations->version($rows) !== $values['version']) $operations->fail('stale');
             $neighbors = $operations->neighbors($rows, $values['id'] ?? null, $at);
-            [$previous, $row, $next] = $neighbors;
+            [, $row, $next] = $neighbors;
             $same = $row && $row->owner_user_id === (int) $values['owner_user_id']
                 && $row->operation_department_id === (int) $values['operation_department_id'];
             if (!$next) {
@@ -1194,8 +1195,6 @@ class DomainStoreController extends Controller
                 $this->ensureQuickOptionValuesAreAllowed(['project' => $target->project], $user, $store);
             }
             // Recompute the suggestion for both preview and confirmation. Never trust posted teams.
-            $source = $row ?? ($next ? $previous : null);
-            if ($source) $target->team = $source->team;
             $this->storeTeams->populateOperation($target, $same ? $row : null, $values['region'] ?? null);
             $this->requireBrushRegion($target);
             $data = $operations->snapshot($target);
@@ -1582,7 +1581,7 @@ class DomainStoreController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function ownerAssignmentFormData(AdminUser $user, ?AssistantDomainStore $store = null): array
+    private function ownerAssignmentFormData(AdminUser $user, ?AssistantDomainStore $store = null, ?Collection $departmentTeams = null): array
     {
         // The caller gates the entry point (create, edit or history maintenance).
         $canAssignStoreOwner = $this->authorization->canAssignStoreOwners($user);
@@ -1595,7 +1594,7 @@ class DomainStoreController extends Controller
         foreach ($departments as $department) {
             $candidatesByDepartment[(int) $department->getKey()] = $this->storeOwners
                 ->eligibleUsersForOperationDepartment((int) $department->getKey(), includeDisabled: true)
-                ->map(static function (AdminUser $candidate) use ($teamsByCompany): array {
+                ->map(static function (AdminUser $candidate) use ($teamsByCompany, $departmentTeams, $department): array {
                     $departmentNames = $candidate->departments
                         ->pluck('name')
                         ->filter()
@@ -1609,7 +1608,8 @@ class DomainStoreController extends Controller
                         'username' => (string) $candidate->username,
                         'is_disabled' => (int) $candidate->status === AdminUser::STATUS_BANNED,
                         'departments' => $departmentNames,
-                        'team' => $candidate->company_id === null ? null : $teamsByCompany->get($candidate->company_id),
+                        'team' => $candidate->company_id === null
+                            ? $departmentTeams?->get($department->id) : $teamsByCompany->get($candidate->company_id),
                     ];
                 })
                 ->values()

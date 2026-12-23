@@ -82,12 +82,9 @@
         const row = info.rows.find(item => item.id === editing);
         const same = row && row.operation_department_id === Number(fields.operation_department_id.value)
             && row.owner_user_id === Number(fields.owner_user_id.value);
-        const start = fields.effective_from.value.replace('T', ' ').padEnd(19, ':00');
-        const previous = info.rows.find(item => item.from < start && item.until && item.until > start);
-        const source = row || previous || info.current;
         const original = same ? info.editDefaults[row.id] : null;
         const manual = original?.manual ?? !!dept?.manual;
-        let teams = original?.team ?? (owner?.team ? [owner.team] : (source.team || []));
+        let teams = original?.team ?? (owner?.team ? [owner.team] : []);
         fields.region.disabled = !manual;
         fields.region.nextElementSibling.inert = fields.region.disabled;
         fields.region.required = manual;
@@ -103,8 +100,14 @@
             const region = original ? original.region : (teams.length === 1 && info.teams[teams[0]]);
             fields.region.value = region || '';
         }
+        showLocation(teams, fields.region.value);
+    }
+    function showLocation(teams, region) {
         fields.team.value = teams.join(' / ');
+        fields.region.value = region || '';
         fields.region.dispatchEvent(new Event('change'));
+        find('[data-location-warning]').hidden = !fields.region.disabled || !fields.owner_user_id.value
+            || !fields.operation_department_id.value || (teams.length > 0 && !!fields.region.value);
     }
     function resetPreview() {
         pendingPreview = null;
@@ -321,6 +324,7 @@
             const response = await request({...values, id: editing, version: info.version, confirmation: pendingPreview?.confirmation});
             if (response.confirmation) {
                 pendingPreview = response;
+                showLocation(response.result.team, response.result.region);
                 showPreview(response);
                 submit.textContent = text.save;
             } else {

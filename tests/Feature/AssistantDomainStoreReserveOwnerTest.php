@@ -398,6 +398,9 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
             $t->string('team'); $t->string('region');
         });
         \Illuminate\Support\Facades\DB::table('assistant_store_team_regions')->insert(['team' => 'A', 'region' => 'xiamen']);
+        // An inserted period with another owner must obtain A from configuration, not the current store.
+        (require database_path('migrations/2026_12_07_000001_create_assistant_store_team_department_mappings.php'))->up();
+        DB::table('assistant_store_team_department_mappings')->insert(['operation_department_id' => $department->id, 'team' => 'A']);
         $preview = $send($values);
         self::assertSame(['A'], $preview['result']['team']);
         self::assertSame('xiamen', $preview['result']['region']);
@@ -593,6 +596,101 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         $row->update(['team' => [], 'region' => 'xian']);
         self::assertSame([], $send($input)['result']['team']);
         self::assertSame('xian', $send($input)['result']['region']);
+    }
+
+    public function test_live_operation_replaces_leftover_reserve_team_by_department_after_confirmation_only(): void
+    {
+        $this->mock(AssistantDomainStoreHistoryService::class)->shouldReceive('recordUpdated')->once();
+        [$store, $read, $send, $input] = $this->locationFixture(false);
+        $ops = app(StoreOperations::class);
+        $live = $ops->rows($store)->get()->last();
+        $input['id'] = $live->id;
+        $input['effective_from'] = $read()['rows'][0]['from'];
+        AdminUser::whereKey($input['owner_user_id'])->update(['company_id' => null]);
+        (require database_path('migrations/2026_12_07_000001_create_assistant_store_team_department_mappings.php'))->up();
+        $table = 'assistant_store_team_department_mappings';
+        DB::table($table)->insert(['operation_department_id' => $input['operation_department_id'], 'team' => '蒋总团队']);
+        DB::table('assistant_store_team_regions')->insert(['team' => '蒋总团队', 'region' => 'jiang']);
+        $legacy = ['team' => ['刷单备用团队'], 'region' => null];
+        $store->forceFill($legacy)->save();
+        $live->update($legacy);
+        $before = $store->ownerHistories()->get()->toArray();
+        $history = $read();
+        self::assertSame(['刷单备用团队'], $history['rows'][0]['team']);
+        self::assertNull($history['rows'][0]['region']);
+        self::assertSame(['manual' => false, 'team' => ['蒋总团队'], 'region' => 'jiang'], $history['editDefaults'][$live->id]);
+        $preview = $send($input);
+        self::assertSame(['蒋总团队'], $preview['result']['team']);
+        self::assertSame('jiang', $preview['result']['region']);
+        self::assertNull($preview['ownership']);
+        self::assertSame($legacy, $store->fresh()->only(['team', 'region']));
+        self::assertSame($legacy, $live->fresh()->only(['team', 'region']));
+
+        $post = ['confirmation' => $preview['confirmation']] + $input;
+        DB::table($table)->update(['team' => 'XA']);
+        try {
+            $send($post);
+            self::fail('A changed department mapping must invalidate the preview');
+        } catch (ValidationException $e) {
+            self::assertArrayHasKey('owner_effective_at', $e->errors());
+        }
+        DB::table($table)->update(['team' => '蒋总团队']);
+        self::assertTrue($send($post)['current']);
+        self::assertSame(['team' => ['蒋总团队'], 'region' => 'jiang'], $store->fresh()->only(['team', 'region']));
+        self::assertSame(['蒋总团队'], $read()['rows'][0]['team']);
+        self::assertSame('jiang', $read()['rows'][0]['region']);
+        self::assertSame($history['rows'][1], $read()['rows'][1]);
+        self::assertSame($before, $store->ownerHistories()->get()->toArray());
+    }
+
+    public function test_operation_company_precedes_department_and_a_complete_historical_pair_is_kept(): void
+    {
+        [$store, $read, $send, $input] = $this->locationFixture(false);
+        (require database_path('migrations/2026_12_07_000001_create_assistant_store_team_department_mappings.php'))->up();
+        DB::table('assistant_store_team_department_mappings')->insert(['operation_department_id' => $input['operation_department_id'], 'team' => 'SZ']);
+        $row = app(StoreOperations::class)->rows($store)->first();
+        $row->update(['team' => ['刷单备用团队']]);
+        self::assertSame(['ZZ'], $read()['editDefaults'][$row->id]['team']);
+        self::assertSame('zhengzhou', $send($input)['result']['region']);
+        $row->update(['region' => 'xiamen']);
+        self::assertSame(['刷单备用团队'], $read()['editDefaults'][$row->id]['team']);
+        self::assertSame('xiamen', $send($input)['result']['region']);
+        self::assertSame(['刷单备用团队'], $send($input)['result']['team']);
+    }
+
+    public function test_new_and_changed_operation_owners_never_inherit_another_team_without_a_match(): void
+    {
+        [$store, $read, $send, $input] = $this->locationFixture(false);
+        $dept = $input['operation_department_id'];
+        $owner = AdminUser::where('username', 'replacement')->firstOrFail();
+        $input['owner_user_id'] = $owner->id;
+        $new = ['id' => null, 'effective_from' => '2026-12-19 12:00:00'] + $input;
+        $row = app(StoreOperations::class)->rows($store)->first();
+        $row->update(['team' => ['刷单备用团队'], 'region' => 'xiamen']);
+        foreach ([$input, $new] as $request) {
+            $preview = $send($request);
+            self::assertSame([], $preview['result']['team']);
+            self::assertNull($preview['result']['region']);
+        }
+        Schema::create('assistant_store_team_department_mappings', function (Blueprint $t) {
+            $t->unsignedBigInteger('operation_department_id'); $t->string('team');
+        });
+        $mappings = DB::table('assistant_store_team_department_mappings');
+        $mappings->insert(['operation_department_id' => $dept, 'team' => 'XA']);
+        self::assertSame('XA', collect($read()['owners'][$dept])->firstWhere('id', $owner->id)['team']);
+        foreach ([$input, $new] as $request) {
+            $preview = $send($request);
+            self::assertSame(['XA'], $preview['result']['team']);
+            self::assertSame('xian', $preview['result']['region']);
+        }
+        $owner->forceFill(['company_id' => 999])->save();
+        self::assertNull(collect($read()['owners'][$dept])->firstWhere('id', $owner->id)['team']);
+        self::assertSame([], $send($input)['result']['team']);
+        $owner->forceFill(['company_id' => null])->save();
+        $mappings->insert(['operation_department_id' => $dept, 'team' => 'SZ']);
+        self::assertNull(collect($read()['owners'][$dept])->firstWhere('id', $owner->id)['team']);
+        self::assertSame([], $send($new)['result']['team']);
+        self::assertSame(['刷单备用团队'], $row->fresh()->team);
     }
 
     public function test_manual_region_relinks_team_and_rechecks_mapping_at_confirmation(): void

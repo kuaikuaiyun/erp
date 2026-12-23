@@ -89,6 +89,7 @@ return [
         'overlap' => 'Choose a unique start between adjacent records.',
         'region_required' => 'Choose a region for the reserve department.',
         'region_team_ambiguous' => 'The selected region must match exactly one team. Check the region settings in Teams and Companies.',
+        'location_unresolved' => 'Could not determine both team and region. Check the owner’s company, the operating department and the region settings in Teams and Companies.',
         'saved' => 'Operation saved.',
         'refreshing' => 'Saved. Refreshing operation history…',
         'refresh_failed' => 'Saved, but the list could not be refreshed. Reload the list without saving again.',
