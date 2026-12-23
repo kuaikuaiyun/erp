@@ -113,7 +113,6 @@
                 text += '\n' + department + '按营业额的 ' + (rate * 100) + '% 计算。';
             }
         }
-        if (formula?.exempt_region && ['店铺手续费','毛利'].includes(key)) text += '\n' + formula.exempt_region + '部门免收店铺手续费。';
         if (dashboard && ['店铺手续费','毛利'].includes(key)) text += '\n汇总时按人员分别计算后相加。';
         if (kind === 'performance' && ['店铺手续费','毛利','总ROI'].includes(key)) {
             text += '\n按该运营当日符合条件的全部店铺汇总。';
