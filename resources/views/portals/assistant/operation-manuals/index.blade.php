@@ -28,7 +28,7 @@
         @if($manuals->isEmpty())
             <div class="manual-empty"><i class="fa fa-book fa-3x"></i><h3>暂未上传操作手册</h3><p>请联系助理系统主管或副主管上传。</p></div>
         @else
-            <div class="manual-hero"><div class="manual-hero-kicker">ASSISTANT KNOWLEDGE BASE</div><h2>助理工作知识库</h2><p>店铺创建、下店操作、支付配置与域名系统操作手册汇总</p></div>
+            <div class="manual-hero"><div class="manual-hero-kicker">ASSISTANT KNOWLEDGE BASE</div><h2>助理系统操作手册</h2><p>店铺创建、下店操作、支付配置与域名系统操作手册汇总</p></div>
             <div class="manual-directory">
                 @foreach($manuals as $item)<a class="manual-item {{ $manual && $manual->id === $item->id ? 'active' : '' }}" href="{{ route('assistant.operation-manuals.index', ['manual' => $item->id]) }}"><span class="manual-item-index">手册 {{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span><span class="manual-item-title">{{ $item->title }}</span><span class="manual-item-desc">助理系统业务操作说明，点击进入查看完整内容。</span><span class="manual-item-link">查看手册 →</span></a>@endforeach
             </div>
