@@ -89,9 +89,11 @@ class AssistantFashionStoreAnalyticsCsvExportService
             : '';
         $platform = mb_strtolower(trim((string) $store->site_builder));
         $prefix = $date === null ? [$filters['from_date'], $filters['to_date']] : [$date];
-        $padded = ($filters['operations'] ?? false) && !$metric && $store->analytics_orders_count;
-        return [...$prefix, $this->text($padded ? $store->current_shop_name : $store->shop_name),
-            $this->text($padded ? $store->current_domain : $store->domain),
+        $padded = !$metric && $store->analytics_orders_count;
+        // A transferred store may now have a different name and domain in a different project.
+        $useCurrent = $padded && in_array(trim((string) $store->current_project), $filters['projects'], true);
+        return [...$prefix, $this->text($useCurrent ? $store->current_shop_name : $store->shop_name),
+            $this->text($useCurrent ? $store->current_domain : $store->domain),
             in_array($platform, ['xshoppy','xshopy'], true) ? 'XShoppy' : ($platform === 'shopline' ? 'Shopline' : $this->text($store->site_builder)),
             $padded ? '' : $this->text(AssistantDomainStore::displayMultiValue($store->team)),
             $this->text($owner), $filters['timezone'],

@@ -6,6 +6,7 @@ use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
 use App\Models\AssistantDomainStoreOperationHistory;
 use App\Models\Department;
+use App\Models\FashionLogisticsOrder;
 use App\Portals\Fashion\OperationProjectCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,18 +14,23 @@ use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
-/** Payment-time statistics for the single-package clothing project. Store queries must already be authorized. */
+/** Payment-time statistics for the four store analytics pages. Store queries must already be authorized. */
 final class AssistantFashionOperationAnalyticsService
 {
     public const UNSET = '__unset__';
 
-    private function projects(): array
+    /** Historical labels apply here only. Other reports retain their own project definitions. */
+    public function projectNames(string $code): array
     {
-        return [
-            ...OperationProjectCatalog::storeProjectNames(OperationProjectCatalog::get('fuzhuang')),
-            '单包服装', '深圳单包服装', 'shopline单包服装项目', '索引单包服装项目',
-            '郑州单包项目', '郑州-单包项目',
-        ];
+        $aliases = match ($code) {
+            'fuzhuang' => ['单包服装', '深圳单包服装', 'shopline单包服装项目', '索引单包服装项目', '郑州单包项目', '郑州-单包项目'],
+            'danbao-general' => ['深圳单包百货'],
+            'baokuan-fashion' => ['爆款服装'],
+            'baokuan-general' => ['爆款百货', '深圳爆款百货'],
+            default => abort(404),
+        };
+
+        return [...OperationProjectCatalog::storeProjectNames(OperationProjectCatalog::get($code)), ...$aliases];
     }
 
     private function bounds(array $filters): array
@@ -40,7 +46,7 @@ final class AssistantFashionOperationAnalyticsService
         [$from, $until] = $this->bounds($filters);
 
         return AssistantDomainStoreOperationHistory::query()
-            ->whereIn(DB::raw('TRIM(project)'), $this->projects())
+            ->whereIn(DB::raw('TRIM(project)'), $filters['projects'])
             ->where('effective_from', '<', $until)
             ->where(fn (Builder $q) => $q->whereNull('effective_to')->orWhere('effective_to', '>', $from));
     }
@@ -49,7 +55,7 @@ final class AssistantFashionOperationAnalyticsService
     {
         // Keep transferred-out stores in scope for historical payments, including CSV batches.
         return $authorized->where(fn (Builder $q) => $q
-            ->whereIn(DB::raw('TRIM(assistant_domain_stores.project)'), $this->projects())
+            ->whereIn(DB::raw('TRIM(assistant_domain_stores.project)'), $filters['projects'])
             ->orWhereIn('assistant_domain_stores.id', $this->periods($filters)->select('assistant_domain_store_id')));
     }
 
@@ -58,7 +64,7 @@ final class AssistantFashionOperationAnalyticsService
         $teams = [];
         $history = $this->periods($filters)
             ->whereIn('assistant_domain_store_id', (clone $stores)->select('assistant_domain_stores.id'));
-        $current = (clone $stores)->whereIn(DB::raw('TRIM(assistant_domain_stores.project)'), $this->projects());
+        $current = (clone $stores)->whereIn(DB::raw('TRIM(assistant_domain_stores.project)'), $filters['projects']);
         foreach ([$history, $current] as $query) {
             foreach ($query->toBase()->pluck('team') as $value) {
                 foreach (AssistantDomainStore::normalizeMultiValue($value) as $team) {
@@ -71,20 +77,24 @@ final class AssistantFashionOperationAnalyticsService
         return array_values($teams);
     }
 
-    private function matchedPayments(Builder $paid, Builder $stores, array $filters): Query
+    private function matchedPayments(Builder $paid, Builder $stores, array $filters, bool $allDates = false): Query
     {
-        [$from, $until] = $this->bounds($filters);
         $db = $paid->getModel()->getConnection();
         // Despite its legacy name, paid_at_utc stores Shanghai wall time. Keep the indexed
         // range in storage time and convert the instant once for history and display.
         $instant = $db->getDriverName() === 'sqlite'
             ? "datetime(paid_at_utc, '-8 hours')"
             : 'DATE_SUB(paid_at_utc, INTERVAL 8 HOUR)';
+        if (!$allDates) {
+            [$from, $until] = $this->bounds($filters);
+            $paid->where('paid_at_utc', '>=', $from->setTimezone('Asia/Shanghai')->toDateTimeString())
+                ->where('paid_at_utc', '<', $until->setTimezone('Asia/Shanghai')->toDateTimeString());
+        }
+
+        $revenue = FashionLogisticsOrder::reportRevenueSql($filters['project_code']);
         $paid->whereIn('assistant_domain_store_id', (clone $stores)->reorder()->select('assistant_domain_stores.id'))
-            ->where('paid_at_utc', '>=', $from->setTimezone('Asia/Shanghai')->toDateTimeString())
-            ->where('paid_at_utc', '<', $until->setTimezone('Asia/Shanghai')->toDateTimeString())
-            ->select(['assistant_domain_store_id', 'total_amount', 'source_synced_at'])
-            ->selectRaw($instant.' as paid_instant');
+            ->select(['assistant_domain_store_id', 'source_synced_at'])
+            ->selectRaw("{$instant} as paid_instant, {$revenue} as revenue");
 
         // Check uniqueness across ALL projects before considering the project filter.
         $table = (new AssistantDomainStoreOperationHistory())->getTable();
@@ -99,6 +109,16 @@ final class AssistantFashionOperationAnalyticsService
             ->leftJoin($table.' as matched', fn (JoinClause $join) => $join->where('matched.id', '=', $match));
     }
 
+    /** Reminder eligibility stays with the current store, independent of the report date range. */
+    public function reminderMetrics(Builder $paid, Builder $current, array $filters): Query
+    {
+        return $this->matchedPayments($paid, $current, $filters, allDates: true)
+            ->whereIn(DB::raw('TRIM(matched.project)'), $filters['projects'])
+            ->select('payments.assistant_domain_store_id')
+            ->selectRaw('COUNT(*) orders_count, COALESCE(SUM(payments.revenue), 0) total_sales')
+            ->groupBy('payments.assistant_domain_store_id');
+    }
+
     /** Missing, overlapping and blank-project histories are excluded from sales, never assigned to today's owner. */
     public function unmatchedCount(Builder $paid, Builder $stores, array $filters): int
     {
@@ -111,8 +131,8 @@ final class AssistantFashionOperationAnalyticsService
     {
         $metrics = $this->matchedPayments($paid, $stores, $filters)
             ->select('payments.assistant_domain_store_id', 'matched.id as snapshot_id')
-            ->selectRaw('COUNT(*) as orders_count, SUM(payments.total_amount) as total_sales,
-                AVG(payments.total_amount) as average_order_value, MAX(payments.paid_instant) as last_paid_at,
+            ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM(payments.revenue), 0) as total_sales,
+                AVG(COALESCE(payments.revenue, 0)) as average_order_value, MAX(payments.paid_instant) as last_paid_at,
                 MAX(payments.source_synced_at) as last_synced_at')
             ->groupBy('payments.assistant_domain_store_id', 'matched.id');
         if ($dates !== null) {
@@ -167,7 +187,7 @@ final class AssistantFashionOperationAnalyticsService
     /** Compare columns on their own tables. MySQL can assign different collations to current and historical fields. */
     private function filterFields(Builder $rows, string $source, array $filters): void
     {
-        $rows->whereIn(DB::raw("TRIM({$source}.project)"), $this->projects());
+        $rows->whereIn(DB::raw("TRIM({$source}.project)"), $filters['projects']);
         foreach (['shop_name', 'domain'] as $name) {
             if ($filters[$name] !== '') {
                 $rows->where($source.'.'.$name, 'like', '%'.$filters[$name].'%');

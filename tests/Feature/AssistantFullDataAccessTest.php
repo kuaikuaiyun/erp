@@ -15,6 +15,7 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantDomainStorePermissions;
 use App\Portals\Assistant\AssistantDomainStoreHistoryService;
 use App\Portals\Assistant\AssistantEmailPurchaseSyncService;
+use App\Portals\Assistant\AssistantFashionOperationAnalyticsService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\AssistantStoreOwnerTimelineService;
@@ -887,8 +888,17 @@ class AssistantFullDataAccessTest extends TestCase
         ]);
         DB::table('assistant_domain_store_department_accesses')->insert(['domain_store_id' => 5, 'department_id' => 35]);
 
+        (require database_path('migrations/2026_12_21_000001_create_store_operation_histories.php'))->up();
         $controller = app(FashionStoreAnalyticsController::class);
-        $method = new \ReflectionMethod($controller, 'visibleTeamOptions');
+        $method = new \ReflectionMethod($controller, 'stores');
+        $operations = app(AssistantFashionOperationAnalyticsService::class);
+        $visibleTeams = function (string $code) use ($controller, $method, $operations): array {
+            $filters = [
+                'projects' => $operations->projectNames($code), 'email_purchased' => '',
+                'timezone' => 'Asia/Shanghai', 'from_date' => '2026-12-01', 'to_date' => '2026-12-07',
+            ];
+            return $operations->teams($method->invoke($controller, $this->user, $filters), $filters);
+        };
 
         foreach (array_keys(OperationProjectCatalog::all()) as $projectCode) {
             $project = OperationProjectCatalog::get($projectCode);
@@ -911,9 +921,9 @@ class AssistantFullDataAccessTest extends TestCase
             }
 
             $this->user->systemAdministrator = false;
-            self::assertSame(['Shared', 'Team A', 'Team C'], $method->invoke($controller, $this->user, $project), $projectCode);
+            self::assertSame(['Shared', 'Team A', 'Team C'], $visibleTeams($projectCode), $projectCode);
             $this->user->systemAdministrator = true;
-            self::assertSame(['Shared', 'Team A', 'Team B', 'Team C', 'Unassigned Store'], $method->invoke($controller, $this->user, $project), $projectCode);
+            self::assertSame(['Shared', 'Team A', 'Team B', 'Team C', 'Unassigned Store'], $visibleTeams($projectCode), $projectCode);
         }
     }
 

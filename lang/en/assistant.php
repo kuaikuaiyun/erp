@@ -1484,6 +1484,13 @@ return [
         ],
     ],
     'fashion_store_analytics' => [
+        'region' => 'Region',
+        'all_regions' => 'All regions',
+        'search_region' => 'Search regions',
+        'unmatched_payments' => ':count payments have no unique operating period or project and are excluded. This count respects store access and the email purchase filter, regardless of other filters.',
+        'history_unavailable' => 'Store operations history is unavailable. Please contact an administrator.',
+        'active_region' => 'Filtered by region “:region”. Reset to clear this filter.',
+        'unset' => 'Not set',
         'title' => ':project Store Analytics',
         'description' => 'Orders are grouped by ownership period at payment. Hover over a period for the original dates. Stores without payments show their current owner.',
         'payment_owner' => 'Owner at payment',

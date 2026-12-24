@@ -1558,6 +1558,9 @@ return [
         ],
     ],
     'fashion_store_analytics' => [
+        'region' => '地区',
+        'all_regions' => '全部地区',
+        'search_region' => '搜索地区',
         'title' => ':project店铺分析',
         'unmatched_payments' => '查询期内有 :count 笔付款未匹配到唯一运营时段或缺少项目，未计入统计。此数量按有权查看的候选店铺及邮箱购买条件计算，不受其他筛选条件影响。',
         'history_unavailable' => '运营历史表不可用，暂时无法统计。请联系管理员。',

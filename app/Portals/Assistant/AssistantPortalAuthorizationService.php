@@ -161,6 +161,22 @@ class AssistantPortalAuthorizationService
         abort_unless($this->canViewShopifyAnalytics($user), 403);
     }
 
+    /** The shared reminder endpoint also accepts Shopify analytics forms, which have no project code. */
+    public function ensureCanAccessStoreAnalytics(Portal $portal, AdminUser $user, ?array $project): void
+    {
+        $this->assertAssistantPortal($portal);
+        $this->ensureCanViewShopifyAnalytics($user);
+
+        // portalContext filters menus by the user's grants. Direct exports and requests
+        // without a query string must still match the correct project's enabled menu.
+        $menuCode = $project === null
+            ? 'assistant_shopify_analytics'
+            : 'assistant_'.str_replace('-', '_', $project['route']).'_store_analytics';
+        abort_unless($user->isAdministrator() || $portal->menus->contains(
+            fn ($menu) => $menu->is_enabled && $menu->code === $menuCode
+        ), 403);
+    }
+
     /**
      * Apply the exact existing Assistant record-isolation rule before any
      * analytics filtering, aggregation, pagination, or refresh operation.

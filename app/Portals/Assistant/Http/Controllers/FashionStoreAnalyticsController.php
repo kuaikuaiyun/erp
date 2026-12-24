@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
 use App\Models\AssistantDomainStoreOperationHistory;
+use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantEmailPurchaseSyncService;
 use App\Portals\Assistant\AssistantFashionOperationAnalyticsService;
@@ -35,18 +36,14 @@ class FashionStoreAnalyticsController extends Controller
     {
         $context = $this->portalEntries->portalContext($request);
         if ($context instanceof Response) return $context;
-        $this->authorization->assertAssistantPortal($context['portal']);
-        $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
-        $projectCode = (string) $request->query('project_code', 'fuzhuang');
-        abort_unless(array_key_exists($projectCode, OperationProjectCatalog::all()), 404);
-        $project = OperationProjectCatalog::get($projectCode);
-
+        $project = $this->authorizedProject($request, $context['portal'], $context['user']);
+        $projectCode = $project['code'];
         $filters = $this->reportFilters($request, $projectCode);
-        $candidates = $this->stores($context['user'], $filters, $project);
+        $candidates = $this->stores($context['user'], $filters);
         $query = $this->analytics->rows($candidates, $filters);
 
         // Email purchase reminders belong to the current store, independently of the reporting period.
-        $emailReminderStores = $this->emailPurchaseReminderStores($context['user'], $project);
+        $emailReminderStores = $this->emailPurchaseReminderStores($context['user'], $filters);
 
         $summaryRow = (clone $query)->reorder()->select([
             DB::raw('COUNT(*) row_count'),
@@ -64,7 +61,7 @@ class FashionStoreAnalyticsController extends Controller
             'last_paid_at' => 'fashion_metrics.last_paid_at',
         ];
         $sortColumn = $sortColumns[$filters['sort']] ?? $sortColumns['total_sales'];
-        if ($filters['operations'] && in_array($filters['sort'], ['shop_name', 'domain'], true)) {
+        if (in_array($filters['sort'], ['shop_name', 'domain'], true)) {
             $sortColumn = $filters['sort']; // Use the selected history value.
         } else {
             $query->orderByRaw("CASE WHEN {$sortColumn} IS NULL THEN 1 ELSE 0 END");
@@ -85,10 +82,8 @@ class FashionStoreAnalyticsController extends Controller
             'emailReminderStores' => $emailReminderStores,
             'reportProject' => $project,
             'reportProjectLabel' => OperationProjectCatalog::shortName($projectCode),
-            'unmatchedPayments' => $filters['operations']
-                ? $this->operations->unmatchedCount($this->analytics->paidOrders(), $candidates, $filters) : 0,
-            'teamOptions' => $filters['operations']
-                ? $this->operations->teams($candidates, $filters) : $this->visibleTeamOptions($context['user'], $project),
+            'unmatchedPayments' => $this->operations->unmatchedCount($this->analytics->paidOrders(), $candidates, $filters),
+            'teamOptions' => $this->operations->teams($candidates, $filters),
             'timezoneOptions' => $this->timezoneOptions(),
             'summary' => ['stores_count' => (int) ($summaryRow?->stores_count ?? 0),
                 'active_stores_count' => (int) ($summaryRow?->active_stores_count ?? 0),
@@ -102,104 +97,65 @@ class FashionStoreAnalyticsController extends Controller
     {
         $context = $this->portalEntries->portalContext($request);
         if ($context instanceof Response) return $context;
-        $this->authorization->assertAssistantPortal($context['portal']);
-        $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
-        $projectCode = (string) $request->query('project_code', 'fuzhuang');
-        abort_unless(array_key_exists($projectCode, OperationProjectCatalog::all()), 404);
-        $project = OperationProjectCatalog::get($projectCode);
+        $project = $this->authorizedProject($request, $context['portal'], $context['user']);
+        $projectCode = $project['code'];
         $filters = $this->reportFilters($request, $projectCode);
         $groupBy = in_array($request->input('group_by'), ['store', 'date'], true) ? (string) $request->input('group_by') : 'store';
 
         return $this->csvExporter->download(
-            $this->stores($context['user'], $filters, $project),
+            $this->stores($context['user'], $filters),
             $filters,
             $groupBy,
             OperationProjectCatalog::shortName($projectCode),
         );
     }
 
+    private function authorizedProject(Request $request, Portal $portal, AdminUser $user): array
+    {
+        $code = $request->query('project_code', 'fuzhuang');
+        abort_unless(is_string($code), 404);
+        $project = OperationProjectCatalog::get($code);
+        $this->authorization->ensureCanAccessStoreAnalytics($portal, $user, $project);
+
+        return $project;
+    }
+
     private function reportFilters(Request $request, string $projectCode): array
     {
-        // The project alone determines the matching rule, including for bookmarked trial URLs.
-        $useOperations = $projectCode === 'fuzhuang';
-        if ($useOperations) {
-            $history = new AssistantDomainStoreOperationHistory();
-            abort_unless($history->getConnection()->getSchemaBuilder()->hasTable($history->getTable()),
-                503, __('assistant.fashion_store_analytics.history_unavailable'));
-        }
-        $region = $useOperations ? ($request->query('region') ?? '') : '';
+        $history = new AssistantDomainStoreOperationHistory();
+        abort_unless($history->getConnection()->getSchemaBuilder()->hasTable($history->getTable()),
+            503, __('assistant.fashion_store_analytics.history_unavailable'));
+
+        $region = $request->query('region') ?? '';
         abort_unless(in_array($region, ['', AssistantFashionOperationAnalyticsService::UNSET, ...AssistantDomainStore::REGION_CODES], true), 422);
 
-        return $this->filters($request) + ['operations' => $useOperations, 'region' => $region];
+        return $this->filters($request) + [
+            'project_code' => $projectCode,
+            'projects' => $this->operations->projectNames($projectCode),
+            'region' => $region,
+        ];
     }
 
-    /** @param array<string,mixed> $filters */
-    private function stores(AdminUser $user, array $filters, array $project): Builder
+    private function stores(AdminUser $user, array $filters): Builder
     {
-        if ($filters['operations']) {
-            $authorized = $this->authorization->scopeDomainStores(AssistantDomainStore::query(), $user);
-            if ($filters['email_purchased'] !== '') {
-                $this->emailPurchases->applyPurchaseFilter($authorized, $filters['email_purchased'] === '1');
-            }
-
-            return $this->operations->candidates($authorized, $filters);
+        $authorized = $this->authorization->scopeDomainStores(AssistantDomainStore::query(), $user);
+        if ($filters['email_purchased'] !== '') {
+            $this->emailPurchases->applyPurchaseFilter($authorized, $filters['email_purchased'] === '1');
         }
 
-        return $this->visibleProjectStores($user, $project)
-            ->when($filters['shop_name'] !== '', fn (Builder $q) => $q->where('assistant_domain_stores.shop_name', 'like', '%'.$filters['shop_name'].'%'))
-            ->when($filters['domain'] !== '', fn (Builder $q) => $q->where('assistant_domain_stores.domain', 'like', '%'.$filters['domain'].'%'))
-            ->when($filters['platform'] !== '', fn (Builder $q) => $filters['platform'] === 'xshoppy'
-                ? $q->whereRaw("LOWER(TRIM(site_builder)) IN ('xshoppy','xshopy')")
-                : $q->whereRaw('LOWER(TRIM(site_builder)) = ?', [$filters['platform']]))
-            ->when($filters['team'] !== [], function (Builder $q) use ($filters): void {
-                $q->where(function (Builder $teams) use ($filters): void {
-                    foreach ($filters['team'] as $team) {
-                        $teams->orWhereJsonContains('assistant_domain_stores.team', $team);
-                    }
-                });
-            })
-            ->when($filters['email_purchased'] !== '', function (Builder $q) use ($filters): void {
-                $this->emailPurchases->applyPurchaseFilter($q, $filters['email_purchased'] === '1');
-            });
+        return $this->operations->candidates($authorized, $filters);
     }
 
-    private function visibleProjectStores(AdminUser $user, array $project): Builder
+    private function emailPurchaseReminderStores(AdminUser $user, array $filters)
     {
-        return $this->authorization->scopeDomainStores(AssistantDomainStore::query(), $user)
-            ->whereIn(DB::raw('TRIM(assistant_domain_stores.project)'), OperationProjectCatalog::storeProjectNames($project));
-    }
-
-    /** @return list<string> */
-    private function visibleTeamOptions(AdminUser $user, array $project): array
-    {
-        $stores = $this->visibleProjectStores($user, $project)
-            ->select(['id', 'team'])
-            ->whereNotNull('team');
-        $teams = [];
-
-        foreach ($stores->lazyById() as $store) {
-            foreach (AssistantDomainStore::normalizeMultiValue($store->getRawOriginal('team')) as $team) {
-                $teams[$team] = $team;
-            }
-        }
-
-        natcasesort($teams);
-
-        return array_values($teams);
-    }
-
-    /** @param array<string,mixed> $project */
-    private function emailPurchaseReminderStores(AdminUser $user, array $project)
-    {
-        $metrics = $this->analytics->paidOrders()
-            ->selectRaw('assistant_domain_store_id, COUNT(*) orders_count, COALESCE(SUM(total_amount),0) total_sales')
-            ->groupBy('assistant_domain_store_id');
-
-        return $this->authorization->scopeDomainStores(AssistantDomainStore::query(), $user)
-            ->with('ownerUser:id,name,username')
-            ->whereIn(DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($project))
+        $current = $this->authorization->scopeDomainStores(AssistantDomainStore::query(), $user)
+            ->whereIn(DB::raw('TRIM(assistant_domain_stores.project)'), $filters['projects'])
             ->where('assistant_domain_stores.email_purchased', false)
-            ->where('assistant_domain_stores.email_purchase_reminder_exempt', false)
+            ->where('assistant_domain_stores.email_purchase_reminder_exempt', false);
+        $metrics = $this->operations->reminderMetrics($this->analytics->paidOrders(), $current, $filters);
+
+        return $current
+            ->with('ownerUser:id,name,username')
             ->joinSub($metrics, 'email_reminder_metrics', fn ($join) => $join
                 ->on('assistant_domain_stores.id', '=', 'email_reminder_metrics.assistant_domain_store_id'))
             ->select('assistant_domain_stores.*')
@@ -261,7 +217,9 @@ class FashionStoreAnalyticsController extends Controller
                 ? 'Asia/Shanghai'
                 : ($offset === 0 ? 'UTC' : 'Etc/GMT'.($offset > 0 ? '-'.$offset : '+'.abs($offset)));
             $label = 'UTC'.sprintf('%+03d:00', $offset);
-            $options[$timezone] = $offset === 8 ? $label.'（上海时间）' : $label;
+            $options[$timezone] = $offset === 8
+                ? __('assistant.shopify_analytics.filters.timezone_utc_option_shanghai', ['offset' => $label])
+                : $label;
         }
 
         return $options;
