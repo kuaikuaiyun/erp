@@ -33,7 +33,9 @@ class PlacementLinkReviewController extends Controller
             ->when($filters['status'] !== '', fn (Builder $q): Builder => $q->where('status', $filters['status']))
             ->when($filters['keyword'] !== '', fn (Builder $q): Builder => $q->where(function (Builder $inner) use ($filters): void {
                 $inner->where('report_no', 'like', '%'.$filters['keyword'].'%')
-                    ->orWhere('placement_link', 'like', '%'.$filters['keyword'].'%');
+                    ->orWhere('product_name', 'like', '%'.$filters['keyword'].'%')
+                    ->orWhere('own_placement_link', 'like', '%'.$filters['keyword'].'%')
+                    ->orWhere('competitor_link', 'like', '%'.$filters['keyword'].'%');
             }))
             ->latest('id')->paginate($filters['per_page'])->withQueryString();
 
@@ -47,13 +49,15 @@ class PlacementLinkReviewController extends Controller
     {
         $context = $this->context($request, 'danbao-general');
         if ($context instanceof Response) return $context;
-        $data = Validator::make($request->all(), ['placement_link' => ['required', 'url', 'max:2048']])->validate();
+        $data = $this->linkFields($request);
         /** @var AdminUser $user */
         $user = $context['user'];
         $department = app(AiProductAccessService::class)->primaryDepartment($user);
         $submission = DB::connection(config('admin.database.connection') ?: config('database.default'))->transaction(function () use ($data, $user, $department): DanbaoGeneralPlacementLinkSubmission {
             $row = DanbaoGeneralPlacementLinkSubmission::query()->create([
-                'report_no' => 'DB-TMP-'.uniqid(), 'placement_link' => trim((string) $data['placement_link']),
+                'report_no' => 'DB-TMP-'.uniqid(), 'product_name' => trim((string) $data['product_name']),
+                'own_placement_link' => trim((string) $data['own_placement_link']), 'competitor_link' => trim((string) ($data['competitor_link'] ?? '')) ?: null,
+                'placement_link' => trim((string) $data['own_placement_link']),
                 'submitter_id' => $user->getKey(), 'submitter_name' => (string) $user->name,
                 'submitter_department_id' => $department?->getKey(), 'submitter_department_name' => $department?->name,
                 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING,
@@ -72,9 +76,9 @@ class PlacementLinkReviewController extends Controller
         if ($context instanceof Response) return $context;
         abort_unless($context['user']->isAdministrator() || (int) $submission->submitter_id === (int) $context['user']->getKey(), 403);
         abort_unless($submission->status === DanbaoGeneralPlacementLinkSubmission::STATUS_REJECTED, 403);
-        $data = Validator::make($request->all(), ['placement_link' => ['required', 'url', 'max:2048']])->validate();
+        $data = $this->linkFields($request);
         $oldReviewImage = (string) ($submission->review_image_path ?? '');
-        $submission->forceFill(['placement_link' => trim((string) $data['placement_link']), 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING, 'review_remark' => null, 'review_image_path' => null, 'reviewer_id' => null, 'reviewer_name' => null, 'reviewed_at' => null])->save();
+        $submission->forceFill(['product_name' => trim((string) $data['product_name']), 'own_placement_link' => trim((string) $data['own_placement_link']), 'competitor_link' => trim((string) ($data['competitor_link'] ?? '')) ?: null, 'placement_link' => trim((string) $data['own_placement_link']), 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING, 'review_remark' => null, 'reject_reason' => null, 'review_image_path' => null, 'reviewer_id' => null, 'reviewer_name' => null, 'reviewed_at' => null])->save();
         if ($oldReviewImage !== '') Storage::disk('public')->delete($oldReviewImage);
 
         return redirect()->route('danbao-general.placement-link-submissions.index')->with('success', '链接已重新提交审核。');
@@ -100,7 +104,7 @@ class PlacementLinkReviewController extends Controller
         $submissions = DanbaoGeneralPlacementLinkSubmission::query()
             ->when($filters['status'] !== '', fn (Builder $q): Builder => $q->where('status', $filters['status']))
             ->when($filters['keyword'] !== '', fn (Builder $q): Builder => $q->where(function (Builder $inner) use ($filters): void {
-                $inner->where('report_no', 'like', '%'.$filters['keyword'].'%')->orWhere('placement_link', 'like', '%'.$filters['keyword'].'%')->orWhere('submitter_name', 'like', '%'.$filters['keyword'].'%');
+                $inner->where('report_no', 'like', '%'.$filters['keyword'].'%')->orWhere('product_name', 'like', '%'.$filters['keyword'].'%')->orWhere('own_placement_link', 'like', '%'.$filters['keyword'].'%')->orWhere('competitor_link', 'like', '%'.$filters['keyword'].'%')->orWhere('submitter_name', 'like', '%'.$filters['keyword'].'%');
             }))
             ->latest('id')->paginate($filters['per_page'])->withQueryString();
 
@@ -118,18 +122,19 @@ class PlacementLinkReviewController extends Controller
     public function reject(Request $request, DanbaoGeneralPlacementLinkSubmission $submission): Response
     {
         $data = Validator::make($request->all(), [
-            'review_remark' => ['required', 'string', 'max:2000'],
+            'review_remark' => ['nullable', 'string', 'max:2000'],
+            'reject_reason' => ['required', 'string', 'in:infringement,oversized,other'],
             'review_image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
         ], [
-            'review_remark.required' => '请填写驳回原因。',
+            'reject_reason.required' => '请选择驳回理由。',
             'review_image.image' => '驳回图片格式不正确。',
             'review_image.mimes' => '驳回图片仅支持 JPG、PNG、WEBP、GIF 格式。',
             'review_image.max' => '驳回图片不能超过 5MB。',
         ])->validate();
-        return $this->review($request, $submission, false, trim((string) $data['review_remark']), $data['review_image'] ?? null);
+        return $this->review($request, $submission, false, trim((string) $data['review_remark']), $data['review_image'] ?? null, (string) $data['reject_reason']);
     }
 
-    private function review(Request $request, DanbaoGeneralPlacementLinkSubmission $submission, bool $approved, ?string $remark = null, ?UploadedFile $reviewImage = null): Response
+    private function review(Request $request, DanbaoGeneralPlacementLinkSubmission $submission, bool $approved, ?string $remark = null, ?UploadedFile $reviewImage = null, ?string $rejectReason = null): Response
     {
         $context = $this->context($request, 'danbao-review');
         if ($context instanceof Response) return $context;
@@ -139,11 +144,25 @@ class PlacementLinkReviewController extends Controller
         $reviewImagePath = $reviewImage?->store('danbao-general/placement-link-reviews', 'public');
         $submission->forceFill([
             'status' => $approved ? DanbaoGeneralPlacementLinkSubmission::STATUS_APPROVED : DanbaoGeneralPlacementLinkSubmission::STATUS_REJECTED,
-            'review_remark' => $remark, 'review_image_path' => $reviewImagePath,
+            'review_remark' => $remark, 'reject_reason' => $rejectReason, 'review_image_path' => $reviewImagePath,
             'reviewer_id' => $reviewer->getKey(), 'reviewer_name' => (string) $reviewer->name, 'reviewed_at' => now(),
         ])->save();
 
         return redirect()->route('danbao-review.placement-link-reviews.index')->with('success', $approved ? '链接审核通过，运营可以投放。' : '链接已驳回。');
+    }
+
+    private function linkFields(Request $request): array
+    {
+        return Validator::make($request->all(), [
+            'product_name' => ['required', 'string', 'max:191'],
+            'own_placement_link' => ['required', 'url', 'max:2048'],
+            'competitor_link' => ['nullable', 'url', 'max:2048'],
+        ], [
+            'product_name.required' => '请填写品名（中文名）。',
+            'own_placement_link.required' => '请填写自己的投放链接。',
+            'own_placement_link.url' => '自己的投放链接格式不正确。',
+            'competitor_link.url' => '同行链接格式不正确。',
+        ])->validate();
     }
 
     public function reviewImage(Request $request, DanbaoGeneralPlacementLinkSubmission $submission): Response
