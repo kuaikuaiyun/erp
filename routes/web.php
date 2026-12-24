@@ -68,6 +68,7 @@ use App\Portals\Operation\Http\Controllers\OperationAiProductLibraryController;
 use App\Portals\Operation\Http\Controllers\OperationDomainStoreController;
 use App\Portals\Operation\Http\Controllers\OperationReportController;
 use App\Portals\OperationTasks\Http\Controllers\OperationTaskController;
+use App\Portals\DanbaoGeneral\Http\Controllers\PlacementLinkReviewController;
 use App\Portals\Payment\Http\Controllers\PaymentPortalController;
 use App\Portals\ProductRequests\Http\Controllers\ProductRequestController;
 use Illuminate\Support\Facades\Route;
@@ -170,6 +171,23 @@ Route::prefix('danbao-general/ai-product-reference')
         $defaults(Route::get('/{product}/placement-evaluations/material-videos', [OperationAiProductLibraryController::class, 'searchPlacementMaterialVideos'])->whereNumber('product'))->name('placement-evaluations.material-videos');
         $defaults(Route::post('/{product}/placement-evaluations', [OperationAiProductLibraryController::class, 'storePlacementEvaluation'])->whereNumber('product'))->name('placement-evaluations.store');
         $defaults(Route::get('/placement-evaluations/{evaluation}/records/{record}/video', [OperationAiProductLibraryController::class, 'placementEvaluationVideo'])->whereNumber('evaluation')->whereNumber('record'))->name('placement-evaluations.video');
+    });
+
+Route::prefix('danbao-general/placement-link-submissions')
+    ->name('danbao-general.placement-link-submissions.')
+    ->group(function (): void {
+        Route::get('/', [PlacementLinkReviewController::class, 'operationIndex'])->name('index');
+        Route::post('/', [PlacementLinkReviewController::class, 'operationStore'])->name('store');
+        Route::put('/{submission}', [PlacementLinkReviewController::class, 'operationUpdate'])->whereNumber('submission')->name('update');
+        Route::delete('/{submission}', [PlacementLinkReviewController::class, 'operationDestroy'])->whereNumber('submission')->name('destroy');
+    });
+
+Route::prefix('danbao-review/placement-link-reviews')
+    ->name('danbao-review.placement-link-reviews.')
+    ->group(function (): void {
+        Route::get('/', [PlacementLinkReviewController::class, 'reviewIndex'])->name('index');
+        Route::post('/{submission}/approve', [PlacementLinkReviewController::class, 'approve'])->whereNumber('submission')->name('approve');
+        Route::post('/{submission}/reject', [PlacementLinkReviewController::class, 'reject'])->whereNumber('submission')->name('reject');
     });
 
 Route::get('/', [PortalEntryController::class, 'root'])->middleware([MonitorPaymentPerformance::class])->name('portal.root');
