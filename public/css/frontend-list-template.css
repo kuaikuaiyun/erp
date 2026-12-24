@@ -291,8 +291,14 @@
     overscroll-behavior: contain;
 }
 /* Danbao placement tables keep horizontal touch/trackpad scrolling without showing a bottom scrollbar. */
-.dg-link-page .flt-table-scroll::-webkit-scrollbar:horizontal {
+.dg-link-page .flt-table-scroll::-webkit-scrollbar {
+    width: 0;
     height: 0;
+    display: none;
+}
+.dg-link-page .flt-table-scroll {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
 }
 .flt table {
     width: 100%;
@@ -794,4 +800,5 @@
 .flt-dialog-loading,.flt-dialog-load-error { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; color: #7292a9; font-size: 13px; }
 .flt-dialog-loading .flt-spinner { color: #2188be; }
 .flt-dialog-load-error p { margin: 0; line-height: 1.8; }
+
 
