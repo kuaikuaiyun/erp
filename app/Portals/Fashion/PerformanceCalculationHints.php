@@ -36,7 +36,7 @@ final class PerformanceCalculationHints
         $miscUsd = self::usd($data['misc_fee_usd']);
         $rate = $formula['usd_to_rmb_rate'];
         $profitRoi = $formula['profit_roi'];
-        $feeRate = ($formula['store_fee_rate'] * 100).'%';
+        $feeRate = '配置中心「ROI及店铺手续费」中的项目及地区比例';
         $profit = '¥'.number_format($data['profit_rmb'], 2);
         $roi = $data['total_roi'] === null
             ? '实际广告费不大于 0，不计算 ROI。'
@@ -53,11 +53,11 @@ final class PerformanceCalculationHints
         return [
             'book_spend' => "{$scope} · 账面广告费\n汇总审核通过的各媒体账面广告费，合计 {$book}。\n含服务费的实际广告费为 {$actual}。",
             'service_fee' => "{$scope} · 广告服务费\n实际广告费 − 账面广告费\n{$actual} − {$book} = {$service}",
-            'store_fee' => "{$scope} · 店铺手续费\n营业额 × 店铺费率\n{$sales} × {$feeRate} = {$fee}",
+            'store_fee' => "{$scope} · 店铺手续费\n营业额 × 店铺手续费比例\n{$sales} × {$feeRate} = {$fee}",
             'misc_fee' => "{$scope} · 杂费\n{$miscNote}",
             'roi' => "{$scope} · 总 ROI\n营业额 ÷（账面广告费 + 服务费）\n{$roi}\n实际广告费已含服务费。",
             'profit' => "{$scope} · 毛利\n（营业额 ÷ 配置 ROI − 实际广告费 − 店铺手续费）× 汇率 − 人民币杂费\n"
-                ."({$sales} ÷ {$profitRoi} − {$actual} − {$sales} × {$feeRate}) × {$rate} − {$misc} = {$profit}\n店铺手续费按未舍入金额计算。",
+                ."({$sales} ÷ {$profitRoi} − {$actual} − {$feeRate} × {$sales}) × {$rate} − {$misc} = {$profit}\n店铺手续费按未舍入金额计算。",
         ];
     }
 }

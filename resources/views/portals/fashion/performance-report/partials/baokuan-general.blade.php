@@ -153,9 +153,9 @@
             <li>{{ __($copy.'advertising_rule') }}</li>
             @if($operationProject['code'] === 'fuzhuang')
                 <li>各媒体显示账面广告费。实际广告费＝账面广告费＋服务费，总 ROI＝营业额÷（账面广告费＋服务费）。</li>
-                <li>店铺手续费默认按营业额的 {{ $percent($performanceFormula['store_fee_rate']) }}% 计算。</li>
+                <li>店铺手续费按配置中心「ROI及店铺手续费」中的项目及地区比例计算。</li>
             @elseif($performanceFormula)
-                <li>{{ __($copy.'general_fee_rule', ['fee' => $percent($performanceFormula['store_fee_rate'])]) }}</li>
+                <li>{{ __($copy.'general_fee_rule') }}</li>
                 @if($isSingleGeneral)
                     <li>输入汇率后按回车或移出输入框，自动重算折美元杂费。留空时助理杂费使用原记录的美元金额。</li>
                 @endif
