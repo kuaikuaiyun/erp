@@ -151,6 +151,41 @@ class AdvertisingAccountController extends Controller
         return back()->with('success', __('advertising.deleted', ['number' => $data['account_number']]));
     }
 
+    public function destroyBatch(Request $request): RedirectResponse
+    {
+        $context = $this->context($request);
+        if ($context instanceof Response) return redirect()->back();
+
+        $department = $this->scope->selectedDepartment($context['user'], $request->input('assistant_department_id'));
+        $data = $request->validate([
+            'account_ids' => ['required', 'array', 'min:1'],
+            'account_ids.*' => ['integer', 'distinct', 'min:1'],
+        ], [
+            'account_ids.required' => '请选择要删除的广告账号。',
+            'account_ids.min' => '请选择要删除的广告账号。',
+            'account_ids.*.distinct' => '广告账号选择重复，请刷新页面后重试。',
+        ]);
+
+        $ids = array_map('intval', $data['account_ids']);
+        $accounts = AssistantAdvertisingAccount::query()
+            ->whereIn('id', $ids)
+            ->where('assistant_department_id', $department->id)
+            ->where('is_enabled', true)
+            ->get();
+
+        abort_unless($accounts->count() === count($ids), 422, '部分广告账号已删除或无权操作，请刷新页面后重试。');
+
+        DB::connection(config('admin.database.connection') ?: config('database.default'))->transaction(function () use ($ids, $department): void {
+            AssistantAdvertisingAccount::query()
+                ->whereIn('id', $ids)
+                ->where('assistant_department_id', $department->id)
+                ->where('is_enabled', true)
+                ->update(['is_enabled' => false]);
+        });
+
+        return back()->with('success', '已删除 '.count($ids).' 个广告账号。');
+    }
+
     public function importTemplate(Request $request): Response
     {
         $context = $this->context($request); if ($context instanceof Response) return $context;

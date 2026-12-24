@@ -28,6 +28,7 @@
 <style>@media(min-width:1200px){.account-filter-grid{grid-template-columns:repeat(5,minmax(165px,1fr))}}.account-table{min-width:1460px}</style>
 <style>
 .account-select-field{min-width:0;font-weight:600}
+.account-table .account-check-cell{width:48px;min-width:48px;padding-left:8px;padding-right:8px}.account-table .account-check-cell input{width:16px;height:16px;vertical-align:middle;cursor:pointer}.account-batch-delete{display:none}.account-batch-delete.is-visible{display:inline-block}
 .account-select-field>label{margin-bottom:0}
 .account-select-field select.select2-hidden-accessible{pointer-events:none}
 .advertising-account-select-dropdown.select2-dropdown{overflow:hidden;border-color:#9fc5dc;border-radius:6px;background:#fff;box-shadow:0 8px 22px rgba(30,73,101,.16)}
@@ -86,7 +87,10 @@
         <div class="account-actions"><button class="btn btn-primary" type="submit"><i class="fa fa-search"></i> 查询</button><a class="btn btn-default" href="{{ route('assistant.advertising-accounts.index', ['assistant_department_id'=>$selectedAssistantDepartment->id]) }}"><i class="fa fa-refresh"></i> 重置</a></div>
     </form>
 
-    <div class="account-card">
+    <form id="batchDeleteAccountsForm" class="account-card" method="post" action="{{ route('assistant.advertising-accounts.destroy-batch') }}">
+        @csrf
+        @method('DELETE')
+        <input type="hidden" name="assistant_department_id" value="{{ $selectedAssistantDepartment->id }}">
         <div class="account-toolbar"><div><strong>广告账号列表</strong><span class="text-muted">　共 {{ $accounts->total() }} 条记录</span></div><div class="account-toolbar-actions">
             <a class="btn btn-default" href="{{ route('assistant.advertising-accounts.index', ['assistant_department_id' => $selectedAssistantDepartment->id, 'exceptions' => (int)!$exceptionsOnly]) }}">
                 <i class="fa fa-exclamation-circle"></i> {{ __('advertising.review_'.($exceptionsOnly ? 'unfilter' : 'exceptions')) }}
@@ -94,7 +98,7 @@
             @unless($checkHistory)
                 <a class="btn btn-default" href="{{ request()->fullUrlWithQuery(['check_history' => 1]) }}"><i class="fa fa-search"></i> {{ __('advertising.check_history') }}</a>
             @endunless
-            <a class="btn btn-default" href="{{ route('assistant.advertising-accounts.export', ['assistant_department_id'=>$selectedAssistantDepartment->id,'agency'=>$agencyFilter,'media'=>$mediaFilter,'keyword'=>$keyword,'similar'=>(int)$similarOnly,'exceptions'=>(int)$exceptionsOnly]) }}"><i class="fa fa-download"></i> 导出账号</a><button class="btn btn-primary" data-toggle="modal" data-target="#addAccountModal"><i class="fa fa-plus"></i> 添加账号</button><button class="btn btn-success" data-toggle="modal" data-target="#importAccountModal"><i class="fa fa-upload"></i> 导入账号</button></div></div>
+            <button type="submit" class="btn btn-danger account-batch-delete" disabled><i class="fa fa-trash-o"></i> 批量删除 <span class="account-batch-count">0</span></button><a class="btn btn-default" href="{{ route('assistant.advertising-accounts.export', ['assistant_department_id'=>$selectedAssistantDepartment->id,'agency'=>$agencyFilter,'media'=>$mediaFilter,'keyword'=>$keyword,'similar'=>(int)$similarOnly,'exceptions'=>(int)$exceptionsOnly]) }}"><i class="fa fa-download"></i> 导出账号</a><button class="btn btn-primary" type="button" data-toggle="modal" data-target="#addAccountModal"><i class="fa fa-plus"></i> 添加账号</button><button class="btn btn-success" type="button" data-toggle="modal" data-target="#importAccountModal"><i class="fa fa-upload"></i> 导入账号</button></div></div>
         @if($similarCount || $similarOnly)
             <div class="account-similar-bar">
                 <span><i class="fa fa-clone"></i> {{ __('advertising.similar_count', ['count' => $similarCount]) }}</span>
@@ -103,11 +107,11 @@
                 </a>
             </div>
         @endif
-        <div class="account-scroll"><table class="account-table"><thead><tr><th>代理</th><th>社媒</th><th>账号名称</th><th>账号编号</th><th>时区</th>
+        <div class="account-scroll"><table class="account-table"><thead><tr><th class="account-check-cell"><input type="checkbox" id="selectAllAccounts" aria-label="全选当前页广告账号"></th><th>代理</th><th>社媒</th><th>账号名称</th><th>账号编号</th><th>时区</th>
             @if($checkHistory)<th>{{ __('advertising.approved_history') }}</th>@endif
             <th>操作</th></tr></thead><tbody>
         @forelse($accounts as $account)
-            <tr><td>{{ $account->agency }}</td><td>{{ $account->media }}</td><td class="wide">{{ $account->account_name }}</td><td class="wide">{{ $account->account_number }}
+            <tr><td class="account-check-cell"><input type="checkbox" class="account-row-check" name="account_ids[]" value="{{ $account->id }}" aria-label="选择 {{ $account->account_name }}"></td><td>{{ $account->agency }}</td><td>{{ $account->media }}</td><td class="wide">{{ $account->account_name }}</td><td class="wide">{{ $account->account_number }}
                 @isset($similarNumbers[$account->id])
                     <a class="account-similar" href="{{ route('assistant.advertising-accounts.index', ['assistant_department_id' => $selectedAssistantDepartment->id, 'keyword' => $account->account_number, 'similar' => 1]) }}">
                         <i class="fa fa-exclamation-triangle"></i> {{ __('advertising.similar') }} · {{ $similarNumbers[$account->id] }}
@@ -138,10 +142,10 @@
                     <i class="fa fa-trash-o"></i> {{ __('advertising.delete') }}
                 </button>
             </td></tr>
-        @empty<tr><td colspan="{{ $checkHistory ? 7 : 6 }}" class="muted" style="padding:45px">没有符合筛选条件的广告账号</td></tr>@endforelse
+        @empty<tr><td colspan="{{ $checkHistory ? 8 : 7 }}" class="muted" style="padding:45px">没有符合筛选条件的广告账号</td></tr>@endforelse
         </tbody></table></div>
         <div class="account-pagination">@include('portals.assistant.partials.advertising-template-pagination', ['paginator'=>$accounts,'unit'=>'条账号','perPageOptions'=>[20,50,100]])</div>
-    </div>
+    </form>
     @if($checkHistory)
         @foreach($accounts as $account)
             @if(!empty($reviews[$account->id]['reason']))
@@ -204,6 +208,20 @@ $(function(){
         $(this).find('[name="account_number"]').val(data.number);
         $(this).find('strong').text([data.name, data.media, data.number].join(' · '));
     });
+
+    var $batchForm=$('#batchDeleteAccountsForm'), $accountChecks=$batchForm.find('.account-row-check'), $selectAll=$('#selectAllAccounts'), $batchButton=$batchForm.find('.account-batch-delete');
+    function syncBatchDelete(){
+        var selected=$accountChecks.filter(':checked').length;
+        $batchButton.prop('disabled', selected===0).toggleClass('is-visible', selected>0).find('.account-batch-count').text(selected);
+        $selectAll.prop('checked', $accountChecks.length>0 && selected===$accountChecks.length).prop('indeterminate', selected>0 && selected<$accountChecks.length);
+    }
+    $selectAll.on('change', function(){ $accountChecks.prop('checked', this.checked); syncBatchDelete(); });
+    $accountChecks.on('change', syncBatchDelete);
+    $batchForm.on('submit', function(event){
+        var selected=$accountChecks.filter(':checked').length;
+        if (!selected || !window.confirm('确定要停用选中的 '+selected+' 个广告账号吗？历史提报记录会保留。')) event.preventDefault();
+    });
+    syncBatchDelete();
 
     var numberGroups = @json($numberGroups);
     $('#addAccountModal, #editAccountModal').each(function(){

@@ -229,6 +229,7 @@ Route::patch('/advertising-agencies/{advertisingAgency}/toggle', [AdvertisingAge
 Route::delete('/advertising-agencies/{advertisingAgency}', [AdvertisingAgencyController::class, 'destroy'])->name('assistant.advertising-agencies.destroy');
 Route::get('/advertising-accounts', [AdvertisingAccountController::class, 'index'])->name('assistant.advertising-accounts.index');
 Route::post('/advertising-accounts', [AdvertisingAccountController::class, 'store'])->name('assistant.advertising-accounts.store');
+Route::delete('/advertising-accounts/batch-delete', [AdvertisingAccountController::class, 'destroyBatch'])->name('assistant.advertising-accounts.destroy-batch');
 Route::put('/advertising-accounts/{assistantAdvertisingAccount}', [AdvertisingAccountController::class, 'update'])->name('assistant.advertising-accounts.update');
 Route::delete('/advertising-accounts/{assistantAdvertisingAccount}', [AdvertisingAccountController::class, 'destroy'])->name('assistant.advertising-accounts.destroy');
 Route::get('/advertising-accounts/export', [AdvertisingAccountController::class, 'export'])->name('assistant.advertising-accounts.export');
