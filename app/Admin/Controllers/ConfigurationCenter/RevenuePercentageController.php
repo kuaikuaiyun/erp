@@ -20,7 +20,7 @@ class RevenuePercentageController extends Controller
     {
         return $content
             ->title(__('configuration.menu.configuration_center'))
-            ->description('设置ROI比例')
+            ->description('ROI及店铺手续费')
             ->body(view('admin.configuration.revenue-percentages', [
                 'profitRois' => $this->settings->reportProfitRois(),
                 'storeFeeRates' => $this->settings->reportStoreFeeRates(),

@@ -198,8 +198,8 @@
 @endif
 @if($generalFormula)
     <div class="report-note">
-        实际广告费已含服务费，计算毛利时只扣一次。店铺手续费＝营业额 × {{ $generalFormula['store_fee_rate'] * 100 }}%。
-        毛利（人民币）＝（营业额 / ROI − 实际广告费 − 店铺手续费）× {{ $generalFormula['usd_to_rmb_rate'] }} − 杂费（人民币）。公式中的 ROI 取配置中心的「设置ROI比例」。
+        实际广告费已含服务费，计算毛利时只扣一次。店铺手续费＝营业额 × 配置中心「ROI及店铺手续费」中的店铺手续费比例（按项目及地区）。
+        毛利（人民币）＝（营业额 / ROI − 实际广告费 − 店铺手续费）× {{ $generalFormula['usd_to_rmb_rate'] }} − 杂费（人民币）。公式中的 ROI 取配置中心「ROI及店铺手续费」中的项目及地区 ROI。
     </div>
 @endif
 @php

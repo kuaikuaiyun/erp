@@ -21,7 +21,7 @@ final class AdminOperation
         'configuration/captcha' => '验证码配置',
         'configuration/watermark' => '水印配置',
         'configuration/basic' => '基础配置',
-        'configuration/revenue-percentages' => '设置ROI比例',
+        'configuration/revenue-percentages' => 'ROI及店铺手续费',
         'configuration/frontend-list-template' => '前端列表模板',
         'configuration/payment-collection' => '收款配置',
     ];

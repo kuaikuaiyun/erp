@@ -54,7 +54,7 @@
         <div class="performance-card"><span>总 ROI</span><strong>{{ $summary['roi'] !== null ? number_format($summary['roi'], 2) : '—' }}</strong></div>
     </div>
 
-    <div class="performance-note"><i class="fa fa-info-circle"></i> @if($isShopifyPerformance)业绩按鲲鹏 Shopify 项目店铺中已同步的有效付款订单统计，并按所选时区归属日期。@elseif($operationProject['code']==='fuzhuang')业绩按绑定的 XShoppy、Shopline 店铺接口原始付款时间统计，仅计入有付款时间的订单。@else 业绩按本项目店铺中已同步的建站系统订单统计；ShopYY、NBC 仅统计已付款订单，并按所选时区归属日期。@endif 广告费仅统计审核通过的本项目广告费提报。@if($performanceFormula) 服务费＝实际广告费－账面广告费；店铺手续费＝营业额×{{ rtrim(rtrim(number_format($performanceFormula['store_fee_rate'] * 100, 2), '0'), '.') }}%；ROI＝营业额÷（账面广告费＋服务费）。@else 各媒体仅显示实际广告花费，总 ROI＝当日总业绩÷全部实际广告费。@endif</div>
+    <div class="performance-note"><i class="fa fa-info-circle"></i> @if($isShopifyPerformance)业绩按鲲鹏 Shopify 项目店铺中已同步的有效付款订单统计，并按所选时区归属日期。@elseif($operationProject['code']==='fuzhuang')业绩按绑定的 XShoppy、Shopline 店铺接口原始付款时间统计，仅计入有付款时间的订单。@else 业绩按本项目店铺中已同步的建站系统订单统计；ShopYY、NBC 仅统计已付款订单，并按所选时区归属日期。@endif 广告费仅统计审核通过的本项目广告费提报。@if($performanceFormula) 服务费＝实际广告费－账面广告费；店铺手续费＝营业额 × 配置中心「ROI及店铺手续费」中的地区比例；ROI＝营业额÷（账面广告费＋服务费）。@else 各媒体仅显示实际广告花费，总 ROI＝当日总业绩÷全部实际广告费。@endif</div>
 
     @php
         $reportGroupKey = static function ($row): string {
@@ -118,3 +118,4 @@
     'misc' => true,
     'transaction' => \App\Models\FashionLogisticsOrder::usesNbcTransactionAmount($operationProject['code']),
 ]])
+

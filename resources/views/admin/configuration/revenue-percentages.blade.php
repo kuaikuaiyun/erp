@@ -3,9 +3,9 @@
         <form id="profit-rois" method="POST" action="{{ $saveUrl }}" class="box box-primary erp-config-card">
             @csrf
             <div class="box-header with-border">
-                <h3 class="box-title"><i class="fa fa-line-chart"></i> 设置ROI比例</h3>
+                <h3 class="box-title"><i class="fa fa-line-chart"></i> ROI及店铺手续费</h3>
                 <p class="erp-config-card__intro">按运营所属部门的地区和项目设置。留空时使用默认 ROI {{ \App\Portals\Fashion\OperationProjectCatalog::DEFAULT_PROFIT_ROI }}。</p>
-                <p>毛利（人民币）＝（营业额 ÷ 配置 ROI − 实际广告费 − 店铺手续费）× {{ $exchangeRate }} − 杂费（人民币）。汇率取自助理系统的「全项目汇总」。</p>
+                <p>毛利（人民币）＝（营业额 ÷ 配置 ROI − 实际广告费 − 店铺手续费）× {{ $exchangeRate }} − 杂费（人民币）。ROI 和店铺手续费比例均按项目及地区配置，汇率取自助理系统的「全项目汇总」。</p>
             </div>
             <div class="box-body">
                 @if($errors->has('rois') || $errors->has('rois.*'))
