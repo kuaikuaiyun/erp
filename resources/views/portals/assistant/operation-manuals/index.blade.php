@@ -19,7 +19,7 @@
             <form method="post" action="{{ route('assistant.operation-manuals.store') }}" enctype="multipart/form-data" class="row">
                 @csrf
                 <div class="col-md-4 form-group"><label>手册标题 <span class="text-red">*</span></label><input class="form-control" name="title" value="{{ old('title') }}" maxlength="191" placeholder="例如：广告费填写操作手册" required></div>
-                <div class="col-md-5 form-group"><label>HTML 文件 <span class="text-red">*</span></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,.txt,text/html" required><div class="manual-note">仅支持 HTML 文件，单个文件不超过 5MB，上传后会自动清理脚本和危险链接。</div></div>
+                <div class="col-md-5 form-group"><label>HTML 文件 <span class="text-red">*</span></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,text/html" required><div class="manual-note">仅支持 .html 或 .htm 文件，单个文件不超过 5MB，上传后会自动清理脚本和危险链接。</div></div>
                 <div class="col-md-3 form-group" style="padding-top:25px"><button class="btn btn-primary"><i class="fa fa-upload"></i> 上传并发布</button></div>
             </form>
         </div>
@@ -40,7 +40,7 @@
                             <form method="post" action="{{ route('assistant.operation-manuals.update', $manual) }}" enctype="multipart/form-data" class="manual-upload" style="margin-top:12px">
                                 @csrf @method('put')
                                 <div class="form-group"><label>手册标题 <span class="text-red">*</span></label><input class="form-control" name="title" value="{{ $manual->title }}" maxlength="191" required></div>
-                                <div class="form-group"><label>替换 HTML 文件 <small class="text-muted">不选择则只修改标题</small></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,.txt,text/html"></div>
+                                <div class="form-group"><label>替换 HTML 文件 <small class="text-muted">不选择则只修改标题</small></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,text/html"></div>
                                 <button class="btn btn-primary"><i class="fa fa-save"></i> 保存修改</button>
                             </form>
                         </details>
