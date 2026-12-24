@@ -17,6 +17,7 @@ use App\Portals\Assistant\DepartmentPerformanceSummary;
 use App\Portals\Assistant\OperationDashboardDepartmentScopeService;
 use App\Portals\Fashion\OperationProjectCatalog;
 use App\Portals\Fashion\ReportRevenueRates;
+use App\Portals\Fashion\ReportStoreProjects;
 use App\Services\SystemSettingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -40,6 +41,7 @@ class FashionOperationReportController extends Controller
         private readonly PortalEntryController $portalEntries,
         private readonly AssistantPortalAuthorizationService $authorization,
         private readonly AssistantStoreOwnerService $storeOwners,
+        private readonly ReportStoreProjects $storeProjects,
         private readonly OperationDashboardDepartmentScopeService $dashboardScopes,
         private readonly \App\Portals\Assistant\LegacyPerformanceExcelImporter $legacyImporter,
         private readonly \App\Portals\Assistant\LegacyPerformanceExcelTemplate $legacyTemplate,
@@ -317,7 +319,9 @@ class FashionOperationReportController extends Controller
             ->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
 
         $stores = AssistantDomainStore::query()
-            ->whereIn(\DB::raw('TRIM(project)'), OperationProjectCatalog::storeProjectNames($project))
+            ->tap(fn ($query) => $this->storeProjects->stores($query, $project,
+                from: $isTimezoneRoiMode ? null : $storageFrom,
+                to: $isTimezoneRoiMode ? null : $storageTo))
             ->with('ownerUser.departments')
             ->orderBy('shop_name')->get();
         $nameUsers = AdminUser::query()->with('departments')->whereIn('name', $stores->pluck('user_name')->filter()->unique())
@@ -433,12 +437,13 @@ class FashionOperationReportController extends Controller
             })
             ->whereNotNull('paid_at_utc');
         $revenueSql = FashionLogisticsOrder::reportRevenueSql($projectCode);
-        $metricsByTimezone = collect($timezoneDecisions)->pluck('calculation_timezone')->unique()->mapWithKeys(function (string $metricTimezone) use ($ordersQuery, $dateFrom, $dateTo, $revenueSql): array {
+        $metricsByTimezone = collect($timezoneDecisions)->pluck('calculation_timezone')->unique()->mapWithKeys(function (string $metricTimezone) use ($ordersQuery, $dateFrom, $dateTo, $revenueSql, $project): array {
             $metricFrom = CarbonImmutable::parse($dateFrom.' 00:00:00', $metricTimezone)->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
             $metricTo = CarbonImmutable::parse($dateTo.' 23:59:59', $metricTimezone)->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
             $timezoneMinutes = $this->timezoneOffsetMinutes($metricTimezone);
             $dateExpression = sprintf('DATE(DATE_ADD(paid_at_utc, INTERVAL %d MINUTE))', $timezoneMinutes - 480);
             $metrics = (clone $ordersQuery)->whereBetween('paid_at_utc', [$metricFrom, $metricTo])
+                ->tap(fn ($query) => $this->storeProjects->payments($query, $project, $metricFrom, $metricTo))
                 ->selectRaw("assistant_domain_store_id, {$dateExpression} report_date, COUNT(*) order_count, COALESCE(SUM({$revenueSql}),0) revenue")
                 ->groupBy('assistant_domain_store_id')->groupByRaw($dateExpression)->get()
                 ->keyBy(fn (FashionLogisticsOrder $order): string => (int) $order->assistant_domain_store_id.'|'.$order->report_date);
