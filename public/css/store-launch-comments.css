@@ -11,6 +11,8 @@ button.lc-open:hover, button.lc-open:focus { color: #09578b; background: #e3f2ff
 #launch-chat header { padding: 16px 20px 4px; font-size: 17px; }
 #launch-chat header button { border: none; background: none; color: #176ca4; font-size: 13px; }
 #launch-chat [data-refresh] { margin-left: auto; }
+#launch-chat [data-load-more] { color: #607d93; }
+#launch-chat [data-load-more][hidden] { display: none; }
 #launch-chat [data-close] { color: #657889; font-size: 22px; line-height: 1; }
 #launch-chat .lc-subject { padding: 0 20px 14px; color: #62798f; overflow-wrap: anywhere; }
 .lc-thread { background: #f3f7fb; padding: 16px 20px; min-height: 85px; max-height: 43vh; overflow-y: auto; }

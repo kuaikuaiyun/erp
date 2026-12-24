@@ -5,20 +5,23 @@
     const input = form.elements.body;
     const error = dialog.querySelector('[role=alert]');
     const refresh = dialog.querySelector('[data-refresh]');
+    const loadMore = dialog.querySelector('[data-load-more]');
     const close = dialog.querySelector('[data-close]');
     const send = form.querySelector('[type=submit]');
     let active;
     let sending = false;
     let request;
+    let comments = [];
+    let hasMore = false;
 
     function showError(message) {
         error.textContent = message;
         error.hidden = !message;
     }
 
-    function render(comments) {
-        thread.textContent = comments.length ? '' : '暂无留言，可在下方同步进度。';
-        for (const comment of comments) {
+    function render(list) {
+        thread.textContent = list.length ? '' : '暂无留言，可在下方同步进度。';
+        for (const comment of list) {
             const entry = document.createElement('article');
             if (comment.role === '助理') entry.className = 'lc-assistant';
             const by = document.createElement('small');
@@ -29,23 +32,26 @@
             thread.append(entry);
         }
         thread.scrollTop = thread.scrollHeight;
-        active.querySelector('b').textContent = comments.length;
-        const last = comments[comments.length - 1];
+        loadMore.hidden = !hasMore;
+        active.querySelector('b').textContent = list.length;
+        const last = list[list.length - 1];
         active.querySelector('span').textContent = last ? last.name + '：' + last.body.slice(0, 45) : '';
     }
 
-    async function sync(post) {
+    async function sync(post, older = false) {
         const button = active;
         const controller = new AbortController();
         request = controller;
         const timer = setTimeout(() => controller.abort(), 20000);
         sending = post;
-        refresh.disabled = send.disabled = true;
+        refresh.disabled = send.disabled = loadMore.disabled = true;
         close.disabled = input.readOnly = post;
         send.textContent = post ? '发送中…' : '发送留言';
         showError('');
         try {
-            const response = await fetch(button.dataset.discussion, {
+            const url = new URL(button.dataset.discussion, window.location.origin);
+            if (older && comments.length) url.searchParams.set('before_id', comments[0].id);
+            const response = await fetch(url, {
                 signal: controller.signal,
                 method: post ? 'POST' : 'GET',
                 body: post ? new FormData(form) : undefined,
@@ -61,7 +67,10 @@
             }
             const data = await response.json();
             if (request !== controller) return;
-            render(data.comments);
+            const incoming = data.comments || [];
+            comments = older ? incoming.concat(comments) : incoming;
+            hasMore = !!data.has_more;
+            render(comments);
             if (post) input.value = '';
         } catch {
             if (request === controller) showError(post ? '未确认发送结果，请先刷新留言再重试。' : '读取失败，请点击刷新重试。');
@@ -70,7 +79,7 @@
             if (request === controller) {
                 request = null;
                 if (error.textContent && thread.textContent === '正在读取留言…') thread.textContent = '';
-                sending = refresh.disabled = send.disabled = close.disabled = input.readOnly = false;
+                sending = refresh.disabled = send.disabled = loadMore.disabled = close.disabled = input.readOnly = false;
                 send.textContent = '发送留言';
             }
         }
@@ -80,6 +89,8 @@
         const button = event.target.closest('[data-discussion]');
         if (!button) return;
         active = button;
+        comments = [];
+        hasMore = false;
         dialog.querySelector('.lc-subject').textContent = button.dataset.subject;
         input.value = '';
         thread.textContent = '正在读取留言…';
@@ -87,6 +98,7 @@
         sync(false);
     });
     refresh.onclick = () => sync(false);
+    loadMore.onclick = () => sync(false, true);
     close.onclick = () => dialog.close();
     dialog.oncancel = event => { if (sending) event.preventDefault(); };
     dialog.onclose = () => {

@@ -6,6 +6,7 @@
         <dialog id="launch-chat" aria-labelledby="launch-chat-title">
             <header>
                 <strong id="launch-chat-title">进度留言</strong>
+                <button type="button" data-load-more hidden>加载更早留言</button>
                 <button type="button" data-refresh><i class="fa fa-refresh"></i> 刷新</button>
                 <button type="button" data-close aria-label="关闭">×</button>
             </header>
@@ -21,7 +22,7 @@
                 </footer>
             </form>
         </dialog>
-        <script src="{{ asset('js/store-launch-comments.js') }}?v=20261219-1"></script>
+        <script src="{{ asset('js/store-launch-comments.js') }}?v=20261224-2"></script>
     @endpush
 @endonce
 <button type="button" class="btn lc-open" data-discussion="{{ route($commentRoute, $item) }}"
