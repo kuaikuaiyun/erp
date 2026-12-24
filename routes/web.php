@@ -182,8 +182,8 @@ Route::prefix('danbao-general/placement-link-submissions')
         Route::delete('/{submission}', [PlacementLinkReviewController::class, 'operationDestroy'])->whereNumber('submission')->name('destroy');
     });
 
-Route::prefix('caigou/danbao-general-placement-link-reviews')
-    ->name('caigou.danbao-general-placement-link-reviews.')
+Route::prefix('danbao-review/placement-link-reviews')
+    ->name('danbao-review.placement-link-reviews.')
     ->group(function (): void {
         Route::get('/', [PlacementLinkReviewController::class, 'reviewIndex'])->name('index');
         Route::post('/{submission}/approve', [PlacementLinkReviewController::class, 'approve'])->whereNumber('submission')->name('approve');

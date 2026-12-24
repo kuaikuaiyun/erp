@@ -89,7 +89,7 @@ class PlacementLinkReviewController extends Controller
 
     public function reviewIndex(Request $request): Response|View
     {
-        $context = $this->context($request, 'caigou');
+        $context = $this->context($request, 'danbao-review');
         if ($context instanceof Response) return $context;
         abort_unless($this->reviewAccess->canReview($context['user']), 403);
         $filters = $this->filters($request);
@@ -119,7 +119,7 @@ class PlacementLinkReviewController extends Controller
 
     private function review(Request $request, DanbaoGeneralPlacementLinkSubmission $submission, bool $approved, ?string $remark = null): Response
     {
-        $context = $this->context($request, 'caigou');
+        $context = $this->context($request, 'danbao-review');
         if ($context instanceof Response) return $context;
         abort_unless($this->reviewAccess->canReview($context['user']), 403);
         abort_unless($submission->status === DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING, 422, '该链接已经审核。');
@@ -130,7 +130,7 @@ class PlacementLinkReviewController extends Controller
             'reviewer_id' => $reviewer->getKey(), 'reviewer_name' => (string) $reviewer->name, 'reviewed_at' => now(),
         ])->save();
 
-        return redirect()->route('caigou.danbao-general-placement-link-reviews.index')->with('success', $approved ? '链接审核通过，运营可以投放。' : '链接已驳回。');
+        return redirect()->route('danbao-review.placement-link-reviews.index')->with('success', $approved ? '链接审核通过，运营可以投放。' : '链接已驳回。');
     }
 
     private function context(Request $request, string $portalCode): array|Response
