@@ -3,6 +3,7 @@
 namespace App\Portals\Aikaipin;
 
 use App\Models\AikaipinProduct;
+use App\Models\AikaipinProductPage;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -205,7 +206,29 @@ class AiProductOrderStatisticsService
             }
         }
 
-        return ['owners' => $owners, 'conflicts' => array_keys($conflicts)];
+        $referenceOwners = [];
+        $referenceConflicts = [];
+        $referenceProductIds = [];
+        foreach (AikaipinProductPage::query()->select(['aikaipin_product_id', 'shopify_data'])->lazyById() as $page) {
+            $title = mb_strtolower(trim((string) (($page->shopifyData()['title'] ?? '') ?: $page->name)));
+            if ($title === '') continue;
+            $referenceProductIds[$title][(int) $page->aikaipin_product_id] = true;
+            $referenceOwners[$title] ??= (int) $page->aikaipin_product_id;
+            if ($referenceOwners[$title] !== (int) $page->aikaipin_product_id) {
+                $referenceOwners[$title] = 0;
+                $referenceConflicts[$title] = true;
+            }
+        }
+
+        return [
+            'owners' => $owners,
+            'conflicts' => array_keys($conflicts),
+            'reference_owners' => $referenceOwners,
+            'reference_conflicts' => array_keys($referenceConflicts),
+            'reference_conflict_product_ids' => collect($referenceConflicts)
+                ->keys()->flatMap(fn (string $title): array => array_keys($referenceProductIds[$title] ?? []))
+                ->map(fn ($id): int => (int) $id)->unique()->values()->all(),
+        ];
     }
 
     /** 全库判重，不能先按创建人或关键词缩小范围。仅返回唯一且以 AI- 开头的 SKU。 */
@@ -215,12 +238,13 @@ class AiProductOrderStatisticsService
     }
 
     /** 已被任何有效上架记录认领的订单行不能再按 SKU 归属，即使该记录不在当前筛选范围内。 */
-    public function skuItems(array $owners, array $filters, CarbonInterface $from, CarbonInterface $to): Collection
+    public function skuItems(array $owners, array $filters, CarbonInterface $from, CarbonInterface $to, array $referenceOwners = []): Collection
     {
         $db = DB::connection(config('admin.database.connection') ?: config('database.default'));
         $match = $this->identifierMatchSql('candidate', 'items');
         $items = collect();
-        foreach (array_chunk(array_keys($owners), 1000) as $skus) {
+        $matchKeys = array_values(array_unique(array_merge(array_keys($owners), array_keys($referenceOwners))));
+        foreach (array_chunk($matchKeys, 1000) as $skus) {
             $query = $db->table('logistics_order_items as items')
                 ->join('logistics_orders as orders', 'orders.id', '=', 'items.logistics_order_id')
                 ->leftJoin('assistant_domain_stores as stores', 'stores.id', '=', 'orders.assistant_domain_store_id')
@@ -228,10 +252,13 @@ class AiProductOrderStatisticsService
                     $join->on('source_orders.assistant_domain_store_id', '=', 'orders.assistant_domain_store_id')
                         ->on('source_orders.shopify_order_id', '=', 'orders.shopify_order_id');
                 })
-                ->where(function ($query) use ($skus): void {
+                ->where(function ($query) use ($skus, $owners, $referenceOwners): void {
                     foreach (['shopify_sku', 'tongtu_sku', 'tongtu_product_code'] as $column) {
-                        $query->orWhereIn(DB::raw("LOWER(TRIM(items.{$column}))"), $skus);
+                        $skuKeys = array_values(array_intersect($skus, array_keys($owners)));
+                        if ($skuKeys !== []) $query->orWhereIn(DB::raw("LOWER(TRIM(items.{$column}))"), $skuKeys);
                     }
+                    $referenceKeys = array_values(array_intersect($skus, array_keys($referenceOwners)));
+                    if ($referenceKeys !== []) $query->orWhereIn(DB::raw('LOWER(TRIM(items.product_title))'), $referenceKeys);
                 })
                 ->where('orders.paid_at', '>=', $from)->where('orders.paid_at', '<', $to)
                 ->whereRaw($this->eligiblePaymentStatusSql('orders'))
@@ -254,8 +281,13 @@ class AiProductOrderStatisticsService
                     ->filter(fn (string $value): bool => $value !== '' && isset($owners[$value]))
                     ->map(fn (string $value): int => (int) $owners[$value])
                     ->unique()->values();
+                $referenceTitle = mb_strtolower(trim((string) $row->product_title));
+                $referenceOwner = (int) ($referenceOwners[$referenceTitle] ?? 0);
+                if ($referenceOwner > 0) $matchedOwners->push($referenceOwner);
+                $matchedOwners = $matchedOwners->filter()->unique()->values();
                 // 一条商品行若同时命中多个产品，无法确定归属，按冲突处理，不纳入统计。
                 $row->product_id = $matchedOwners->count() === 1 ? $matchedOwners->first() : null;
+                $row->match_type = $referenceOwner > 0 && (int) $row->product_id === $referenceOwner ? 'reference' : 'sku';
                 if ($row->product_id) $items->put($row->item_id, $row);
             }
         }

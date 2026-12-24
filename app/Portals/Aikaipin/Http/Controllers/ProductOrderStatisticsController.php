@@ -104,6 +104,7 @@ class ProductOrderStatisticsController extends Controller
                     'order_statistics' => $productStatistics->get($productId, $this->emptyStatistics()), 'publication_count' => 0,
                     'platform_publication_counts' => [], 'first_published_at' => $firstPublishedAt->get($productId), 'sku_match' => true,
                     'sku_conflict' => (bool) $product->getAttribute('sku_conflict'),
+                    'reference_match' => (bool) $product->getAttribute('reference_match'),
                     'is_new_product' => $newProductIds->contains($productId),
                     'product_sort_position' => $pagePositions->get($productId),
                 ];
@@ -398,17 +399,19 @@ class ProductOrderStatisticsController extends Controller
 
         $ownership = $this->statistics->skuOwnership();
         $conflictSkus = array_fill_keys($ownership['conflicts'], true);
-        $products->each(function (AikaipinProduct $product) use ($conflictSkus): void {
+        $referenceOwners = array_filter($ownership['reference_owners'], fn ($id) => $products->has($id) && (int) $id > 0);
+        $referenceConflictProductIds = array_fill_keys($ownership['reference_conflict_product_ids'], true);
+        $products->each(function (AikaipinProduct $product) use ($conflictSkus, $referenceConflictProductIds): void {
             $product->setAttribute('sku_conflict', collect($product->skuValues())->contains(
                 fn (string $value): bool => isset($conflictSkus[mb_strtolower(trim($value))])
-            ));
+            ) || isset($referenceConflictProductIds[(int) $product->getKey()]));
         });
         $owners = array_filter($ownership['owners'], fn ($id) => $products->has($id));
         // 选择具体店铺时只展示该店铺有数据的产品，避免冲突提示把无关店铺的产品带进结果。
         $conflictProductIds = $filters['store_id']
             ? collect()
             : $products->filter(fn (AikaipinProduct $product): bool => (bool) $product->getAttribute('sku_conflict'))->keys()->map(fn ($id): int => (int) $id)->values();
-        $items = $this->statistics->skuItems($owners, $filters, $from, $to);
+        $items = $this->statistics->skuItems($owners, $filters, $from, $to, $referenceOwners);
         if ($filters['keyword'] !== '') {
             $keyword = mb_strtolower($filters['keyword']);
             $items = $items->filter(function ($item) use ($products, $keyword) {
@@ -420,6 +423,13 @@ class ProductOrderStatisticsController extends Controller
                 return false;
             });
         }
+
+        $items->groupBy('product_id')->each(function (Collection $rows, $id) use ($products): void {
+            $products->get((int) $id)?->setAttribute(
+                'reference_match',
+                $rows->contains(fn ($row): bool => ($row->match_type ?? 'sku') === 'reference')
+            );
+        });
 
         return [$products, $items, $conflictProductIds];
     }

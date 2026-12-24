@@ -29,6 +29,8 @@ class AikaipinSkuStatisticsTest extends TestCase
             CREATE TABLE ai_product_shopify_publications (id INTEGER PRIMARY KEY, aikaipin_product_id INTEGER, platform TEXT,
                 assistant_domain_store_id INTEGER, status TEXT, published_at TEXT, published_by INTEGER, published_by_name TEXT,
                 shopify_product_id TEXT, shopify_variant_id TEXT, external_product_id TEXT, sku TEXT);
+            CREATE TABLE aikaipin_product_pages (id INTEGER PRIMARY KEY, aikaipin_product_id INTEGER, name TEXT, shopify_data TEXT,
+                is_default INTEGER, created_at TEXT, updated_at TEXT);
             CREATE TABLE assistant_domain_stores (id INTEGER PRIMARY KEY, shop_name TEXT, domain TEXT, site_builder TEXT);
             CREATE TABLE assistant_shopify_store_orders (id INTEGER PRIMARY KEY, assistant_domain_store_id INTEGER,
                 shopify_order_id TEXT, is_test INTEGER, shopify_cancelled_at TEXT);
@@ -41,6 +43,7 @@ class AikaipinSkuStatisticsTest extends TestCase
             INSERT INTO aikaipin_products (id,product_code,sku,created_by,created_at) VALUES
                 (335,'kky-335',' AI-A,AI-A，AI-B;AI-DUPLICATE',42,'2026-12-18'), (336,'kky-336','AI-DUPLICATE',99,'2026-12-18'),
                 (337,'kky-337','AI-ORIGINAL',42,'2026-12-18');
+            INSERT INTO aikaipin_product_pages VALUES (1,335,'AI Product 335','{"title":"AI Product 335"}',1,'2026-12-18','2026-12-18');
             INSERT INTO ai_product_shopify_publications VALUES (1,337,'shopify',1,'success','2026-12-19',42,'User','pkg',NULL,'pkg','AI-ORIGINAL');
             INSERT INTO logistics_orders (id,assistant_domain_store_id,paid_at,payment_status,shopify_order_id) VALUES
                 (1,1,'2026-12-21 09:00:00','paid','o1'), (2,1,'2026-12-21 10:00:00','paid','o2'),
@@ -166,5 +169,35 @@ class AikaipinSkuStatisticsTest extends TestCase
         );
 
         $this->assertSame(335, (int) $items->firstWhere('item_id', 12)->product_id);
+    }
+
+    public function test_fallback_matches_unique_reference_page_title_when_sku_is_different(): void
+    {
+        DB::table('aikaipin_products')->insert([
+            'id'=>339, 'product_code'=>'kky-339', 'sku'=>'LEGACY-339', 'created_by'=>42, 'created_at'=>'2026-12-18',
+        ]);
+        DB::table('aikaipin_product_pages')->insert([
+            'id'=>2, 'aikaipin_product_id'=>339, 'name'=>'Reference Product',
+            'shopify_data'=>json_encode(['title'=>'Reference Product']), 'is_default'=>1,
+            'created_at'=>'2026-12-18', 'updated_at'=>'2026-12-18',
+        ]);
+        DB::table('logistics_orders')->insert([
+            'id'=>8, 'assistant_domain_store_id'=>1, 'paid_at'=>'2026-12-21 12:00:00', 'payment_status'=>'paid', 'shopify_order_id'=>'o8',
+        ]);
+        DB::table('logistics_order_items')->insert([
+            'id'=>13, 'logistics_order_id'=>8, 'shopify_sku'=>'SHOPIFY-OTHER', 'product_title'=>'Reference Product',
+            'shopify_product_id'=>'other', 'quantity'=>1, 'line_revenue_usd'=>11,
+        ]);
+        $service = app(\App\Portals\Aikaipin\AiProductOrderStatisticsService::class);
+        $items = $service->skuItems(
+            $service->uniqueSkuOwners(),
+            ['store_id'=>0, 'platform'=>''],
+            new \Carbon\CarbonImmutable('2026-12-21 00:00:00', 'UTC'),
+            new \Carbon\CarbonImmutable('2026-12-22 00:00:00', 'UTC'),
+            $service->skuOwnership()['reference_owners'],
+        );
+
+        $this->assertSame(339, (int) $items->firstWhere('item_id', 13)->product_id);
+        $this->assertSame('reference', $items->firstWhere('item_id', 13)->match_type);
     }
 }
