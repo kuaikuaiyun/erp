@@ -27,7 +27,7 @@ class PlacementLinkReviewController extends Controller
         if ($context instanceof Response) return $context;
         $filters = $this->filters($request);
         $submissions = DanbaoGeneralPlacementLinkSubmission::query()
-            ->where('submitter_id', $context['user']->getKey())
+            ->when(! $context['user']->isAdministrator(), fn (Builder $q): Builder => $q->where('submitter_id', $context['user']->getKey()))
             ->when($filters['status'] !== '', fn (Builder $q): Builder => $q->where('status', $filters['status']))
             ->when($filters['keyword'] !== '', fn (Builder $q): Builder => $q->where(function (Builder $inner) use ($filters): void {
                 $inner->where('report_no', 'like', '%'.$filters['keyword'].'%')
@@ -68,7 +68,7 @@ class PlacementLinkReviewController extends Controller
     {
         $context = $this->context($request, 'danbao-general');
         if ($context instanceof Response) return $context;
-        abort_unless((int) $submission->submitter_id === (int) $context['user']->getKey(), 403);
+        abort_unless($context['user']->isAdministrator() || (int) $submission->submitter_id === (int) $context['user']->getKey(), 403);
         abort_unless($submission->status === DanbaoGeneralPlacementLinkSubmission::STATUS_REJECTED, 403);
         $data = Validator::make($request->all(), ['placement_link' => ['required', 'url', 'max:2048']])->validate();
         $submission->forceFill(['placement_link' => trim((string) $data['placement_link']), 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING, 'review_remark' => null, 'reviewer_id' => null, 'reviewer_name' => null, 'reviewed_at' => null])->save();
@@ -80,7 +80,7 @@ class PlacementLinkReviewController extends Controller
     {
         $context = $this->context($request, 'danbao-general');
         if ($context instanceof Response) return $context;
-        abort_unless((int) $submission->submitter_id === (int) $context['user']->getKey(), 403);
+        abort_unless($context['user']->isAdministrator() || (int) $submission->submitter_id === (int) $context['user']->getKey(), 403);
         abort_unless($submission->status === DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING, 403);
         $submission->delete();
 
