@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\AdminUser;
 use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
-use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\Http\Controllers\FashionStoreAnalyticsController;
 use App\Portals\Fashion\OperationProjectCatalog;
 use Illuminate\Http\Request;
@@ -18,6 +17,7 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
 {
     private FashionStoreAnalyticsController $controller;
     private AdminUser $viewer;
+    private string $projectCode = 'danbao-general';
 
     protected function setUp(): void
     {
@@ -36,7 +36,7 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         (require database_path('migrations/2026_10_30_000003_create_assistant_domain_store_owner_histories.php'))->up();
 
         $user = new class extends AdminUser {
-            public function isAdministrator(): bool { return true; }
+            public function isAdministrator(): bool { return (int) $this->getKey() === 1; }
         };
         $this->viewer = $user;
         $user->id = 1;
@@ -53,7 +53,7 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         $this->history(12, 'Current', '2026-12-07 09:33:00');
     }
 
-    public function test_all_projects_split_by_payment_instant_and_count_each_store_once(): void
+    public function test_other_projects_keep_owner_history_and_count_each_store_once(): void
     {
         $this->pay('2026-11-01 00:00:00', 10);
         $this->pay('2026-12-07 09:32:59', 20);
@@ -64,7 +64,7 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         $this->store(2, 'Other project');
         $this->pay('2026-12-07 10:00:00', 800, store: 2);
 
-        foreach (OperationProjectCatalog::all() as $code => $project) {
+        foreach (array_diff_key(OperationProjectCatalog::all(), ['fuzhuang' => true]) as $code => $project) {
             DB::table('assistant_domain_stores')->where('id', 1)->update(['project' => $project['store_projects'][0]]);
             $data = $this->report(['project_code' => $code]);
             $summary = $data['summary'];
@@ -238,10 +238,30 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
 
     private function enableOperations(): void
     {
+        $this->projectCode = 'fuzhuang';
+        DB::table('assistant_domain_stores')->where('id', 1)->update(['project' => '单包服装项目']);
         DB::statement('ALTER TABLE assistant_domain_stores ADD COLUMN owner_operation_department_id INTEGER');
         DB::statement('ALTER TABLE assistant_domain_stores ADD COLUMN region TEXT');
-        DB::statement('CREATE TABLE admin_roles (id INTEGER PRIMARY KEY, name TEXT)');
+        DB::statement('CREATE TABLE admin_roles (id INTEGER PRIMARY KEY, name TEXT, slug TEXT, parent_id INTEGER, sort INTEGER)');
         (require database_path('migrations/2026_12_21_000001_create_store_operation_histories.php'))->up();
+    }
+
+    private function signInAsAssistant(): void
+    {
+        $this->viewer->id = 2;
+        DB::statement('CREATE TABLE admin_role_users (user_id INTEGER, role_id INTEGER, position TEXT,
+            position_slot TEXT, is_primary INTEGER, created_at DATETIME, updated_at DATETIME)');
+        DB::statement('CREATE TABLE assistant_domain_store_department_accesses (domain_store_id INTEGER, department_id INTEGER)');
+        DB::table('admin_roles')->insert([
+            ['id' => 4, 'name' => 'Assistant', 'slug' => 'dept-000004', 'parent_id' => null],
+            ['id' => 35, 'name' => 'Visible', 'slug' => 'dept-000035', 'parent_id' => 4],
+            ['id' => 13, 'name' => 'Private', 'slug' => 'dept-000013', 'parent_id' => 4],
+        ]);
+        DB::table('admin_role_users')->insert(['user_id' => 2, 'role_id' => 35, 'position' => 'member']);
+        DB::table('assistant_domain_store_department_accesses')->insert([
+            ['domain_store_id' => 1, 'department_id' => 35],
+            ['domain_store_id' => 2, 'department_id' => 13],
+        ]);
     }
 
     private function operation(string $start, ?string $end, array $values = []): void
@@ -260,26 +280,55 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         return Blade::render(str_replace("@extends('portal.layout')", '', $source).'@yield("content")', $data);
     }
 
-    public function test_preview_is_opt_in_and_blocked_for_other_admins_and_other_projects_including_export(): void
+    public function test_project_selects_the_matching_rule_for_all_viewers_even_on_bookmarked_urls(): void
     {
-        $legacy = $this->report();
-        self::assertFalse($legacy['filters']['operations']);
-        self::assertStringContainsString('新版统计', $this->html($legacy));
-        foreach ([[2, 'fuzhuang'], [1, 'danbao-general'], [1, 'baokuan-fashion'], [1, 'baokuan-general']] as [$id, $code]) {
-            $this->viewer->id = $id;
-            self::assertStringNotContainsString('新版统计', $this->html($this->report(['project_code' => $code])));
+        $this->enableOperations();
+        $this->operation('2026-11-01 00:00:00', null);
+        $this->pay('2026-12-07 13:00:00', 25);
+        foreach ([1, 2] as $id) {
+            if ($id === 2) $this->signInAsAssistant();
+            foreach ([[], ['statistics' => 'operations'], ['statistics' => 'legacy', 'project_code' => 'fuzhuang']] as $params) {
+                $data = $this->report($params);
+                self::assertTrue($data['filters']['operations']);
+                self::assertSame(['Earlier owner'], $data['stores']->pluck('owner_name')->all());
+                self::assertSame(['Earlier owner'], array_column($this->csv($params), 6));
+                $html = $this->html($data);
+                self::assertStringNotContainsString('fashion-version-switch', $html);
+                self::assertStringNotContainsString('name="statistics"', $html);
+                self::assertStringNotContainsString('fashion-analytics-region', $html);
+                self::assertStringNotContainsString('新版统计', $html);
+                self::assertStringContainsString('data-email-reminder-form', $html);
+                self::assertSame(1, $data['summary']['email_purchase_reminder_count']);
+            }
+        }
+        foreach (['danbao-general', 'baokuan-fashion', 'baokuan-general'] as $code) {
+            $params = ['project_code' => $code, 'statistics' => 'operations'];
+            DB::table('assistant_domain_stores')->where('id', 1)->update(['project' => OperationProjectCatalog::get($code)['store_projects'][0]]);
+            self::assertFalse($this->report($params)['filters']['operations']);
+            self::assertSame(['Current'], array_column($this->csv($params), 6));
+        }
+    }
+
+    public function test_missing_history_and_unauthorized_accounts_cannot_fall_back_to_old_statistics(): void
+    {
+        foreach ([503, 403] as $status) {
+            if ($status === 403) {
+                $this->enableOperations();
+                $this->signInAsAssistant();
+                DB::table('admin_role_users')->where('user_id', 2)->delete();
+            }
             foreach (['index', 'export'] as $action) {
                 try {
-                    $this->controller->$action($this->request(['project_code' => $code, 'statistics' => 'operations']));
-                    self::fail('Preview must not be accessible');
+                    $this->controller->$action($this->request(['project_code' => 'fuzhuang']));
+                    self::fail('Unexpected access');
                 } catch (HttpException $e) {
-                    self::assertSame(403, $e->getStatusCode());
+                    self::assertSame($status, $e->getStatusCode());
                 }
             }
         }
     }
 
-    public function test_preview_uses_shanghai_payments_at_exact_handover_and_midnight_for_both_exports(): void
+    public function test_clothing_uses_shanghai_payments_at_exact_handover_and_midnight_for_both_exports(): void
     {
         $this->enableOperations();
         $this->operation('2026-11-30 16:00:00', '2026-12-07 09:33:00', ['project' => '郑州单包项目']);
@@ -294,7 +343,7 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         $this->pay('2026-12-07 23:59:59', 160);
         $this->pay('2026-12-08 00:00:00', 320);
         $this->pay('2026-12-07 17:40:00', 1000, platform: 'nbc', status: '100');
-        $params = ['statistics' => 'operations', 'from_date' => '2026-12-07', 'sort' => 'domain', 'direction' => 'asc'];
+        $params = ['from_date' => '2026-12-07', 'sort' => 'domain', 'direction' => 'asc'];
         $data = $this->report($params);
         self::assertSame(1, $data['summary']['stores_count']);
         self::assertSame(1, $data['summary']['active_stores_count']);
@@ -306,26 +355,30 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         self::assertSame('2026-12-07 17:32:59', $data['stores']->first()->ownership_period['to']);
         self::assertSame('2026-12-07 17:33:00', $data['stores']->last()->ownership_period['from']);
         $html = $this->html($data);
-        self::assertSame(2, substr_count($html, 'name="statistics" value="operations"'));
+        self::assertSame(['zhengzhou', 'xiamen'], $data['stores']->pluck('region')->all());
+        self::assertSame(['郑州单包项目', '郑州-单包项目'], $data['stores']->pluck('project')->all());
+        self::assertSame('Original dept', $data['stores']->first()->operation_department_name);
+        self::assertStringNotContainsString('Original dept', $html);
+        self::assertStringNotContainsString('项目原名', $html);
+        self::assertStringContainsString('<th>操作</th>', $html);
         self::assertStringContainsString('2026-12-07 23:59', $html);
-        self::assertStringContainsString('Original dept', $html);
-        self::assertStringNotContainsString('data-email-reminder-form', $html);
+        self::assertSame(3, substr_count($html, 'data-email-reminder-form data-exempt="1"'));
         $csv = $this->csv($params);
-        self::assertSame(['郑州', '厦门'], array_column($csv, 6));
-        self::assertSame(['郑州单包项目', '郑州-单包项目'], array_column($csv, 8));
-        self::assertSame(['30.00', '280.00'], array_column($csv, 12));
-        self::assertSame('2026-12-07 23:59:59', $csv[1][14]);
+        self::assertSame(['Earlier', 'Later'], array_column($csv, 5));
+        self::assertSame(['Earlier owner', 'Later owner'], array_column($csv, 6));
+        self::assertSame(['30.00', '280.00'], array_column($csv, 9));
+        self::assertSame('2026-12-07 23:59:59', $csv[1][11]);
         $days = $this->csv($params + ['group_by' => 'date', 'to_date' => '2026-12-08']);
         self::assertSame(['2026-12-07', '2026-12-07', '2026-12-08'], array_column($days, 0));
-        self::assertSame(['30.00', '280.00', '320.00'], array_column($days, 11));
-        self::assertSame('2026-12-08 00:00:00', $days[2][13]);
+        self::assertSame(['30.00', '280.00', '320.00'], array_column($days, 8));
+        self::assertSame('2026-12-08 00:00:00', $days[2][10]);
         $utc = $this->csv($params + ['timezone' => 'UTC', 'group_by' => 'date']);
-        self::assertSame(['30.00', '600.00'], array_column($utc, 11));
-        self::assertSame('2026-12-07 16:00:00', $utc[1][13]);
-        self::assertSame(0, $this->report(['from_date' => '2026-12-07'])['summary']['orders_count']);
+        self::assertSame(['30.00', '600.00'], array_column($utc, 8));
+        self::assertSame('2026-12-07 16:00:00', $utc[1][10]);
+        self::assertSame(5, $this->report(['from_date' => '2026-12-07'])['summary']['orders_count']);
     }
 
-    public function test_preview_scopes_store_and_history_filters_before_listing_aggregating_and_exporting(): void
+    public function test_clothing_scopes_store_and_history_filters_before_listing_aggregating_and_exporting(): void
     {
         $this->enableOperations();
         $this->store(2);
@@ -337,16 +390,16 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         $this->pay('2026-11-21 12:00:00', 10);
         $this->pay('2026-11-10 12:00:00', 990, store: 2);
         $this->pay('2026-11-01 06:00:00', 990, store: 2);
-        $this->partialMock(AssistantPortalAuthorizationService::class)
-            ->shouldReceive('scopeDomainStores')->andReturnUsing(fn ($q) => $q->where('assistant_domain_stores.id', 1));
-        $this->controller = app(FashionStoreAnalyticsController::class);
-        $params = ['statistics' => 'operations'];
+        $this->signInAsAssistant();
+        $params = ['project_code' => 'fuzhuang'];
         $data = $this->report($params);
         self::assertSame(['Earlier'], $data['teamOptions']);
         self::assertSame(90.0, $data['summary']['total_sales']);
         self::assertSame(0, $data['unmatchedPayments']);
         self::assertSame(['earlier.example'], $data['stores']->pluck('domain')->all());
-        self::assertSame(['90.00'], array_column($this->csv($params), 12));
+        self::assertSame(0, $data['summary']['email_purchase_reminder_count']);
+        self::assertStringNotContainsString('data-email-reminder-form data-exempt', $this->html($data));
+        self::assertSame(['90.00'], array_column($this->csv($params), 9));
         $matched = $params + ['team' => ['Earlier'], 'shop_name' => 'Earlier', 'domain' => 'earlier.', 'region' => 'zhengzhou'];
         self::assertSame(1, $this->report($matched)['summary']['orders_count']);
         self::assertCount(1, $this->csv($matched));
@@ -367,19 +420,20 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         foreach ([2, 4, 6, 7, 8] as $day) {
             $this->pay("2026-11-0{$day} 12:00:00", $day);
         }
-        $params = ['statistics' => 'operations'];
+        $params = ['project_code' => 'fuzhuang'];
         $data = $this->report($params);
         self::assertSame(3, $data['unmatchedPayments']);
+        self::assertStringContainsString('3 笔付款', $this->html($data));
         self::assertSame(1, $data['summary']['orders_count']);
         self::assertSame(8.0, $data['summary']['total_sales']);
         self::assertSame(2, $data['summary']['stores_count']);
         self::assertSame('Current', $this->report($params + ['owner_assignment' => 'assigned'])['stores']->first()->owner_name);
         $unset = $params + ['owner_assignment' => 'unassigned', 'region' => '__unset__', 'team' => ['__unset__']];
         self::assertSame([1], $this->report($unset)['stores']->pluck('id')->all());
-        self::assertSame(['8.00'], array_column($this->csv($unset), 12));
+        self::assertSame(['8.00'], array_column($this->csv($unset), 9));
     }
 
-    public function test_preview_paginates_and_exports_transferred_stores_once_across_chunks(): void
+    public function test_clothing_paginates_and_exports_transferred_stores_once_across_chunks(): void
     {
         $this->enableOperations();
         for ($id = 2; $id <= 101; $id++) {
@@ -389,7 +443,7 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
             'assistant_domain_store_id' => 101, 'project' => '索引单包服装项目',
         ]);
         $this->pay('2026-12-07 17:40:00', 10, store: 101);
-        $params = ['statistics' => 'operations', 'from_date' => '2026-12-06', 'region' => '', 'per_page' => 20];
+        $params = ['from_date' => '2026-12-06', 'region' => '', 'per_page' => 20];
         $request = $this->request($params);
         $request->query->set('region', null); // ConvertEmptyStringsToNull on an unfiltered form.
         $data = $this->controller->index($request)->getData();
@@ -402,15 +456,16 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
         self::assertSame('earlier.example', $csv[100][3]);
         $daily = $this->csv($params + ['group_by' => 'date']);
         self::assertCount(202, $daily);
-        self::assertSame(['Store 101', 's101.example', 'Shopline', '', '', '', '', ''], array_slice($daily[200], 1, 8));
-        self::assertSame('0.00', $daily[200][11]);
-        self::assertSame('10.00', $daily[201][11]);
-        self::assertSame('Earlier owner', $daily[201][8]);
+        self::assertSame(['Store 101', 's101.example', 'Shopline', '', ''], array_slice($daily[200], 1, 5));
+        self::assertSame('0.00', $daily[200][8]);
+        self::assertSame('10.00', $daily[201][8]);
+        self::assertSame('Earlier owner', $daily[201][5]);
         self::assertSame(100, $this->report($params + ['team' => ['A']])['summary']['stores_count']);
     }
 
-    private function store(int $id, string $project = '单包服装项目'): void
+    private function store(int $id, ?string $project = null): void
     {
+        $project ??= OperationProjectCatalog::get($this->projectCode)['store_projects'][0];
         DB::table('assistant_domain_stores')->insert([
             'id' => $id, 'shop_name' => 'Store '.$id, 'project' => $project, 'site_builder' => 'shopline',
             'domain' => 's'.$id.'.example', 'owner_user_id' => 12, 'user_name' => 'Legacy', 'team' => '["A"]',
@@ -435,6 +490,9 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
 
     private function request(array $params): Request
     {
+        if ($this->projectCode !== 'fuzhuang') {
+            $params += ['project_code' => $this->projectCode];
+        }
         return Request::create('/assistant/fashion-store-analytics', 'GET', $params + [
             'from_date' => '2026-11-01', 'to_date' => '2026-12-07', 'timezone' => 'Asia/Shanghai',
         ]);
@@ -456,6 +514,7 @@ class FashionStoreAnalyticsOwnershipTest extends TestCase
             ob_end_clean();
         }
         $headers = str_getcsv(array_shift($lines));
+        self::assertCount(($params['group_by'] ?? '') === 'date' ? 14 : 15, $headers);
         self::assertSame(['归属开始时间', '归属结束时间'], array_slice($headers, -2));
         self::assertCount(count($headers), str_getcsv($lines[0]));
 

@@ -340,6 +340,8 @@ return [
             'not_added' => '未加购',
             'choose_subscription' => '请选择订阅类型',
             'choose_payment_method' => '请选择支付方式',
+            'payment_method_typed_ap' => ':type（ap）',
+            'payment_method_all_ap' => 'ap（全部支付类型）',
             'choose_payment_gateway' => '请选择支付渠道',
             'all_collection_accounts' => '全部收款账号',
             'choose_status' => '请选择状态',

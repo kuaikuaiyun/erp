@@ -103,7 +103,15 @@
                 </div>
                 <div id="orders-advanced-filters" class="orders-advanced-filters" data-orders-advanced @if($advancedFilterCount === 0) hidden @endif>
                     <div class="flt-filter-grid">
-                        <div><label class="orders-field-label" for="orders-filter-payment_method">{{ __('logistics.orders.list.field_payment_method') }}</label><select class="form-control" name="payment_method" id="orders-filter-payment_method"><option value="">{{ __('logistics.orders.list.choose_payment_method') }}</option>@foreach($filterOptions['paymentMethods'] as $value)<option value="{{ $value }}" @selected($filters['payment_method'] === $value)>{{ $value }}</option>@endforeach</select></div>
+                        <div>
+                            <label class="orders-field-label" for="orders-filter-payment_method">{{ __('logistics.orders.list.field_payment_method') }}</label>
+                            <select class="form-control" name="payment_method" id="orders-filter-payment_method">
+                                <option value="">{{ __('logistics.orders.list.choose_payment_method') }}</option>
+                                @foreach ($filterOptions['paymentMethods'] as $value => $label)
+                                    <option value="{{ $value }}" @selected($filters['payment_method'] === (string) $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
                         <div><label class="orders-field-label" for="orders-filter-shopify_order_id">{{ __('logistics.orders.list.field_shopify_order_id') }}</label><input class="form-control" name="shopify_order_id" id="orders-filter-shopify_order_id" value="{{ $filters['shopify_order_id'] }}" placeholder="{{ __('logistics.orders.list.placeholder_shopify_order_id') }}"></div>
                         <div><label class="orders-field-label" for="orders-filter-shopify_order_number">{{ __('logistics.orders.list.field_shopify_order_number') }}</label><input class="form-control" name="shopify_order_number" id="orders-filter-shopify_order_number" value="{{ $filters['shopify_order_number'] }}" placeholder="{{ __('logistics.orders.list.placeholder_shopify_order_number') }}"></div>
                         <div><label class="orders-field-label" for="orders-filter-product_name">{{ __('logistics.orders.list.field_product_name') }}</label><input class="form-control" name="product_name" id="orders-filter-product_name" value="{{ $filters['product_name'] }}" placeholder="{{ __('logistics.orders.list.placeholder_product_name') }}"></div>

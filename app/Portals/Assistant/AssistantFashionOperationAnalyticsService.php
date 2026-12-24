@@ -13,7 +13,7 @@ use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
-/** Read-only preview for the single-package clothing project. Store queries must already be authorized. */
+/** Payment-time statistics for the single-package clothing project. Store queries must already be authorized. */
 final class AssistantFashionOperationAnalyticsService
 {
     public const UNSET = '__unset__';
@@ -142,6 +142,7 @@ final class AssistantFashionOperationAnalyticsService
             ->select([
                 'assistant_domain_stores.id', 'assistant_domain_stores.site_builder', 'assistant_domain_stores.email_purchased',
                 'assistant_domain_stores.shop_name as current_shop_name', 'assistant_domain_stores.domain as current_domain',
+                'assistant_domain_stores.project as current_project',
                 'assistant_domain_stores.email_purchase_reminder_exempt', 'assistant_domain_stores.email_purchase_reminder_exempt_reason',
                 'fashion_metrics.orders_count as analytics_orders_count', 'fashion_metrics.total_sales as analytics_total_sales',
                 'fashion_metrics.average_order_value as analytics_average_order_value',

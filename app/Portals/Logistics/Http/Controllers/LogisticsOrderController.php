@@ -61,6 +61,11 @@ class LogisticsOrderController extends Controller
         'yeeshone.com',
     ];
 
+    private const AP_PAYMENT_METHOD_TYPES = [
+        'paypal:ap' => 'paypal',
+        'apple_pay:ap' => 'apple_pay',
+    ];
+
     public function __construct(
         private readonly PortalEntryController $portalEntries,
         private readonly LogisticsPortalService $logistics,
@@ -1082,6 +1087,9 @@ class LogisticsOrderController extends Controller
             $value = $request->input($field, '');
             $filters[$field] = is_scalar($value) ? trim((string) $value) : '';
         }
+        if (strtolower($filters['payment_method']) === 'ap') {
+            $filters['payment_method'] = 'ap';
+        }
 
         $subscriptionTypes = $request->input('subscription_type', []);
         $paymentType = $request->input('payment_type', '');
@@ -1122,7 +1130,7 @@ class LogisticsOrderController extends Controller
         $textColumns = [
             'id', 'shopify_order_id', 'shopify_order_number', 'tongtu_order_number', 'store_name',
             'staff_status', 'buyer_name', 'buyer_email',
-            'buyer_phone', 'is_add_on', 'subscription_status', 'payment_method', 'payment_gateway',
+            'buyer_phone', 'is_add_on', 'subscription_status', 'payment_gateway',
             'collection_account_email', 'transaction_id', 'logistics_status', 'data_status',
             'time_zone', 'source_shop_domain',
         ];
@@ -1144,6 +1152,17 @@ class LogisticsOrderController extends Controller
             $query->whereNull('payment_type');
         } elseif ($filters['payment_type'] !== '') {
             $query->where('payment_type', $filters['payment_type']);
+        }
+
+        $paymentMethod = $filters['payment_method'];
+        $apPaymentType = self::AP_PAYMENT_METHOD_TYPES[$paymentMethod] ?? null;
+        if ($paymentMethod === 'ap' || $apPaymentType !== null) {
+            $query->whereRaw('LOWER(TRIM(payment_method)) = ?', ['ap']);
+            if ($apPaymentType !== null) {
+                $query->where('payment_type', $apPaymentType);
+            }
+        } elseif ($paymentMethod !== '') {
+            $query->where('payment_method', 'like', $this->contains($paymentMethod));
         }
 
         if ($filters['collection_account'] !== '') {
@@ -1315,7 +1334,7 @@ class LogisticsOrderController extends Controller
         return ['skus' => $skus, 'product_codes' => $productCodes];
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /** @return array<string, array<array-key, mixed>> */
     private function filterOptions(): array
     {
         $values = static function (string $column): array {
@@ -1334,6 +1353,21 @@ class LogisticsOrderController extends Controller
                 ->all();
         };
 
+        $paymentMethods = [];
+        foreach ($values('payment_method') as $method) {
+            if (strtolower(trim($method)) !== 'ap') {
+                $paymentMethods[$method] = $method;
+                continue;
+            }
+
+            foreach (self::AP_PAYMENT_METHOD_TYPES as $value => $type) {
+                $paymentMethods[$value] = __('logistics.orders.list.payment_method_typed_ap', [
+                    'type' => __('logistics.orders.list.payment_types.'.$type),
+                ]);
+            }
+            $paymentMethods['ap'] = __('logistics.orders.list.payment_method_all_ap');
+        }
+
         $withOperations = $this->operations->join($this->listedOrders());
         return [
             'stores' => $values('store_name'),
@@ -1341,7 +1375,7 @@ class LogisticsOrderController extends Controller
                 ? $this->operations->ownerOptions(clone $withOperations)
                 : [],
             'groups' => $this->operations->teamOptions($withOperations),
-            'paymentMethods' => $values('payment_method'),
+            'paymentMethods' => $paymentMethods,
             'paymentGateways' => $values('payment_gateway'),
             'collectionAccounts' => $values('collection_account'),
             'subscriptionTypes' => $values('subscription_type'),

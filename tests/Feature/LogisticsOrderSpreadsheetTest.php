@@ -33,6 +33,54 @@ class LogisticsOrderSpreadsheetTest extends TestCase
         return (new \ReflectionMethod(LogisticsOrderSpreadsheetService::class, 'exportValue'))->invoke(app(LogisticsOrderSpreadsheetService::class), $order, $field);
     }
 
+    public function test_ap_order_filter_separates_paypal_from_apple_pay(): void
+    {
+        Schema::create('logistics_orders', function (Blueprint $table): void {
+            $table->id();
+            foreach ([
+                'operator_name', 'payment_method', 'payment_type', 'store_name', 'group_names',
+                'payment_gateway', 'collection_account', 'subscription_type', 'subscription_status', 'source_shop_domain',
+            ] as $column) {
+                $table->string($column)->nullable();
+            }
+        });
+        foreach ([
+            [1, 'ap', 'paypal'],
+            [2, ' AP ', 'apple_pay'],
+            [3, 'paypal', 'paypal'],
+            [4, 'ap', null],
+            [5, 'ap', 'credit_card'],
+            [6, 'other-ap', 'apple_pay'],
+        ] as [$id, $method, $type]) {
+            DB::table('logistics_orders')->insert(['id' => $id, 'payment_method' => $method, 'payment_type' => $type]);
+        }
+
+        $controller = app(LogisticsOrderController::class);
+        $options = (new \ReflectionMethod($controller, 'filterOptions'))->invoke($controller)['paymentMethods'];
+        self::assertSame([
+            'paypal:ap' => 'PayPal（ap）',
+            'apple_pay:ap' => '苹果支付（ap）',
+            'ap' => 'ap（全部支付类型）',
+            'other-ap' => 'other-ap',
+            'paypal' => 'paypal',
+        ], $options);
+
+        $filters = new \ReflectionMethod($controller, 'filters');
+        $orderQuery = new \ReflectionMethod($controller, 'orderQuery');
+        foreach ([
+            ['paypal:ap', '', [1]],
+            ['apple_pay:ap', '', [2]],
+            ['paypal:ap', 'apple_pay', []],
+            ['AP', '', [1, 2, 4, 5]],
+            ['ap', 'unidentified', [4]],
+            ['paypal', '', [3]],
+        ] as [$method, $type, $expected]) {
+            $request = Request::create('/orders', 'GET', ['payment_method' => $method, 'payment_type' => $type]);
+            $orders = $orderQuery->invoke($controller, $filters->invoke($controller, $request));
+            self::assertSame($expected, $orders->orderBy('id')->pluck('id')->all());
+        }
+    }
+
     public function test_refund_import_template_includes_apple_pay_fraud_notification(): void
     {
         $response = app(LogisticsOrderSpreadsheetService::class)->refundImportTemplateResponse();
