@@ -181,6 +181,7 @@ Route::prefix('danbao-general/placement-link-submissions')
         Route::post('/', [PlacementLinkReviewController::class, 'operationStore'])->name('store');
         Route::put('/{submission}', [PlacementLinkReviewController::class, 'operationUpdate'])->whereNumber('submission')->name('update');
         Route::delete('/{submission}', [PlacementLinkReviewController::class, 'operationDestroy'])->whereNumber('submission')->name('destroy');
+        Route::get('/{submission}/review-image', [PlacementLinkReviewController::class, 'reviewImage'])->whereNumber('submission')->name('review-image');
     });
 
 Route::prefix('danbao-review/placement-link-reviews')
@@ -189,6 +190,7 @@ Route::prefix('danbao-review/placement-link-reviews')
         Route::get('/', [PlacementLinkReviewController::class, 'reviewIndex'])->name('index');
         Route::post('/{submission}/approve', [PlacementLinkReviewController::class, 'approve'])->whereNumber('submission')->name('approve');
         Route::post('/{submission}/reject', [PlacementLinkReviewController::class, 'reject'])->whereNumber('submission')->name('reject');
+        Route::get('/{submission}/review-image', [PlacementLinkReviewController::class, 'reviewImage'])->whereNumber('submission')->name('review-image');
     });
 
 Route::get('/', [PortalEntryController::class, 'root'])->middleware([MonitorPaymentPerformance::class])->name('portal.root');

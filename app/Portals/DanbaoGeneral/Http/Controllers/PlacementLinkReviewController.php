@@ -8,8 +8,10 @@ use App\Models\DanbaoGeneralPlacementLinkSubmission;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\AiProducts\AiProductAccessService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
@@ -71,7 +73,9 @@ class PlacementLinkReviewController extends Controller
         abort_unless($context['user']->isAdministrator() || (int) $submission->submitter_id === (int) $context['user']->getKey(), 403);
         abort_unless($submission->status === DanbaoGeneralPlacementLinkSubmission::STATUS_REJECTED, 403);
         $data = Validator::make($request->all(), ['placement_link' => ['required', 'url', 'max:2048']])->validate();
-        $submission->forceFill(['placement_link' => trim((string) $data['placement_link']), 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING, 'review_remark' => null, 'reviewer_id' => null, 'reviewer_name' => null, 'reviewed_at' => null])->save();
+        $oldReviewImage = (string) ($submission->review_image_path ?? '');
+        $submission->forceFill(['placement_link' => trim((string) $data['placement_link']), 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING, 'review_remark' => null, 'review_image_path' => null, 'reviewer_id' => null, 'reviewer_name' => null, 'reviewed_at' => null])->save();
+        if ($oldReviewImage !== '') Storage::disk('public')->delete($oldReviewImage);
 
         return redirect()->route('danbao-general.placement-link-submissions.index')->with('success', '链接已重新提交审核。');
     }
@@ -113,24 +117,49 @@ class PlacementLinkReviewController extends Controller
 
     public function reject(Request $request, DanbaoGeneralPlacementLinkSubmission $submission): Response
     {
-        $data = Validator::make($request->all(), ['review_remark' => ['required', 'string', 'max:2000']])->validate();
-        return $this->review($request, $submission, false, trim((string) $data['review_remark']));
+        $data = Validator::make($request->all(), [
+            'review_remark' => ['required', 'string', 'max:2000'],
+            'review_image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+        ], [
+            'review_remark.required' => '请填写驳回原因。',
+            'review_image.image' => '驳回图片格式不正确。',
+            'review_image.mimes' => '驳回图片仅支持 JPG、PNG、WEBP、GIF 格式。',
+            'review_image.max' => '驳回图片不能超过 5MB。',
+        ])->validate();
+        return $this->review($request, $submission, false, trim((string) $data['review_remark']), $data['review_image'] ?? null);
     }
 
-    private function review(Request $request, DanbaoGeneralPlacementLinkSubmission $submission, bool $approved, ?string $remark = null): Response
+    private function review(Request $request, DanbaoGeneralPlacementLinkSubmission $submission, bool $approved, ?string $remark = null, ?UploadedFile $reviewImage = null): Response
     {
         $context = $this->context($request, 'danbao-review');
         if ($context instanceof Response) return $context;
         abort_unless($this->reviewAccess->canReview($context['user']), 403);
         abort_unless($submission->status === DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING, 422, '该链接已经审核。');
         $reviewer = $context['user'];
+        $reviewImagePath = $reviewImage?->store('danbao-general/placement-link-reviews', 'public');
         $submission->forceFill([
             'status' => $approved ? DanbaoGeneralPlacementLinkSubmission::STATUS_APPROVED : DanbaoGeneralPlacementLinkSubmission::STATUS_REJECTED,
-            'review_remark' => $remark,
+            'review_remark' => $remark, 'review_image_path' => $reviewImagePath,
             'reviewer_id' => $reviewer->getKey(), 'reviewer_name' => (string) $reviewer->name, 'reviewed_at' => now(),
         ])->save();
 
         return redirect()->route('danbao-review.placement-link-reviews.index')->with('success', $approved ? '链接审核通过，运营可以投放。' : '链接已驳回。');
+    }
+
+    public function reviewImage(Request $request, DanbaoGeneralPlacementLinkSubmission $submission): Response
+    {
+        $portalCode = $request->routeIs('danbao-review.*') ? 'danbao-review' : 'danbao-general';
+        $context = $this->context($request, $portalCode);
+        if ($context instanceof Response) return $context;
+        if ($portalCode === 'danbao-review') {
+            abort_unless($this->reviewAccess->canReview($context['user']), 403);
+        } else {
+            abort_unless($context['user']->isAdministrator() || (int) $submission->submitter_id === (int) $context['user']->getKey(), 403);
+        }
+        $path = (string) ($submission->review_image_path ?? '');
+        abort_unless($path !== '' && Storage::disk('public')->exists($path), 404);
+
+        return Storage::disk('public')->response($path, basename($path));
     }
 
     private function context(Request $request, string $portalCode): array|Response
