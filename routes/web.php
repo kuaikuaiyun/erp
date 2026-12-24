@@ -655,8 +655,9 @@ Route::post('/warehouse-weight-exceptions/{id}/approve', [WarehouseWeightExcepti
 Route::get('/product-library', [ProductLibraryController::class, 'index'])->name('aikaipin.product-library.index');
 Route::get('/product-library/stat-details', [ProductLibraryController::class, 'statDetails'])->name('aikaipin.product-library.stat-details');
 Route::get('/product-order-statistics', [ProductOrderStatisticsController::class, 'index'])->name('aikaipin.product-order-statistics.index');
+Route::post('/product-order-statistics/manual-assignments', [ProductOrderStatisticsController::class, 'storeManualAssignment'])->name('aikaipin.product-order-statistics.manual-assignments.store');
 Route::get('/product-order-statistics/products/{product}/details', [ProductOrderStatisticsController::class, 'productDetails'])
-    ->whereNumber('product')
+    ->where('product', '-?[0-9]+')
     ->name('aikaipin.product-order-statistics.products.details');
 Route::get('/product-order-statistics/{publication}/orders', [ProductOrderStatisticsController::class, 'orders'])
     ->whereNumber('publication')

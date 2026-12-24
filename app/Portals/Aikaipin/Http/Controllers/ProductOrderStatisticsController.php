@@ -5,6 +5,7 @@ namespace App\Portals\Aikaipin\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AiProductShopifyPublication;
+use App\Models\AikaipinManualOrderStatisticAssignment;
 use App\Models\AikaipinProduct;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Aikaipin\AiProductOrderStatisticsService;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
@@ -45,6 +47,11 @@ class ProductOrderStatisticsController extends Controller
         $days = (int) $from->diffInDays($toExclusive);
         $previousFrom = $from->subDays($days);
         [$candidates, $skuItems, $conflictProductIds] = $this->fallbackItems($filters, $context['user'], $canViewAllStatistics, $previousFrom, $toExclusive);
+        $manualAssignments = $this->manualAssignments($context['user'], $canViewAllStatistics, $filters);
+        $manualProducts = $this->manualAssignmentProducts($manualAssignments);
+        $manualItems = $this->statistics->manualAssignmentItems($manualAssignments, $previousFrom, $toExclusive);
+        $candidates = $candidates->union($manualProducts);
+        $skuItems = $skuItems->concat($manualItems)->values();
         $publicationIndex = (clone $query)->get(['id', 'aikaipin_product_id', 'assistant_domain_store_id', 'platform', 'published_at']);
         $firstPublishedAt = $this->firstPublishedAt($publicationIndex->pluck('aikaipin_product_id')
             ->concat($skuItems->pluck('product_id'))->unique());
@@ -56,7 +63,9 @@ class ProductOrderStatisticsController extends Controller
         $newProductIds = $period['newProductIds'];
         $productStatistics = $period['statistics'];
         $displayProductIds = ($filters['product_scope'] === 'all' ? $period['productIds'] : $newProductIds)
-            ->concat($period['conflictProductIds'])->unique()->values();
+            ->concat($period['conflictProductIds'])
+            ->concat($manualProducts->keys())
+            ->unique()->values();
         if ($filters['sold_status'] !== '') {
             $displayProductIds = $displayProductIds->filter(function (int $productId) use ($filters, $productStatistics): bool {
                 $sold = ($productStatistics->get($productId, $this->emptyStatistics())['order_count'] ?? 0) > 0;
@@ -104,6 +113,8 @@ class ProductOrderStatisticsController extends Controller
                     'order_statistics' => $productStatistics->get($productId, $this->emptyStatistics()), 'publication_count' => 0,
                     'platform_publication_counts' => [], 'first_published_at' => $firstPublishedAt->get($productId), 'sku_match' => true,
                     'sku_conflict' => (bool) $product->getAttribute('sku_conflict'),
+                    'manual_assignment' => (bool) $product->getAttribute('manual_assignment'),
+                    'manual_assignment_id' => $product->getAttribute('manual_assignment_id'),
                     'reference_match' => (bool) $product->getAttribute('reference_match'),
                     'is_new_product' => $newProductIds->contains($productId),
                     'product_sort_position' => $pagePositions->get($productId),
@@ -125,6 +136,8 @@ class ProductOrderStatisticsController extends Controller
                 $productRow->setAttribute('sku_conflict', (bool) $candidate->getAttribute('sku_conflict'));
             }
             $productRow->setAttribute('is_new_product', $newProductIds->contains($productId));
+            $productRow->setAttribute('manual_assignment', (bool) $candidates->get($productId)?->getAttribute('manual_assignment'));
+            $productRow->setAttribute('manual_assignment_id', $candidates->get($productId)?->getAttribute('manual_assignment_id'));
             $productRow->setAttribute('product_sort_position', (int) $pagePositions->get($productId));
 
             return $productRow;
@@ -150,7 +163,101 @@ class ProductOrderStatisticsController extends Controller
             'canViewAllStatistics' => $canViewAllStatistics,
             'summary' => $summary,
             'previousSummary' => $previous,
+            'manualAssignments' => $manualAssignments,
+            'manualAssignmentCreators' => $this->manualAssignmentCreatorOptions(),
         ]);
+    }
+
+    public function storeManualAssignment(Request $request): Response
+    {
+        $context = $this->portalEntries->portalContext($request);
+        if ($context instanceof Response) return $context;
+        $this->authorization->assertPortal($context['portal']);
+        abort_unless($this->authorization->canViewAllOrderStatistics($context['user']), 403);
+
+        $data = $request->validate([
+            'sku' => ['required', 'string', 'max:191'],
+            'store_id' => ['nullable', 'integer', 'min:0'],
+            'creator_id' => ['required', 'integer', 'min:1'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $sku = trim((string) $data['sku']);
+        $storeId = (int) ($data['store_id'] ?? 0);
+        $creator = AdminUser::query()->findOrFail((int) $data['creator_id']);
+        $items = $this->statistics->searchManualOrderItems($sku, $storeId);
+        if ($items->isEmpty()) {
+            return redirect()->back()->withInput()->withErrors(['sku' => '没有找到符合该 SKU 和店铺条件的已付款订单。']);
+        }
+
+        $storeName = null;
+        if ($storeId > 0) {
+            $store = DB::connection(config('admin.database.connection') ?: config('database.default'))
+                ->table('assistant_domain_stores')->where('id', $storeId)->first(['shop_name', 'domain']);
+            if ($store) $storeName = trim((string) ($store->shop_name ?: $store->domain));
+        }
+        $creatorName = trim((string) ($creator->name ?: $creator->username)) ?: ('用户 #'.$creator->getKey());
+        AikaipinManualOrderStatisticAssignment::query()->create([
+            'sku' => $sku,
+            'store_id' => $storeId > 0 ? $storeId : null,
+            'store_name' => $storeName,
+            'creator_id' => (int) $creator->getKey(),
+            'creator_name' => $creatorName,
+            'assigned_by' => (int) $context['user']->getKey(),
+            'assigned_by_name' => (string) ($context['user']->name ?: $context['user']->username),
+            'matched_item_count' => $items->count(),
+            'matched_order_count' => $items->pluck('order_id')->unique()->count(),
+            'note' => trim((string) ($data['note'] ?? '')) ?: null,
+        ]);
+
+        return redirect()->back()->with('success', "已将 {$items->pluck('order_id')->unique()->count()} 单（{$items->count()} 个商品行）归属到 {$creatorName}，出单统计会标记为“手动归属”。");
+    }
+
+    /** @return Collection<int, AikaipinManualOrderStatisticAssignment> */
+    private function manualAssignments(AdminUser $user, bool $canViewAllStatistics, array $filters): Collection
+    {
+        return AikaipinManualOrderStatisticAssignment::query()
+            ->when(! $canViewAllStatistics, fn ($query) => $query->where('creator_id', (int) $user->getKey()))
+            ->when($filters['created_by'] !== '', fn ($query) => $query->where('creator_id', (int) $filters['created_by']))
+            ->when($filters['store_id'] > 0, fn ($query) => $query->where('store_id', (int) $filters['store_id']))
+            ->when($filters['keyword'] !== '', function ($query) use ($filters): void {
+                $like = '%'.$filters['keyword'].'%';
+                $query->where(function ($nested) use ($like): void {
+                    $nested->where('sku', 'like', $like)->orWhere('store_name', 'like', $like);
+                });
+            })
+            ->latest('id')->limit(100)->get();
+    }
+
+    /** @return Collection<int, AikaipinProduct> */
+    private function manualAssignmentProducts(Collection $assignments): Collection
+    {
+        return $assignments->mapWithKeys(function (AikaipinManualOrderStatisticAssignment $assignment): array {
+            $product = new AikaipinProduct();
+            $product->forceFill([
+                'id' => -1 * (int) $assignment->getKey(),
+                'product_code' => 'MANUAL-'.$assignment->getKey(),
+                'name' => '手动归属：'.trim((string) $assignment->sku),
+                'sku' => $assignment->sku,
+                'created_by' => $assignment->creator_id,
+                'created_by_name' => $assignment->creator_name,
+                'created_at' => null,
+                'updated_at' => $assignment->updated_at,
+            ]);
+            $product->setAttribute('manual_assignment', true);
+            $product->setAttribute('manual_assignment_id', (int) $assignment->getKey());
+            $product->exists = true;
+            return [-1 * (int) $assignment->getKey() => $product];
+        });
+    }
+
+    /** @return Collection<int, string> */
+    private function manualAssignmentCreatorOptions(): Collection
+    {
+        return AikaipinProduct::query()->whereNotNull('created_by')->where('created_by', '>', 0)
+            ->orderBy('created_by_name')->get(['created_by', 'created_by_name'])
+            ->mapWithKeys(fn (AikaipinProduct $product): array => [
+                (int) $product->created_by => trim((string) $product->created_by_name) ?: ('用户 #'.(int) $product->created_by),
+            ])->unique()->sort();
     }
 
     public function productDetails(Request $request, int $product): Response
@@ -164,6 +271,22 @@ class ProductOrderStatisticsController extends Controller
         $timezone = (string) config('app.timezone', 'UTC');
         $from = CarbonImmutable::parse($filters['date_from'], $timezone)->startOfDay()->utc();
         $to = CarbonImmutable::parse($filters['date_to'], $timezone)->addDay()->startOfDay()->utc();
+        if ($product < 0) {
+            $assignment = AikaipinManualOrderStatisticAssignment::query()->findOrFail(abs($product));
+            if (! $canViewAllStatistics) abort_unless((int) $assignment->creator_id === (int) $context['user']->getKey(), 404);
+            $orders = $this->statistics->formatOrders($this->statistics->manualAssignmentItems(collect([$assignment]), $from, $to));
+            return new JsonResponse([
+                'publications' => [],
+                'orders' => $orders,
+                'summary' => [
+                    'publication_count' => 0,
+                    'store_count' => $orders->pluck('store_id')->unique()->count(),
+                    'order_count' => $orders->count(),
+                    'item_quantity' => (float) $orders->sum('item_quantity'),
+                    'revenue' => round((float) $orders->sum('revenue'), 4),
+                ],
+            ]);
+        }
         $publications = $this->publicationQuery($filters, $context['user'], $canViewAllStatistics)
             ->where('published_at', '<', $to)
             ->where('aikaipin_product_id', $product)
@@ -344,14 +467,20 @@ class ProductOrderStatisticsController extends Controller
     /** @return Collection<int, string> */
     private function storeOptions(AdminUser $user, bool $canViewAllStatistics): Collection
     {
-        return $this->visiblePublications($user, $canViewAllStatistics)
+        $publicationStores = $this->visiblePublications($user, $canViewAllStatistics)
             ->with('store:id,domain,shop_name')
             ->get(['assistant_domain_store_id'])
             ->mapWithKeys(function ($row): array {
                 $label = $this->storeLabel($row->store?->shop_name, $row->store?->domain);
                 return $label === '' ? [] : [(int) $row->assistant_domain_store_id => $label];
-            })
-            ->sort();
+            });
+        $allStores = DB::connection(config('admin.database.connection') ?: config('database.default'))
+            ->table('assistant_domain_stores')->get(['id', 'shop_name', 'domain'])
+            ->mapWithKeys(function ($row): array {
+                $label = $this->storeLabel($row->shop_name, $row->domain);
+                return $label === '' ? [] : [(int) $row->id => $label];
+            });
+        return $publicationStores->union($allStores)->sort();
     }
 
     private function storeLabel(?string $shopName, ?string $domain): string
