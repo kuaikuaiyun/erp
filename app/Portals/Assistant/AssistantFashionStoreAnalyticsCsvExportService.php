@@ -17,6 +17,10 @@ class AssistantFashionStoreAnalyticsCsvExportService
     public function download(Builder $stores, array $filters, string $groupBy, string $projectName): StreamedResponse
     {
         $labels = __('assistant.fashion_store_analytics.csv');
+        if ($filters['operations'] ?? false) {
+            $projectName .= '_'.__('assistant.fashion_store_analytics.new_statistics');
+            array_splice($labels['columns'], 4, 0, $labels['operation_columns']);
+        }
         $filename = __('assistant.fashion_store_analytics.export_filename', [
             'project' => $projectName,
             'group' => $labels[$groupBy === 'date' ? 'by_date' : 'by_store'],
@@ -89,9 +93,18 @@ class AssistantFashionStoreAnalyticsCsvExportService
             : '';
         $platform = mb_strtolower(trim((string) $store->site_builder));
         $prefix = $date === null ? [$filters['from_date'], $filters['to_date']] : [$date];
-        return [...$prefix, $this->text($store->shop_name), $this->text($store->domain),
+        $preview = $filters['operations'] ?? false;
+        $padded = $preview && !$metric && $store->analytics_orders_count;
+        $operation = $preview && !$padded ? [
+            $this->text(AssistantDomainStore::regionLabels()[$store->region] ?? __('assistant.fashion_store_analytics.unset')),
+            $this->text($store->operation_department_name ?: __('assistant.fashion_store_analytics.unset')),
+            $this->text($store->project),
+        ] : [];
+        return [...$prefix, $this->text($padded ? $store->current_shop_name : $store->shop_name),
+            $this->text($padded ? $store->current_domain : $store->domain),
             in_array($platform, ['xshoppy','xshopy'], true) ? 'XShoppy' : ($platform === 'shopline' ? 'Shopline' : $this->text($store->site_builder)),
-            $this->text(AssistantDomainStore::displayMultiValue($store->team)), $this->text($owner), $filters['timezone'],
+            $padded ? '' : $this->text(AssistantDomainStore::displayMultiValue($store->team)),
+            ...($padded ? ['', '', ''] : $operation), $this->text($owner), $filters['timezone'],
             (string) $orders, number_format($sales, 2, '.', ''), number_format($orders > 0 ? $sales / $orders : 0, 2, '.', ''),
             $metric?->analytics_last_paid_at ? CarbonImmutable::parse($metric->analytics_last_paid_at, 'UTC')->timezone($filters['timezone'])->format('Y-m-d H:i:s') : '',
             $metric?->analytics_last_synced_at ? CarbonImmutable::parse($metric->analytics_last_synced_at, 'UTC')->timezone($filters['timezone'])->format('Y-m-d H:i:s') : '',

@@ -3,13 +3,14 @@
     $operation = \App\Portals\FashionLogistics\FashionOrderOperations::values($order);
     $storeFields = [
         'store_name' => $store?->shop_name,
-        'shop_domain' => $store?->domain,
+        'shop_domain' => $operation['shop_domain'],
         'store_login_url' => $store?->shop_login_url,
         'owner' => $operation['owner'],
         'user' => $store?->user_name,
         'operation_department' => $operation['operation_department'],
         'team' => $operation['team'],
         'region' => $operation['region'],
+        'project' => $operation['project'],
     ];
 @endphp
 <td class="fashion-order-store-info">

@@ -175,5 +175,5 @@
 </section>
 @endsection
 @push('scripts')
-<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261224-1"></script>
+<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261224-2"></script>
 @endpush

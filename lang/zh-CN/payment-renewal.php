@@ -1,6 +1,18 @@
 <?php
 
 return [
+    'methods' => '支付方式',
+    'all_methods' => '全部支付方式',
+    'method_option' => ':code · :name',
+    'merchants' => 'PayPal 商户账户',
+    'all_merchants' => '全部账户',
+    'merchant_search' => '搜索商户名称、商户 ID 或邮箱',
+    'merchant_disabled' => '（已停用）',
+    'merchant_unmatched' => '未关联 PayPal 商户',
+    'cc_only' => '仅选择信用卡时不适用 PayPal 商户筛选。',
+    'merchant_scope' => '按每笔付款实际关联的 PayPal 商户筛选。选择商户后仅统计 PP、AP、GP。',
+    'merchant_linked_scope' => '按订阅首单的支付方式及关联商户筛选，追踪同一批订阅的后续付款。选择商户后仅纳入 PP、AP、GP 首单。',
+    'filtered_method_rule' => '总体按所选支付方式和商户账户合并计算，每行仅统计该支付方式的订单。',
     'initial_data_title' => '首单数据',
     'order_values' => '平均客单价',
     'order_value_non_subscription' => '首单普通单平均客单价',

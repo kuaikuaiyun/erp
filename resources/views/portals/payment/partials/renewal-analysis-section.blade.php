@@ -20,8 +20,7 @@
         'stage'=>$name,'from'=>substr($from,0,10),'to'=>substr($to,0,10)]);
     $stageName = static fn (int $number) => __($t.'.funnel.stage_name',['number'=>$number]);
     $stageNumber = static fn (string $key) => (int) str_replace('renewal_', '', $key);
-    $allGroups = \App\Portals\Payment\PaymentRenewalAnalysisService::breakdownGroups();
-    $groups = array_replace(array_flip(['total','method_pp','method_cc','method_gp','method_ap']), array_intersect_key($allGroups, array_flip(['total','method_pp','method_cc','method_gp','method_ap'])));
+    $groups = \App\Portals\Payment\PaymentRenewalAnalysisService::visibleGroups($filters, $module);
     $appliedFilters = json_encode(array_filter($filters, static fn ($name) => str_starts_with($name, $module.'_')
         || ($module === 'renewal' && in_array($name, ['stage','stage_page'], true)), ARRAY_FILTER_USE_KEY), JSON_UNESCAPED_UNICODE);
     $methodLabel = static fn (array $group) => $group['method'] === 'all' ? $text('total') : ($group['method'] === 'unknown' ? $text('unknown') : $text('method_names.'.$group['method']));
@@ -37,12 +36,15 @@
     <article class="payment-panel payment-subscription-block" data-payment-analysis-section="subscription" data-renewal-section="initial" data-renewal-applied="{{ $appliedFilters }}">
         <h2><span class="payment-section-number">01</span>{{ __('payment-renewal.initial_data_title') }}</h2>
         <p class="payment-section-hint">{{ $text('subscription_hint') }}</p>
-        @php $moduleReset = [...array_diff_key($filters, array_flip(['initial_date_from','initial_date_to','initial_timezone'])), 'load_initial'=>1]; @endphp
+        @php $moduleReset = [...array_diff_key($filters, array_flip(['initial_date_from','initial_date_to','initial_timezone','initial_methods','initial_merchants'])), 'load_initial'=>1]; @endphp
         <form method="get" action="{{ route('payment.renewal-analysis.index') }}" class="flt flt-card flt-filters payment-renewal-filter" data-renewal-module="initial"
-            data-logistics-filters data-search-options="{{ __('frontend_list_template.search_options') }}" data-no-options="{{ __('frontend_list_template.no_options') }}">
+            data-logistics-filters data-search-options="{{ __('frontend_list_template.search_options') }}" data-no-options="{{ __('frontend_list_template.no_options') }}"
+            data-clear-choice="{{ __('frontend_list_template.clear_choice') }}" data-selected-options="{{ __('frontend_list_template.selected_options', ['names'=>'__names__', 'count'=>'__count__']) }}">
             <input type="hidden" name="load_initial" value="1">
             @foreach($filters as $name=>$value)
-                @if(str_starts_with($name, 'renewal_') || in_array($name,['stage','stage_page'],true))<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endif
+                @if(str_starts_with($name, 'renewal_') || in_array($name,['stage','stage_page'],true))
+                    @foreach((array) $value as $item)<input type="hidden" name="{{ $name }}{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">@endforeach
+                @endif
             @endforeach
             <div class="flt-filter-grid payment-renewal-fields">
                 <div class="payment-renewal-cohort">
@@ -56,7 +58,9 @@
                     <label class="flt-field-label" for="renewal-initial-timezone">{{ __($t.'.filters.timezone') }}</label>
                     <select id="renewal-initial-timezone" name="initial_timezone" data-filter-fixed-choice data-filter-searchable>@foreach(\App\Portals\Payment\PaymentRenewalAnalysisService::timezones() as $offset=>$label)<option value="{{ $offset }}" @selected($filters['initial_timezone']===$offset)>{{ $label }}</option>@endforeach</select>
                 </div>
+                @include('portals.payment.partials.renewal-payment-filters')
             </div>
+            <p class="payment-renewal-filter-note">{{ __('payment-renewal.merchant_scope') }}</p>
             <div class="flt-filter-actions payment-renewal-filter-actions">
                 @include('portals.payment.partials.renewal-month-shortcuts')
                 <div class="payment-renewal-action-buttons">
@@ -102,7 +106,7 @@
                 @endforeach
             </div>
         </div>
-        <p class="payment-renewal-scope-note">{{ $text('method_rule') }}</p>
+        <p class="payment-renewal-scope-note">{{ empty($filters['initial_methods']) && empty($filters['initial_merchants']) ? $text('method_rule') : __('payment-renewal.filtered_method_rule') }}</p>
         <p class="payment-renewal-scope-note">{{ $text('first_scope') }}</p>
         <p class="payment-renewal-scope-note">{{ $text('delivery_note') }}</p>
         <div class="flt flt-card payment-subscription-refund-table">
@@ -174,9 +178,10 @@
     <article class="payment-panel payment-renewal-funnel" data-payment-analysis-section="renewals" data-renewal-section="renewal" data-renewal-applied="{{ $appliedFilters }}">
         <h2><span class="payment-section-number">02</span>{{ $text('renewal_title') }}</h2>
         <p class="payment-section-hint">{{ $text('renewal_hint') }}</p>
-        @php $moduleReset = array_diff_key($filters, array_flip(['renewal_date_from','renewal_date_to','renewal_timezone','stage','stage_page'])); @endphp
+        @php $moduleReset = array_diff_key($filters, array_flip(['renewal_date_from','renewal_date_to','renewal_timezone','renewal_methods','renewal_merchants','stage','stage_page'])); @endphp
         <form method="get" action="{{ route('payment.renewal-analysis.index') }}#renewal-analysis-renewal" class="flt flt-card flt-filters payment-renewal-filter" data-renewal-module="renewal"
-            data-logistics-filters data-search-options="{{ __('frontend_list_template.search_options') }}" data-no-options="{{ __('frontend_list_template.no_options') }}">
+            data-logistics-filters data-search-options="{{ __('frontend_list_template.search_options') }}" data-no-options="{{ __('frontend_list_template.no_options') }}"
+            data-clear-choice="{{ __('frontend_list_template.clear_choice') }}" data-selected-options="{{ __('frontend_list_template.selected_options', ['names'=>'__names__', 'count'=>'__count__']) }}">
             <input type="hidden" name="load_renewal" value="1">
             <fieldset class="payment-renewal-mode-picker">
                 <legend class="sr-only">{{ $renewalText('mode_label') }}</legend>
@@ -192,7 +197,9 @@
                 @endforeach
             </fieldset>
             @foreach($filters as $name=>$value)
-                @if(str_starts_with($name, 'initial_'))<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endif
+                @if(str_starts_with($name, 'initial_'))
+                    @foreach((array) $value as $item)<input type="hidden" name="{{ $name }}{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">@endforeach
+                @endif
             @endforeach
             <div class="flt-filter-grid payment-renewal-fields">
                 <div class="payment-renewal-cohort">
@@ -210,7 +217,9 @@
                     <label class="flt-field-label" for="renewal-period-stage">{{ $text('renewal_stage') }}</label>
                     <select id="renewal-period-stage" name="stage" data-filter-fixed-choice><option value="">{{ $text('all_renewals') }}</option>@foreach($stageOptions as $key)<option value="{{ $key }}" @selected($filters['stage']===$key)>{{ $stageName($stageNumber($key)) }}</option>@endforeach</select>
                 </div>
+                @include('portals.payment.partials.renewal-payment-filters')
             </div>
+            <p class="payment-renewal-filter-note">{{ __('payment-renewal.'.($linked ? 'merchant_linked_scope' : 'merchant_scope')) }}</p>
             <div class="flt-filter-actions payment-renewal-filter-actions">
                 @include('portals.payment.partials.renewal-month-shortcuts')
                 <div class="payment-renewal-action-buttons">
@@ -322,7 +331,9 @@
             <span class="payment-renewal-page-count">{{ __($t.'.funnel.pagination_summary',['from'=>$p['from'],'to'=>$p['to'],'total'=>$p['total']]) }}</span>
             <form method="get" action="{{ route('payment.renewal-analysis.index') }}#renewal-analysis-renewal" class="payment-pagination-form" data-renewal-module="renewal">
                 <input type="hidden" name="load_renewal" value="1">
-                @foreach($stageQuery as $name=>$value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
+                @foreach($stageQuery as $name=>$value)
+                    @foreach((array) $value as $item)<input type="hidden" name="{{ $name }}{{ is_array($value) ? '[]' : '' }}" value="{{ $item }}">@endforeach
+                @endforeach
                 <span>{{ __($t.'.funnel.per_page') }}</span>
                 <a class="flt-btn {{ $p['current_page']<=1 ? 'disabled' : '' }}" @if($p['current_page']<=1) aria-disabled="true" tabindex="-1" @endif data-renewal-navigation href="{{ $stageUrl(max(1,$p['current_page']-1)) }}">{{ __('payment.common.pagination.previous') }}</a>
                 <strong>{{ __('payment.common.pagination.page_status',['current'=>$p['current_page'],'last'=>$p['last_page']]) }}</strong>

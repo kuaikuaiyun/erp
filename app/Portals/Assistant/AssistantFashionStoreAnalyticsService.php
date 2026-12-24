@@ -8,11 +8,14 @@ use App\Models\AssistantDomainStoreOwnerHistory;
 use App\Models\FashionLogisticsOrder;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 class AssistantFashionStoreAnalyticsService
 {
+    public function __construct(private readonly AssistantFashionOperationAnalyticsService $operations) {}
+
     /** @return Builder<FashionLogisticsOrder> */
     public function paidOrders(): Builder
     {
@@ -31,6 +34,10 @@ class AssistantFashionStoreAnalyticsService
      */
     public function rows(Builder $stores, array $filters, ?array $dates = null): Builder
     {
+        if ($filters['operations'] ?? false) {
+            return $this->operations->rows($this->paidOrders(), $stores, $filters, $dates);
+        }
+
         $from = CarbonImmutable::parse($filters['from_date'], $filters['timezone'])->startOfDay()->utc();
         $until = CarbonImmutable::parse($filters['to_date'], $filters['timezone'])->startOfDay()->addDay()->utc();
 
@@ -71,14 +78,7 @@ class AssistantFashionStoreAnalyticsService
             ->groupBy('fashion_logistics_orders.assistant_domain_store_id', 'paid_history.owner_user_id', 'snapshot_id', 'interruption.effective_to');
 
         if ($dates !== null) {
-            // The query already bounds the entire period. Each cutoff is the next local midnight in UTC.
-            $cases = str_repeat('WHEN paid_at_utc < ? THEN ? ', count($dates));
-            $bindings = [];
-            foreach ($dates as $day) {
-                $bindings[] = $day['to'];
-                $bindings[] = $day['date'];
-            }
-            $metrics->selectRaw("CASE {$cases}END AS report_date", $bindings)->groupBy('report_date');
+            self::groupByPaymentDay($metrics->getQuery(), 'paid_at_utc', $dates);
         }
 
         // An overlapping, later start takes priority even if the old history has no end.
@@ -119,6 +119,18 @@ class AssistantFashionStoreAnalyticsService
         }
 
         return $rows;
+    }
+
+    /** Each cutoff is the next local midnight in UTC. */
+    public static function groupByPaymentDay(Query $metrics, string $column, array $dates): void
+    {
+        $cases = str_repeat("WHEN {$column} < ? THEN ? ", count($dates));
+        $bindings = [];
+        foreach ($dates as $day) {
+            $bindings[] = $day['to'];
+            $bindings[] = $day['date'];
+        }
+        $metrics->selectRaw("CASE {$cases}END AS report_date", $bindings)->groupBy('report_date');
     }
 
     /** @return array{from:string, to:string, original_from:string, original_to:?string}|null */

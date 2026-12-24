@@ -11,6 +11,9 @@
 <div data-renewal-detail-fragment>
     <div class="payment-renewal-detail-scope">
         <strong>{{ $dt('scope',['method'=>$scopeMethod,'type'=>$pt('purchase_'.$f['detail_purchase']),'kind'=>$dt($f['detail_kind']),'from'=>substr($c['period_from'],0,10),'to'=>substr($c['period_to'],0,10),'timezone'=>$c['timezone'],'store'=>$detail['parent_store'] ?: $dt('all')]) }}</strong>
+        @foreach($detail['payment_scope'] ?? [] as $label => $value)
+            <p><b>{{ $label }}</b> {{ $value }}</p>
+        @endforeach
         <p>{{ $dt('scope_note') }}</p>
         <small>{{ $dt('generated',['time'=>$c['generated_at']]) }}</small>
     </div>

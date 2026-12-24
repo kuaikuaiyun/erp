@@ -140,6 +140,7 @@ class FashionLogisticsOrderLoadingTest extends TestCase
             'owner_user_id' => 9, 'owner_name_snapshot' => 'Historical owner',
             'operation_department_name_snapshot' => 'Historical department',
             'team' => ['Store Team A', 'Store Team B'], 'region' => 'shenzhen',
+            'domain' => 'historical-store.example.test', 'project' => 'Historical project',
         ]);
         $this->makeOrder($platform, 'second');
         $controller = $this->app->make($controller);
@@ -167,13 +168,14 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         preg_match_all('~<td class="fashion-order-store-info">(.*?)</td>~s', $html, $storeCells);
         $this->assertCount(2, $storeCells[1]);
         [$blankStoreCell, $filledStoreCell] = $storeCells[1];
-        $this->assertSame(6, substr_count($blankStoreCell, '>—</span>'));
+        $this->assertSame(7, substr_count($blankStoreCell, '>—</span>'));
         $this->assertStringContainsString('未匹配运营历史', $blankStoreCell);
         $this->assertStringContainsString('地区：</span>', $blankStoreCell);
         $this->assertStringContainsString('>深圳</span>', $filledStoreCell);
-        foreach (['Store profile name', 'store-profile.example.test', 'https://store-login.example.test/admin', 'Historical owner', 'Historical department', 'Store user', 'Store Team A / Store Team B'] as $value) {
+        foreach (['Store profile name', 'historical-store.example.test', 'https://store-login.example.test/admin', 'Historical owner', 'Historical department', 'Store user', 'Store Team A / Store Team B', 'Historical project'] as $value) {
             $this->assertStringContainsString($value, $filledStoreCell);
         }
+        $this->assertStringNotContainsString('store-profile.example.test', $filledStoreCell);
         $this->assertStringNotContainsString('order-platform.example.test', $html);
         if ($platform === 'shopline') {
             $this->assertStringNotContainsString('id="shopline-sync-modal"', $html);
@@ -189,7 +191,7 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         $order = $this->makeOrder($platform, 'filtered-order');
         $order->store->forceFill(['domain' => 'customer-store.example', 'region' => 'shenzhen'])->save();
-        $this->history($order, ['region' => 'shenzhen']);
+        $this->history($order, ['region' => 'shenzhen', 'domain' => 'historical-store.example']);
         $order->update([
             'transaction_id' => '392223405719552000', 'payment_method_title' => 'Card export',
             'currency' => 'USD', 'total_amount' => '80.86', 'shipping_amount' => '7.99',
@@ -216,7 +218,7 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         $response = $this->post($path, ['export_scope' => 'filtered', 'keyword' => 'filtered-order']);
         $response->assertOk()->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         $xml = $this->workbookSheet($response->streamedContent());
-        foreach (['filtered-order', 'customer-store.example', '深圳', 'Export customer', 'export@example.test', '0012345678',
+        foreach (['filtered-order', 'historical-store.example', '深圳', 'Export customer', 'export@example.test', '0012345678',
             'Card export', '392223405719552000', '7.99', '36.99', '0.5', '2026-11-19 07:34:14', '2026-11-19 07:35:14'] as $value) {
             $this->assertStringContainsString('>'.$value.'<', $xml);
         }
@@ -288,17 +290,22 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         $at = $this->makeOrder($platform, 'at-handover');
         $missing = $this->makeOrder($platform, 'missing-order-time');
         $before->store->update(['region' => 'xiamen', 'user_name' => 'Current store user']);
-        $before->update(['order_created_at_utc' => '2026-11-18 23:59:59', 'paid_at_utc' => '2026-11-19 09:00:00']);
+        $before->update([
+            'order_created_at_utc' => '2026-11-18 23:59:59', 'paid_at_utc' => '2026-11-19 09:00:00',
+            'source_domain' => 'order-source.example',
+        ]);
         $at->update(['assistant_domain_store_id' => $before->assistant_domain_store_id, 'order_created_at_utc' => '2026-11-19 00:00:00']);
         $missing->update(['assistant_domain_store_id' => $before->assistant_domain_store_id, 'order_created_at_utc' => null]);
 
         $earlier = $this->history($before, [
             'effective_to' => '2026-11-19 00:00:00',
             'owner_user_id' => 8, 'owner_name_snapshot' => 'Former operator', 'region' => 'shenzhen',
+            'domain' => 'former-store.example', 'project' => 'Former project',
         ]);
         $this->history($before, [
             'effective_from' => '2026-11-19 00:00:00',
             'owner_user_id' => 1, 'owner_name_snapshot' => 'New operator', 'region' => 'xiamen',
+            'domain' => 'next-store.example', 'project' => 'Next project',
         ]);
 
         $controller = $this->app->make($controller);
@@ -306,19 +313,27 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         $list = fn (array $filters = []) => $controller->index(Request::create($path, 'GET', $filters))->getData();
         $detail = fn (FashionLogisticsOrder $order) => $controller->show(Request::create($path.'/'.$order->id), $order)->getData(true)['operating_history'];
         $this->assertSame('Former operator', $detail($before)['owner']);
+        $this->assertSame('former-store.example', $detail($before)['shop_domain']);
+        $this->assertSame('Former project', $detail($before)['project']);
         $this->assertSame('New operator', $detail($at)['owner']);
         $this->assertSame('未匹配运营历史', $detail($missing)['owner']);
+        $this->assertNull($detail($missing)['shop_domain']);
+        $this->assertNull($detail($missing)['project']);
 
         $earlier->update([
             'owner_user_id' => 9, 'owner_name_snapshot' => 'Corrected operator',
             'operation_department_name_snapshot' => 'Corrected department',
             'team' => ['Corrected team'], 'region' => 'zhengzhou',
+            'domain' => 'corrected-store.example', 'project' => 'Corrected project',
         ]);
         $this->assertSame([
             'owner' => 'Corrected operator', 'operation_department' => 'Corrected department',
             'team' => 'Corrected team', 'region' => '郑州',
+            'shop_domain' => 'corrected-store.example', 'project' => 'Corrected project',
         ], $detail($before));
         $this->assertSame('New operator', $detail($at)['owner']);
+        $this->assertSame('next-store.example', $detail($at)['shop_domain']);
+        $this->assertSame('Next project', $detail($at)['project']);
 
         $this->isAdministrator = true;
         $filters = ['operator_id' => 9, 'region' => 'zhengzhou'];
@@ -326,11 +341,14 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         $this->assertSame([$before->id], $data['orders']->pluck('id')->all());
         $this->assertEqualsCanonicalizing([1, 9], $data['operators']->pluck('id')->all());
         $this->assertSame('Corrected operator', $data['orders']->first()->operation_owner_name);
+        $this->assertSame('corrected-store.example', $data['orders']->first()->operation_domain);
+        $this->assertSame('Corrected project', $data['orders']->first()->operation_project);
         $this->assertCount(0, $list(['operator_id' => 8])['orders']);
         $response = $this->post($path.'/export', [...$filters, 'export_scope' => 'filtered']);
         $response->assertOk();
         $xml = $this->workbookSheet($response->streamedContent());
-        foreach (['before-handover', 'Corrected operator', 'Corrected department', 'Corrected team', '郑州', 'Current store user'] as $value) {
+        foreach (['before-handover', 'Corrected operator', 'Corrected department', 'Corrected team', '郑州', 'Current store user',
+            'corrected-store.example', 'Corrected project', 'order-source.example'] as $value) {
             $this->assertStringContainsString('>'.$value.'<', $xml);
         }
         $this->assertStringNotContainsString('>at-handover<', $xml);

@@ -139,7 +139,7 @@
         controller = new AbortController();
         var request = ++sequence;
         current = Object.assign({}, values);
-        var params = new URLSearchParams(Object.assign({}, parent, base, current));
+        var params = filterParams(Object.assign({}, parent, base, current));
         feedback.classList.remove('payment-renewal-detail-error');
         feedback.textContent = messages.loading;
         content.setAttribute('aria-busy', 'true');
@@ -177,7 +177,7 @@
         if (!base || exporting || pageExporting) return;
         var form = content.querySelector('[data-renewal-detail-filter]');
         if (form && !form.reportValidity()) return;
-        var params = new URLSearchParams(Object.assign({}, parent, base, filtersFromForm()));
+        var params = filterParams(Object.assign({}, parent, base, filtersFromForm()));
         params.delete('detail_page');
         params.delete('detail_per_page');
         var request = sequence;
@@ -239,8 +239,53 @@
         if (returnFocus && returnFocus.isConnected) returnFocus.focus();
     });
 
+    // Indexed keys preserve every choice through PHP query strings and the detail modal.
+    function filterParams(filters) {
+        var params = new URLSearchParams();
+        Object.entries(filters).forEach(function (entry) {
+            var name = entry[0], value = entry[1];
+            if (Array.isArray(value)) {
+                value.forEach(function (item, index) { params.append(name + '[' + index + ']', item); });
+            } else {
+                params.append(name, value);
+            }
+        });
+        return params;
+    }
+
+    function bindMerchantPicker(form) {
+        var methods = form.querySelector('[data-renewal-methods]');
+        var merchants = form.querySelector('[data-renewal-merchants]');
+        if (!methods || !merchants) return;
+        var allOptions = Array.from(merchants.options);
+        var picker = merchants.parentElement.querySelector('.flt-picker');
+        var search = picker && picker.querySelector('input[type="search"]');
+        if (search) {
+            search.placeholder = merchants.dataset.searchLabel;
+            search.setAttribute('aria-label', search.placeholder);
+        }
+        function updateMerchants() {
+            var values = Array.from(methods.selectedOptions, function (option) { return option.value; });
+            var cardOnly = values.length === 1 && values[0] === 'cc';
+            var available = allOptions.filter(function (option) {
+                var supported = option.dataset.methods;
+                var matches = !values.length || supported === undefined ||
+                    supported.split(',').some(function (method) { return values.includes(method); });
+                if (cardOnly || !matches) option.selected = false;
+                return matches;
+            });
+            merchants.replaceChildren(...available);
+            merchants.disabled = cardOnly;
+            if (picker) picker.hidden = cardOnly;
+            form.querySelector('[data-renewal-cc-only]').hidden = !cardOnly;
+            merchants.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        methods.addEventListener('change', updateMerchants);
+        updateMerchants();
+    }
+
     function initSections() {
-        var applied = new URLSearchParams(JSON.parse(page.dataset.renewalFilters));
+        var applied = filterParams(JSON.parse(page.dataset.renewalFilters));
         applied.delete('risk_date_mode');
         var sectionMessages = JSON.parse(page.dataset.renewalSectionMessages);
         var renewalStageKeys = ['stage', 'stage_page'];
@@ -258,7 +303,7 @@
                 if (belongsTo(module, name)) params.delete(name);
             });
             source.forEach(function (value, name) {
-                if (belongsTo(module, name)) params.set(name, value);
+                if (belongsTo(module, name)) params.append(name, value);
             });
             return params;
         }
@@ -272,11 +317,6 @@
                 if (url.searchParams.has('load_renewal')) params.set('load_renewal', '1');
                 url.search = params;
                 link.href = url.href;
-            });
-            page.querySelectorAll('[data-renewal-module] input[type="hidden"]').forEach(function (input) {
-                if (applied.has(input.name) && !belongsTo(input.form.dataset.renewalModule, input.name)) {
-                    input.value = applied.get(input.name);
-                }
             });
             pageButtons().forEach(function (button) {
                 var url = new URL(button.dataset.renewalExportUrl, window.location.href);
@@ -329,11 +369,12 @@
                 var restoreFocus = article.contains(document.activeElement);
                 var focusMode = restoreFocus && document.activeElement.name === 'renewal_mode';
                 var focusMonth = restoreFocus && document.activeElement.dataset.renewalMonth;
-                applied = withSection(module, new URLSearchParams(JSON.parse(replacement.dataset.renewalApplied)));
+                applied = withSection(module, filterParams(JSON.parse(replacement.dataset.renewalApplied)));
                 article.replaceWith(replacement);
                 syncControls();
                 replacement.querySelectorAll('[data-logistics-filters]').forEach(function (form) {
                     form.dispatchEvent(new Event('logistics:initialize-filters', { bubbles: true }));
+                    bindMerchantPicker(form);
                 });
                 bindPageExport(replacement.querySelector('[data-renewal-export-url]'));
                 if (restoreFocus) {
@@ -367,6 +408,7 @@
             }
         }
 
+        page.querySelectorAll('[data-logistics-filters]').forEach(bindMerchantPicker);
         page.addEventListener('input', function (event) {
             if (!event.target.matches('.payment-renewal-filter input[type="date"]')) return;
             var dates = event.target.form.querySelectorAll('input[type="date"]');

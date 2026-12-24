@@ -375,15 +375,18 @@
         payment.append(amount, fields(paymentFields));
 
         var store = detailCard(text.detail_store, 'fa-building-o');
-        var storeFields = [[text.store, order.store_name], [text.domain, order.source_domain]];
+        var storeFields = [[text.store, order.store_name]];
         if (operation) {
             storeFields.push(
+                [text.shop_domain, operation.shop_domain],
                 [text.owner, operation.owner],
                 [text.operation_department, operation.operation_department],
                 [text.team, operation.team],
-                [text.region, operation.region]
+                [text.region, operation.region],
+                [text.project, operation.project]
             );
         }
+        storeFields.push([text.export_order_domain, order.source_domain]);
         if (!isXShoppy) {
             storeFields.push([text.marketing_source, platformLabel(isNbc ? nbcText.sources : text.shopline_sources, order.marketing_source, isNbc ? nbcText.unknown : text.unknown_source)]);
         }

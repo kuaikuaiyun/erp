@@ -5,6 +5,7 @@ namespace App\Portals\Payment;
 use App\Models\LogisticsCreditCardRefund;
 use App\Models\LogisticsOrder;
 use App\Models\LogisticsOrderPaymentReference;
+use App\Models\LogisticsPayPalAccount;
 use App\Models\LogisticsPayPalDispute;
 use App\Models\LogisticsPayPalRefund;
 use App\Models\LogisticsPayPalTransaction;
@@ -16,6 +17,62 @@ use Illuminate\Support\Facades\Cache;
 
 class PaymentRenewalAnalysisService
 {
+    public const METHODS = ['pp', 'cc', 'ap', 'gp'];
+    private const PAYPAL_METHODS = ['pp', 'ap', 'gp'];
+
+    /** Merchant identity comes from actual transaction matching, never an order alias. */
+    public function merchantOptions(): array
+    {
+        return Cache::remember('payment:renewal-merchant-options:v1', now()->addMinutes(5), static function (): array {
+            $accounts = LogisticsPayPalAccount::query()
+                ->select(['id', 'account_name', 'merchant_id', 'account_email', 'is_enabled']);
+            foreach (self::PAYPAL_METHODS as $method) {
+                $accounts->withExists(['orders as uses_'.$method => static fn ($orders) => $orders
+                    ->where('paypal_association_source', 'actual_transaction')
+                    ->whereNotNull('paid_at')->whereRaw('LOWER(TRIM(payment_method)) = ?', [$method])]);
+            }
+
+            return $accounts->orderBy('account_name')->orderBy('id')->get()->mapWithKeys(static function ($account) {
+                return [$account->getKey() => [
+                    'label' => implode(' · ', array_filter([$account->account_name, $account->merchant_id, $account->account_email])),
+                    'enabled' => (bool) $account->is_enabled,
+                    'methods' => array_values(array_filter(self::PAYPAL_METHODS, static fn ($method) => $account->{'uses_'.$method})),
+                ]];
+            })->all();
+        });
+    }
+
+    /** Keep the display order and totals identical in the two tables and the workbook. */
+    public static function visibleGroups(array $filters, string $module): array
+    {
+        $groups = self::breakdownGroups();
+        $methods = $filters[$module.'_methods'] ?? [];
+        $visible = ['total' => $groups['total']];
+        foreach (['pp', 'cc', 'gp', 'ap'] as $method) {
+            if ($methods && !in_array($method, $methods, true)) continue;
+            if ($method === 'cc' && !empty($filters[$module.'_merchants'])) continue;
+            $visible['method_'.$method] = $groups['method_'.$method];
+        }
+        return $visible;
+    }
+
+    /** Show the applied scope alongside results even when the form has pending edits. */
+    public function paymentScopeLabels(array $filters, string $module): array
+    {
+        $labels = [];
+        if ($methods = $filters[$module.'_methods'] ?? []) {
+            $labels[__('payment-renewal.methods')] = implode(', ', array_map('strtoupper', $methods));
+        }
+        if ($ids = $filters[$module.'_merchants'] ?? []) {
+            $options = $this->merchantOptions();
+            $labels[__('payment-renewal.merchants')] = implode("\n", array_map(
+                static fn ($id) => $id === 'unmatched' ? __('payment-renewal.merchant_unmatched') : $options[$id]['label'],
+                $ids
+            ));
+        }
+        return $labels;
+    }
+
     // Avoid loading large Shopify/Tongtu payloads when reconstructing historical stages.
     private const ORDER_FIELDS = [
         'id', 'paid_at', 'paid_amount_usd', 'subscription_origin_order_id', 'subscription_type',
@@ -52,7 +109,7 @@ class PaymentRenewalAnalysisService
     private function methodFor(LogisticsOrder $order): string
     {
         $method = strtolower(trim((string) $order->payment_method));
-        return in_array($method, ['ap', 'gp', 'pp', 'cc'], true) ? $method : 'unknown';
+        return in_array($method, self::METHODS, true) ? $method : 'unknown';
     }
 
     /** @return array<string,string> */
@@ -171,6 +228,7 @@ class PaymentRenewalAnalysisService
         $page=min($last,max(1,(int)($detail['detail_page'] ?? 1)));
         $rows=LazyCollection::make(fn ()=>$this->filteredDetailRows($module,$detail,$paginate ? ($page-1)*$perPage : 0,$paginate ? $perPage : null));
         return [...$stats,'rows'=>$paginate ? $rows->all() : $rows,'parent_store'=>$module['store'],'filters'=>$detail,
+            'payment_scope'=>$this->paymentScopeLabels($filters, 'initial'),
             'pagination'=>['current_page'=>$page,'last_page'=>$last,'total'=>$total,'per_page'=>$perPage,
                 'from'=>$total ? ($page-1)*$perPage+1 : 0,'to'=>min($page*$perPage,$total)]];
     }
@@ -239,6 +297,8 @@ class PaymentRenewalAnalysisService
             'timezone'=>$timezone,'store'=>$filters[$module.'_store'] ?? $filters['store'] ?? '',
             'channel'=>'','risk_date_mode'=>'payment','stage'=>$module==='renewal' && ($filters['stage'] ?? '')!=='initial' ? ($filters['stage'] ?? '') : '',
             'first_only'=>$module==='initial',
+            'methods'=>$filters[$module.'_methods'] ?? [],
+            'merchants'=>array_map('strval', $filters[$module.'_merchants'] ?? []),
             ...($module==='renewal' && ($filters['renewal_mode'] ?? '')==='linked' ? ['linked'=>true] : [])];
     }
 
@@ -323,7 +383,42 @@ class PaymentRenewalAnalysisService
         $query=LogisticsOrder::query()->whereBetween('paid_at',[$window['from'],$window['to']])
             ->where(function ($q): void {$q->whereNull('operator_name')->orWhere('operator_name','not like','%刷单%');});
         if ($filters['store']!=='') $query->where('store_name',$filters['store']);
-        return $query;
+        return $this->applyPaymentScope($query, $filters);
+    }
+
+    private function applyPaymentScope(Builder $query, array $filters): Builder
+    {
+        $merchants = $filters['merchants'];
+        $methods = $filters['methods'];
+        if ($merchants) {
+            $methods = $methods ? array_intersect($methods, self::PAYPAL_METHODS) : self::PAYPAL_METHODS;
+        }
+        if ($methods || $merchants) {
+            $query->whereIn($query->getQuery()->raw('LOWER(TRIM(payment_method))'), $methods);
+        }
+        if (!$merchants) return $query;
+
+        return $query->where(static function (Builder $scope) use ($merchants): void {
+            $scope->where(static fn (Builder $linked) => $linked
+                ->where('paypal_association_source', 'actual_transaction')
+                ->whereIn('paypal_account_id', array_diff($merchants, ['unmatched'])));
+            if (in_array('unmatched', $merchants, true)) {
+                $scope->orWhereNull('paypal_account_id')->orWhereNull('paypal_association_source')
+                    ->orWhere('paypal_association_source', '<>', 'actual_transaction');
+            }
+        });
+    }
+
+    /** Normal mode compares payments in two periods, after numbering the full history. */
+    private function matchesPaymentScope(LogisticsOrder $order, array $filters): bool
+    {
+        if (!$filters['methods'] && !$filters['merchants']) return true;
+        $method = $this->methodFor($order);
+        if ($filters['methods'] && !in_array($method, $filters['methods'], true)) return false;
+        if (!$filters['merchants']) return true;
+        $merchant = $order->paypal_association_source === 'actual_transaction' && $order->paypal_account_id !== null
+            ? (string) $order->paypal_account_id : 'unmatched';
+        return in_array($method, self::PAYPAL_METHODS, true) && in_array($merchant, $filters['merchants'], true);
     }
 
     private function firstQuery(array $filters,array $window): Builder
@@ -390,6 +485,8 @@ class PaymentRenewalAnalysisService
                 ->where(function ($q): void {$q->whereNull('subscription_origin_order_id')->orWhere('subscription_origin_order_id','');})
                 ->where(function ($q): void {$q->whereNull('operator_name')->orWhere('operator_name','not like','%刷单%');});
             if ($filters['store']!=='') $roots->where('store_name',$filters['store']);
+            // Linked mode selects a cohort once. Later payments may not have been reconciled yet.
+            $this->applyPaymentScope($roots, $filters);
             $ids=$map=[];
             foreach ($this->orderedBatches($roots,fields:['id','paid_at', ...self::SUBSCRIPTION_REFERENCE_FIELDS]) as $batch) {
                 foreach ($batch as $root) {
@@ -446,7 +543,9 @@ class PaymentRenewalAnalysisService
             $roots=LogisticsOrder::query()->select($fields)->whereIn('id',$rootIds)->orderBy('id')->get()->keyBy('id');
             $entries=$refs=$highestStage=$paidStages=[];
             foreach ($roots as $root) {
-                $entries[]=['order'=>$root,'initial'=>$root,'number'=>0];
+                if ($linked || $this->matchesPaymentScope($root, $filters)) {
+                    $entries[]=['order'=>$root,'initial'=>$root,'number'=>0];
+                }
                 foreach ($this->chainReferences($root) as $ref) if (($index['map'][$ref] ?? null)===(int)$root->id) $refs[$ref]=true;
             }
             if ($entries) yield $entries;
@@ -469,6 +568,7 @@ class PaymentRenewalAnalysisService
                     $number=preg_match('/^订阅复购\s*([1-9][0-9]*)\s*次$/u',trim((string)$order->subscription_type),$matches)
                         ? (int)$matches[1] : $highest+1;
                     $highestStage[$rootId]=max($highest,$number);
+                    if (!$linked && !$this->matchesPaymentScope($order, $filters)) continue;
                     $entry=['order'=>$order,'initial'=>$roots->get($rootId),'number'=>$number];
                     if ($linked) {
                         $entry['missing_previous']=$number>1 && !isset($paidStages[$rootId][$number-1]);
@@ -864,7 +964,8 @@ class PaymentRenewalAnalysisService
             });
         }
 
-        $orders = $query->select(['id', 'subscription_type', 'payment_gateway', 'payment_method', 'paypal_account_id', 'paypal_association_source'])->lazyById(500);
+        $orders = $this->applyPaymentScope($query, $filters)
+            ->select(['id', 'subscription_type', 'payment_gateway', 'payment_method', 'paypal_account_id', 'paypal_association_source'])->lazyById(500);
         $counts = array_fill_keys(array_keys(self::breakdownGroups()), ['subscription_orders'=>0, 'total_orders'=>0]);
         foreach ($orders as $order) {
             $channel = $this->channelFor($order);

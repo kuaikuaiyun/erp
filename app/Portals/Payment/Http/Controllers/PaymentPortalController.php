@@ -477,6 +477,7 @@ class PaymentPortalController extends Controller
         if ($section !== null) {
             return response()->view('portals.payment.partials.renewal-analysis-section', [
                 'dashboard' => $this->renewalAnalysis->dashboard($filters, $section),
+                'merchantOptions' => $this->renewalAnalysis->merchantOptions(),
                 'module' => $section,
             ])->header('Cache-Control', 'private, no-store');
         }
@@ -491,6 +492,7 @@ class PaymentPortalController extends Controller
         return response()->view('portals.payment.renewal-analysis', [
             ...$this->viewContext($context),
             'dashboard' => $dashboard,
+            'merchantOptions' => isset($dashboard['initial_calculation']) ? $this->renewalAnalysis->merchantOptions() : [],
         ]);
     }
 
@@ -741,6 +743,14 @@ class PaymentPortalController extends Controller
             $rules[$module.'_date_from'] = ['nullable', 'date_format:Y-m-d'];
             $rules[$module.'_date_to'] = ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.$module.'_date_from'];
             $rules[$module.'_timezone'] = ['nullable', Rule::in(array_keys(PaymentRenewalAnalysisService::timezones()))];
+            $rules[$module.'_methods'] = ['sometimes', 'array', 'max:4'];
+            $rules[$module.'_methods.*'] = ['string', 'distinct', Rule::in(PaymentRenewalAnalysisService::METHODS)];
+            $rules[$module.'_merchants'] = ['sometimes', 'array'];
+            if ($request->filled($module.'_merchants')) {
+                $rules[$module.'_merchants.*'] = ['bail', 'required', 'distinct', 'regex:/^(?:[1-9][0-9]*|unmatched)$/D', Rule::in([
+                    ...array_keys($this->renewalAnalysis->merchantOptions()), 'unmatched',
+                ])];
+            }
         }
         $attributes = [];
         foreach (['initial', 'renewal'] as $module) {
@@ -748,6 +758,9 @@ class PaymentPortalController extends Controller
             $attributes[$module.'_date_from'] = $label.' '.__('payment.renewal_two_sections.start_date');
             $attributes[$module.'_date_to'] = $label.' '.__('payment.renewal_two_sections.end_date');
             $attributes[$module.'_timezone'] = $label.' '.__('payment.renewal_analysis.filters.timezone');
+            foreach (['methods', 'merchants'] as $field) {
+                $attributes[$module.'_'.$field] = $attributes[$module.'_'.$field.'.*'] = $label.' '.__('payment-renewal.'.$field);
+            }
         }
         $validated = $request->validate($rules, [], $attributes);
         $filters = ['risk_date_mode' => 'payment',
@@ -758,6 +771,14 @@ class PaymentPortalController extends Controller
             $timezone = (string) ($validated[$module.'_timezone'] ?? $validated['timezone'] ?? '+08:00');
             $today = now($timezone);
             $filters[$module.'_timezone'] = $timezone;
+            foreach (['methods', 'merchants'] as $field) {
+                $key = $module.'_'.$field;
+                $filters[$key] = array_map('strval', $validated[$key] ?? []);
+                sort($filters[$key], SORT_STRING);
+            }
+            if ($filters[$module.'_methods'] === ['cc'] && $filters[$module.'_merchants']) {
+                throw ValidationException::withMessages([$module.'_merchants' => __('payment-renewal.cc_only')]);
+            }
             $filters[$module.'_date_from'] = (string) ($validated[$module.'_date_from'] ?? $validated['date_from'] ?? $today->copy()->subDays(6)->format('Y-m-d'));
             $filters[$module.'_date_to'] = (string) ($validated[$module.'_date_to'] ?? $validated['date_to'] ?? $today->format('Y-m-d'));
             if ($filters[$module.'_date_to'] < $filters[$module.'_date_from']) {

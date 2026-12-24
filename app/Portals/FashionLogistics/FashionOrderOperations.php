@@ -35,6 +35,8 @@ final class FashionOrderOperations
             'operation_department_name_snapshot as operation_department',
             'team as operation_team',
             'region as operation_region',
+            'domain as operation_domain',
+            'project as operation_project',
         ]);
 
         return $orders->leftJoinSub($history, 'order_operation', fn (JoinClause $join) => $join
@@ -99,6 +101,8 @@ final class FashionOrderOperations
             'operation_department' => $order->operation_department,
             'team' => implode(' / ', AssistantDomainStore::normalizeMultiValue($order->operation_team)),
             'region' => AssistantDomainStore::regionLabels()[$order->operation_region] ?? null,
+            'shop_domain' => $order->operation_domain,
+            'project' => $order->operation_project,
         ];
     }
 

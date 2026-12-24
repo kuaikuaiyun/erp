@@ -84,6 +84,7 @@ class FashionOrderExportService
             'order_store_name' => ['export_order_store_name', 22], 'domain' => ['export_order_domain', 28],
             'owner' => ['owner', 20], 'user' => ['user', 16], 'operation_department' => ['operation_department', 20],
             'team' => ['team', 20], 'region' => ['region', 14],
+            'project' => ['project', 24],
             'order_status' => ['order_status', 16],
         ];
         if ($platform !== 'xshoppy') {
@@ -134,7 +135,7 @@ class FashionOrderExportService
             'modified_at' => ($isNbcList ? $order->order_modified_at?->copy()->setTimezone('Asia/Shanghai') : $order->order_modified_at)?->format('Y-m-d H:i:s'),
             'completed_at' => $order->completed_at?->format('Y-m-d H:i:s'),
             'synced_at' => ($isNbcList ? $order->source_synced_at?->copy()->setTimezone('Asia/Shanghai') : $order->source_synced_at)?->format('Y-m-d H:i:s'),
-            'store_name' => $store?->shop_name, 'shop_domain' => $store?->domain, 'store_login_url' => $store?->shop_login_url,
+            'store_name' => $store?->shop_name, 'store_login_url' => $store?->shop_login_url,
             'order_store_name' => $order->store_name, 'domain' => $order->source_domain,
             ...FashionOrderOperations::values($order),
             'user' => $store?->user_name,

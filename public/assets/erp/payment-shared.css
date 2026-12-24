@@ -1259,13 +1259,22 @@
 /* Local presentation only: compact filters and one card per renewal stage. */
 .payment-renewal-two-sections .payment-renewal-filter { display: block; }
 .payment-renewal-filter .payment-renewal-fields {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px 16px;
+    grid-template-columns: minmax(300px, 1.6fr) minmax(130px, .7fr) minmax(154px, 1fr) minmax(210px, 1.5fr); gap: 12px 16px;
 }
 .payment-renewal-filter[data-renewal-module="renewal"] .payment-renewal-fields {
-    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(300px, 1.6fr) minmax(125px, .7fr) minmax(135px, .75fr) minmax(154px, 1fr) minmax(210px, 1.5fr);
+}
+.payment-renewal-filter .payment-renewal-fields > div { min-width: 0; }
+.payment-renewal-filter .payment-renewal-filter-note { color: #526d83; margin: 10px 0 0; font-size: 12px; }
+.payment-renewal-merchants .flt-picker-panel { left: auto; width: max(100%, min(410px, 75vw)); }
+.payment-renewal-merchants .flt-picker-options span { overflow-wrap: anywhere; }
+.payment-renewal-merchants [data-renewal-cc-only] { color: #526d83; font-size: 12px; }
+.payment-renewal-two-sections .payment-method-rates:not(.payment-order-values) .payment-method-rate-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
 }
 .payment-renewal-filter .flt-field-label { margin-bottom: 6px; }
-.payment-renewal-filter .flt-picker-options input[type="radio"] { flex: 0 0 15px; width: 15px; }
+.payment-renewal-filter .flt-picker-options input[type="radio"],
+.payment-renewal-filter .flt-picker-options input[type="checkbox"] { flex: 0 0 15px; width: 15px; }
 .payment-renewal-filter .flt-filter-actions { padding-top: 10px; border-top: 1px solid #e1eaf1; }
 .payment-renewal-months { display: flex; flex: 1 1 470px; align-items: center; flex-wrap: wrap; gap: 5px; }
 .payment-renewal-month-label { margin-inline-end: 3px; font-size: 12px; color: #526d83; }
@@ -1364,9 +1373,23 @@
 .payment-renewal-skeleton span { width: 66%; height: 8px; background: #e1ebf3; border-radius: 4px; }
 @keyframes payment-renewal-status-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .payment-renewal-status-icon { animation: none; } }
-@container (max-width: 700px) {
+@container (max-width: 1120px) {
+    .payment-renewal-filter .payment-renewal-fields,
+    .payment-renewal-filter[data-renewal-module="renewal"] .payment-renewal-fields { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .payment-renewal-filter .payment-renewal-cohort,
+    .payment-renewal-filter .payment-renewal-methods,
+    .payment-renewal-filter .payment-renewal-merchants { grid-column: span 2; }
+    .payment-renewal-filter[data-renewal-module="initial"] .payment-renewal-cohort { grid-column: span 3; }
+    .payment-renewal-filter .payment-renewal-merchants { grid-column-end: -1; }
+}
+@container (max-width: 800px) {
+    .payment-renewal-filter .payment-renewal-methods { grid-column: auto; }
+    .payment-renewal-filter .payment-renewal-fields,
     .payment-renewal-filter[data-renewal-module="renewal"] .payment-renewal-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .payment-renewal-filter[data-renewal-module="initial"] .payment-renewal-cohort,
+    .payment-renewal-filter .payment-renewal-merchants,
     .payment-renewal-filter .payment-renewal-cohort { grid-column: 1 / -1; }
+    .payment-renewal-merchants .flt-picker-panel { width: 100%; }
 }
 @container (max-width: 470px) {
     .payment-renewal-filter .payment-renewal-fields,

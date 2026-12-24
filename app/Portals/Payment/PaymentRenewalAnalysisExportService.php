@@ -44,6 +44,9 @@ class PaymentRenewalAnalysisExportService
             [$dt('export_kind'), $dt($f['detail_kind'])],
             [$dt('export_generated'), $data['calculation']['generated_at']],
         ];
+        foreach ($this->analysis->paymentScopeLabels($filters, 'initial') as $label => $value) {
+            $metadata[] = [$label, $value];
+        }
         foreach (['detail_keyword','detail_store','detail_method','detail_type','detail_refund','detail_from','detail_to','detail_delivery'] as $key) {
             $value = $f[$key] ?? '';
             if ($key === 'detail_method' && $value !== '') $value = $methodName($value);
@@ -75,8 +78,8 @@ class PaymentRenewalAnalysisExportService
         $timing = ['data_ns' => hrtime(true) - $started, 'rows' => 0];
         $text = static fn (string $key) => __('payment.renewal_two_sections.'.$key);
         $channels = ['total'=>$text('total'),'paypal'=>__('payment.renewal_analysis.channels.paypal'),'credit_card'=>__('payment.renewal_analysis.channels.credit_card'),'unknown'=>$text('unknown')];
-        $allGroups = PaymentRenewalAnalysisService::breakdownGroups();
-        $groups = array_replace(array_flip(['total','method_pp','method_cc','method_gp','method_ap']), array_intersect_key($allGroups, array_flip(['total','method_pp','method_cc','method_gp','method_ap'])));
+        $initialGroups = PaymentRenewalAnalysisService::visibleGroups($filters, 'initial');
+        $initialScope = $this->analysis->paymentScopeLabels($filters, 'initial');
         $methodLabel = static fn (array $group) => $group['method'] === 'all' ? $text('total') : ($group['method'] === 'unknown' ? $text('unknown') : $text('method_names.'.$group['method']));
         $firstMetadata = [
             [__('payment.renewal_analysis.export.timezone'), $data['initial_calculation']['timezone']],
@@ -87,23 +90,25 @@ class PaymentRenewalAnalysisExportService
             [$text('first_scope')],
             [__('payment.renewal_analysis.filters.store'), $filters['initial_store'] ?? $filters['store'] ?? __('payment.renewal_analysis.filters.all_stores')],
         ];
-        $firstRows = function () use ($data,$text,$groups,$methodLabel,$firstMetadata): \Generator {
+        $firstRows = function () use ($data,$text,$initialGroups,$methodLabel,$firstMetadata,$initialScope): \Generator {
             foreach (array_slice($firstMetadata,1) as $values) yield $this->row($values, [], [1]);
+            foreach ($initialScope as $label => $value) yield $this->row([$label, $value], [], [1]);
             yield $this->row(array_map($text,['payment_method','subscription_orders','qualified_orders','subscription_rate']), [], [], true);
-            foreach ($groups as $key=>$group) {
+            foreach ($initialGroups as $key=>$group) {
                 $rate=$data['summary']['subscription_rate'][$key];
                 yield $this->row([$methodLabel($group),$rate['subscription_orders'],$rate['total_orders'],$rate['rate'].'%']);
             }
         };
-        $refundRows = function () use ($data,$text,$groups,$methodLabel,$filters): \Generator {
+        $refundRows = function () use ($data,$text,$initialGroups,$methodLabel,$filters,$initialScope): \Generator {
             yield $this->row([__('payment.renewal_analysis.export.period'),$data['initial_calculation']['period_from'].' ~ '.$data['initial_calculation']['period_to']], [], [1]);
             yield $this->row([__('payment.renewal_analysis.filters.store'),$filters['initial_store'] ?? $filters['store'] ?? __('payment.renewal_analysis.filters.all_stores')]);
+            foreach ($initialScope as $label => $value) yield $this->row([$label, $value], [], [1]);
             $note=$this->row([$text('delivery_note')],[],[0]);
             $note['mergeAcross']=[0=>17];
             $note['height']=34;
             yield $note;
             yield $this->row(array_map($text,['payment_method','purchase_type','refund_base','revenue','refund_orders','refund_amount','refund_count_rate','refund_amount_rate','delivered_orders','delivered_share','undelivered_orders','undelivered_share','delivered_revenue','delivered_refund_orders','delivered_refund_amount','delivered_refund_count_rate','delivered_refund_amount_rate']), [], [], true);
-            foreach ($groups as $key=>$group) {
+            foreach ($initialGroups as $key=>$group) {
                 foreach (['all','subscription','non_subscription'] as $type) {
                     $refund=$data['initial_refunds_by_type'][$key][$type];
                     $delivered=$data['initial_delivery_by_type'][$key][$type]['delivered'];
@@ -117,7 +122,9 @@ class PaymentRenewalAnalysisExportService
             }
         };
         $linked = ($filters['renewal_mode'] ?? '') === 'linked';
-        $renewalRows = function () use ($data,$text,$groups,$methodLabel,$filters,$linked): \Generator {
+        $renewalGroups = PaymentRenewalAnalysisService::visibleGroups($filters, 'renewal');
+        $renewalScope = $this->analysis->paymentScopeLabels($filters, 'renewal');
+        $renewalRows = function () use ($data,$text,$renewalGroups,$methodLabel,$filters,$linked,$renewalScope): \Generator {
             $periodLabel = $linked ? __('payment-renewal.linked_date_label') : __('payment.renewal_analysis.export.period');
             yield $this->row([$periodLabel,$data['calculation']['period_from'].' ~ '.$data['calculation']['period_to']], [], [1]);
             if ($linked) {
@@ -127,13 +134,14 @@ class PaymentRenewalAnalysisExportService
             }
             yield $this->row([__('payment.renewal_analysis.filters.store'),$filters['renewal_store'] ?? $filters['store'] ?? __('payment.renewal_analysis.filters.all_stores')]);
             yield $this->row($linked ? [] : [__('payment-renewal.mode_label'), __('payment-renewal.mode_normal')]);
+            foreach ($renewalScope as $label => $value) yield $this->row([$label, $value], [], [1]);
             yield $this->row([$text('renewal_stage'),$text('payment_method'),
                 $linked ? __('payment-renewal.linked_previous_orders') : $text('previous_orders'),
                 $linked ? __('payment-renewal.linked_current_orders') : $text('current_renewal_orders'),
                 __('payment.renewal_analysis.funnel.renewal_rate'),$text('revenue'),$text('refund_orders'),$text('refund_amount'),$text('refund_count_rate'),$text('refund_amount_rate'),
                 ...($linked ? [__('payment-renewal.linked_pending_column'),__('payment-renewal.linked_missing_previous_column')] : [])], [], [], true);
             foreach ($data['stages'] as $stage) {
-                foreach ($groups as $key=>$group) {
+                foreach ($renewalGroups as $key=>$group) {
                     $values=$key==='total' ? $stage : $stage['by_channel'][$key];
                     yield $this->row([__('payment.renewal_analysis.funnel.stage_name',['number'=>$stage['number']]),$methodLabel($group),
                         $values['previous_orders'],$values['rate_orders'] ?? $values['orders'],$values['rate']===null ? __('payment.renewal_analysis.funnel.not_applicable') : $values['rate'].'%',

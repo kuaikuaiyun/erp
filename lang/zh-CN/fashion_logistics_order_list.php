@@ -35,6 +35,7 @@ return [
     'all_shopline_stores' => '全部 Shopline 店铺',
     'operator' => '运营人员',
     'operation_department' => '运营部门',
+    'project' => '项目',
     'operation_history_unmatched' => '未匹配运营历史',
     'operation_owner_option' => '成员 #:id',
     'all_operators' => '全部运营人员',

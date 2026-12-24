@@ -20,6 +20,17 @@ class PaymentRenewalAnalysisTest extends TestCase
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'admin.database.connection' => null, 'cache.default' => 'array']);
         app('db')->purge('sqlite');
         app()->setLocale('zh-CN');
+        Schema::create('logistics_paypal_accounts', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->string('account_name');
+            $table->string('merchant_id');
+            $table->string('account_email');
+            $table->boolean('is_enabled');
+        });
+        DB::table('logistics_paypal_accounts')->insert([
+            ['id'=>1, 'account_name'=>'Same name', 'merchant_id'=>'M-A', 'account_email'=>'a@example.com', 'is_enabled'=>true],
+            ['id'=>2, 'account_name'=>'Same name', 'merchant_id'=>'M-B', 'account_email'=>'b@example.com', 'is_enabled'=>false],
+        ]);
         Schema::create('logistics_orders', function (Blueprint $table): void {
             $table->increments('id');
             foreach (['paid_at', 'order_created_at', 'subscription_origin_order_id', 'subscription_type', 'is_add_on', 'operator_name', 'store_name', 'transaction_id', 'shopify_order_id', 'shopify_order_number', 'payment_gateway_order_id', 'bill_number', 'payment_gateway', 'payment_method', 'paypal_association_source', 'tongtu_order_number', 'buyer_email', 'collection_account', 'collection_account_email', 'logistics_status'] as $field) $table->string($field)->nullable();
@@ -76,6 +87,76 @@ class PaymentRenewalAnalysisTest extends TestCase
             'renewal_date_from' => '2026-11-01', 'renewal_date_to' => '2026-11-01', 'renewal_timezone' => '+08:00', 'renewal_store' => 'Test',
             'stage' => '', 'stage_page' => 1, 'risk_date_mode' => 'payment', 'channel' => 'paypal',
         ], $overrides);
+    }
+
+    public function test_initial_method_and_merchant_filters_match_real_associations_in_stats_details_and_exports(): void
+    {
+        $this->order(101, '2026-11-01 13:00:00', '无订阅', 'paypal', '', 'Test', [
+            'payment_method'=>'AP', 'paypal_account_id'=>2, 'collection_account'=>'Same name',
+        ]);
+        $this->order(102, '2026-11-01 13:01:00', '无订阅', 'paypal', '', 'Test', [
+            'paypal_association_source'=>null, 'collection_account_email'=>'a@example.com',
+        ]);
+        $this->order(103, '2026-11-01 13:02:00', '订阅复购1次', 'paypal', '1', 'Test', [
+            'payment_method'=>'gp', 'paypal_account_id'=>2,
+        ]);
+        $service = app(PaymentRenewalAnalysisService::class);
+        $options = $service->merchantOptions();
+        self::assertSame(['ap','gp'], $options[2]['methods']);
+        self::assertFalse($options[2]['enabled']);
+        $filters = $this->filters(['initial_methods'=>['pp','ap'], 'initial_merchants'=>['1','2']]);
+        $result = $service->dashboard($filters);
+        self::assertSame($service->dashboard($this->filters())['stages'], $result['stages']);
+        self::assertEquals(50, $result['summary']['subscription_rate']['total']['rate']);
+        self::assertSame(2, $result['initial_refunds']['total']['orders']);
+        self::assertEquals(10, $result['initial_refunds']['total']['refund_amount']);
+        self::assertSame(0, $result['initial_order_values']['renewal']['orders']);
+        self::assertSame(1, $result['initial_delivery_by_type']['total']['subscription']['undelivered']['orders']);
+        self::assertSame(['total','method_pp','method_ap'], array_keys($service::visibleGroups($filters, 'initial')));
+        $details = $service->initialOrderDetails($filters, $this->detailFilters());
+        self::assertSame([101,5], array_column($details['rows'], 'erp_order_id'));
+        self::assertSame([101,5], $service->exportData($filters)['initial_rows']->pluck('erp_order_id')->all());
+        $export = $service->initialOrderExport($filters, $this->detailFilters());
+        self::assertSame([101,5], $export['rows']->pluck('erp_order_id')->all());
+        self::assertSame(2, $export['totals']()['summary']['orders']);
+        foreach (['1'=>[5], '2'=>[101], 'unmatched'=>[102]] as $id=>$expected) {
+            $data = $service->initialOrderDetails([...$filters, 'initial_merchants'=>[(string)$id]], $this->detailFilters());
+            self::assertSame($expected, array_column($data['rows'], 'erp_order_id'));
+        }
+    }
+
+    public function test_linked_filters_keep_unrenewed_roots_and_follow_the_selected_merchant_across_later_payments(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-20 12:00:00 UTC'));
+        foreach ([301=>1,302=>1,303=>2] as $id=>$account) {
+            $this->order($id, '2026-10-02 12:00:00', '订阅首次购买', 'paypal', '', 'Cohort', ['paypal_account_id'=>$account]);
+        }
+        $this->order(304, '2026-11-01 12:00:00', '订阅复购1次', 'paypal', '301', 'Cohort', ['paypal_account_id'=>null,'paypal_association_source'=>null]);
+        $this->order(305, '2026-11-01 12:00:00', '订阅复购1次', 'paypal', '303', 'Cohort');
+        $service = app(PaymentRenewalAnalysisService::class);
+        $filters = $this->filters(['renewal_mode'=>'linked','renewal_store'=>'Cohort','renewal_methods'=>['pp'],
+            'renewal_merchants'=>['1'],'renewal_date_from'=>'2026-10-02','renewal_date_to'=>'2026-10-02']);
+        $data = $service->dashboard($filters);
+        self::assertSame(2, $data['stages'][0]['previous_orders']);
+        self::assertSame(1, $data['stages'][0]['rate_orders']);
+        self::assertEquals(50, $data['stages'][0]['rate']);
+        self::assertSame([304], $service->exportData($filters)['rows']->pluck('erp_order_id')->all());
+        $normal = [...$filters,'renewal_mode'=>'normal','renewal_date_from'=>'2026-11-01','renewal_date_to'=>'2026-11-01'];
+        self::assertSame([305], $service->exportData($normal)['rows']->pluck('erp_order_id')->all());
+        self::assertSame($data['initial_refunds'], $service->dashboard($normal)['initial_refunds']);
+    }
+
+    public function test_normal_mode_keeps_stage_numbers_when_earlier_payments_are_filtered_out(): void
+    {
+        $service = app(PaymentRenewalAnalysisService::class);
+        $filters = $this->filters(['renewal_date_from'=>'2026-11-02','renewal_date_to'=>'2026-11-02',
+            'renewal_methods'=>['pp','gp'],'renewal_merchants'=>['1'],'initial_methods'=>['cc']]);
+        $data = $service->dashboard($filters);
+        self::assertSame('renewal_2', $data['stages'][0]['key']);
+        self::assertSame(1, $data['stages'][0]['orders']);
+        self::assertSame(0, $data['stages'][0]['previous_orders']);
+        self::assertSame([11], $service->exportData($filters)['rows']->pluck('erp_order_id')->all());
+        self::assertSame(2, $data['initial_refunds']['total']['orders']);
     }
 
     public function test_payment_methods_override_gateway_and_account_and_reconcile_all_groups(): void
@@ -1278,6 +1359,20 @@ PHP;
         $this->get($url(['load_renewal' => 1]))->assertOk()
             ->assertSee('data-renewal-section="initial"', false)
             ->assertSee('data-renewal-section="renewal"', false);
+        $choices = ['initial_methods'=>['pp','ap'],'initial_merchants'=>['2','1'],
+            'renewal_methods'=>['cc'],'load_renewal'=>1];
+        $this->get($url($choices))->assertOk()
+            ->assertSee('name="initial_methods[]" multiple', false)
+            ->assertSee('name="renewal_merchants[]" multiple', false)
+            ->assertSee('M-B · b@example.com（已停用）')
+            ->assertViewHas('dashboard', fn ($data) => $data['filters']['initial_merchants'] === ['1','2']
+                && $data['initial_refunds']['total']['orders'] === 1 && $data['stages'][0]['orders'] === 2);
+        $this->get($url([...$choices,'section'=>'initial']))->assertOk()
+            ->assertDontSee('data-payment-method="cc"', false)
+            ->assertSee('data-payment-method="pp"', false);
+        $this->getJson($url(['initial_methods'=>['bad']]))->assertUnprocessable();
+        $this->getJson($url(['renewal_merchants'=>['999']]))->assertUnprocessable();
+        $this->getJson($url(['initial_methods'=>['cc'],'initial_merchants'=>['1']]))->assertUnprocessable();
     }
 
     public function test_bill_and_email_are_searchable_and_export_covers_all_filtered_rows_as_literal_text(): void
@@ -1380,6 +1475,43 @@ PHP;
             self::assertSame(['3','5','6'],$matched);
             $book->disconnectWorksheets();
         } finally { unlink($path); }
+    }
+
+    public function test_workbook_uses_each_sections_merchant_and_method_scope_and_keeps_only_matching_detail_rows(): void
+    {
+        $this->order(902, '2026-11-01 14:00:00', '无订阅', 'paypal', '', 'Test', [
+            'payment_method'=>'ap', 'paypal_account_id'=>2,
+        ]);
+        $filters = $this->filters(['initial_methods'=>['ap','pp'], 'initial_merchants'=>['2'],
+            'renewal_methods'=>['pp'], 'renewal_merchants'=>['1'],
+            'renewal_date_from'=>'2026-11-02','renewal_date_to'=>'2026-11-02']);
+        $export = app(PaymentRenewalAnalysisExportService::class);
+        foreach ([$export->download($filters), $export->downloadOrderDetails($filters, $this->detailFilters())] as $i=>$response) {
+            ob_start();
+            $response->sendContent();
+            $path = tempnam(sys_get_temp_dir(), 'ppay-scope-');
+            try {
+                file_put_contents($path, ob_get_clean());
+                $book = IOFactory::load($path);
+                if ($i === 0) {
+                    self::assertStringContainsString('M-B', $this->exportedValue($book->getSheet(0), 'B9'));
+                    self::assertStringContainsString('M-B', $this->exportedValue($book->getSheet(1), 'B5'));
+                    self::assertStringContainsString('M-A', $this->exportedValue($book->getSheet(2), 'B7'));
+                    self::assertSame('PayPal支付', $this->exportedValue($book->getSheet(2), 'B10'));
+                    self::assertSame(10, $book->getSheet(2)->getHighestRow());
+                    self::assertSame(3, $book->getSheet(3)->getHighestRow());
+                    self::assertSame('902', $this->exportedValue($book->getSheet(3), 'E2'));
+                    self::assertSame('11', $this->exportedValue($book->getSheet(3), 'E3'));
+                } else {
+                    self::assertSame(2, $book->getSheet(0)->getHighestRow());
+                    self::assertSame('902', $this->exportedValue($book->getSheet(0), 'A2'));
+                    self::assertStringContainsString('M-B', $this->exportedValue($book->getSheet(1), 'B10'));
+                }
+                $book->disconnectWorksheets();
+            } finally {
+                unlink($path);
+            }
+        }
     }
 
     public function test_export_contains_nine_refund_rows_channel_stage_rows_and_both_timezones(): void
