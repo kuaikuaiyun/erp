@@ -7,7 +7,8 @@
     <select id="{{ $module }}-payment-methods" name="{{ $module }}_methods[]" multiple data-renewal-methods>
         <option value="" disabled>{{ __('payment-renewal.all_methods') }}</option>
         @foreach (\App\Portals\Payment\PaymentRenewalAnalysisService::METHODS as $method)
-            <option value="{{ $method }}" @selected(in_array($method, $methods, true))>{{ __('payment-renewal.method_option', ['code'=>strtoupper($method), 'name'=>$text('method_names.'.$method)]) }}</option>
+            <option value="{{ $method }}" data-paypal-method="{{ \App\Portals\Payment\PaymentRenewalAnalysisService::scopeMethods([$method], true)[0] ?? '' }}"
+                    @selected(in_array($method, $methods, true))>{{ $text('method_names.'.$method) }}</option>
         @endforeach
     </select>
 </div>
@@ -22,5 +23,5 @@
         @endforeach
         <option value="unmatched" @selected(in_array('unmatched', $merchants, true))>{{ __('payment-renewal.merchant_unmatched') }}</option>
     </select>
-    <span data-renewal-cc-only hidden>{{ __('payment-renewal.cc_only') }}</span>
+    <span data-renewal-no-paypal hidden>{{ __('payment-renewal.no_paypal') }}</span>
 </div>

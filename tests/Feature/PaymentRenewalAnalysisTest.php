@@ -33,7 +33,7 @@ class PaymentRenewalAnalysisTest extends TestCase
         ]);
         Schema::create('logistics_orders', function (Blueprint $table): void {
             $table->increments('id');
-            foreach (['paid_at', 'order_created_at', 'subscription_origin_order_id', 'subscription_type', 'is_add_on', 'operator_name', 'store_name', 'transaction_id', 'shopify_order_id', 'shopify_order_number', 'payment_gateway_order_id', 'bill_number', 'payment_gateway', 'payment_method', 'paypal_association_source', 'tongtu_order_number', 'buyer_email', 'collection_account', 'collection_account_email', 'logistics_status'] as $field) $table->string($field)->nullable();
+            foreach (['paid_at', 'order_created_at', 'subscription_origin_order_id', 'subscription_type', 'is_add_on', 'operator_name', 'store_name', 'transaction_id', 'shopify_order_id', 'shopify_order_number', 'payment_gateway_order_id', 'bill_number', 'payment_gateway', 'payment_method', 'payment_type', 'paypal_association_source', 'tongtu_order_number', 'buyer_email', 'collection_account', 'collection_account_email', 'logistics_status'] as $field) $table->string($field)->nullable();
             $table->decimal('paid_amount_usd', 16, 4)->default(0);
             $table->text('shopify_payload')->nullable();
             $table->unsignedInteger('paypal_account_id')->nullable();
@@ -72,7 +72,7 @@ class PaymentRenewalAnalysisTest extends TestCase
         DB::table('logistics_orders')->insert(array_merge([
             'id' => $id, 'paid_at' => $time, 'subscription_type' => $type, 'payment_gateway' => $channel,
             'paid_amount_usd' => 20, 'subscription_origin_order_id' => $origin, 'store_name' => $store,
-            'payment_method' => $channel === 'paypal' ? 'pp' : 'cc',
+            'payment_type' => $channel, 'payment_method' => $channel === 'paypal' ? 'pp' : 'cc',
             'tongtu_order_number' => 'T-'.$id, 'transaction_id' => 'TX-'.$id,
             'paypal_account_id' => $channel === 'paypal' ? 1 : null,
             'paypal_association_source' => $channel === 'paypal' ? 'actual_transaction' : null,
@@ -102,7 +102,7 @@ class PaymentRenewalAnalysisTest extends TestCase
         ]);
         $service = app(PaymentRenewalAnalysisService::class);
         $options = $service->merchantOptions();
-        self::assertSame(['ap','gp'], $options[2]['methods']);
+        self::assertSame(['paypal:ap','gp'], $options[2]['methods']);
         self::assertFalse($options[2]['enabled']);
         $filters = $this->filters(['initial_methods'=>['pp','ap'], 'initial_merchants'=>['1','2']]);
         $result = $service->dashboard($filters);
@@ -112,7 +112,7 @@ class PaymentRenewalAnalysisTest extends TestCase
         self::assertEquals(10, $result['initial_refunds']['total']['refund_amount']);
         self::assertSame(0, $result['initial_order_values']['renewal']['orders']);
         self::assertSame(1, $result['initial_delivery_by_type']['total']['subscription']['undelivered']['orders']);
-        self::assertSame(['total','method_pp','method_ap'], array_keys($service::visibleGroups($filters, 'initial')));
+        self::assertSame(['total','method_pp','method_paypal:ap'], array_keys($service::visibleGroups($filters, 'initial')));
         $details = $service->initialOrderDetails($filters, $this->detailFilters());
         self::assertSame([101,5], array_column($details['rows'], 'erp_order_id'));
         self::assertSame([101,5], $service->exportData($filters)['initial_rows']->pluck('erp_order_id')->all());
@@ -122,6 +122,85 @@ class PaymentRenewalAnalysisTest extends TestCase
         foreach (['1'=>[5], '2'=>[101], 'unmatched'=>[102]] as $id=>$expected) {
             $data = $service->initialOrderDetails([...$filters, 'initial_merchants'=>[(string)$id]], $this->detailFilters());
             self::assertSame($expected, array_column($data['rows'], 'erp_order_id'));
+        }
+    }
+
+    public function test_ap_filters_split_shopify_types_without_double_counting_or_leaking_into_merchants(): void
+    {
+        // A stale account link on Apple Pay must never turn it into a PayPal order.
+        foreach ([
+            610=>['paypal', 1], 611=>['paypal', null], 612=>['apple_pay', 2],
+            613=>['apple_pay', null], 614=>[null, null], 615=>['credit_card', 2],
+        ] as $id=>[$type, $account]) {
+            $this->order($id, '2026-11-01 12:00:00', $id === 610 ? '订阅首次购买' : '无订阅', 'credit_card', '', 'AP', [
+                'payment_method'=>' Ap ', 'payment_type'=>$type, 'paypal_account_id'=>$account,
+                'paypal_association_source'=>$account ? 'actual_transaction' : null,
+                'paid_amount_usd'=>$id === 612 ? 40 : 20, 'logistics_status'=>'已签收',
+            ]);
+        }
+        $this->order(616, '2026-11-01 12:00:00', '无订阅', 'paypal', '', 'AP', ['payment_method'=>'ap-extra']);
+        DB::table('logistics_credit_card_refunds')->insert(['logistics_order_id'=>612,'refund_amount_usd'=>8]);
+        $service = app(PaymentRenewalAnalysisService::class);
+        $filters = $this->filters(['initial_store'=>'AP','initial_methods'=>['ap','apple_pay:ap','paypal:ap']]);
+        $result = $service->dashboard($filters, 'initial');
+        $allAp = $service->dashboard([...$filters,'initial_methods'=>['ap']], 'initial');
+        self::assertSame($allAp['initial_refunds_by_type'], $result['initial_refunds_by_type']);
+        self::assertSame($allAp['summary'], $result['summary']);
+        self::assertSame(['total','method_paypal:ap','method_apple_pay:ap'], array_keys($service::visibleGroups($filters, 'initial')));
+        self::assertSame(['AP（全部支付类型）'], array_values($service->paymentScopeLabels($filters, 'initial')));
+        $rates = $result['summary']['subscription_rate'];
+        self::assertSame(6, $rates['total']['total_orders']);
+        self::assertSame(2, $rates['unknown']['total_orders']);
+        self::assertSame(2, $rates['paypal']['total_orders']);
+        self::assertEquals(50, $rates['method_paypal:ap']['rate']);
+        self::assertSame(2, $rates['apple_pay']['total_orders']);
+        self::assertEquals(8, $result['initial_delivery_by_type']['method_apple_pay:ap']['all']['delivered']['refund_amount']);
+        self::assertEquals(0, $result['initial_refunds']['method_paypal:ap']['refund_amount']);
+        self::assertSame([], $service->merchantOptions()[2]['methods']);
+        $apple = [...$filters, 'initial_methods'=>['apple_pay:ap']];
+        self::assertEquals(30, $service->dashboard($apple, 'initial')['initial_order_values']['non_subscription']['average']);
+        self::assertSame(4, $service->dashboard([...$filters,'initial_methods'=>['paypal:ap','apple_pay:ap']], 'initial')['initial_refunds']['total']['orders']);
+        foreach (['1'=>[610], '2'=>[], 'unmatched'=>[611]] as $account=>$ids) {
+            $scope = [...$filters, 'initial_merchants'=>[(string)$account]];
+            self::assertSame($ids, $service->exportData($scope)['initial_rows']->pluck('erp_order_id')->all());
+            self::assertSame(['total','method_paypal:ap'], array_keys($service::visibleGroups($scope, 'initial')));
+        }
+        foreach (['ap'=>6, 'paypal:ap'=>2, 'apple_pay:ap'=>2, 'ap_other'=>2] as $method=>$count) {
+            $detail = $this->detailFilters(['detail_group'=>'method_ap','detail_method'=>$method]);
+            self::assertSame($count, $service->initialOrderDetails($filters, $detail)['summary']['orders']);
+            self::assertSame($count, $service->initialOrderExport($filters, $detail)['rows']->count());
+        }
+    }
+
+    public function test_ap_rates_use_each_stages_payment_type_and_keep_unrenewed_paypal_roots(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-20 12:00:00 UTC'));
+        foreach ([701=>'paypal',702=>'paypal',703=>'apple_pay',704=>null] as $id=>$type) {
+            $extra = ['payment_method'=>'AP','payment_type'=>$type];
+            $this->order($id, '2026-10-02 12:00:00', '订阅首次购买', 'paypal', '', 'AP', $extra);
+            if ($id !== 702) {
+                $this->order($id+10, '2026-11-01 12:00:00', '订阅复购1次', 'paypal', (string)$id, 'AP', $extra);
+            }
+        }
+        $service = app(PaymentRenewalAnalysisService::class);
+        $filters = $this->filters(['renewal_store'=>'AP','renewal_methods'=>['ap','paypal:ap']]);
+        foreach ([$filters, [...$filters,'renewal_mode'=>'linked','renewal_date_from'=>'2026-10-02','renewal_date_to'=>'2026-10-02']] as $scope) {
+            $data = $service->dashboard($scope, 'renewal');
+            $stage = $data['stages'][0];
+            self::assertSame(4, $stage['previous_orders']);
+            self::assertSame(3, $stage['orders']);
+            self::assertEquals(75, $stage['rate']);
+            self::assertEquals(50, $stage['by_channel']['method_paypal:ap']['rate']);
+            self::assertEquals(100, $stage['by_channel']['method_apple_pay:ap']['rate']);
+            foreach (['paypal','apple_pay','unknown'] as $channel) {
+                self::assertSame(1, $data['risk_by_channel'][$channel]['orders']);
+            }
+            $paypal = [...$scope, 'renewal_merchants'=>['1']];
+            $selected = $service->dashboard($paypal, 'renewal')['stages'][0];
+            self::assertSame(2, $selected['previous_orders']);
+            self::assertEquals(50, $selected['rate']);
+            self::assertSame([711], $service->exportData($paypal)['rows']->pluck('erp_order_id')->all());
+            self::assertSame([713], $service->exportData([...$scope,'renewal_methods'=>['apple_pay:ap']])['rows']->pluck('erp_order_id')->all());
         }
     }
 
@@ -176,13 +255,13 @@ class PaymentRenewalAnalysisTest extends TestCase
         self::assertSame(3, $stage['by_channel']['paypal']['orders']);
         self::assertSame(1, $stage['by_channel']['credit_card']['orders']);
         self::assertSame(2, $stage['by_channel']['unknown']['orders']);
-        foreach (['ap','gp','pp','cc'] as $method) {
+        foreach (['paypal:ap','gp','pp','cc'] as $method) {
             self::assertSame(1, $stage['by_channel']['method_'.$method]['previous_orders']);
             self::assertSame(1, $stage['by_channel']['method_'.$method]['orders']);
             self::assertEquals(100, $stage['by_channel']['method_'.$method]['rate']);
         }
         self::assertEquals(4, $stage['by_channel']['method_cc']['refund_amount']);
-        self::assertEquals(3, $stage['by_channel']['method_ap']['refund_amount']);
+        self::assertEquals(3, $stage['by_channel']['method_paypal:ap']['refund_amount']);
         $second = $data['stages'][1]['by_channel']['method_gp'];
         self::assertSame(1, $second['orders']);
         self::assertSame(0, $second['previous_orders']);
@@ -190,22 +269,22 @@ class PaymentRenewalAnalysisTest extends TestCase
         $refunds = $data['initial_refunds_by_type'];
         foreach (['orders','revenue','refund_order_count','refund_amount'] as $metric) {
             self::assertEquals($refunds['total']['all'][$metric],
-                $refunds['paypal']['all'][$metric]+$refunds['credit_card']['all'][$metric]+$refunds['unknown']['all'][$metric]);
+                $refunds['paypal']['all'][$metric]+$refunds['apple_pay']['all'][$metric]+$refunds['credit_card']['all'][$metric]+$refunds['unknown']['all'][$metric]);
             self::assertEquals($refunds['paypal']['all'][$metric],
-                $refunds['method_ap']['all'][$metric]+$refunds['method_gp']['all'][$metric]+$refunds['method_pp']['all'][$metric]);
+                $refunds['method_paypal:ap']['all'][$metric]+$refunds['method_gp']['all'][$metric]+$refunds['method_pp']['all'][$metric]);
         }
         $rates = $data['summary']['subscription_rate'];
         self::assertSame(6, $rates['total']['total_orders']);
         self::assertSame(2, $rates['unknown']['total_orders']);
         self::assertSame(1, $rates['method_cc']['total_orders']);
         self::assertSame(3, $rates['total']['subscription_orders']);
-        $this->order(150, '2026-10-02 12:00:00', '订阅首次购买', 'credit_card', '', 'Methods', ['payment_method'=>' AP ']);
+        $this->order(150, '2026-10-02 12:00:00', '订阅首次购买', 'credit_card', '', 'Methods', ['payment_type'=>'paypal', 'payment_method'=>' AP ']);
         $this->order(151, '2026-11-01 12:00:00', '订阅复购', 'credit_card', '150', 'Methods', ['payment_method'=>' GP ']);
         // An ap first purchase without a matched PayPal transaction is included.
-        $this->order(152, '2026-11-01 12:00:00', '订阅首次购买', 'credit_card', '', 'Methods', ['payment_method'=>'ap']);
+        $this->order(152, '2026-11-01 12:00:00', '订阅首次购买', 'credit_card', '', 'Methods', ['payment_type'=>'paypal', 'payment_method'=>'ap']);
         \Illuminate\Support\Facades\Cache::flush();
         $updated = app(PaymentRenewalAnalysisService::class)->dashboard($this->filters(['initial_store'=>'Methods','renewal_store'=>'Methods']));
-        self::assertEquals(50, $updated['stages'][0]['by_channel']['method_ap']['rate']);
+        self::assertEquals(50, $updated['stages'][0]['by_channel']['method_paypal:ap']['rate']);
         self::assertEquals(200, $updated['stages'][0]['by_channel']['method_gp']['rate']);
         self::assertSame(7, $updated['summary']['subscription_rate']['total']['total_orders']);
         self::assertSame(7, $updated['initial_refunds']['total']['orders']);
@@ -217,7 +296,7 @@ class PaymentRenewalAnalysisTest extends TestCase
             foreach (['订阅首次购买','无订阅'] as $j=>$type) {
                 $id=500+$i*2+$j;
                 $this->order($id,'2026-11-01 12:00:00',$type,'credit_card','','NoMatching',[
-                    'payment_method'=>$method, 'tongtu_order_number'=>$j===0 ? null : '',
+                    'payment_type'=>$method==='ap' ? 'paypal' : 'credit_card', 'payment_method'=>$method, 'tongtu_order_number'=>$j===0 ? null : '',
                     'paypal_account_id'=>null, 'paypal_association_source'=>null, 'is_add_on'=>'已加购',
                 ]);
             }
@@ -234,7 +313,7 @@ class PaymentRenewalAnalysisTest extends TestCase
         self::assertSame(8,$rates['total']['total_orders']);
         self::assertSame(4,$rates['total']['subscription_orders']);
         self::assertEquals(50,$rates['total']['rate']);
-        foreach (['pp','ap','gp','cc'] as $method) {
+        foreach (['pp','paypal:ap','gp','cc'] as $method) {
             self::assertSame(2,$rates['method_'.$method]['total_orders']);
             self::assertSame(1,$rates['method_'.$method]['subscription_orders']);
             self::assertEquals(50,$rates['method_'.$method]['rate']);
@@ -1035,7 +1114,7 @@ PHP;
         DB::table('logistics_paypal_refunds')->insert(['logistics_order_id'=>5,'refund_amount_usd'=>7,'manual_reason'=>'部分退款']);
         $service = app(PaymentRenewalAnalysisService::class);
         $dashboard = $service->dashboard($this->filters());
-        foreach (['total','method_pp','method_cc','method_gp','method_ap'] as $group) {
+        foreach (['total','method_pp','method_cc','method_gp','method_paypal:ap','method_apple_pay:ap'] as $group) {
             foreach (['all','subscription','non_subscription'] as $type) {
                 $expected = $dashboard['initial_refunds_by_type'][$group][$type];
                 $base = ['detail_group'=>$group,'detail_purchase'=>$type];
@@ -1258,19 +1337,19 @@ PHP;
         self::assertStringContainsString('data-renewal-module="renewal"', $html);
         self::assertStringNotContainsString('name="channel"', $html);
         self::assertStringContainsString('非订阅首购', $html);
-        self::assertStringContainsString('data-payment-method="ap"', $html);
+        self::assertStringContainsString('data-payment-method="paypal:ap"', $html);
         self::assertStringContainsString('data-payment-method="cc"', $html);
         self::assertStringContainsString('payment-stage-start', $html);
         self::assertStringContainsString('payment-method-rate-grid', $html);
         self::assertStringContainsString('支付方式', $html);
-        self::assertSame(30, substr_count($html,'data-renewal-detail-open'));
+        self::assertSame(36, substr_count($html,'data-renewal-detail-open'));
         self::assertStringContainsString('data-renewal-detail-content', $html);
         self::assertStringContainsString('分母订单明细', $html);
         self::assertStringContainsString('退款订单明细', $html);
         self::assertStringNotContainsString('data-payment-method="unknown"', $html);
         preg_match_all('/class="payment-method-rate" data-payment-method="([^"]+)"/', $html, $methods);
-        self::assertSame(['all','pp','cc','gp','ap'], $methods[1]);
-        foreach (['苹果支付','谷歌支付','PayPal支付','信用卡支付'] as $name) self::assertStringContainsString($name, $html);
+        self::assertSame(['all','pp','paypal:ap','gp','apple_pay:ap','cc'], $methods[1]);
+        foreach (['PayPal（PP）','PayPal（AP）','PayPal（GP）','苹果支付（AP）','信用卡（CC）','AP（全部支付类型）'] as $name) self::assertStringContainsString($name, $html);
         self::assertStringNotContainsString('<th>渠道</th>', $html);
         self::assertStringNotContainsString('>PayPal</', $html);
         self::assertStringNotContainsString('>信用卡</', $html);
@@ -1373,6 +1452,11 @@ PHP;
         $this->getJson($url(['initial_methods'=>['bad']]))->assertUnprocessable();
         $this->getJson($url(['renewal_merchants'=>['999']]))->assertUnprocessable();
         $this->getJson($url(['initial_methods'=>['cc'],'initial_merchants'=>['1']]))->assertUnprocessable();
+        $this->getJson($url(['renewal_methods'=>['apple_pay:ap','cc'],'renewal_merchants'=>['1']]))
+            ->assertUnprocessable()->assertJsonValidationErrors('renewal_merchants');
+        $this->get($url(['section'=>'initial','initial_methods'=>PaymentRenewalAnalysisService::METHODS]))->assertOk();
+        $this->get($url(['section'=>'initial','initial_methods'=>['ap'],'initial_merchants'=>['1']]))->assertOk()
+            ->assertSee('data-payment-method="paypal:ap"', false)->assertDontSee('data-payment-method="apple_pay:ap"', false);
     }
 
     public function test_bill_and_email_are_searchable_and_export_covers_all_filtered_rows_as_literal_text(): void
@@ -1477,6 +1561,46 @@ PHP;
         } finally { unlink($path); }
     }
 
+    public function test_ap_workbook_and_detail_export_keep_typed_and_unidentified_payments_distinct(): void
+    {
+        foreach ([801=>'paypal', 802=>'apple_pay', 803=>null] as $id=>$type) {
+            $this->order($id, '2026-11-01 12:00:00', '无订阅', 'credit_card', '', 'AP', [
+                'payment_method'=>'AP', 'payment_type'=>$type,
+            ]);
+        }
+        $filters = $this->filters(['initial_store'=>'AP','initial_methods'=>['ap','paypal:ap'],'renewal_store'=>'AP']);
+        $detail = $this->detailFilters(['detail_group'=>'method_apple_pay:ap','detail_method'=>'ap']);
+        $export = app(PaymentRenewalAnalysisExportService::class);
+        foreach ([$export->download($filters), $export->downloadOrderDetails($filters, $detail)] as $index=>$response) {
+            ob_start();
+            $response->sendContent();
+            $path = tempnam(sys_get_temp_dir(), 'ppay-ap-');
+            try {
+                file_put_contents($path, ob_get_clean());
+                $book = IOFactory::load($path);
+                if ($index === 0) {
+                    $sheet = $book->getSheet(3);
+                    self::assertSame(4, $sheet->getHighestRow());
+                    $rows = [];
+                    for ($r=2; $r<=4; $r++) {
+                        $rows[$this->exportedValue($sheet, 'E'.$r)] = [
+                            $this->exportedValue($sheet, 'C'.$r), $this->exportedValue($sheet, 'V'.$r),
+                        ];
+                    }
+                    self::assertSame(['PayPal','PayPal（AP）'], $rows[801]);
+                    self::assertSame(['苹果支付','苹果支付（AP）'], $rows[802]);
+                    self::assertSame([__('payment.renewal_two_sections.unknown'),'AP（支付类型未识别）'], $rows[803]);
+                } else {
+                    $sheet = $book->getSheet(0);
+                    self::assertSame(2, $sheet->getHighestRow());
+                    self::assertSame('802', $this->exportedValue($sheet, 'A2'));
+                    self::assertSame('苹果支付（AP）', $this->exportedValue($sheet, 'K2'));
+                }
+                $book->disconnectWorksheets();
+            } finally { unlink($path); }
+        }
+    }
+
     public function test_workbook_uses_each_sections_merchant_and_method_scope_and_keeps_only_matching_detail_rows(): void
     {
         $this->order(902, '2026-11-01 14:00:00', '无订阅', 'paypal', '', 'Test', [
@@ -1497,7 +1621,7 @@ PHP;
                     self::assertStringContainsString('M-B', $this->exportedValue($book->getSheet(0), 'B9'));
                     self::assertStringContainsString('M-B', $this->exportedValue($book->getSheet(1), 'B5'));
                     self::assertStringContainsString('M-A', $this->exportedValue($book->getSheet(2), 'B7'));
-                    self::assertSame('PayPal支付', $this->exportedValue($book->getSheet(2), 'B10'));
+                    self::assertSame('PayPal（PP）', $this->exportedValue($book->getSheet(2), 'B10'));
                     self::assertSame(10, $book->getSheet(2)->getHighestRow());
                     self::assertSame(3, $book->getSheet(3)->getHighestRow());
                     self::assertSame('902', $this->exportedValue($book->getSheet(3), 'E2'));
@@ -1524,15 +1648,16 @@ PHP;
             $book = IOFactory::load($path);
             self::assertSame(4, $book->getSheetCount());
             self::assertSame('UTC-05:00', $this->exportedValue($book->getSheet(0),'B1'));
-            self::assertSame(20, $book->getSheet(1)->getHighestRow());
+            self::assertSame(23, $book->getSheet(1)->getHighestRow());
             self::assertSame('支付方式', $this->exportedValue($book->getSheet(1),'A5'));
-            self::assertSame('PayPal支付', $this->exportedValue($book->getSheet(1),'A9'));
+            self::assertSame('PayPal（PP）', $this->exportedValue($book->getSheet(1),'A9'));
             self::assertSame('UTC+08:00', $this->exportedValue($book->getSheet(2),'B1'));
             self::assertSame('总体', $this->exportedValue($book->getSheet(2),'B7'));
-            self::assertSame('PayPal支付', $this->exportedValue($book->getSheet(2),'B8'));
-            self::assertSame('信用卡支付', $this->exportedValue($book->getSheet(2),'B9'));
-            self::assertSame('谷歌支付', $this->exportedValue($book->getSheet(2),'B10'));
-            self::assertSame('苹果支付', $this->exportedValue($book->getSheet(2),'B11'));
+            self::assertSame('PayPal（PP）', $this->exportedValue($book->getSheet(2),'B8'));
+            self::assertSame('PayPal（AP）', $this->exportedValue($book->getSheet(2),'B9'));
+            self::assertSame('PayPal（GP）', $this->exportedValue($book->getSheet(2),'B10'));
+            self::assertSame('苹果支付（AP）', $this->exportedValue($book->getSheet(2),'B11'));
+            self::assertSame('信用卡（CC）', $this->exportedValue($book->getSheet(2),'B12'));
             $book->disconnectWorksheets();
         } finally { @unlink($path); }
     }

@@ -1268,7 +1268,7 @@
 .payment-renewal-filter .payment-renewal-filter-note { color: #526d83; margin: 10px 0 0; font-size: 12px; }
 .payment-renewal-merchants .flt-picker-panel { left: auto; width: max(100%, min(410px, 75vw)); }
 .payment-renewal-merchants .flt-picker-options span { overflow-wrap: anywhere; }
-.payment-renewal-merchants [data-renewal-cc-only] { color: #526d83; font-size: 12px; }
+.payment-renewal-merchants [data-renewal-no-paypal] { color: #526d83; font-size: 12px; }
 .payment-renewal-two-sections .payment-method-rates:not(.payment-order-values) .payment-method-rate-grid {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
 }

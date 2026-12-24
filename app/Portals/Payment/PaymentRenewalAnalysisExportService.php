@@ -77,7 +77,9 @@ class PaymentRenewalAnalysisExportService
         $data = $this->analysis->exportData($filters);
         $timing = ['data_ns' => hrtime(true) - $started, 'rows' => 0];
         $text = static fn (string $key) => __('payment.renewal_two_sections.'.$key);
-        $channels = ['total'=>$text('total'),'paypal'=>__('payment.renewal_analysis.channels.paypal'),'credit_card'=>__('payment.renewal_analysis.channels.credit_card'),'unknown'=>$text('unknown')];
+        $channels = ['total'=>$text('total'),'paypal'=>__('payment.renewal_analysis.channels.paypal'),
+            'apple_pay'=>__('payment.renewal_analysis.channels.apple_pay'),
+            'credit_card'=>__('payment.renewal_analysis.channels.credit_card'),'unknown'=>$text('unknown')];
         $initialGroups = PaymentRenewalAnalysisService::visibleGroups($filters, 'initial');
         $initialScope = $this->analysis->paymentScopeLabels($filters, 'initial');
         $methodLabel = static fn (array $group) => $group['method'] === 'all' ? $text('total') : ($group['method'] === 'unknown' ? $text('unknown') : $text('method_names.'.$group['method']));

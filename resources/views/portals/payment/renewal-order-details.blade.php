@@ -20,7 +20,12 @@
     <form data-renewal-detail-filter class="payment-renewal-detail-filter">
         <label class="payment-renewal-detail-search">{{ $dt('keyword') }}<input class="form-control" name="detail_keyword" value="{{ $f['detail_keyword'] }}" maxlength="100" placeholder="{{ $dt('keyword_hint') }}"></label>
         <label>{{ $dt('store') }}<select name="detail_store" class="form-control"><option value="">{{ $dt('all') }}</option>@foreach($detail['stores'] as $store)<option value="{{ $store }}" @selected($f['detail_store']===$store)>{{ $store }}</option>@endforeach</select></label>
-        <label>{{ $dt('method') }}<select name="detail_method" class="form-control"><option value="">{{ $dt('all') }}</option>@foreach(['pp','cc','gp','ap','unknown'] as $method)<option value="{{ $method }}" @selected($f['detail_method']===$method)>{{ $methodName($method) }}</option>@endforeach</select></label>
+        <label>{{ $dt('method') }}<select name="detail_method" class="form-control">
+            <option value="">{{ $dt('all') }}</option>
+            @foreach(\App\Portals\Payment\PaymentRenewalAnalysisService::DETAIL_METHODS as $method)
+                <option value="{{ $method }}" @selected($f['detail_method']===$method)>{{ $methodName($method) }}</option>
+            @endforeach
+        </select></label>
         <label>{{ $dt('type') }}<select name="detail_type" class="form-control"><option value="">{{ $dt('all') }}</option>@foreach(['subscription','non_subscription'] as $type)<option value="{{ $type }}" @selected($f['detail_type']===$type)>{{ $pt('purchase_'.$type) }}</option>@endforeach</select></label>
         <label>{{ $dt('refund_state') }}<select name="detail_refund" class="form-control"><option value="">{{ $dt('all') }}</option><option value="yes" @selected($f['detail_refund']==='yes')>{{ $dt('refund_yes') }}</option><option value="no" @selected($f['detail_refund']==='no')>{{ $dt('refund_no') }}</option></select></label>
         <label>{{ $dt('delivery_state') }}<select name="detail_delivery" class="form-control"><option value="">{{ $dt('all') }}</option>@foreach(['delivered','undelivered'] as $state)<option value="{{ $state }}" @selected(($f['detail_delivery'] ?? '')===$state)>{{ $dt('delivery_'.$state) }}</option>@endforeach</select></label>

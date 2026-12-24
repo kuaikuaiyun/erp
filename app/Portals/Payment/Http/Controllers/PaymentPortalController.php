@@ -521,12 +521,14 @@ class PaymentPortalController extends Controller
     private function renewalOrderDetailFilters(Request $request): array
     {
         $rules = [
-            'detail_group' => ['required', Rule::in(['total','method_pp','method_cc','method_gp','method_ap'])],
+            'detail_group' => ['required', Rule::in(['total', ...array_map(
+                static fn ($method) => 'method_'.$method, PaymentRenewalAnalysisService::METHODS
+            )])],
             'detail_purchase' => ['required', Rule::in(['all','subscription','non_subscription'])],
             'detail_kind' => ['required', Rule::in(['orders','refunds'])],
             'detail_keyword' => ['nullable','string','max:100'],
             'detail_store' => ['nullable','string','max:191'],
-            'detail_method' => ['nullable', Rule::in(['pp','cc','gp','ap','unknown'])],
+            'detail_method' => ['nullable', Rule::in(PaymentRenewalAnalysisService::DETAIL_METHODS)],
             'detail_type' => ['nullable', Rule::in(['subscription','non_subscription'])],
             'detail_refund' => ['nullable', Rule::in(['yes','no'])],
             'detail_delivery' => ['nullable', Rule::in(['delivered','undelivered'])],
@@ -743,7 +745,7 @@ class PaymentPortalController extends Controller
             $rules[$module.'_date_from'] = ['nullable', 'date_format:Y-m-d'];
             $rules[$module.'_date_to'] = ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.$module.'_date_from'];
             $rules[$module.'_timezone'] = ['nullable', Rule::in(array_keys(PaymentRenewalAnalysisService::timezones()))];
-            $rules[$module.'_methods'] = ['sometimes', 'array', 'max:4'];
+            $rules[$module.'_methods'] = ['sometimes', 'array', 'max:'.count(PaymentRenewalAnalysisService::METHODS)];
             $rules[$module.'_methods.*'] = ['string', 'distinct', Rule::in(PaymentRenewalAnalysisService::METHODS)];
             $rules[$module.'_merchants'] = ['sometimes', 'array'];
             if ($request->filled($module.'_merchants')) {
@@ -776,8 +778,8 @@ class PaymentPortalController extends Controller
                 $filters[$key] = array_map('strval', $validated[$key] ?? []);
                 sort($filters[$key], SORT_STRING);
             }
-            if ($filters[$module.'_methods'] === ['cc'] && $filters[$module.'_merchants']) {
-                throw ValidationException::withMessages([$module.'_merchants' => __('payment-renewal.cc_only')]);
+            if ($filters[$module.'_merchants'] && !PaymentRenewalAnalysisService::scopeMethods($filters[$module.'_methods'], true)) {
+                throw ValidationException::withMessages([$module.'_merchants' => __('payment-renewal.no_paypal')]);
             }
             $filters[$module.'_date_from'] = (string) ($validated[$module.'_date_from'] ?? $validated['date_from'] ?? $today->copy()->subDays(6)->format('Y-m-d'));
             $filters[$module.'_date_to'] = (string) ($validated[$module.'_date_to'] ?? $validated['date_to'] ?? $today->format('Y-m-d'));

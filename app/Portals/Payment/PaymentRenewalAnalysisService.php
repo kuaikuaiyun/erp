@@ -17,18 +17,37 @@ use Illuminate\Support\Facades\Cache;
 
 class PaymentRenewalAnalysisService
 {
-    public const METHODS = ['pp', 'cc', 'ap', 'gp'];
-    private const PAYPAL_METHODS = ['pp', 'ap', 'gp'];
+    // As in the Shopify order list, plain "ap" is a filter, never a reporting row.
+    public const METHODS = ['pp', 'paypal:ap', 'gp', 'apple_pay:ap', 'cc', 'ap'];
+    public const DETAIL_METHODS = [...self::METHODS, 'ap_other', 'unknown'];
+    private const AP_TYPES = ['paypal:ap' => 'paypal', 'apple_pay:ap' => 'apple_pay'];
+    private const AP_METHODS = ['paypal:ap', 'apple_pay:ap', 'ap_other'];
+    private const PAYPAL_METHODS = ['pp'=>'pp', 'paypal:ap'=>'ap', 'gp'=>'gp'];
+    private const CHANNELS = ['paypal', 'apple_pay', 'credit_card', 'unknown'];
+
+    /** Expand overlapping AP selections once for both the SQL and history filters. */
+    public static function scopeMethods(array $selected, bool $hasMerchant): array
+    {
+        if (in_array('ap', $selected, true)) {
+            $selected = [...array_diff($selected, ['ap', ...self::AP_METHODS]), ...self::AP_METHODS];
+        }
+        if ($hasMerchant) {
+            $paypal = array_keys(self::PAYPAL_METHODS);
+            return $selected ? array_values(array_intersect($paypal, $selected)) : $paypal;
+        }
+        return array_values($selected);
+    }
 
     /** Merchant identity comes from actual transaction matching, never an order alias. */
     public function merchantOptions(): array
     {
-        return Cache::remember('payment:renewal-merchant-options:v1', now()->addMinutes(5), static function (): array {
+        return Cache::remember('payment:renewal-merchant-options:v2', now()->addMinutes(5), static function (): array {
             $accounts = LogisticsPayPalAccount::query()
                 ->select(['id', 'account_name', 'merchant_id', 'account_email', 'is_enabled']);
             foreach (self::PAYPAL_METHODS as $method) {
                 $accounts->withExists(['orders as uses_'.$method => static fn ($orders) => $orders
                     ->where('paypal_association_source', 'actual_transaction')
+                    ->when($method === 'ap', static fn ($ap) => $ap->where('payment_type', 'paypal'))
                     ->whereNotNull('paid_at')->whereRaw('LOWER(TRIM(payment_method)) = ?', [$method])]);
             }
 
@@ -36,7 +55,7 @@ class PaymentRenewalAnalysisService
                 return [$account->getKey() => [
                     'label' => implode(' · ', array_filter([$account->account_name, $account->merchant_id, $account->account_email])),
                     'enabled' => (bool) $account->is_enabled,
-                    'methods' => array_values(array_filter(self::PAYPAL_METHODS, static fn ($method) => $account->{'uses_'.$method})),
+                    'methods' => array_keys(array_filter(self::PAYPAL_METHODS, static fn ($method) => $account->{'uses_'.$method})),
                 ]];
             })->all();
         });
@@ -46,11 +65,11 @@ class PaymentRenewalAnalysisService
     public static function visibleGroups(array $filters, string $module): array
     {
         $groups = self::breakdownGroups();
-        $methods = $filters[$module.'_methods'] ?? [];
+        $methods = self::scopeMethods($filters[$module.'_methods'] ?? [], !empty($filters[$module.'_merchants']));
         $visible = ['total' => $groups['total']];
-        foreach (['pp', 'cc', 'gp', 'ap'] as $method) {
+        foreach (self::METHODS as $method) {
+            if ($method === 'ap') continue;
             if ($methods && !in_array($method, $methods, true)) continue;
-            if ($method === 'cc' && !empty($filters[$module.'_merchants'])) continue;
             $visible['method_'.$method] = $groups['method_'.$method];
         }
         return $visible;
@@ -61,7 +80,14 @@ class PaymentRenewalAnalysisService
     {
         $labels = [];
         if ($methods = $filters[$module.'_methods'] ?? []) {
-            $labels[__('payment-renewal.methods')] = implode(', ', array_map('strtoupper', $methods));
+            if (!empty($filters[$module.'_merchants'])) {
+                $methods = self::scopeMethods($methods, true);
+            } elseif (in_array('ap', $methods, true)) {
+                $methods = array_diff($methods, self::AP_METHODS);
+            }
+            $labels[__('payment-renewal.methods')] = implode(', ', array_map(
+                static fn ($method) => __('payment.renewal_two_sections.method_names.'.$method), $methods
+            ));
         }
         if ($ids = $filters[$module.'_merchants'] ?? []) {
             $options = $this->merchantOptions();
@@ -78,7 +104,7 @@ class PaymentRenewalAnalysisService
         'id', 'paid_at', 'paid_amount_usd', 'subscription_origin_order_id', 'subscription_type',
         'operator_name', 'store_name', 'tongtu_order_number', 'transaction_id', 'shopify_order_id',
         'shopify_order_number', 'payment_gateway_order_id', 'bill_number',
-        'payment_gateway', 'payment_method', 'paypal_account_id', 'paypal_association_source', 'buyer_email', 'collection_account', 'collection_account_email', 'logistics_status',
+        'payment_gateway', 'payment_method', 'payment_type', 'paypal_account_id', 'paypal_association_source', 'buyer_email', 'collection_account', 'collection_account_email', 'logistics_status',
     ];
 
     private const SUBSCRIPTION_REFERENCE_FIELDS = [
@@ -91,9 +117,11 @@ class PaymentRenewalAnalysisService
         return [
             'total' => ['channel'=>'total', 'method'=>'all', 'level'=>'total'],
             'paypal' => ['channel'=>'paypal', 'method'=>'all', 'level'=>'channel'],
-            'method_ap' => ['channel'=>'paypal', 'method'=>'ap', 'level'=>'method'],
+            'method_paypal:ap' => ['channel'=>'paypal', 'method'=>'paypal:ap', 'level'=>'method'],
             'method_gp' => ['channel'=>'paypal', 'method'=>'gp', 'level'=>'method'],
             'method_pp' => ['channel'=>'paypal', 'method'=>'pp', 'level'=>'method'],
+            'apple_pay' => ['channel'=>'apple_pay', 'method'=>'all', 'level'=>'channel'],
+            'method_apple_pay:ap' => ['channel'=>'apple_pay', 'method'=>'apple_pay:ap', 'level'=>'method'],
             'credit_card' => ['channel'=>'credit_card', 'method'=>'all', 'level'=>'channel'],
             'method_cc' => ['channel'=>'credit_card', 'method'=>'cc', 'level'=>'method'],
             'unknown' => ['channel'=>'unknown', 'method'=>'unknown', 'level'=>'channel'],
@@ -102,6 +130,7 @@ class PaymentRenewalAnalysisService
 
     private function matchesGroup(array $row, string $key): bool
     {
+        if ($key === 'method_ap') return in_array($row['payment_method'], self::AP_METHODS, true);
         return $key === 'total' || (str_starts_with($key, 'method_')
             ? $row['payment_method'] === substr($key, 7) : $row['actual_channel'] === $key);
     }
@@ -109,7 +138,10 @@ class PaymentRenewalAnalysisService
     private function methodFor(LogisticsOrder $order): string
     {
         $method = strtolower(trim((string) $order->payment_method));
-        return in_array($method, self::METHODS, true) ? $method : 'unknown';
+        if ($method === 'ap') {
+            return array_search($order->payment_type, self::AP_TYPES, true) ?: 'ap_other';
+        }
+        return in_array($method, ['pp', 'gp', 'cc'], true) ? $method : 'unknown';
     }
 
     /** @return array<string,string> */
@@ -207,7 +239,7 @@ class PaymentRenewalAnalysisService
         $module=$this->moduleFilters($filters,'initial');
         $cacheFilters=$detail;
         unset($cacheFilters['detail_page'],$cacheFilters['detail_per_page']);
-        $key='payment:renewal-detail-summary:v24:'.sha1(json_encode([$module,$cacheFilters]));
+        $key='payment:renewal-detail-summary:v25:'.sha1(json_encode([$module,$cacheFilters]));
         $stats=Cache::remember($key,now()->addMinutes(5),function () use ($module,$detail): array {
             $scope=$summary=$this->emptyRiskTotal();
             $stores=[];
@@ -244,7 +276,8 @@ class PaymentRenewalAnalysisService
             $row['erp_order_id'],$row['initial_order'],$row['tongtu_order_number'],$row['transaction_id'],implode(' ',$row['transaction_ids']),
             $row['store_name'],implode(' ',$row['bill_numbers']),$row['buyer_email'],$row['collection_account'],$row['collection_account_email'],
         ])),mb_strtolower($keyword))) return false;
-        foreach (['detail_store'=>'store_name','detail_method'=>'payment_method','detail_type'=>'purchase_type'] as $filter=>$field) {
+        if (($detail['detail_method'] ?? '') !== '' && !$this->matchesGroup($row, 'method_'.$detail['detail_method'])) return false;
+        foreach (['detail_store'=>'store_name','detail_type'=>'purchase_type'] as $filter=>$field) {
             if (($detail[$filter] ?? '')!=='' && $row[$field]!==$detail[$filter]) return false;
         }
         if (($detail['detail_delivery'] ?? '')!=='' && $row['delivery_status']!==$detail['detail_delivery']) return false;
@@ -297,7 +330,7 @@ class PaymentRenewalAnalysisService
             'timezone'=>$timezone,'store'=>$filters[$module.'_store'] ?? $filters['store'] ?? '',
             'channel'=>'','risk_date_mode'=>'payment','stage'=>$module==='renewal' && ($filters['stage'] ?? '')!=='initial' ? ($filters['stage'] ?? '') : '',
             'first_only'=>$module==='initial',
-            'methods'=>$filters[$module.'_methods'] ?? [],
+            'methods'=>self::scopeMethods($filters[$module.'_methods'] ?? [], !empty($filters[$module.'_merchants'])),
             'merchants'=>array_map('strval', $filters[$module.'_merchants'] ?? []),
             ...($module==='renewal' && ($filters['renewal_mode'] ?? '')==='linked' ? ['linked'=>true] : [])];
     }
@@ -335,7 +368,7 @@ class PaymentRenewalAnalysisService
         $stageFilter=($filters['stage'] ?? '')==='initial' ? '' : ($filters['stage'] ?? '');
         $stages=array_values(array_filter($renewal['stages'],static fn ($stage)=>$stage['number']>0 && ($stageFilter==='' || $stage['key']===$stageFilter)));
         $summary=$this->emptyRiskTotal();
-        $channels=array_fill_keys(['paypal','credit_card','unknown'],$this->emptyRiskTotal());
+        $channels=array_fill_keys(self::CHANNELS,$this->emptyRiskTotal());
         foreach ($stages as &$stage) {
             $this->mergeTotal($summary,$stage['_rounded']);
             foreach ($channels as $key=>&$value) $this->mergeTotal($value,$stage['_channels'][$key]);
@@ -355,7 +388,7 @@ class PaymentRenewalAnalysisService
         $cache=$filters;
         unset($cache['stage'],$cache['stage_page']);
         if ($cache['linked'] ?? false) $cache['as_of']=now($cache['timezone'])->toDateString();
-        $version=$cache['first_only'] ? 'v26' : 'v30';
+        $version=$cache['first_only'] ? 'v27' : 'v31';
         return Cache::remember('payment:renewal-summary:'.$version.':'.sha1(json_encode($cache)),now()->addMinutes(5),
             fn ()=>$this->buildSummary($cache, $resolveRoots));
     }
@@ -390,11 +423,18 @@ class PaymentRenewalAnalysisService
     {
         $merchants = $filters['merchants'];
         $methods = $filters['methods'];
-        if ($merchants) {
-            $methods = $methods ? array_intersect($methods, self::PAYPAL_METHODS) : self::PAYPAL_METHODS;
-        }
         if ($methods || $merchants) {
-            $query->whereIn($query->getQuery()->raw('LOWER(TRIM(payment_method))'), $methods);
+            $query->where(static function (Builder $scope) use ($methods): void {
+                $scope->whereIn($scope->getQuery()->raw('LOWER(TRIM(payment_method))'), array_diff($methods, self::AP_METHODS));
+                if (array_intersect($methods, self::AP_METHODS)) {
+                    $scope->orWhere(static function (Builder $ap) use ($methods): void {
+                        $ap->whereRaw('LOWER(TRIM(payment_method)) = ?', ['ap']);
+                        if (!in_array('ap_other', $methods, true)) {
+                            $ap->whereIn('payment_type', array_intersect_key(self::AP_TYPES, array_flip($methods)));
+                        }
+                    });
+                }
+            });
         }
         if (!$merchants) return $query;
 
@@ -414,11 +454,11 @@ class PaymentRenewalAnalysisService
     {
         if (!$filters['methods'] && !$filters['merchants']) return true;
         $method = $this->methodFor($order);
-        if ($filters['methods'] && !in_array($method, $filters['methods'], true)) return false;
+        if (!in_array($method, $filters['methods'], true)) return false;
         if (!$filters['merchants']) return true;
         $merchant = $order->paypal_association_source === 'actual_transaction' && $order->paypal_account_id !== null
             ? (string) $order->paypal_account_id : 'unmatched';
-        return in_array($method, self::PAYPAL_METHODS, true) && in_array($merchant, $filters['merchants'], true);
+        return in_array($merchant, $filters['merchants'], true);
     }
 
     private function firstQuery(array $filters,array $window): Builder
@@ -703,7 +743,7 @@ class PaymentRenewalAnalysisService
                 $row=$this->paymentRow($order,$entry['initial'],$number,$filters['timezone'],$risk);
                 if (!isset($current[$number])) $current[$number]=[
                     'totals'=>array_fill_keys($groups,$this->emptyRiskTotal()),
-                    'rounded'=>$this->emptyRiskTotal(),'channels'=>array_fill_keys(['paypal','credit_card','unknown'],$this->emptyRiskTotal()),
+                    'rounded'=>$this->emptyRiskTotal(),'channels'=>array_fill_keys(self::CHANNELS,$this->emptyRiskTotal()),
                     'from'=>$row['paid_at'],'to'=>$row['paid_at']];
                 $s=&$current[$number];
                 foreach ($groups as $key) if ($this->matchesGroup($row,$key)) $this->addTotal($s['totals'][$key],$row,true);
@@ -736,7 +776,7 @@ class PaymentRenewalAnalysisService
             $stages[]=[...$by['total'],'key'=>$number===0 ? 'initial' : 'renewal_'.$number,'number'=>$number,
                 'paid_from'=>$current[$number]['from'] ?? null,'paid_to'=>$current[$number]['to'] ?? null,'by_channel'=>$by,
                 '_rounded'=>$current[$number]['rounded'] ?? $this->emptyRiskTotal(),
-                '_channels'=>$current[$number]['channels'] ?? array_fill_keys(['paypal','credit_card','unknown'],$this->emptyRiskTotal())];
+                '_channels'=>$current[$number]['channels'] ?? array_fill_keys(self::CHANNELS,$this->emptyRiskTotal())];
         }
         $initial=[];
         foreach ($first as $key=>&$types) {
@@ -965,7 +1005,7 @@ class PaymentRenewalAnalysisService
         }
 
         $orders = $this->applyPaymentScope($query, $filters)
-            ->select(['id', 'subscription_type', 'payment_gateway', 'payment_method', 'paypal_account_id', 'paypal_association_source'])->lazyById(500);
+            ->select(['id', 'subscription_type', 'payment_gateway', 'payment_method', 'payment_type', 'paypal_account_id', 'paypal_association_source'])->lazyById(500);
         $counts = array_fill_keys(array_keys(self::breakdownGroups()), ['subscription_orders'=>0, 'total_orders'=>0]);
         foreach ($orders as $order) {
             $channel = $this->channelFor($order);
@@ -996,7 +1036,8 @@ class PaymentRenewalAnalysisService
     {
         return match ($this->methodFor($order)) {
             'cc' => 'credit_card',
-            'ap', 'gp', 'pp' => 'paypal',
+            'paypal:ap', 'gp', 'pp' => 'paypal',
+            'apple_pay:ap' => 'apple_pay',
             default => 'unknown',
         };
     }

@@ -11,7 +11,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261125-1">
 <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/payment-portal.css?v=20261104-2">
-<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/payment-shared.css?v=20261224-1">
+<link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/payment-shared.css?v=20261224-2">
 @endpush
 
 @section('content')
@@ -64,7 +64,7 @@
 
 @push('scripts')
 <script src="{{ $portalOrigin }}/assets/erp/shopify-orders-filters.js?v=20261125-renewal"></script>
-<script src="{{ $portalOrigin }}/assets/erp/payment-renewal-details.js?v=20261224-1"></script>
+<script src="{{ $portalOrigin }}/assets/erp/payment-renewal-details.js?v=20261224-2"></script>
 <script src="{{ $portalOrigin }}/assets/erp/payment-portal.js?v=20261117-1"></script>
 @endpush
 

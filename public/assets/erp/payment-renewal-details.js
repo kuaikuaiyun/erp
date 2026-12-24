@@ -265,19 +265,20 @@
             search.setAttribute('aria-label', search.placeholder);
         }
         function updateMerchants() {
-            var values = Array.from(methods.selectedOptions, function (option) { return option.value; });
-            var cardOnly = values.length === 1 && values[0] === 'cc';
+            var selected = Array.from(methods.selectedOptions).filter(function (option) { return option.value; });
+            var paypalMethods = selected.map(function (option) { return option.dataset.paypalMethod; }).filter(Boolean);
+            var noPaypal = selected.length > 0 && !paypalMethods.length;
             var available = allOptions.filter(function (option) {
                 var supported = option.dataset.methods;
-                var matches = !values.length || supported === undefined ||
-                    supported.split(',').some(function (method) { return values.includes(method); });
-                if (cardOnly || !matches) option.selected = false;
+                var matches = !selected.length || supported === undefined ||
+                    supported.split(',').some(function (method) { return paypalMethods.includes(method); });
+                if (noPaypal || !matches) option.selected = false;
                 return matches;
             });
             merchants.replaceChildren(...available);
-            merchants.disabled = cardOnly;
-            if (picker) picker.hidden = cardOnly;
-            form.querySelector('[data-renewal-cc-only]').hidden = !cardOnly;
+            merchants.disabled = noPaypal;
+            if (picker) picker.hidden = noPaypal;
+            form.querySelector('[data-renewal-no-paypal]').hidden = !noPaypal;
             merchants.dispatchEvent(new Event('change', { bubbles: true }));
         }
         methods.addEventListener('change', updateMerchants);
