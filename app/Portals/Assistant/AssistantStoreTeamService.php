@@ -50,26 +50,28 @@ final class AssistantStoreTeamService
         $departments = Department::query()->whereKey($rows->pluck('operation_department_id')->unique())
             ->pluck('name', 'id');
 
-        return $rows->mapWithKeys(function (Operation $row) use ($departments, $companies, $teams, $departmentTeams, $regions) {
-            $manual = AssistantDomainStore::isManualRegionDepartment($departments->get($row->operation_department_id));
+        $teamsByRegion = $this->teamsByRegion($regions);
+        return $rows->mapWithKeys(function (Operation $row) use ($departments, $companies, $teams, $departmentTeams, $regions, $teamsByRegion) {
+            if (AssistantDomainStore::isManualRegionDepartment($departments->get($row->operation_department_id))) {
+                // Keep the original team in the history list. The editor derives its value from this period's region.
+                $region = $row->region ?: null;
+                $team = $region ? $teamsByRegion->get($region) : null;
+                return [$row->id => ['manual' => true, 'team' => $team ? [$team] : [], 'region' => $region]];
+            }
             $ownerTeam = null;
             if ($companies->has($row->owner_user_id)) {
                 $company = $companies->get($row->owner_user_id);
                 $ownerTeam = $company === null ? $departmentTeams->get($row->operation_department_id) : $teams->get($company);
             }
-            return [$row->id => ['manual' => $manual] + $this->existingLocation($row, $manual, $ownerTeam, $regions)];
+            return [$row->id => ['manual' => false] + $this->existingOwnerLocation($row, $ownerTeam, $regions)];
         });
     }
 
-    private function existingLocation(Operation $row, bool $manual, ?string $ownerTeam, Collection $regions): array
+    private function existingOwnerLocation(Operation $row, ?string $ownerTeam, Collection $regions): array
     {
         $team = AssistantDomainStore::normalizeMultiValue($row->team);
         $region = $row->region ?: null;
-        if ($manual) {
-            if (!$team && $region && ($match = $this->teamsByRegion($regions)->get($region))) {
-                $team = [$match];
-            }
-        } elseif ($ownerTeam && ($matchedRegion = $regions->get($ownerTeam))
+        if ($ownerTeam && ($matchedRegion = $regions->get($ownerTeam))
             && in_array($matchedRegion, AssistantDomainStore::REGION_CODES, true)) {
             // Both historical values may have come from an incorrect company assignment.
             $team = [$ownerTeam];
@@ -92,8 +94,8 @@ final class AssistantStoreTeamService
     /** @return array{team: list<string>, region: ?string, preserved?: bool} */
     private function operationLocation(AssistantDomainStore $target, ?Operation $unchangedOwner, ?string $manualRegion): array
     {
-        $manual = $target->allowsManualRegion();
-        if ($manual && (!$unchangedOwner || $manualRegion !== $unchangedOwner->region)) {
+        // Recheck even when the selected region is unchanged. The stored team may disagree with it.
+        if ($target->allowsManualRegion()) {
             if (!$manualRegion) return ['team' => [], 'region' => null];
             $teams = $this->connection()->table(self::REGIONS)->where('region', $manualRegion)
                 ->sharedLock()->pluck('team');
@@ -104,27 +106,20 @@ final class AssistantStoreTeamService
         }
 
         $ownerTeam = null;
-        if (!$manual) {
-            $owner = $target->ownerUser()->sharedLock()->first();
-            if ($owner) {
-                $department = $target->owner_operation_department_id;
-                $ownerTeam = $owner->company_id === null
-                    ? $this->operationDepartmentTeams($department)->get($department)
-                    : $this->teamForCompany($owner->company_id);
-            }
+        $owner = $target->ownerUser()->sharedLock()->first();
+        if ($owner) {
+            $department = $target->owner_operation_department_id;
+            $ownerTeam = $owner->company_id === null
+                ? $this->operationDepartmentTeams($department)->get($department)
+                : $this->teamForCompany($owner->company_id);
         }
-        $query = $this->connection()->table(self::REGIONS);
-        if ($manual) {
-            $query->where('region', $manualRegion);
-        } else {
-            $query->where('team', $ownerTeam);
-        }
-        $regions = $query->sharedLock()->pluck('region', 'team');
+        $regions = $this->connection()->table(self::REGIONS)->where('team', $ownerTeam)
+            ->sharedLock()->pluck('region', 'team');
         if (!$unchangedOwner) {
             // A new assignment must never inherit the previous owner's team.
             return ['team' => $ownerTeam ? [$ownerTeam] : [], 'region' => $regions->get($ownerTeam)];
         }
-        return $this->existingLocation($unchangedOwner, $manual, $ownerTeam, $regions);
+        return $this->existingOwnerLocation($unchangedOwner, $ownerTeam, $regions);
     }
 
     private function departmentMappingQuery(): ?QueryBuilder

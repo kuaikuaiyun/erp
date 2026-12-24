@@ -769,7 +769,7 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
     {
         [$store, $read, $send, $input] = $this->locationFixture(true);
         $before = $store->fresh()->getRawOriginal();
-        self::assertTrue($read()['editDefaults'][$input['id']]['manual']);
+        self::assertSame(['manual' => true, 'team' => [], 'region' => null], $read()['editDefaults'][$input['id']]);
         self::assertSame('SZ', $read()['teamsByRegion']['shenzhen']);
         $preview = $send($input);
         self::assertSame(['SZ'], $preview['result']['team']);
@@ -797,12 +797,61 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
         self::assertSame(['SZ'], $read()['rows'][1]['team']);
         self::assertSame('shenzhen', $read()['rows'][1]['region']);
         self::assertSame($before, $store->fresh()->getRawOriginal());
+    }
+
+    public function test_reserve_history_relinks_an_existing_team_for_the_same_region_only_on_confirmation(): void
+    {
+        [$store, $read, $send, $input] = $this->locationFixture(true);
         $row = app(StoreOperations::class)->rows($store)->first();
-        $row->update(['team' => ['Reserve']]);
-        $input['version'] = $read()['version'];
-        self::assertSame(['Reserve'], $send($input)['result']['team']);
+        $row->update(['region' => 'shenzhen', 'team' => ['XA']]);
+        $before = $store->fresh()->getRawOriginal();
+        $history = $read();
+        $input['version'] = $history['version'];
+        self::assertSame(['XA'], $history['rows'][1]['team']);
+        self::assertSame(['manual' => true, 'team' => ['SZ'], 'region' => 'shenzhen'], $history['editDefaults'][$row->id]);
+
+        $preview = $send($input);
+        self::assertSame(['SZ'], $preview['result']['team']);
+        self::assertSame('shenzhen', $preview['result']['region']);
+        self::assertNull($preview['current']);
+        self::assertNull($preview['ownership']);
+        self::assertSame($history['rows'], $read()['rows']);
+        $send($input + ['confirmation' => $preview['confirmation']]);
+        $after = $read();
+        self::assertSame(['SZ'], $after['rows'][1]['team']);
+        self::assertSame('shenzhen', $after['rows'][1]['region']);
+        self::assertSame($history['rows'][0], $after['rows'][0]);
+        self::assertSame($before, $store->fresh()->getRawOriginal());
+
         $row->update(['team' => []]);
+        $input['version'] = $read()['version'];
         self::assertSame(['SZ'], $send($input)['result']['team']);
+    }
+
+    public function test_unchanged_reserve_region_rejects_missing_or_ambiguous_mappings_even_with_a_stored_team(): void
+    {
+        [$store, $read, $send, $input] = $this->locationFixture(true);
+        $row = app(StoreOperations::class)->rows($store)->first();
+        $row->update(['region' => 'shenzhen', 'team' => ['XA']]);
+        $input['version'] = $read()['version'];
+        $preview = $send($input);
+        $mapping = DB::table('assistant_store_team_regions');
+        $mapping->insert(['team' => 'Other', 'region' => 'shenzhen']);
+        foreach ([true, false] as $ambiguous) {
+            if (!$ambiguous) {
+                $mapping->where('region', 'shenzhen')->delete();
+            }
+            self::assertSame([], $read()['editDefaults'][$row->id]['team']);
+            foreach ([$input, $input + ['confirmation' => $preview['confirmation']]] as $post) {
+                try {
+                    $send($post);
+                    self::fail('Expected a single team matching the original region');
+                } catch (ValidationException $e) {
+                    self::assertSame([__('assistant.operations.region_team_ambiguous')], $e->errors()['region']);
+                }
+            }
+            self::assertSame(['XA'], $row->fresh()->team);
+        }
     }
 
     public function test_reserve_region_fills_the_live_store_without_creating_a_handover(): void

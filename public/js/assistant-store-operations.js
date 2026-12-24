@@ -91,11 +91,8 @@
         find('[data-op-required]').hidden = !manual;
         if (manual) {
             if (!keepRegion) fields.region.value = original?.region || '';
-            const selected = fields.region.value;
-            if (!original || selected !== (original.region || '')) {
-                const match = info.teamsByRegion[selected];
-                teams = match ? [match] : [];
-            }
+            const match = info.teamsByRegion[fields.region.value];
+            teams = match ? [match] : [];
         } else {
             const region = original ? original.region : (teams.length === 1 && info.teams[teams[0]]);
             fields.region.value = region || '';
@@ -107,8 +104,13 @@
         fields.region.value = region || '';
         fields.region.dispatchEvent(new Event('change'));
         const warning = find('[data-location-warning]');
+        if (!fields.region.disabled) {
+            warning.textContent = text.region_team_ambiguous;
+            warning.hidden = !fields.region.value || teams.length > 0;
+            return;
+        }
         warning.textContent = preserved ? text.location_preserved : text.location_unresolved;
-        warning.hidden = !fields.region.disabled || !fields.owner_user_id.value || !fields.operation_department_id.value
+        warning.hidden = !fields.owner_user_id.value || !fields.operation_department_id.value
             || (!preserved && teams.length > 0 && !!fields.region.value);
     }
     function resetPreview() {

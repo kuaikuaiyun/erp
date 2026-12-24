@@ -977,7 +977,7 @@
     <script src="{{ $portalOrigin }}/assets/erp/assistant-team-picker-20261023-1.js?v=20261023-1"></script>
     <script src="{{ asset('js/assistant-filter-multiselect.js') }}?v=20261207-3"></script>
     <script src="{{ asset('js/assistant-domain-store-editor.js') }}?v=20261221-3"></script>
-    <script src="{{ asset('js/assistant-store-operations.js') }}?v=20261223-4"></script>
+    <script src="{{ asset('js/assistant-store-operations.js') }}?v=20261224-1"></script>
     <script src="{{ asset('js/assistant-store-review.js') }}?v=20261221-2"></script>
     @if ($canManageDepartmentAccess)
         <script src="{{ asset('js/assistant-store-team-mapping.js') }}?v=20261210-1"></script>
