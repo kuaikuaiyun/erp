@@ -39,6 +39,7 @@ use App\Portals\Assistant\Http\Controllers\OperationReportDashboardController;
 use App\Portals\Assistant\Http\Controllers\OperationDashboardDepartmentScopeController;
 use App\Portals\Assistant\Http\Controllers\OperationReportReviewController;
 use App\Portals\Assistant\Http\Controllers\OperationMiscFeeController;
+use App\Portals\Assistant\Http\Controllers\OperationManualController;
 use App\Portals\Assistant\Http\Controllers\PurchaseRenewalReviewController;
 use App\Portals\Assistant\Http\Controllers\ShoplineRenewalReviewController;
 use App\Portals\Assistant\Http\Controllers\ShopifyAnalyticsController;
@@ -218,6 +219,8 @@ Route::post('/advertising-media', [AdvertisingMediaController::class, 'store'])-
 Route::patch('/advertising-media/{advertisingMedium}', [AdvertisingMediaController::class, 'update'])->name('assistant.advertising-media.update');
 Route::patch('/advertising-media/{advertisingMedium}/toggle', [AdvertisingMediaController::class, 'toggle'])->name('assistant.advertising-media.toggle');
 Route::delete('/advertising-media/{advertisingMedium}', [AdvertisingMediaController::class, 'destroy'])->name('assistant.advertising-media.destroy');
+Route::get('/assistant/operation-manuals', [OperationManualController::class, 'index'])->name('assistant.operation-manuals.index');
+Route::post('/assistant/operation-manuals', [OperationManualController::class, 'store'])->name('assistant.operation-manuals.store');
 Route::get('/advertising-agencies', [AdvertisingAgencyController::class, 'index'])->name('assistant.advertising-agencies.index');
 Route::post('/advertising-agencies', [AdvertisingAgencyController::class, 'store'])->name('assistant.advertising-agencies.store');
 Route::patch('/advertising-agencies/{advertisingAgency}', [AdvertisingAgencyController::class, 'update'])->name('assistant.advertising-agencies.update');
