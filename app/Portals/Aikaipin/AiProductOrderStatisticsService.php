@@ -75,6 +75,8 @@ class AiProductOrderStatisticsService
     {
         return [
             'order_count' => $items->pluck('order_id')->unique()->count(),
+            'manual_order_count' => $items->filter(static fn (object $item): bool => ! empty($item->manual_assignment_id))
+                ->pluck('order_id')->unique()->count(),
             'item_quantity' => (float) $items->sum('quantity'),
             'revenue' => round((float) $items->sum('line_revenue_usd'), 4),
             'first_order_at' => $items->min('order_created_at'),
