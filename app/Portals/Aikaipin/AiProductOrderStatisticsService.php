@@ -228,7 +228,11 @@ class AiProductOrderStatisticsService
                     $join->on('source_orders.assistant_domain_store_id', '=', 'orders.assistant_domain_store_id')
                         ->on('source_orders.shopify_order_id', '=', 'orders.shopify_order_id');
                 })
-                ->whereIn(DB::raw('LOWER(items.shopify_sku)'), $skus)
+                ->where(function ($query) use ($skus): void {
+                    foreach (['shopify_sku', 'tongtu_sku', 'tongtu_product_code'] as $column) {
+                        $query->orWhereIn(DB::raw("LOWER(TRIM(items.{$column}))"), $skus);
+                    }
+                })
                 ->where('orders.paid_at', '>=', $from)->where('orders.paid_at', '<', $to)
                 ->whereRaw($this->eligiblePaymentStatusSql('orders'))
                 ->whereRaw('(source_orders.id IS NULL OR (source_orders.is_test = 0 AND source_orders.shopify_cancelled_at IS NULL))')
@@ -240,11 +244,18 @@ class AiProductOrderStatisticsService
                     orders.shopify_order_number, orders.shopify_order_id, orders.assistant_domain_store_id,
                     orders.store_name, orders.source_shop_domain, orders.paid_at AS order_created_at,
                     items.id AS item_id, items.product_title, items.variant_title, items.shopify_sku,
+                    items.tongtu_sku, items.tongtu_product_code,
                     items.quantity, items.line_revenue_usd, stores.shop_name, stores.domain');
             if ($filters['store_id']) $query->where('orders.assistant_domain_store_id', $filters['store_id']);
             if ($filters['platform'] !== '') $query->where('stores.site_builder', $filters['platform']);
             foreach ($query->get() as $row) {
-                $row->product_id = $owners[mb_strtolower(trim($row->shopify_sku))] ?? null;
+                $matchedOwners = collect([$row->shopify_sku, $row->tongtu_sku, $row->tongtu_product_code])
+                    ->map(fn ($value): string => mb_strtolower(trim((string) $value)))
+                    ->filter(fn (string $value): bool => $value !== '' && isset($owners[$value]))
+                    ->map(fn (string $value): int => (int) $owners[$value])
+                    ->unique()->values();
+                // 一条商品行若同时命中多个产品，无法确定归属，按冲突处理，不纳入统计。
+                $row->product_id = $matchedOwners->count() === 1 ? $matchedOwners->first() : null;
                 if ($row->product_id) $items->put($row->item_id, $row);
             }
         }

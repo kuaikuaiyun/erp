@@ -35,7 +35,8 @@ class AikaipinSkuStatisticsTest extends TestCase
             CREATE TABLE logistics_orders (id INTEGER PRIMARY KEY, assistant_domain_store_id INTEGER, paid_at TEXT,
                 payment_status TEXT, shopify_order_number TEXT, shopify_order_id TEXT, store_name TEXT, source_shop_domain TEXT);
             CREATE TABLE logistics_order_items (id INTEGER PRIMARY KEY, logistics_order_id INTEGER, shopify_product_id TEXT,
-                shopify_variant_id TEXT, shopify_sku TEXT COLLATE NOCASE, quantity INTEGER, line_revenue_usd REAL, product_title TEXT, variant_title TEXT);
+                shopify_variant_id TEXT, shopify_sku TEXT COLLATE NOCASE, tongtu_sku TEXT, tongtu_product_code TEXT,
+                quantity INTEGER, line_revenue_usd REAL, product_title TEXT, variant_title TEXT);
             INSERT INTO assistant_domain_stores VALUES (1,'Store','shop.example','shopify');
             INSERT INTO aikaipin_products (id,product_code,sku,created_by,created_at) VALUES
                 (335,'kky-335',' AI-A,AI-A，AI-B;AI-DUPLICATE',42,'2026-12-18'), (336,'kky-336','AI-DUPLICATE',99,'2026-12-18'),
@@ -145,5 +146,25 @@ class AikaipinSkuStatisticsTest extends TestCase
         $row = $conflict['products']->first();
         $this->assertTrue($row->sku_conflict);
         $this->assertSame(35.0, $row->order_statistics['revenue']);
+    }
+
+    public function test_fallback_matches_ai_sku_in_tongtu_fields(): void
+    {
+        DB::table('logistics_orders')->insert([
+            'id'=>7, 'assistant_domain_store_id'=>1, 'paid_at'=>'2026-12-21 11:00:00', 'payment_status'=>'paid', 'shopify_order_id'=>'o7',
+        ]);
+        DB::table('logistics_order_items')->insert([
+            'id'=>12, 'logistics_order_id'=>7, 'shopify_sku'=>'SHOPIFY-OTHER', 'tongtu_sku'=>'AI-A',
+            'shopify_product_id'=>'other', 'quantity'=>1, 'line_revenue_usd'=>9,
+        ]);
+        $service = app(\App\Portals\Aikaipin\AiProductOrderStatisticsService::class);
+        $items = $service->skuItems(
+            $service->uniqueSkuOwners(),
+            ['store_id'=>0, 'platform'=>''],
+            new \Carbon\CarbonImmutable('2026-12-21 00:00:00', 'UTC'),
+            new \Carbon\CarbonImmutable('2026-12-22 00:00:00', 'UTC'),
+        );
+
+        $this->assertSame(335, (int) $items->firstWhere('item_id', 12)->product_id);
     }
 }
