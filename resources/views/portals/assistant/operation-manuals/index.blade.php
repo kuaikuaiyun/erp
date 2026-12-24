@@ -35,6 +35,16 @@
                 <article class="manual-content">
                     <h2 style="margin-top:0">{{ $manual->title }}</h2>
                     <div class="manual-meta">发布人：{{ $manual->uploaded_by_name ?: '系统' }}　·　文件：{{ $manual->original_filename ?: 'HTML' }}</div>
+                    @if($canManageManuals)
+                        <details style="margin-top:16px"><summary class="btn btn-default btn-sm"><i class="fa fa-pencil"></i> 编辑当前手册</summary>
+                            <form method="post" action="{{ route('assistant.operation-manuals.update', $manual) }}" enctype="multipart/form-data" class="manual-upload" style="margin-top:12px">
+                                @csrf @method('put')
+                                <div class="form-group"><label>手册标题 <span class="text-red">*</span></label><input class="form-control" name="title" value="{{ $manual->title }}" maxlength="191" required></div>
+                                <div class="form-group"><label>替换 HTML 文件 <small class="text-muted">不选择则只修改标题</small></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,.txt,text/html"></div>
+                                <button class="btn btn-primary"><i class="fa fa-save"></i> 保存修改</button>
+                            </form>
+                        </details>
+                    @endif
                     <hr>
                     <div>{!! $manual->html_content !!}</div>
                 </article>

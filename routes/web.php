@@ -221,6 +221,7 @@ Route::patch('/advertising-media/{advertisingMedium}/toggle', [AdvertisingMediaC
 Route::delete('/advertising-media/{advertisingMedium}', [AdvertisingMediaController::class, 'destroy'])->name('assistant.advertising-media.destroy');
 Route::get('/assistant/operation-manuals', [OperationManualController::class, 'index'])->name('assistant.operation-manuals.index');
 Route::post('/assistant/operation-manuals', [OperationManualController::class, 'store'])->name('assistant.operation-manuals.store');
+Route::put('/assistant/operation-manuals/{manual}', [OperationManualController::class, 'update'])->whereNumber('manual')->name('assistant.operation-manuals.update');
 Route::get('/advertising-agencies', [AdvertisingAgencyController::class, 'index'])->name('assistant.advertising-agencies.index');
 Route::post('/advertising-agencies', [AdvertisingAgencyController::class, 'store'])->name('assistant.advertising-agencies.store');
 Route::patch('/advertising-agencies/{advertisingAgency}', [AdvertisingAgencyController::class, 'update'])->name('assistant.advertising-agencies.update');
