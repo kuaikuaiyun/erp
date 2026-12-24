@@ -101,7 +101,7 @@ class ProductOrderStatisticsController extends Controller
                 $product = $candidates->get($productId);
                 return (object) [
                     'product' => $product, 'aikaipin_product_id' => $productId, 'sku' => $product->sku,
-                    'order_statistics' => $productStatistics->get($productId), 'publication_count' => 0,
+                    'order_statistics' => $productStatistics->get($productId, $this->emptyStatistics()), 'publication_count' => 0,
                     'platform_publication_counts' => [], 'first_published_at' => $firstPublishedAt->get($productId), 'sku_match' => true,
                     'sku_conflict' => (bool) $product->getAttribute('sku_conflict'),
                     'is_new_product' => $newProductIds->contains($productId),
