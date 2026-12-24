@@ -54,7 +54,7 @@
 
     @if($canViewAllStatistics)
         <div class="flt-card manual-assignment-card">
-            <div class="manual-assignment-head"><div><h3><i class="fa fa-random"></i> 手动归属订单</h3><p>按 SKU 和店铺检索订单，并归属到指定的产品创建人。统计中会显示“手动归属”标识，避免与正常上架记录混淆。</p></div></div>
+            <div class="manual-assignment-head"><div><h3><i class="fa fa-random"></i> 手动归属订单</h3><p>按 SKU 和店铺检索订单，并归属到指定的产品创建人。保存后会自动包含后续同步进来的已付款订单，统计中会显示“手动归属”标识。</p></div></div>
             <form method="post" action="{{ route('aikaipin.product-order-statistics.manual-assignments.store') }}" class="manual-assignment-form" data-manual-assignment-form>
                 @csrf<input type="hidden" name="item_ids" data-manual-order-ids>
                 <label>SKU<input name="sku" required maxlength="191" placeholder="请输入订单中的 SKU"></label>

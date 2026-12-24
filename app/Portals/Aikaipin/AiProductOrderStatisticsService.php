@@ -317,7 +317,9 @@ class AiProductOrderStatisticsService
                 $from,
                 $to,
                 (int) $assignment->id,
-                is_array($assignment->order_item_ids ?? null) ? $assignment->order_item_ids : null,
+                // Keep the assignment live. New paid orders that arrive after
+                // the original selection must be included automatically.
+                null,
             );
             foreach ($assignmentItems as $item) {
                 $item->product_id = -1 * (int) $assignment->id;
