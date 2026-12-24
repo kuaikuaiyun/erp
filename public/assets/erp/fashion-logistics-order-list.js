@@ -284,7 +284,7 @@
         return rows;
     }
 
-    function renderDetail(order, items) {
+    function renderDetail(order, items, operation) {
         var platformName = isNbc
             ? platformLabel(nbcText.platforms, order.source_platform, display(order.source_platform))
             : (isXShoppy ? 'XShoppy' : 'Shopline');
@@ -376,6 +376,14 @@
 
         var store = detailCard(text.detail_store, 'fa-building-o');
         var storeFields = [[text.store, order.store_name], [text.domain, order.source_domain]];
+        if (operation) {
+            storeFields.push(
+                [text.owner, operation.owner],
+                [text.operation_department, operation.operation_department],
+                [text.team, operation.team],
+                [text.region, operation.region]
+            );
+        }
         if (!isXShoppy) {
             storeFields.push([text.marketing_source, platformLabel(isNbc ? nbcText.sources : text.shopline_sources, order.marketing_source, isNbc ? nbcText.unknown : text.unknown_source)]);
         }
@@ -438,7 +446,7 @@
             if (!response.ok) throw new Error(text.detail_load_failed);
             var data = await response.json();
             if (!data?.order || !Array.isArray(data.items)) throw new Error(text.detail_load_failed);
-            if (activeDetail === request) renderDetail(data.order, data.items);
+            if (activeDetail === request) renderDetail(data.order, data.items, data.operating_history);
         } catch (error) {
             errorMessage = timedOut ? text.timeout : text.detail_load_failed;
         } finally {

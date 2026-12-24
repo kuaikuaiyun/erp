@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AdminUser;
 use App\Models\AssistantDomainStore;
+use App\Models\AssistantDomainStoreOperationHistory;
 use App\Models\FashionLogisticsOrder;
 use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
@@ -30,6 +31,7 @@ class FashionLogisticsOrderLoadingTest extends TestCase
     {
         parent::setUp();
         NbcFashionOrderSyncTest::createNbcSchema();
+        (require database_path('migrations/2026_12_21_000001_create_store_operation_histories.php'))->up();
         Schema::create('admin_users', function (Blueprint $table): void {
             $table->id();
             $table->string('name');
@@ -64,6 +66,7 @@ class FashionLogisticsOrderLoadingTest extends TestCase
             'status' => 'processing',
             'payment_status' => '230',
             'order_created_at' => '2026-11-19 07:34:14',
+            'order_created_at_utc' => '2026-11-18 23:34:14',
             'shipping_address' => 'detail-address-marker',
             'source_payload' => ['marker' => 'raw-detail-marker'],
         ]);
@@ -77,6 +80,18 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         }
 
         return $order;
+    }
+
+    private function history(FashionLogisticsOrder $order, array $attributes = []): AssistantDomainStoreOperationHistory
+    {
+        return AssistantDomainStoreOperationHistory::query()->create($attributes + [
+            'assistant_domain_store_id' => $order->assistant_domain_store_id,
+            'shop_name' => 'History store',
+            'domain' => 'history.example.test',
+            'team' => [],
+            'effective_from' => '2026-11-01 00:00:00',
+            'event' => 'initial',
+        ]);
     }
 
     public static function lists(): array
@@ -118,10 +133,14 @@ class FashionLogisticsOrderLoadingTest extends TestCase
             'domain' => 'store-profile.example.test',
             'shop_login_url' => 'https://store-login.example.test/admin',
             'user_name' => 'Store user',
-            'team' => ['Store Team A', 'Store Team B'],
-            'region' => 'shenzhen',
+            'team' => ['Current store team'],
+            'region' => 'xiamen',
         ])->save();
-        AdminUser::query()->insert(['id' => 1, 'name' => 'Store owner', 'username' => 'store-owner']);
+        $this->history($match, [
+            'owner_user_id' => 9, 'owner_name_snapshot' => 'Historical owner',
+            'operation_department_name_snapshot' => 'Historical department',
+            'team' => ['Store Team A', 'Store Team B'], 'region' => 'shenzhen',
+        ]);
         $this->makeOrder($platform, 'second');
         $controller = $this->app->make($controller);
         $path = '/fashion-logistics/'.$page;
@@ -148,10 +167,11 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         preg_match_all('~<td class="fashion-order-store-info">(.*?)</td>~s', $html, $storeCells);
         $this->assertCount(2, $storeCells[1]);
         [$blankStoreCell, $filledStoreCell] = $storeCells[1];
-        $this->assertSame(5, substr_count($blankStoreCell, '>—</span>'));
+        $this->assertSame(6, substr_count($blankStoreCell, '>—</span>'));
+        $this->assertStringContainsString('未匹配运营历史', $blankStoreCell);
         $this->assertStringContainsString('地区：</span>', $blankStoreCell);
         $this->assertStringContainsString('>深圳</span>', $filledStoreCell);
-        foreach (['Store profile name', 'store-profile.example.test', 'https://store-login.example.test/admin', 'Store owner', 'Store user', 'Store Team A / Store Team B'] as $value) {
+        foreach (['Store profile name', 'store-profile.example.test', 'https://store-login.example.test/admin', 'Historical owner', 'Historical department', 'Store user', 'Store Team A / Store Team B'] as $value) {
             $this->assertStringContainsString($value, $filledStoreCell);
         }
         $this->assertStringNotContainsString('order-platform.example.test', $html);
@@ -169,6 +189,7 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         $order = $this->makeOrder($platform, 'filtered-order');
         $order->store->forceFill(['domain' => 'customer-store.example', 'region' => 'shenzhen'])->save();
+        $this->history($order, ['region' => 'shenzhen']);
         $order->update([
             'transaction_id' => '392223405719552000', 'payment_method_title' => 'Card export',
             'currency' => 'USD', 'total_amount' => '80.86', 'shipping_amount' => '7.99',
@@ -235,7 +256,7 @@ class FashionLogisticsOrderLoadingTest extends TestCase
             'outside-owner' => ['shenzhen', '2026-12-15 18:00:00', 2],
         ] as $number => [$region, $paidAt, $owner]) {
             $order = $this->makeOrder($platform, $number, $owner);
-            $order->store->forceFill(['region' => $region])->save();
+            $this->history($order, ['region' => $region]);
             $order->update(['paid_at_utc' => $paidAt]);
         }
 
@@ -257,6 +278,66 @@ class FashionLogisticsOrderLoadingTest extends TestCase
         $this->assertSame(3, substr_count($xml, '<row r='));
         $this->assertStringContainsString('>at-start<', $xml);
         $this->assertStringContainsString('>before-end<', $xml);
+    }
+
+    #[DataProvider('lists')]
+    public function test_operating_history_is_resolved_at_order_creation_and_reflects_corrections(string $platform, string $page, string $controller): void
+    {
+        config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        $before = $this->makeOrder($platform, 'before-handover');
+        $at = $this->makeOrder($platform, 'at-handover');
+        $missing = $this->makeOrder($platform, 'missing-order-time');
+        $before->store->update(['region' => 'xiamen', 'user_name' => 'Current store user']);
+        $before->update(['order_created_at_utc' => '2026-11-18 23:59:59', 'paid_at_utc' => '2026-11-19 09:00:00']);
+        $at->update(['assistant_domain_store_id' => $before->assistant_domain_store_id, 'order_created_at_utc' => '2026-11-19 00:00:00']);
+        $missing->update(['assistant_domain_store_id' => $before->assistant_domain_store_id, 'order_created_at_utc' => null]);
+
+        $earlier = $this->history($before, [
+            'effective_to' => '2026-11-19 00:00:00',
+            'owner_user_id' => 8, 'owner_name_snapshot' => 'Former operator', 'region' => 'shenzhen',
+        ]);
+        $this->history($before, [
+            'effective_from' => '2026-11-19 00:00:00',
+            'owner_user_id' => 1, 'owner_name_snapshot' => 'New operator', 'region' => 'xiamen',
+        ]);
+
+        $controller = $this->app->make($controller);
+        $path = '/fashion-logistics/'.$page;
+        $list = fn (array $filters = []) => $controller->index(Request::create($path, 'GET', $filters))->getData();
+        $detail = fn (FashionLogisticsOrder $order) => $controller->show(Request::create($path.'/'.$order->id), $order)->getData(true)['operating_history'];
+        $this->assertSame('Former operator', $detail($before)['owner']);
+        $this->assertSame('New operator', $detail($at)['owner']);
+        $this->assertSame('未匹配运营历史', $detail($missing)['owner']);
+
+        $earlier->update([
+            'owner_user_id' => 9, 'owner_name_snapshot' => 'Corrected operator',
+            'operation_department_name_snapshot' => 'Corrected department',
+            'team' => ['Corrected team'], 'region' => 'zhengzhou',
+        ]);
+        $this->assertSame([
+            'owner' => 'Corrected operator', 'operation_department' => 'Corrected department',
+            'team' => 'Corrected team', 'region' => '郑州',
+        ], $detail($before));
+        $this->assertSame('New operator', $detail($at)['owner']);
+
+        $this->isAdministrator = true;
+        $filters = ['operator_id' => 9, 'region' => 'zhengzhou'];
+        $data = $list($filters);
+        $this->assertSame([$before->id], $data['orders']->pluck('id')->all());
+        $this->assertEqualsCanonicalizing([1, 9], $data['operators']->pluck('id')->all());
+        $this->assertSame('Corrected operator', $data['orders']->first()->operation_owner_name);
+        $this->assertCount(0, $list(['operator_id' => 8])['orders']);
+        $response = $this->post($path.'/export', [...$filters, 'export_scope' => 'filtered']);
+        $response->assertOk();
+        $xml = $this->workbookSheet($response->streamedContent());
+        foreach (['before-handover', 'Corrected operator', 'Corrected department', 'Corrected team', '郑州', 'Current store user'] as $value) {
+            $this->assertStringContainsString('>'.$value.'<', $xml);
+        }
+        $this->assertStringNotContainsString('>at-handover<', $xml);
+
+        $this->history($before, ['effective_from' => '2026-11-18 00:00:00', 'effective_to' => '2026-11-19 00:00:00']);
+        $this->assertSame('未匹配运营历史', $detail($before)['owner']);
+        $this->assertCount(0, $list($filters)['orders']);
     }
 
     private function workbookSheet(string $content): string

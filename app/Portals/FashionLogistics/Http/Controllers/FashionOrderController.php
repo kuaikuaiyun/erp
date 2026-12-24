@@ -11,6 +11,7 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\FashionLogistics\FashionLogisticsPortalService;
 use App\Portals\FashionLogistics\FashionOrderExportService;
 use App\Portals\FashionLogistics\FashionOrderListFilters;
+use App\Portals\FashionLogistics\FashionOrderOperations;
 use App\Portals\FashionLogistics\XShoppyOrderSyncService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -63,7 +64,7 @@ class FashionOrderController extends Controller
             'keyword' => ['nullable', 'string', 'max:191'],
             'store_id' => ['nullable', 'integer'],
             'store_keyword' => ['nullable', 'string', 'max:191'],
-            'operator_id' => ['nullable', 'integer'],
+            'operator_id' => ['nullable', 'integer', 'min:1'],
             'status' => ['nullable', 'string', 'in:completed,processing'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
@@ -84,14 +85,17 @@ class FashionOrderController extends Controller
                 'items' => static fn ($items) => $items
                     ->select(['id', 'fashion_logistics_order_id', 'product_name', 'sku', 'quantity'])
                     ->orderBy('id')->limit(2),
-                'store:id,shop_name,domain,shop_login_url,owner_user_id,user_name,team,region',
-                'store.ownerUser:id,name,username',
+                'store:id,shop_name,domain,shop_login_url,user_name',
             ])
             ->withCount('items')
             ->where('source_platform', 'xshoppy')
             ->whereHas('store', function (Builder $stores) use ($user): void {
                 $this->applyStoreVisibility($stores, $user);
             });
+        $operations = app(FashionOrderOperations::class);
+        $operations->selectValues($operations->join($query));
+        $canSelectOperator = $user->isAdministrator();
+        $operatorOrders = clone $query;
         if ($keyword !== '') {
             $query->where(function ($query) use ($keyword): void {
                 $query->where('order_number', 'like', "%{$keyword}%")
@@ -113,19 +117,7 @@ class FashionOrderController extends Controller
                     });
             });
         }
-        $selectedOperator = isset($validated['operator_id'])
-            ? AdminUser::query()->find((int) $validated['operator_id'])
-            : null;
-        if ($user->isAdministrator() && $selectedOperator) {
-            $operatorNames = collect([$selectedOperator->name, $selectedOperator->username])
-                ->filter()->map(fn ($name): string => trim((string) $name))->unique()->values()->all();
-            $query->whereHas('store', function ($stores) use ($selectedOperator, $operatorNames): void {
-                $stores->where(function ($owner) use ($selectedOperator, $operatorNames): void {
-                    $owner->where('owner_user_id', $selectedOperator->getKey());
-                    if ($operatorNames !== []) $owner->orWhereIn('user_name', $operatorNames);
-                });
-            });
-        }
+        $operations->filter($query, $validated, $canSelectOperator);
         $query->when($selectedStatus !== '', fn ($orders) => $orders->where('status', $selectedStatus));
         FashionOrderListFilters::apply($query, $validated);
 
@@ -139,18 +131,6 @@ class FashionOrderController extends Controller
             AssistantDomainStore::query()->whereRaw("LOWER(TRIM(site_builder)) IN ('xshoppy','xshopy')"),
             $user,
         )->orderBy('shop_name')->get(['id', 'shop_name', 'domain', 'owner_user_id', 'user_name']);
-        $ownerIds = $stores->pluck('owner_user_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values();
-        $ownerNames = $stores->pluck('user_name')->filter()->map(fn ($name): string => trim((string) $name))->unique()->values();
-        $operators = AdminUser::query()
-            ->where(function ($users) use ($ownerIds, $ownerNames): void {
-                if ($ownerIds->isNotEmpty()) $users->whereIn('id', $ownerIds);
-                if ($ownerNames->isNotEmpty()) {
-                    $method = $ownerIds->isNotEmpty() ? 'orWhereIn' : 'whereIn';
-                    $users->{$method}('name', $ownerNames)->orWhereIn('username', $ownerNames);
-                }
-                if ($ownerIds->isEmpty() && $ownerNames->isEmpty()) $users->whereRaw('1 = 0');
-            })
-            ->orderBy('name')->orderBy('username')->get(['id', 'name', 'username']);
         $syncStates = FashionLogisticsSyncState::query()
             ->with('store:id,shop_name,domain')
             ->whereHas('store', function (Builder $stores) use ($user): void {
@@ -165,7 +145,8 @@ class FashionOrderController extends Controller
             ...$context,
             'orders' => $orders,
             'stores' => $stores,
-            'operators' => $operators,
+            'canSelectOperator' => $canSelectOperator,
+            'operators' => $canSelectOperator ? $operations->operators($operatorOrders) : collect(),
             'syncStates' => $syncStates,
             'filters' => [...$validated, 'status' => $selectedStatus],
         ]);
@@ -200,6 +181,7 @@ class FashionOrderController extends Controller
 
         return response()->json([
             'order' => $detail,
+            'operating_history' => app(FashionOrderOperations::class)->forOrder($order),
             'items' => $order->items()->orderBy('id')->get(['product_name', 'sku', 'image_url', 'quantity', 'subtotal', 'total']),
         ]);
     }

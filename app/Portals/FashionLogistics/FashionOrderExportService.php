@@ -2,7 +2,6 @@
 
 namespace App\Portals\FashionLogistics;
 
-use App\Models\AssistantDomainStore;
 use App\Models\FashionLogisticsOrder;
 use App\Portals\Logistics\StreamedXlsxWriter;
 use Illuminate\Database\Eloquent\Builder;
@@ -43,16 +42,15 @@ class FashionOrderExportService
         }
 
         $columns = $this->columns($platform);
-        $regions = AssistantDomainStore::regionLabels();
         $sheetName = __('fashion_logistics_order_list.list');
 
         return $this->writer->response(
             $sheetName.'-'.$platform.'-'.now('Asia/Shanghai')->format('Ymd-His').'.xlsx',
             $sheetName,
             array_values($columns),
-            function () use ($orders, $columns, $platform, $regions, $transactionMoney): iterable {
+            function () use ($orders, $columns, $platform, $transactionMoney): iterable {
                 foreach ($orders->lazyByIdDesc(200) as $order) {
-                    $row = $this->row($order, $platform, $regions, $transactionMoney);
+                    $row = $this->row($order, $platform, $transactionMoney);
                     $wrapFields = ['product', 'sku', 'quantity', ...ShoplinePaymentReferences::FIELDS];
                     $lineCount = 1;
                     $cells = [];
@@ -84,7 +82,8 @@ class FashionOrderExportService
             'paid_at' => ['paid_at', 22], 'modified_at' => ['modified_at', 22], 'completed_at' => ['completed_at', 22], 'synced_at' => ['synced_at', 22],
             'store_name' => ['store_name', 22], 'shop_domain' => ['shop_domain', 28], 'store_login_url' => ['store_login_url', 36],
             'order_store_name' => ['export_order_store_name', 22], 'domain' => ['export_order_domain', 28],
-            'owner' => ['owner', 16], 'user' => ['user', 16], 'team' => ['team', 20], 'region' => ['region', 14],
+            'owner' => ['owner', 20], 'user' => ['user', 16], 'operation_department' => ['operation_department', 20],
+            'team' => ['team', 20], 'region' => ['region', 14],
             'order_status' => ['order_status', 16],
         ];
         if ($platform !== 'xshoppy') {
@@ -120,10 +119,9 @@ class FashionOrderExportService
         ], $columns);
     }
 
-    private function row(FashionLogisticsOrder $order, string $platform, array $regions, ?callable $transactionMoney): array
+    private function row(FashionLogisticsOrder $order, string $platform, ?callable $transactionMoney): array
     {
         $store = $order->store;
-        $owner = $store?->ownerUser;
         $isNbcList = $platform === 'nbc';
         $row = [
             'platform' => $isNbcList ? __('nbc_orders.platforms.'.$order->source_platform) : ($platform === 'xshoppy' ? 'XShoppy' : 'Shopline'),
@@ -138,8 +136,8 @@ class FashionOrderExportService
             'synced_at' => ($isNbcList ? $order->source_synced_at?->copy()->setTimezone('Asia/Shanghai') : $order->source_synced_at)?->format('Y-m-d H:i:s'),
             'store_name' => $store?->shop_name, 'shop_domain' => $store?->domain, 'store_login_url' => $store?->shop_login_url,
             'order_store_name' => $order->store_name, 'domain' => $order->source_domain,
-            'owner' => $owner?->name ?: $owner?->username, 'user' => $store?->user_name,
-            'team' => collect($store?->team ?? [])->filter()->implode(' / '), 'region' => $regions[$store?->region] ?? null,
+            ...FashionOrderOperations::values($order),
+            'user' => $store?->user_name,
             'customer' => $order->customer_name, 'email' => $order->customer_email, 'phone' => $order->customer_phone,
             'payment_method' => $order->payment_method_title ?: $order->payment_method, 'transaction_id' => $order->transaction_id,
             'currency' => $order->currency, 'amount' => $order->total_amount, 'shipping' => $order->shipping_amount,

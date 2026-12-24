@@ -67,7 +67,9 @@
         <div class="flt-filter-grid">
         <div class="form-group"><label for="sl-list-keyword">{{ $listText('keyword') }}</label><input class="form-control sl-keyword" id="sl-list-keyword" name="keyword" value="{{ $filters['keyword'] ?? '' }}" placeholder="{{ $listText('keyword_hint') }}"></div>
         <div class="form-group"><label for="sl-list-store_handle">{{ $listText('store') }}</label><select data-fashion-searchable class="form-control" id="sl-list-store_handle" name="store_handle"><option value="">{{ $listText('all_shopline_stores') }}</option>@foreach($storeHandles as $store)<option value="{{ $store->shop_name }}" @selected(strtolower(trim((string) ($filters['store_handle'] ?? ''))) === strtolower(trim((string) $store->shop_name)))>{{ $store->shop_name }}</option>@endforeach</select></div>
-        <div class="form-group"><label for="sl-list-operator_id">{{ $listText('operator') }}</label><select data-fashion-searchable class="form-control" id="sl-list-operator_id" name="operator_id"><option value="">{{ $listText('all_operators') }}</option>@foreach($operators as $operator)<option value="{{ $operator->id }}" @selected((string)($filters['operator_id'] ?? '') === (string)$operator->id)>{{ $operator->name ?: $operator->username }}</option>@endforeach</select></div>
+        @if($canSelectOperator)
+        <div class="form-group"><label for="sl-list-operator_id">{{ $listText('operator') }}</label><select data-fashion-searchable class="form-control" id="sl-list-operator_id" name="operator_id"><option value="">{{ $listText('all_operators') }}</option>@foreach($operators as $operator)<option value="{{ $operator->id }}" @selected((string)($filters['operator_id'] ?? '') === (string)$operator->id)>{{ $operator->name ?: $listText('operation_owner_option', ['id' => $operator->id]) }}</option>@endforeach</select></div>
+        @endif
         <div class="form-group"><label for="sl-list-status">{{ $listText('order_status') }}</label><select class="form-control" id="sl-list-status" name="status"><option value="">{{ $listText('all_order_statuses') }}</option><option value="open" @selected(($filters['status'] ?? '') === 'open')>{{ $orderLabels['open'] }}</option><option value="cancelled" @selected(($filters['status'] ?? '') === 'cancelled')>{{ $orderLabels['cancelled'] }}</option></select></div>
         <div class="form-group"><label for="sl-list-payment_status">{{ $listText('payment_status') }}</label><select class="form-control" id="sl-list-payment_status" name="payment_status"><option value="">{{ $listText('all_payment_statuses') }}</option>@foreach($paymentLabels as $key => $label)<option value="{{ $key }}" @selected(($filters['payment_status'] ?? '') === $key)>{{ $label }}</option>@endforeach</select></div>
         <div class="form-group"><label for="sl-list-fulfillment_status">{{ $listText('fulfillment_status') }}</label><select class="form-control" id="sl-list-fulfillment_status" name="fulfillment_status"><option value="">{{ $listText('all_fulfillment_statuses') }}</option>@foreach($fulfillmentFilterLabels as $key => $label)<option value="{{ $key }}" @selected(($filters['fulfillment_status'] ?? '') === $key)>{{ $label }}</option>@endforeach</select></div>
@@ -226,5 +228,5 @@
 @endsection
 
 @push('scripts')
-<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261218-4"></script>
+<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261224-1"></script>
 @endpush

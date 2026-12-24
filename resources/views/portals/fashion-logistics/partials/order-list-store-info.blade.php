@@ -1,14 +1,15 @@
 @php
     $store = $order->store;
-    $owner = $store?->ownerUser;
+    $operation = \App\Portals\FashionLogistics\FashionOrderOperations::values($order);
     $storeFields = [
         'store_name' => $store?->shop_name,
         'shop_domain' => $store?->domain,
         'store_login_url' => $store?->shop_login_url,
-        'owner' => $owner?->name ?: $owner?->username,
+        'owner' => $operation['owner'],
         'user' => $store?->user_name,
-        'team' => collect($store?->team ?? [])->filter()->implode(' / '),
-        'region' => \App\Models\AssistantDomainStore::regionLabels()[$store?->region] ?? null,
+        'operation_department' => $operation['operation_department'],
+        'team' => $operation['team'],
+        'region' => $operation['region'],
     ];
 @endphp
 <td class="fashion-order-store-info">

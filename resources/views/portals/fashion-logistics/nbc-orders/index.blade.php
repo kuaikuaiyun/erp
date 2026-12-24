@@ -43,7 +43,7 @@
         <div class="flt-filter-grid">
         <div class="form-group"><label for="nbc-keyword">{{ $t('keyword') }}</label><input id="nbc-keyword" class="form-control" name="keyword" value="{{ $filters['keyword'] ?? '' }}" placeholder="{{ $t('keyword_hint') }}"></div>
         <div class="form-group"><label for="nbc-store">{{ $t('store') }}</label><select data-fashion-searchable id="nbc-store" class="form-control" name="store_id"><option value="">{{ $t('all_stores') }}</option>@foreach($stores as $store)<option value="{{ $store->id }}" @selected((string)($filters['store_id'] ?? '') === (string)$store->id)>{{ $store->shop_name ?: '#'.$store->id }} · {{ $t('platforms.'.strtolower(trim((string)$store->site_builder))) }}</option>@endforeach</select></div>
-        @if($canSelectOperator)<div class="form-group"><label for="nbc-operator">{{ $t('operator') }}</label><select data-fashion-searchable id="nbc-operator" class="form-control" name="operator_id"><option value="">{{ $t('all_operators') }}</option>@foreach($operators as $operator)<option value="{{ $operator->id }}" @selected((string)($filters['operator_id'] ?? '') === (string)$operator->id)>{{ $operator->name ?: $operator->username }}</option>@endforeach</select></div>@endif
+        @if($canSelectOperator)<div class="form-group"><label for="nbc-operator">{{ $t('operator') }}</label><select data-fashion-searchable id="nbc-operator" class="form-control" name="operator_id"><option value="">{{ $t('all_operators') }}</option>@foreach($operators as $operator)<option value="{{ $operator->id }}" @selected((string)($filters['operator_id'] ?? '') === (string)$operator->id)>{{ $operator->name ?: $listText('operation_owner_option', ['id' => $operator->id]) }}</option>@endforeach</select></div>@endif
         @foreach(['status' => ['order_status', $orderLabels], 'fulfillment_status' => ['fulfillment_status', $fulfillmentLabels], 'marketing_source' => ['marketing_source', $sourceLabels]] as $name => [$label, $options])
             <div class="form-group"><label for="nbc-{{ $name }}">{{ $t($label) }}</label><select id="nbc-{{ $name }}" class="form-control" name="{{ $name }}"><option value="">{{ $t('all') }}</option>@foreach($options as $value => $text)<option value="{{ $value }}" @selected((string)($filters[$name] ?? '') === (string)$value)>{{ $text }}</option>@endforeach</select></div>
         @endforeach
@@ -175,5 +175,5 @@
 </section>
 @endsection
 @push('scripts')
-<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261218-3"></script>
+<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261224-1"></script>
 @endpush

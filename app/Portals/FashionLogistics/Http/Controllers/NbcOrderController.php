@@ -11,6 +11,7 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\FashionLogistics\FashionLogisticsPortalService;
 use App\Portals\FashionLogistics\FashionOrderExportService;
 use App\Portals\FashionLogistics\FashionOrderListFilters;
+use App\Portals\FashionLogistics\FashionOrderOperations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,7 +42,7 @@ class NbcOrderController extends Controller
             'keyword' => ['nullable', 'string', 'max:191'],
             'store_id' => ['nullable', 'integer'],
             'store_handle' => ['nullable', 'string', 'max:191'],
-            'operator_id' => ['nullable', 'integer'],
+            'operator_id' => ['nullable', 'integer', 'min:1'],
             'status' => ['nullable', 'in:100,110,180,190'],
 
             'fulfillment_status' => ['nullable', 'in:300,310,320,330'],
@@ -67,8 +68,7 @@ class NbcOrderController extends Controller
                 'items' => static fn ($items) => $items
                     ->select(['id', 'fashion_logistics_order_id', 'product_name', 'sku', 'quantity'])
                     ->orderBy('id')->limit(2),
-                'store:id,shop_name,domain,shop_login_url,owner_user_id,user_name,team,region',
-                'store.ownerUser:id,name,username',
+                'store:id,shop_name,domain,shop_login_url,user_name',
             ])
             ->withCount('items')
             ->whereIn('source_platform', self::PLATFORMS)
@@ -78,6 +78,10 @@ class NbcOrderController extends Controller
                     ->where('shop_status', AssistantDomainStore::SHOP_STATUS_IN_USE)
                     ->whereRaw("LOWER(TRIM(site_builder)) IN ('nbc', 'shopyy')");
             });
+        $operations = app(FashionOrderOperations::class);
+        $operations->selectValues($operations->join($query));
+        $canSelectOperator = $user->isAdministrator();
+        $operatorOrders = clone $query;
         $keyword = trim((string) ($validated['keyword'] ?? ''));
         if ($keyword !== '') {
             $query->where(function ($orders) use ($keyword): void {
@@ -101,16 +105,7 @@ class NbcOrderController extends Controller
         $query->when($validated['marketing_source'] ?? null, fn ($orders, $source) => $orders->where('marketing_source', $source));
         FashionOrderListFilters::apply($query, $validated);
 
-        $selectedOperator = isset($validated['operator_id']) ? AdminUser::query()->find((int) $validated['operator_id']) : null;
-        if ($user->isAdministrator() && $selectedOperator) {
-            $names = collect([$selectedOperator->name, $selectedOperator->username])->filter()->map(fn ($name) => trim((string) $name))->unique()->all();
-            $query->whereHas('store', function ($shop) use ($selectedOperator, $names): void {
-                $shop->where('owner_user_id', $selectedOperator->getKey());
-                if ($names !== []) {
-                    $shop->orWhereIn('user_name', $names);
-                }
-            });
-        }
+        $operations->filter($query, $validated, $canSelectOperator);
 
         if ($request->routeIs('fashion-logistics.nbc-orders.export')) {
             return app(FashionOrderExportService::class)->download($request, $query, 'nbc', $this->transactionMoney(...));
@@ -141,29 +136,13 @@ class NbcOrderController extends Controller
                 return $order;
             });
 
-        $ownerIds = $stores->pluck('owner_user_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
-        $ownerNames = $stores->pluck('user_name')->filter()->map(fn ($name) => trim((string) $name))->filter()->unique()->values();
-        $operators = AdminUser::query()
-            ->where(function ($users) use ($ownerIds, $ownerNames): void {
-                if ($ownerIds->isNotEmpty()) {
-                    $users->whereIn('id', $ownerIds);
-                }
-                if ($ownerNames->isNotEmpty()) {
-                    $ownerIds->isNotEmpty() ? $users->orWhereIn('name', $ownerNames) : $users->whereIn('name', $ownerNames);
-                    $users->orWhereIn('username', $ownerNames);
-                }
-                if ($ownerIds->isEmpty() && $ownerNames->isEmpty()) {
-                    $users->whereRaw('1 = 0');
-                }
-            })
-            ->orderBy('name')->orderBy('username')->get(['id', 'name', 'username']);
 
         return view('portals.fashion-logistics.nbc-orders.index', [
             ...$context,
             'orders' => $orders,
             'stores' => $stores,
-            'canSelectOperator' => $user->isAdministrator(),
-            'operators' => $operators,
+            'canSelectOperator' => $canSelectOperator,
+            'operators' => $canSelectOperator ? $operations->operators($operatorOrders) : collect(),
             'filters' => $validated,
         ]);
     }
@@ -293,6 +272,7 @@ class NbcOrderController extends Controller
 
         return response()->json([
             'order' => $attributes,
+            'operating_history' => app(FashionOrderOperations::class)->forOrder($order),
             'items' => $order->items,
             'store' => $order->store?->only(['id', 'shop_name', 'user_name']),
         ]);

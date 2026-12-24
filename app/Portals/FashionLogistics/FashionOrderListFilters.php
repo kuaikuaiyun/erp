@@ -31,19 +31,6 @@ final class FashionOrderListFilters
 
     public static function apply(Builder $orders, array $filters): void
     {
-        $region = $filters['region'] ?? '';
-        if ($region !== '') {
-            $orders->whereHas('store', static function (Builder $stores) use ($region): void {
-                if ($region === self::UNSET_REGION) {
-                    $stores->where(static fn (Builder $store) => $store->whereNull('region')->orWhere('region', ''));
-
-                    return;
-                }
-
-                $stores->where('region', $region);
-            });
-        }
-
         // The normalized payment column stores Beijing wall-clock time.
         $timezone = $filters['timezone'] ?? self::DEFAULT_TIMEZONE;
         if ($dateFrom = $filters['date_from'] ?? null) {

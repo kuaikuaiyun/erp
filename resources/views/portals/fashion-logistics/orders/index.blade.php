@@ -47,7 +47,9 @@
         <div class="flt-filter-grid">
         <div class="form-group"><label for="xsl-list-keyword">{{ $listText('keyword') }}</label><input class="form-control" id="xsl-list-keyword" name="keyword" value="{{ $filters['keyword'] ?? '' }}" placeholder="{{ $listText('keyword_hint') }}"></div>
         <div class="form-group"><label for="xsl-list-store_id">{{ $listText('store') }}</label><select data-fashion-searchable class="form-control" id="xsl-list-store_id" name="store_id"><option value="">{{ $listText('all_xshoppy_stores') }}</option>@foreach($stores as $store)<option value="{{ $store->id }}" @selected((string)($filters['store_id'] ?? '') === (string)$store->id)>{{ $store->shop_name ?: $store->domain }}</option>@endforeach</select></div>
-        <div class="form-group"><label for="xsl-list-operator_id">{{ $listText('operator') }}</label><select data-fashion-searchable class="form-control" id="xsl-list-operator_id" name="operator_id"><option value="">{{ $listText('all_operators') }}</option>@foreach($operators as $operator)<option value="{{ $operator->id }}" @selected((string)($filters['operator_id'] ?? '') === (string)$operator->id)>{{ $operator->name ?: $operator->username }}</option>@endforeach</select></div>
+        @if($canSelectOperator)
+        <div class="form-group"><label for="xsl-list-operator_id">{{ $listText('operator') }}</label><select data-fashion-searchable class="form-control" id="xsl-list-operator_id" name="operator_id"><option value="">{{ $listText('all_operators') }}</option>@foreach($operators as $operator)<option value="{{ $operator->id }}" @selected((string)($filters['operator_id'] ?? '') === (string)$operator->id)>{{ $operator->name ?: $listText('operation_owner_option', ['id' => $operator->id]) }}</option>@endforeach</select></div>
+        @endif
         <div class="form-group"><label for="xsl-list-status">{{ $listText('order_status') }}</label><select class="form-control" id="xsl-list-status" name="status"><option value="" @selected(($filters['status'] ?? '') === '')>{{ $listText('all_order_statuses') }}</option><option value="completed" @selected(($filters['status'] ?? '') === 'completed')>{{ $statusLabels['completed'] }}</option><option value="processing" @selected(($filters['status'] ?? '') === 'processing')>{{ $statusLabels['processing'] }}</option></select></div>
         <div class="form-group"><label for="xsl-list-store_keyword">{{ $listText('store_keyword') }}</label><input class="form-control" id="xsl-list-store_keyword" name="store_keyword" value="{{ $filters['store_keyword'] ?? '' }}" placeholder="{{ $listText('store_keyword_hint') }}"></div>
         @include('portals.fashion-logistics.partials.order-list-region-time-filters', ['filterPrefix' => 'xsl-list'])
@@ -170,5 +172,5 @@
 @endsection
 
 @push('scripts')
-<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261218-3"></script>
+<script src="{{ $portalOrigin }}/assets/erp/fashion-logistics-order-list.js?v=20261224-1"></script>
 @endpush
