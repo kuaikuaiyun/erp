@@ -38,18 +38,18 @@ class AikaipinSkuStatisticsTest extends TestCase
                 shopify_variant_id TEXT, shopify_sku TEXT COLLATE NOCASE, quantity INTEGER, line_revenue_usd REAL, product_title TEXT, variant_title TEXT);
             INSERT INTO assistant_domain_stores VALUES (1,'Store','shop.example','shopify');
             INSERT INTO aikaipin_products (id,product_code,sku,created_by,created_at) VALUES
-                (335,'kky-335',' A,a，B;duplicate',42,'2026-12-18'), (336,'kky-336','DUPLICATE',99,'2026-12-18'),
-                (337,'kky-337','original',42,'2026-12-18');
-            INSERT INTO ai_product_shopify_publications VALUES (1,337,'shopify',1,'success','2026-12-19',42,'User','pkg',NULL,'pkg','original');
+                (335,'kky-335',' AI-A,AI-A，AI-B;AI-DUPLICATE',42,'2026-12-18'), (336,'kky-336','AI-DUPLICATE',99,'2026-12-18'),
+                (337,'kky-337','AI-ORIGINAL',42,'2026-12-18');
+            INSERT INTO ai_product_shopify_publications VALUES (1,337,'shopify',1,'success','2026-12-19',42,'User','pkg',NULL,'pkg','AI-ORIGINAL');
             INSERT INTO logistics_orders (id,assistant_domain_store_id,paid_at,payment_status,shopify_order_id) VALUES
                 (1,1,'2026-12-21 09:00:00','paid','o1'), (2,1,'2026-12-21 10:00:00','paid','o2'),
                 (3,1,'2026-12-21 10:00:00','pending','o3'), (4,1,'2026-12-21 10:00:00','paid','o4'),
                 (5,1,'2026-12-22 00:00:00','paid','o5'), (6,1,'2026-12-21 10:00:00','paid','o6');
             INSERT INTO assistant_shopify_store_orders VALUES (1,1,'o2',1,NULL),(2,1,'o4',0,'2026-12-21');
             INSERT INTO logistics_order_items (id,logistics_order_id,shopify_product_id,shopify_sku,quantity,line_revenue_usd) VALUES
-                (1,1,'p1','A',2,20),(2,1,'p2','B',1,15),(3,1,'pkg','A',1,7),(4,1,'p3','duplicate',1,500),
-                (5,2,'p1','A',1,500),(6,3,'p1','A',1,500),(7,4,'p1','A',1,500),(8,5,'p1','A',1,500),
-                (9,6,'different','original',1,500);
+                (1,1,'p1','AI-A',2,20),(2,1,'p2','AI-B',1,15),(3,1,'pkg','AI-A',1,7),(4,1,'p3','AI-DUPLICATE',1,500),
+                (5,2,'p1','AI-A',1,500),(6,3,'p1','AI-A',1,500),(7,4,'p1','AI-A',1,500),(8,5,'p1','AI-A',1,500),
+                (9,6,'different','AI-ORIGINAL',1,500);
         SQL);
         $user = new class extends AdminUser {
             public function isAdministrator(): bool { return true; }
@@ -83,7 +83,7 @@ class AikaipinSkuStatisticsTest extends TestCase
         DB::table('assistant_domain_stores')->insert(['id'=>2, 'shop_name'=>'Other', 'site_builder'=>'shopify']);
         DB::table('logistics_orders')->where('id', 6)->update(['assistant_domain_store_id'=>2]);
         DB::table('logistics_order_items')->insert([
-            'id'=>10, 'logistics_order_id'=>1, 'shopify_sku'=>'original',
+            'id'=>10, 'logistics_order_id'=>1, 'shopify_sku'=>'AI-ORIGINAL',
             'shopify_product_id'=>'other', 'quantity'=>2, 'line_revenue_usd'=>6,
         ]);
         $filters = ['keyword'=>'337', 'date_from'=>'2026-12-19', 'date_to'=>'2026-12-21'];
@@ -125,5 +125,25 @@ class AikaipinSkuStatisticsTest extends TestCase
         $this->assertSame(1, $details['summary']['store_count']);
         $this->expectException(NotFoundHttpException::class);
         $this->controller->productDetails(Request::create('/', 'GET', $range + ['published_by'=>42]), 335);
+    }
+
+    public function test_only_ai_prefixed_skus_are_fallback_matched_and_conflicts_are_marked(): void
+    {
+        DB::table('aikaipin_products')->insert([
+            'id'=>338, 'product_code'=>'kky-338', 'sku'=>'LEGACY-338', 'created_by'=>42, 'created_at'=>'2026-12-18',
+        ]);
+        DB::table('logistics_order_items')->insert([
+            'id'=>11, 'logistics_order_id'=>1, 'shopify_sku'=>'LEGACY-338',
+            'shopify_product_id'=>'legacy', 'quantity'=>1, 'line_revenue_usd'=>999,
+        ]);
+        $range = ['date_from'=>'2026-12-18', 'date_to'=>'2026-12-21'];
+
+        $legacy = $this->controller->index(Request::create('/', 'GET', $range + ['keyword'=>'338']));
+        $this->assertSame(0, $legacy['summary']['all_order_count']);
+
+        $conflict = $this->controller->index(Request::create('/', 'GET', $range + ['keyword'=>'335']));
+        $row = $conflict['products']->first();
+        $this->assertTrue($row->sku_conflict);
+        $this->assertSame(35.0, $row->order_statistics['revenue']);
     }
 }

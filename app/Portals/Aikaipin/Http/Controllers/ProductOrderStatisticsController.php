@@ -44,18 +44,19 @@ class ProductOrderStatisticsController extends Controller
             ->where('published_at', '<', $toExclusive);
         $days = (int) $from->diffInDays($toExclusive);
         $previousFrom = $from->subDays($days);
-        [$candidates, $skuItems] = $this->fallbackItems($filters, $context['user'], $canViewAllStatistics, $previousFrom, $toExclusive);
+        [$candidates, $skuItems, $conflictProductIds] = $this->fallbackItems($filters, $context['user'], $canViewAllStatistics, $previousFrom, $toExclusive);
         $publicationIndex = (clone $query)->get(['id', 'aikaipin_product_id', 'assistant_domain_store_id', 'platform', 'published_at']);
         $firstPublishedAt = $this->firstPublishedAt($publicationIndex->pluck('aikaipin_product_id')
             ->concat($skuItems->pluck('product_id'))->unique());
-        $period = $this->period($publicationIndex, $firstPublishedAt, $candidates, $skuItems, $from, $toExclusive);
-        $previous = $this->period($publicationIndex, $firstPublishedAt, $candidates, $skuItems, $previousFrom, $from)['summary'];
+        $period = $this->period($publicationIndex, $firstPublishedAt, $candidates, $skuItems, $from, $toExclusive, $conflictProductIds);
+        $previous = $this->period($publicationIndex, $firstPublishedAt, $candidates, $skuItems, $previousFrom, $from, $conflictProductIds)['summary'];
         $previous['date_from'] = $previousFrom->setTimezone($timezone)->toDateString();
         $previous['date_to'] = $from->subSecond()->setTimezone($timezone)->toDateString();
         $summary = $period['summary'];
         $newProductIds = $period['newProductIds'];
         $productStatistics = $period['statistics'];
-        $displayProductIds = $filters['product_scope'] === 'all' ? $period['productIds'] : $newProductIds;
+        $displayProductIds = ($filters['product_scope'] === 'all' ? $period['productIds'] : $newProductIds)
+            ->concat($period['conflictProductIds'])->unique()->values();
         if ($filters['sold_status'] !== '') {
             $displayProductIds = $displayProductIds->filter(function (int $productId) use ($filters, $productStatistics): bool {
                 $sold = ($productStatistics->get($productId, $this->emptyStatistics())['order_count'] ?? 0) > 0;
@@ -102,6 +103,7 @@ class ProductOrderStatisticsController extends Controller
                     'product' => $product, 'aikaipin_product_id' => $productId, 'sku' => $product->sku,
                     'order_statistics' => $productStatistics->get($productId), 'publication_count' => 0,
                     'platform_publication_counts' => [], 'first_published_at' => $firstPublishedAt->get($productId), 'sku_match' => true,
+                    'sku_conflict' => (bool) $product->getAttribute('sku_conflict'),
                     'is_new_product' => $newProductIds->contains($productId),
                     'product_sort_position' => $pagePositions->get($productId),
                 ];
@@ -117,6 +119,10 @@ class ProductOrderStatisticsController extends Controller
                 'xshoppy' => $periodRows->where('platform', 'xshoppy')->unique('assistant_domain_store_id')->count(),
             ]);
             $productRow->setAttribute('first_published_at', $firstPublishedAt->get($productId));
+            if ($candidate = $candidates->get($productId)) {
+                $productRow->product?->setAttribute('sku_conflict', (bool) $candidate->getAttribute('sku_conflict'));
+                $productRow->setAttribute('sku_conflict', (bool) $candidate->getAttribute('sku_conflict'));
+            }
             $productRow->setAttribute('is_new_product', $newProductIds->contains($productId));
             $productRow->setAttribute('product_sort_position', (int) $pagePositions->get($productId));
 
@@ -164,8 +170,8 @@ class ProductOrderStatisticsController extends Controller
             ->orderBy('published_at')
             ->orderBy('id')
             ->get();
-        [, $fallback] = $this->fallbackItems($filters, $context['user'], $canViewAllStatistics, $from, $to, $product);
-        abort_if($publications->isEmpty() && $fallback->isEmpty(), 404);
+        [, $fallback, $conflictProductIds] = $this->fallbackItems($filters, $context['user'], $canViewAllStatistics, $from, $to, $product);
+        abort_if($publications->isEmpty() && $fallback->isEmpty() && ! $conflictProductIds->contains($product), 404);
         $items = $this->matchedItems($publications, $fallback, $from, $to);
         $orders = $this->statistics->formatOrders($items->sortBy([
             ['order_created_at', 'desc'], ['order_id', 'desc'], ['item_id', 'asc'],
@@ -380,7 +386,7 @@ class ProductOrderStatisticsController extends Controller
 
     private function fallbackItems(array $filters, AdminUser $user, bool $all, CarbonImmutable $from, CarbonImmutable $to, ?int $productId = null): array
     {
-        if ($filters['published_by'] !== '') return [collect(), collect()];
+        if ($filters['published_by'] !== '') return [collect(), collect(), collect()];
 
         // 同一产品可能只在部分店铺有上架记录。skuItems 按订单商品行排除已归属的记录。
         $query = AikaipinProduct::query();
@@ -388,9 +394,20 @@ class ProductOrderStatisticsController extends Controller
         if ($filters['created_by'] !== '') $query->where('created_by', (int) $filters['created_by']);
         if ($productId !== null) $query->whereKey($productId);
         $products = $query->get(['id', 'product_code', 'name', 'sku', 'images', 'created_by_name', 'created_at', 'updated_at'])->keyBy('id');
-        if ($products->isEmpty()) return [collect(), collect()];
+        if ($products->isEmpty()) return [collect(), collect(), collect()];
 
-        $owners = array_filter($this->statistics->uniqueSkuOwners(), fn ($id) => $products->has($id));
+        $ownership = $this->statistics->skuOwnership();
+        $conflictSkus = array_fill_keys($ownership['conflicts'], true);
+        $products->each(function (AikaipinProduct $product) use ($conflictSkus): void {
+            $product->setAttribute('sku_conflict', collect($product->skuValues())->contains(
+                fn (string $value): bool => isset($conflictSkus[mb_strtolower(trim($value))])
+            ));
+        });
+        $owners = array_filter($ownership['owners'], fn ($id) => $products->has($id));
+        // 选择具体店铺时只展示该店铺有数据的产品，避免冲突提示把无关店铺的产品带进结果。
+        $conflictProductIds = $filters['store_id']
+            ? collect()
+            : $products->filter(fn (AikaipinProduct $product): bool => (bool) $product->getAttribute('sku_conflict'))->keys()->map(fn ($id): int => (int) $id)->values();
         $items = $this->statistics->skuItems($owners, $filters, $from, $to);
         if ($filters['keyword'] !== '') {
             $keyword = mb_strtolower($filters['keyword']);
@@ -404,7 +421,7 @@ class ProductOrderStatisticsController extends Controller
             });
         }
 
-        return [$products, $items];
+        return [$products, $items, $conflictProductIds];
     }
 
     private function matchedItems(Collection $publications, Collection $fallback, CarbonImmutable $from, CarbonImmutable $to): Collection
@@ -413,7 +430,7 @@ class ProductOrderStatisticsController extends Controller
             ->keyBy('item_id')->union($fallback->keyBy('item_id'));
     }
 
-    private function period(Collection $index, Collection $firstPublishedAt, Collection $products, Collection $skuItems, CarbonImmutable $from, CarbonImmutable $to): array
+    private function period(Collection $index, Collection $firstPublishedAt, Collection $products, Collection $skuItems, CarbonImmutable $from, CarbonImmutable $to, Collection $conflictProductIds = new Collection()): array
     {
         $publications = $index->filter(fn ($row) => $row->published_at->lt($to));
         $start = $from->toDateTimeString();
@@ -445,7 +462,7 @@ class ProductOrderStatisticsController extends Controller
             'all_revenue' => round((float) $items->sum('line_revenue_usd'), 4),
         ];
 
-        return compact('summary', 'statistics', 'productIds', 'newProductIds');
+        return compact('summary', 'statistics', 'productIds', 'newProductIds', 'conflictProductIds');
     }
 
     /** @return array{order_count:int,item_quantity:float,revenue:float,first_order_at:?string,last_order_at:?string} */

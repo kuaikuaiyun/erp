@@ -188,19 +188,30 @@ class AiProductOrderStatisticsService
     }
 
     /** 全库判重，不能先按创建人或关键词缩小范围。 */
-    public function uniqueSkuOwners(): array
+    public function skuOwnership(): array
     {
         $owners = [];
+        $conflicts = [];
         foreach (AikaipinProduct::query()->select(['id', 'sku'])->lazyById() as $product) {
             foreach ($product->skuValues() as $value) {
                 $sku = mb_strtolower(trim($value));
-                if ($sku === '') continue;
+                // AI 开品的兜底归属只认 AI- 前缀，避免普通 SKU 与产品库中的历史 SKU 误匹配。
+                if ($sku === '' || ! preg_match('/^ai-/i', $sku)) continue;
                 $owners[$sku] ??= (int) $product->id;
-                if ($owners[$sku] !== (int) $product->id) $owners[$sku] = 0;
+                if ($owners[$sku] !== (int) $product->id) {
+                    $owners[$sku] = 0;
+                    $conflicts[$sku] = true;
+                }
             }
         }
 
-        return array_filter($owners);
+        return ['owners' => $owners, 'conflicts' => array_keys($conflicts)];
+    }
+
+    /** 全库判重，不能先按创建人或关键词缩小范围。仅返回唯一且以 AI- 开头的 SKU。 */
+    public function uniqueSkuOwners(): array
+    {
+        return array_filter($this->skuOwnership()['owners']);
     }
 
     /** 已被任何有效上架记录认领的订单行不能再按 SKU 归属，即使该记录不在当前筛选范围内。 */
@@ -217,7 +228,7 @@ class AiProductOrderStatisticsService
                     $join->on('source_orders.assistant_domain_store_id', '=', 'orders.assistant_domain_store_id')
                         ->on('source_orders.shopify_order_id', '=', 'orders.shopify_order_id');
                 })
-                ->whereIn('items.shopify_sku', $skus)
+                ->whereIn(DB::raw('LOWER(items.shopify_sku)'), $skus)
                 ->where('orders.paid_at', '>=', $from)->where('orders.paid_at', '<', $to)
                 ->whereRaw($this->eligiblePaymentStatusSql('orders'))
                 ->whereRaw('(source_orders.id IS NULL OR (source_orders.is_test = 0 AND source_orders.shopify_cancelled_at IS NULL))')
