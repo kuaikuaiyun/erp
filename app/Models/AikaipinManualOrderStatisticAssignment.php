@@ -9,6 +9,11 @@ class AikaipinManualOrderStatisticAssignment extends Model
 {
     protected $guarded = [];
 
+    protected function casts(): array
+    {
+        return ['order_item_ids' => 'array'];
+    }
+
     public function __construct(array $attributes = [])
     {
         $this->setConnection(config('admin.database.connection') ?: config('database.default'));

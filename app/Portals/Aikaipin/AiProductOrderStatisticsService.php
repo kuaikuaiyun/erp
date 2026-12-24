@@ -315,6 +315,7 @@ class AiProductOrderStatisticsService
                 $from,
                 $to,
                 (int) $assignment->id,
+                is_array($assignment->order_item_ids ?? null) ? $assignment->order_item_ids : null,
             );
             foreach ($assignmentItems as $item) {
                 $item->product_id = -1 * (int) $assignment->id;
@@ -330,7 +331,7 @@ class AiProductOrderStatisticsService
         return $items->sortBy([['order_created_at', 'desc'], ['order_id', 'desc'], ['item_id', 'asc']])->values();
     }
 
-    private function queryManualOrderItems(string $sku, int $storeId, ?CarbonInterface $from, ?CarbonInterface $to, ?int $assignmentId): Collection
+    private function queryManualOrderItems(string $sku, int $storeId, ?CarbonInterface $from, ?CarbonInterface $to, ?int $assignmentId, ?array $itemIds = null): Collection
     {
         $sku = mb_strtolower(trim($sku));
         if ($sku === '') return collect();
@@ -353,6 +354,7 @@ class AiProductOrderStatisticsService
             ->when($storeId > 0, fn ($q) => $q->where('orders.assistant_domain_store_id', $storeId))
             ->when($from !== null, fn ($q) => $q->where('orders.paid_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('orders.paid_at', '<', $to))
+            ->when($itemIds !== null, fn ($q) => $q->whereIn('items.id', array_map('intval', $itemIds)))
             ->selectRaw('NULL AS publication_id, NULL AS published_by_name, orders.id AS order_id,
                 orders.shopify_order_number, orders.shopify_order_id, orders.assistant_domain_store_id,
                 orders.store_name, orders.source_shop_domain, orders.paid_at AS order_created_at,
