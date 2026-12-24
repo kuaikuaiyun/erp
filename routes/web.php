@@ -661,6 +661,7 @@ Route::get('/product-library/stat-details', [ProductLibraryController::class, 's
 Route::get('/product-order-statistics', [ProductOrderStatisticsController::class, 'index'])->name('aikaipin.product-order-statistics.index');
 Route::get('/product-order-statistics/manual-assignments/search', [ProductOrderStatisticsController::class, 'searchManualAssignment'])->name('aikaipin.product-order-statistics.manual-assignments.search');
 Route::post('/product-order-statistics/manual-assignments', [ProductOrderStatisticsController::class, 'storeManualAssignment'])->name('aikaipin.product-order-statistics.manual-assignments.store');
+Route::patch('/product-order-statistics/manual-assignments/{assignment}/sync', [ProductOrderStatisticsController::class, 'syncManualAssignment'])->whereNumber('assignment')->name('aikaipin.product-order-statistics.manual-assignments.sync');
 Route::get('/product-order-statistics/products/{product}/details', [ProductOrderStatisticsController::class, 'productDetails'])
     ->where('product', '-?[0-9]+')
     ->name('aikaipin.product-order-statistics.products.details');

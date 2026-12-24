@@ -242,6 +242,29 @@ class ProductOrderStatisticsController extends Controller
         return redirect()->back()->with('success', "已将 {$items->pluck('order_id')->unique()->count()} 单（{$items->count()} 个商品行）归属到 {$creatorName}，出单统计会标记为“手动归属”。");
     }
 
+    public function syncManualAssignment(Request $request, AikaipinManualOrderStatisticAssignment $assignment): Response
+    {
+        $context = $this->portalEntries->portalContext($request);
+        if ($context instanceof Response) return $context;
+        $this->authorization->assertPortal($context['portal']);
+        abort_unless($this->authorization->canViewAllOrderStatistics($context['user']), 403);
+
+        $items = $this->statistics->searchManualOrderItems(
+            trim((string) $assignment->sku),
+            (int) ($assignment->store_id ?? 0),
+        )->unique(fn ($item): int => (int) $item->item_id)->values();
+
+        $assignment->update([
+            'matched_item_count' => $items->count(),
+            'matched_order_count' => $items->pluck('order_id')->unique()->count(),
+            'order_item_ids' => $items->pluck('item_id')->map(fn ($id): int => (int) $id)->values()->all(),
+            'assigned_by' => (int) $context['user']->getKey(),
+            'assigned_by_name' => (string) ($context['user']->name ?: $context['user']->username),
+        ]);
+
+        return redirect()->back()->with('success', "已同步“{$assignment->sku}”，新增订单会按去重后的结果计入统计。");
+    }
+
     /** @return Collection<int, AikaipinManualOrderStatisticAssignment> */
     private function manualAssignments(AdminUser $user, bool $canViewAllStatistics, array $filters): Collection
     {
