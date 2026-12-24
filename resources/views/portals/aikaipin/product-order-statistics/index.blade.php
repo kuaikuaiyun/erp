@@ -23,7 +23,8 @@
         .statistics-summary{grid-template-columns:repeat(4,minmax(180px,1fr))}.cycle-metrics{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}.cycle-metric{padding:17px 20px;border-top:3px solid #2494c8}.cycle-metric.is-all{border-top-color:#667eaa}.cycle-metric h3{margin:0 0 12px;color:#315a72;font-size:15px}.cycle-metric-values{display:flex;gap:42px}.cycle-metric-values span{color:#8497a4;font-size:12px}.cycle-metric-values strong{display:block;margin-top:3px;color:#224e68;font-size:25px}.cycle-metric-values .money{color:#d66b2e}.cycle-note{margin-top:9px;color:#8395a2;font-size:11px}.statistics-card-copy .comparison{margin-top:5px;color:#7890a0}.statistics-card-copy .comparison.is-up{color:#158960}.statistics-card-copy .comparison.is-down{color:#b66d32}.statistics-toolbar-left{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.statistics-view-tabs,.statistics-sold-tabs{display:flex;gap:5px}.statistics-view-tabs .flt-btn,.statistics-sold-tabs .flt-btn{padding:5px 10px}.statistics-view-tabs .is-active,.statistics-sold-tabs .is-active{border-color:#2494c8;background:#e8f5fb;color:#187cae}.quick-ranges{display:inline-flex;gap:6px;margin-left:10px}.quick-ranges button{padding:5px 9px}.product-type{display:inline-flex;padding:3px 8px;border-radius:10px;background:#e7f7ef;color:#15865c;font-size:11px}.product-type.is-old{background:#edf1f5;color:#6f8492}.listing-link,.product-cell .link{border:0;padding:0;background:none;color:#1789bd;font-weight:700;text-align:left}.statistics-table{min-width:1240px}.statistics-table .col-date{width:125px}.statistics-table .col-type{width:90px}.statistics-table .col-listing{width:105px}.statistics-method-note{margin:-2px 0 14px;padding:10px 14px;border:1px solid #cfe6f3;border-radius:6px;background:#edf8fd;color:#4d748b;font-size:12px}
         @media(min-width:1281px){.ai-order-statistics .statistics-filter-grid{grid-template-columns:minmax(240px,1.5fr) minmax(150px,.8fr) minmax(150px,.8fr) minmax(200px,1.1fr) minmax(140px,.7fr) minmax(140px,.7fr)}}
         @media(max-width:1280px){.ai-order-statistics .statistics-filter-grid{grid-template-columns:repeat(3,minmax(180px,1fr))}.statistics-summary{grid-template-columns:repeat(2,1fr)}}@media(max-width:820px){.ai-order-statistics{padding:10px}.ai-order-statistics .stats-page-head{align-items:flex-start;flex-direction:column}.ai-order-statistics .statistics-filter-grid,.statistics-summary,.cycle-metrics{grid-template-columns:1fr}.cycle-metric-values{gap:22px}.statistics-toolbar{align-items:flex-start;flex-direction:column}.statistics-toolbar-meta{align-items:flex-start;flex-direction:column;gap:5px}.statistics-match-tip{padding-left:0;border-left:0}}
-    </style>
+    .manual-assignment-card{margin-bottom:16px;padding:16px;border:1px solid #cde6f2;background:#f8fcfe}.manual-assignment-head h3{margin:0;color:#245a78;font-size:16px}.manual-assignment-head h3 i{margin-right:6px;color:#2997c8}.manual-assignment-head p{margin:6px 0 14px;color:#718697;font-size:12px}.manual-assignment-form{display:grid;grid-template-columns:minmax(160px,1fr) minmax(180px,1fr) minmax(180px,1fr) minmax(180px,1fr) auto;gap:10px;align-items:end}.manual-assignment-form label{display:flex;flex-direction:column;gap:5px;color:#527187;font-size:12px}.manual-assignment-form input,.manual-assignment-form select{height:34px;padding:0 10px;border:1px solid #c9dce6;border-radius:5px;background:#fff;color:#345c75}.manual-assignment-form .flt-btn{height:34px;white-space:nowrap}.manual-assignment-log{margin-top:16px;border-top:1px solid #e2edf2;padding-top:12px}.manual-assignment-log h4{margin:0 0 8px;color:#345c75;font-size:13px}.manual-assignment-log table{width:100%;font-size:12px}.manual-assignment-log th{background:#edf7fb;color:#527187;font-weight:600}.manual-assignment-log th,.manual-assignment-log td{padding:8px;border-bottom:1px solid #e5eef2;text-align:left}.manual-assignment-log small{display:block;color:#8499a5;margin-top:3px}.platform-count.is-manual{background:#fff2d9;color:#b56b0a}.manual-order-note{padding:8px 10px;border-radius:5px;background:#fff7e8;color:#a46b1b;font-size:12px}.platform-count.is-manual i{margin-right:3px}@media(max-width:1100px){.manual-assignment-form{grid-template-columns:repeat(2,minmax(180px,1fr))}.manual-assignment-form>button{justify-self:start}}@media(max-width:620px){.manual-assignment-form{grid-template-columns:1fr}}
+</style>
 @endpush
 
 @section('content')
@@ -50,6 +51,23 @@
         </div>
         <div class="flt-filter-actions"><button class="flt-btn flt-primary" type="submit"><i class="fa fa-search"></i> 查询</button><a class="flt-btn" href="{{ route('aikaipin.product-order-statistics.index') }}"><i class="fa fa-refresh"></i> 重置</a><span class="quick-ranges"><button class="flt-btn" type="button" data-stat-days="7">近 7 天</button><button class="flt-btn" type="button" data-stat-days="15">近 15 天</button><button class="flt-btn" type="button" data-stat-days="30">近 30 天</button></span></div>
     </form>
+
+    @if($canViewAllStatistics)
+        <div class="flt-card manual-assignment-card">
+            <div class="manual-assignment-head"><div><h3><i class="fa fa-random"></i> 手动归属订单</h3><p>按 SKU 和店铺检索订单，并归属到指定的产品创建人。统计中会显示“手动归属”标识，避免与正常上架记录混淆。</p></div></div>
+            <form method="post" action="{{ route('aikaipin.product-order-statistics.manual-assignments.store') }}" class="manual-assignment-form">
+                @csrf
+                <label>SKU<input name="sku" required maxlength="191" placeholder="请输入订单中的 SKU"></label>
+                <label>店铺<select name="store_id"><option value="0">全部店铺</option>@foreach($storeOptions as $storeId => $storeLabel)<option value="{{ $storeId }}">{{ $storeLabel }}</option>@endforeach</select></label>
+                <label>指定产品创建人<select name="creator_id" required><option value="">请选择创建人</option>@foreach($manualAssignmentCreators as $creatorId => $creatorName)<option value="{{ $creatorId }}">{{ $creatorName }}</option>@endforeach</select></label>
+                <label class="manual-assignment-note">备注（选填）<input name="note" maxlength="1000" placeholder="例如：上架使用了非产品库 SKU"></label>
+                <button class="flt-btn flt-primary" type="submit"><i class="fa fa-plus"></i> 添加并统计</button>
+            </form>
+            @if($manualAssignments->isNotEmpty())
+                <div class="manual-assignment-log"><h4>最近操作记录</h4><div class="table-responsive"><table><thead><tr><th>SKU / 店铺</th><th>归属创建人</th><th>匹配订单</th><th>匹配商品行</th><th>操作人 / 时间</th></tr></thead><tbody>@foreach($manualAssignments as $assignment)<tr><td><strong>{{ $assignment->sku }}</strong><small>{{ $assignment->store_name ?: '全部店铺' }}</small></td><td>{{ $assignment->creator_name }}</td><td>{{ number_format($assignment->matched_order_count) }}</td><td>{{ number_format($assignment->matched_item_count) }}</td><td>{{ $assignment->assigned_by_name ?: '—' }}<small>{{ optional($assignment->created_at)->timezone(config('app.timezone'))->format('Y-m-d H:i') }}</small></td></tr>@endforeach</tbody></table></div></div>
+            @endif
+        </div>
+    @endif
 
     <div class="statistics-summary">
         <div class="flt-card statistics-card"><span class="statistics-card-icon"><i class="fa fa-cube"></i></span><div class="statistics-card-copy"><span>本期上新产品数</span><strong>{{ number_format($summary['new_product_count']) }}</strong><small class="comparison">上期 {{ number_format($previousSummary['new_product_count']) }} 个</small></div></div>
@@ -86,7 +104,7 @@
                     @endphp
                     <tr>
                         <td>@if($productThumbnailUrl)<a class="statistics-product-image" href="{{ $productImageUrl }}" target="_blank" rel="noopener noreferrer" title="查看产品图片"><img src="{{ $productThumbnailUrl }}" alt="{{ $publication->product?->name ?: '产品图片' }}" loading="lazy" decoding="async" width="56" height="56"></a>@else<span class="statistics-product-image" title="暂无产品图片"><i class="fa fa-picture-o" aria-hidden="true"></i></span>@endif</td>
-                        <td class="product-cell"><button class="link product-name order-detail-trigger" type="button" data-order-detail-url="{{ route('aikaipin.product-order-statistics.products.details', ['product' => $publication->aikaipin_product_id] + $filters) }}" data-order-detail-title="{{ $publication->product?->name ?: $publication->sku ?: '产品详情' }}">{{ $publication->product?->name ?: '产品已删除' }}</button><span class="product-meta"><span class="product-code">{{ $publication->product?->product_code ?: '—' }}</span>@if($publication->sku_conflict || $publication->product?->sku_conflict)<span class="platform-count is-conflict">匹配冲突，未作兜底统计</span>@elseif($publication->reference_match ?? false)<span class="platform-count">参考页匹配</span>@elseif($publication->sku_match ?? false)<span class="platform-count">SKU 匹配</span>@else @foreach(trans('aikaipin.upload.source_options') as $code => $label)<span class="platform-count is-{{ $code }}">{{ $label }} {{ number_format($publication->platform_publication_counts[$code] ?? 0) }}</span>@endforeach @endif</span></td>
+                        <td class="product-cell"><button class="link product-name order-detail-trigger" type="button" data-order-detail-url="{{ route('aikaipin.product-order-statistics.products.details', ['product' => $publication->aikaipin_product_id] + $filters) }}" data-order-detail-title="{{ $publication->product?->name ?: $publication->sku ?: '产品详情' }}">{{ $publication->product?->name ?: '产品已删除' }}</button><span class="product-meta"><span class="product-code">{{ $publication->product?->product_code ?: '—' }}</span>@if($publication->manual_assignment ?? false)<span class="platform-count is-manual"><i class="fa fa-random"></i> 手动归属</span>@elseif($publication->sku_conflict || $publication->product?->sku_conflict)<span class="platform-count is-conflict">匹配冲突，未作兜底统计</span>@elseif($publication->reference_match ?? false)<span class="platform-count">参考页匹配</span>@elseif($publication->sku_match ?? false)<span class="platform-count">SKU 匹配</span>@else @foreach(trans('aikaipin.upload.source_options') as $code => $label)<span class="platform-count is-{{ $code }}">{{ $label }} {{ number_format($publication->platform_publication_counts[$code] ?? 0) }}</span>@endforeach @endif</span></td>
                         <td>{{ $publication->product?->created_by_name ?: '—' }}</td>
                         <td>{{ $publication->first_published_at?->setTimezone(config('app.timezone'))->format('Y-m-d') ?: '—' }}</td>
                         <td><span class="product-type {{ $publication->is_new_product ? '' : 'is-old' }}">{{ $publication->is_new_product ? '本期新品' : '老品' }}</span></td>
@@ -279,10 +297,14 @@
 
             if (!visiblePublications.length) publicationSection = '';
             var skuOrders = visibleOrders.filter(function (order) {
-                return order.items.some(function (item) { return item.publication_id === null; });
+                return order.items.some(function (item) { return item.publication_id === null && !item.manual_assignment_id; });
             });
             if (skuOrders.length) {
                 publicationSection += '<p>有 ' + skuOrders.length + ' 单包含唯一 SKU 补充匹配的商品，已计入订单总数，同一订单只计一次。</p>';
+            }
+            var manualOrders = visibleOrders.filter(function (order) { return order.items.some(function (item) { return !!item.manual_assignment_id; }); });
+            if (manualOrders.length) {
+                publicationSection += '<p class="manual-order-note">有 ' + manualOrders.length + ' 单属于手动归属记录，已按操作记录计入统计。</p>';
             }
 
             var rows = visibleOrders.map(function (order) {
@@ -290,7 +312,7 @@
                     var variant = item.variant_title ? '<small>' + escapeHtml(item.variant_title) + '</small>' : '';
                     return '<div class="order-detail-product"><strong>' + escapeHtml(item.product_title || '—') + '</strong>' + variant + '</div>';
                 }).join('');
-                var skus = (order.items || []).map(function (item) { return escapeHtml(item.sku || '—') + (item.publication_id === null ? ' <small>SKU 匹配</small>' : ''); }).join('<br>');
+                var skus = (order.items || []).map(function (item) { return escapeHtml(item.sku || '—') + (item.manual_assignment_id ? ' <small>手动归属</small>' : (item.publication_id === null ? ' <small>SKU 匹配</small>' : '')); }).join('<br>');
                 return '<tr>' +
                     '<td><strong>' + escapeHtml(order.order_number || '—') + '</strong><br><small>' + escapeHtml(order.shopify_order_id || '') + '</small></td>' +
                     '<td>' + dateTime(order.ordered_at) + '</td>' +

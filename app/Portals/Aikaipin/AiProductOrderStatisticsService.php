@@ -295,6 +295,74 @@ class AiProductOrderStatisticsService
         return $items->sortBy([['order_created_at', 'desc'], ['order_id', 'desc'], ['item_id', 'asc']])->values();
     }
 
+    /**
+     * Find paid order lines by an exact SKU and optional store. This is used for
+     * explicit statistic attribution when a product was published with another SKU.
+     */
+    public function searchManualOrderItems(string $sku, int $storeId = 0, ?CarbonInterface $from = null, ?CarbonInterface $to = null): Collection
+    {
+        return $this->queryManualOrderItems($sku, $storeId, $from, $to, null);
+    }
+
+    /** @param Collection<int, object> $assignments */
+    public function manualAssignmentItems(Collection $assignments, ?CarbonInterface $from = null, ?CarbonInterface $to = null): Collection
+    {
+        $items = collect();
+        foreach ($assignments->sortByDesc('id') as $assignment) {
+            $assignmentItems = $this->queryManualOrderItems(
+                trim((string) $assignment->sku),
+                (int) ($assignment->store_id ?? 0),
+                $from,
+                $to,
+                (int) $assignment->id,
+            );
+            foreach ($assignmentItems as $item) {
+                $item->product_id = -1 * (int) $assignment->id;
+                $item->manual_assignment_id = (int) $assignment->id;
+                $item->manual_creator_id = (int) $assignment->creator_id;
+                $item->manual_creator_name = (string) ($assignment->creator_name ?? '');
+                $item->match_type = 'manual';
+                // The latest manual operation wins when the same item was assigned twice.
+                if (! $items->has((int) $item->item_id)) $items->put((int) $item->item_id, $item);
+            }
+        }
+
+        return $items->sortBy([['order_created_at', 'desc'], ['order_id', 'desc'], ['item_id', 'asc']])->values();
+    }
+
+    private function queryManualOrderItems(string $sku, int $storeId, ?CarbonInterface $from, ?CarbonInterface $to, ?int $assignmentId): Collection
+    {
+        $sku = mb_strtolower(trim($sku));
+        if ($sku === '') return collect();
+        $db = DB::connection(config('admin.database.connection') ?: config('database.default'));
+        $query = $db->table('logistics_order_items as items')
+            ->join('logistics_orders as orders', 'orders.id', '=', 'items.logistics_order_id')
+            ->leftJoin('assistant_domain_stores as stores', 'stores.id', '=', 'orders.assistant_domain_store_id')
+            ->leftJoin('assistant_shopify_store_orders as source_orders', function ($join): void {
+                $join->on('source_orders.assistant_domain_store_id', '=', 'orders.assistant_domain_store_id')
+                    ->on('source_orders.shopify_order_id', '=', 'orders.shopify_order_id');
+            })
+            ->where(function ($query) use ($sku): void {
+                foreach (['shopify_sku', 'tongtu_sku', 'tongtu_product_code'] as $column) {
+                    $query->orWhereRaw("LOWER(TRIM(COALESCE(items.{$column}, ''))) = ?", [$sku]);
+                }
+            })
+            ->whereNotNull('orders.paid_at')
+            ->whereRaw($this->eligiblePaymentStatusSql('orders'))
+            ->whereRaw('(source_orders.id IS NULL OR (source_orders.is_test = 0 AND source_orders.shopify_cancelled_at IS NULL))')
+            ->when($storeId > 0, fn ($q) => $q->where('orders.assistant_domain_store_id', $storeId))
+            ->when($from !== null, fn ($q) => $q->where('orders.paid_at', '>=', $from))
+            ->when($to !== null, fn ($q) => $q->where('orders.paid_at', '<', $to))
+            ->selectRaw('NULL AS publication_id, NULL AS published_by_name, orders.id AS order_id,
+                orders.shopify_order_number, orders.shopify_order_id, orders.assistant_domain_store_id,
+                orders.store_name, orders.source_shop_domain, orders.paid_at AS order_created_at,
+                items.id AS item_id, items.product_title, items.variant_title, items.shopify_sku,
+                items.tongtu_sku, items.tongtu_product_code, items.quantity, items.line_revenue_usd,
+                stores.shop_name, stores.domain');
+
+        return collect($query->get());
+    }
+
     public function formatOrders(Collection $rows): Collection
     {
         return $rows->groupBy(static fn (object $row): int => (int) $row->order_id)
@@ -311,6 +379,7 @@ class AiProductOrderStatisticsService
                     'ordered_at' => $order->order_created_at ?: null,
                     'publishers' => $items->pluck('published_by_name')->filter()->unique()->values()->all(),
                     'publication_ids' => $items->pluck('publication_id')->filter()->map(static fn (mixed $id): int => (int) $id)->unique()->values()->all(),
+                    'manual_assignment_ids' => $items->pluck('manual_assignment_id')->filter()->map(static fn (mixed $id): int => (int) $id)->unique()->values()->all(),
                     'item_quantity' => (float) $items->sum(static fn (object $item): float => (float) $item->quantity),
                     'revenue' => (float) $items->sum(static fn (object $item): float => (float) $item->line_revenue_usd),
                     'items' => $items->map(static fn (object $item): array => [
@@ -320,6 +389,7 @@ class AiProductOrderStatisticsService
                         'sku' => trim((string) $item->shopify_sku),
                         'quantity' => (float) $item->quantity,
                         'revenue' => (float) $item->line_revenue_usd,
+                        'manual_assignment_id' => $item->manual_assignment_id ?? null,
                     ])->values()->all(),
                 ];
             })
