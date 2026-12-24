@@ -320,6 +320,20 @@
     overflow-wrap: anywhere;
     word-break: break-all;
 }
+.dg-link-page .flt-table-scroll th:last-child,
+.dg-link-page .flt-table-scroll td:last-child,
+.dg-review-page .flt-table-scroll th:last-child,
+.dg-review-page .flt-table-scroll td:last-child {
+    position: static;
+    right: auto;
+    box-shadow: none;
+    white-space: normal;
+}
+.dg-link-page .flt-table-scroll .flt-time,
+.dg-review-page .flt-table-scroll .flt-time {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .flt table {
     width: 100%;
     min-width: 1940px;
@@ -820,6 +834,7 @@
 .flt-dialog-loading,.flt-dialog-load-error { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; color: #7292a9; font-size: 13px; }
 .flt-dialog-loading .flt-spinner { color: #2188be; }
 .flt-dialog-load-error p { margin: 0; line-height: 1.8; }
+
 
 
 
