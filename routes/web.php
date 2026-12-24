@@ -39,6 +39,7 @@ use App\Portals\Assistant\Http\Controllers\OperationReportDashboardController;
 use App\Portals\Assistant\Http\Controllers\OperationDashboardDepartmentScopeController;
 use App\Portals\Assistant\Http\Controllers\OperationReportReviewController;
 use App\Portals\Assistant\Http\Controllers\OperationMiscFeeController;
+use App\Portals\Assistant\Http\Controllers\OperationManualController;
 use App\Portals\Assistant\Http\Controllers\PurchaseRenewalReviewController;
 use App\Portals\Assistant\Http\Controllers\ShoplineRenewalReviewController;
 use App\Portals\Assistant\Http\Controllers\ShopifyAnalyticsController;
@@ -218,6 +219,9 @@ Route::post('/advertising-media', [AdvertisingMediaController::class, 'store'])-
 Route::patch('/advertising-media/{advertisingMedium}', [AdvertisingMediaController::class, 'update'])->name('assistant.advertising-media.update');
 Route::patch('/advertising-media/{advertisingMedium}/toggle', [AdvertisingMediaController::class, 'toggle'])->name('assistant.advertising-media.toggle');
 Route::delete('/advertising-media/{advertisingMedium}', [AdvertisingMediaController::class, 'destroy'])->name('assistant.advertising-media.destroy');
+Route::get('/assistant/operation-manuals', [OperationManualController::class, 'index'])->name('assistant.operation-manuals.index');
+Route::post('/assistant/operation-manuals', [OperationManualController::class, 'store'])->name('assistant.operation-manuals.store');
+Route::put('/assistant/operation-manuals/{manual}', [OperationManualController::class, 'update'])->whereNumber('manual')->name('assistant.operation-manuals.update');
 Route::get('/advertising-agencies', [AdvertisingAgencyController::class, 'index'])->name('assistant.advertising-agencies.index');
 Route::post('/advertising-agencies', [AdvertisingAgencyController::class, 'store'])->name('assistant.advertising-agencies.store');
 Route::patch('/advertising-agencies/{advertisingAgency}', [AdvertisingAgencyController::class, 'update'])->name('assistant.advertising-agencies.update');
@@ -655,6 +659,7 @@ Route::post('/warehouse-weight-exceptions/{id}/approve', [WarehouseWeightExcepti
 Route::get('/product-library', [ProductLibraryController::class, 'index'])->name('aikaipin.product-library.index');
 Route::get('/product-library/stat-details', [ProductLibraryController::class, 'statDetails'])->name('aikaipin.product-library.stat-details');
 Route::get('/product-order-statistics', [ProductOrderStatisticsController::class, 'index'])->name('aikaipin.product-order-statistics.index');
+Route::get('/product-order-statistics/manual-assignments/search', [ProductOrderStatisticsController::class, 'searchManualAssignment'])->name('aikaipin.product-order-statistics.manual-assignments.search');
 Route::post('/product-order-statistics/manual-assignments', [ProductOrderStatisticsController::class, 'storeManualAssignment'])->name('aikaipin.product-order-statistics.manual-assignments.store');
 Route::get('/product-order-statistics/products/{product}/details', [ProductOrderStatisticsController::class, 'productDetails'])
     ->where('product', '-?[0-9]+')

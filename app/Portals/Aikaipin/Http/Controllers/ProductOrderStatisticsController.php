@@ -168,6 +168,32 @@ class ProductOrderStatisticsController extends Controller
         ]);
     }
 
+    public function searchManualAssignment(Request $request): JsonResponse
+    {
+        $context = $this->portalEntries->portalContext($request);
+        if ($context instanceof Response) return new JsonResponse(['message' => '未登录'], 401);
+        $this->authorization->assertPortal($context['portal']);
+        abort_unless($this->authorization->canViewAllOrderStatistics($context['user']), 403);
+        $data = $request->validate([
+            'sku' => ['required', 'string', 'max:191'],
+            'store_id' => ['nullable', 'integer', 'min:0'],
+        ]);
+        $items = $this->statistics->searchManualOrderItems(trim((string) $data['sku']), (int) ($data['store_id'] ?? 0));
+        return new JsonResponse([
+            'count' => $items->count(),
+            'order_count' => $items->pluck('order_id')->unique()->count(),
+            'items' => $items->map(fn ($item): array => [
+                'item_id' => (int) $item->item_id,
+                'order_number' => trim((string) ($item->shopify_order_number ?: $item->shopify_order_id ?: $item->order_id)),
+                'ordered_at' => $item->order_created_at,
+                'store' => trim((string) ($item->store_name ?: $item->source_shop_domain)),
+                'sku' => trim((string) ($item->shopify_sku ?: $item->tongtu_sku ?: $item->tongtu_product_code)),
+                'quantity' => (float) $item->quantity,
+                'revenue' => (float) $item->line_revenue_usd,
+            ])->values(),
+        ]);
+    }
+
     public function storeManualAssignment(Request $request): Response
     {
         $context = $this->portalEntries->portalContext($request);
@@ -180,11 +206,14 @@ class ProductOrderStatisticsController extends Controller
             'store_id' => ['nullable', 'integer', 'min:0'],
             'creator_id' => ['required', 'integer', 'min:1'],
             'note' => ['nullable', 'string', 'max:1000'],
+            'item_ids' => ['required', 'json'],
         ]);
         $sku = trim((string) $data['sku']);
+        $itemIds = collect(json_decode((string) $data['item_ids'], true) ?: [])->map(fn ($id): int => (int) $id)->filter()->unique()->values();
+        if ($itemIds->isEmpty()) return redirect()->back()->withInput()->withErrors(['item_ids' => '请先搜索并选择要归属的订单。']);
         $storeId = (int) ($data['store_id'] ?? 0);
         $creator = AdminUser::query()->findOrFail((int) $data['creator_id']);
-        $items = $this->statistics->searchManualOrderItems($sku, $storeId);
+        $items = $this->statistics->searchManualOrderItems($sku, $storeId)->whereIn('item_id', $itemIds->all())->values();
         if ($items->isEmpty()) {
             return redirect()->back()->withInput()->withErrors(['sku' => '没有找到符合该 SKU 和店铺条件的已付款订单。']);
         }
@@ -206,6 +235,7 @@ class ProductOrderStatisticsController extends Controller
             'assigned_by_name' => (string) ($context['user']->name ?: $context['user']->username),
             'matched_item_count' => $items->count(),
             'matched_order_count' => $items->pluck('order_id')->unique()->count(),
+            'order_item_ids' => $items->pluck('item_id')->map(fn ($id): int => (int) $id)->values()->all(),
             'note' => trim((string) ($data['note'] ?? '')) ?: null,
         ]);
 

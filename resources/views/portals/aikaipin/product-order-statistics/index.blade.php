@@ -23,7 +23,7 @@
         .statistics-summary{grid-template-columns:repeat(4,minmax(180px,1fr))}.cycle-metrics{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}.cycle-metric{padding:17px 20px;border-top:3px solid #2494c8}.cycle-metric.is-all{border-top-color:#667eaa}.cycle-metric h3{margin:0 0 12px;color:#315a72;font-size:15px}.cycle-metric-values{display:flex;gap:42px}.cycle-metric-values span{color:#8497a4;font-size:12px}.cycle-metric-values strong{display:block;margin-top:3px;color:#224e68;font-size:25px}.cycle-metric-values .money{color:#d66b2e}.cycle-note{margin-top:9px;color:#8395a2;font-size:11px}.statistics-card-copy .comparison{margin-top:5px;color:#7890a0}.statistics-card-copy .comparison.is-up{color:#158960}.statistics-card-copy .comparison.is-down{color:#b66d32}.statistics-toolbar-left{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.statistics-view-tabs,.statistics-sold-tabs{display:flex;gap:5px}.statistics-view-tabs .flt-btn,.statistics-sold-tabs .flt-btn{padding:5px 10px}.statistics-view-tabs .is-active,.statistics-sold-tabs .is-active{border-color:#2494c8;background:#e8f5fb;color:#187cae}.quick-ranges{display:inline-flex;gap:6px;margin-left:10px}.quick-ranges button{padding:5px 9px}.product-type{display:inline-flex;padding:3px 8px;border-radius:10px;background:#e7f7ef;color:#15865c;font-size:11px}.product-type.is-old{background:#edf1f5;color:#6f8492}.listing-link,.product-cell .link{border:0;padding:0;background:none;color:#1789bd;font-weight:700;text-align:left}.statistics-table{min-width:1240px}.statistics-table .col-date{width:125px}.statistics-table .col-type{width:90px}.statistics-table .col-listing{width:105px}.statistics-method-note{margin:-2px 0 14px;padding:10px 14px;border:1px solid #cfe6f3;border-radius:6px;background:#edf8fd;color:#4d748b;font-size:12px}
         @media(min-width:1281px){.ai-order-statistics .statistics-filter-grid{grid-template-columns:minmax(240px,1.5fr) minmax(150px,.8fr) minmax(150px,.8fr) minmax(200px,1.1fr) minmax(140px,.7fr) minmax(140px,.7fr)}}
         @media(max-width:1280px){.ai-order-statistics .statistics-filter-grid{grid-template-columns:repeat(3,minmax(180px,1fr))}.statistics-summary{grid-template-columns:repeat(2,1fr)}}@media(max-width:820px){.ai-order-statistics{padding:10px}.ai-order-statistics .stats-page-head{align-items:flex-start;flex-direction:column}.ai-order-statistics .statistics-filter-grid,.statistics-summary,.cycle-metrics{grid-template-columns:1fr}.cycle-metric-values{gap:22px}.statistics-toolbar{align-items:flex-start;flex-direction:column}.statistics-toolbar-meta{align-items:flex-start;flex-direction:column;gap:5px}.statistics-match-tip{padding-left:0;border-left:0}}
-    .manual-assignment-card{margin-bottom:16px;padding:16px;border:1px solid #cde6f2;background:#f8fcfe}.manual-assignment-head h3{margin:0;color:#245a78;font-size:16px}.manual-assignment-head h3 i{margin-right:6px;color:#2997c8}.manual-assignment-head p{margin:6px 0 14px;color:#718697;font-size:12px}.manual-assignment-form{display:grid;grid-template-columns:minmax(160px,1fr) minmax(180px,1fr) minmax(180px,1fr) minmax(180px,1fr) auto;gap:10px;align-items:end}.manual-assignment-form label{display:flex;flex-direction:column;gap:5px;color:#527187;font-size:12px}.manual-assignment-form input,.manual-assignment-form select{height:34px;padding:0 10px;border:1px solid #c9dce6;border-radius:5px;background:#fff;color:#345c75}.manual-assignment-form .flt-btn{height:34px;white-space:nowrap}.manual-assignment-log{margin-top:16px;border-top:1px solid #e2edf2;padding-top:12px}.manual-assignment-log h4{margin:0 0 8px;color:#345c75;font-size:13px}.manual-assignment-log table{width:100%;font-size:12px}.manual-assignment-log th{background:#edf7fb;color:#527187;font-weight:600}.manual-assignment-log th,.manual-assignment-log td{padding:8px;border-bottom:1px solid #e5eef2;text-align:left}.manual-assignment-log small{display:block;color:#8499a5;margin-top:3px}.platform-count.is-manual{background:#fff2d9;color:#b56b0a}.manual-order-note{padding:8px 10px;border-radius:5px;background:#fff7e8;color:#a46b1b;font-size:12px}.platform-count.is-manual i{margin-right:3px}@media(max-width:1100px){.manual-assignment-form{grid-template-columns:repeat(2,minmax(180px,1fr))}.manual-assignment-form>button{justify-self:start}}@media(max-width:620px){.manual-assignment-form{grid-template-columns:1fr}}
+    .manual-assignment-card{margin-bottom:16px;padding:16px;border:1px solid #cde6f2;background:#f8fcfe}.manual-assignment-head h3{margin:0;color:#245a78;font-size:16px}.manual-assignment-head h3 i{margin-right:6px;color:#2997c8}.manual-assignment-head p{margin:6px 0 14px;color:#718697;font-size:12px}.manual-assignment-form{display:grid;grid-template-columns:minmax(160px,1fr) minmax(180px,1fr) minmax(180px,1fr) minmax(180px,1fr) auto;gap:10px;align-items:end}.manual-assignment-form label{display:flex;flex-direction:column;gap:5px;color:#527187;font-size:12px}.manual-store-picker{display:grid!important;grid-template-columns:minmax(130px,1fr) minmax(130px,1fr);grid-template-rows:auto auto;column-gap:6px;row-gap:5px}.manual-store-picker>span{display:block;grid-column:1 / -1}.manual-store-picker>span small{margin-left:5px;color:#8aa0ad;font-weight:400}.manual-store-picker .manual-store-search-wrap{grid-column:1;grid-row:2}.manual-store-picker select{grid-column:2;grid-row:2}.manual-store-search-wrap{position:relative}.manual-store-search-wrap i{position:absolute;left:10px;top:50%;z-index:1;transform:translateY(-50%);color:#8ba4b2;font-size:12px}.manual-store-picker .manual-store-search-wrap input{height:32px!important;padding-left:28px!important;border-radius:6px!important;border-color:#b9d7e6;box-shadow:0 1px 2px rgba(28,86,114,.05)}.manual-store-picker select{height:34px!important;border-radius:6px!important;background:#fff}.manual-store-picker .manual-store-search-wrap input:focus,.manual-store-picker select:focus{border-color:#2494c8;box-shadow:0 0 0 3px rgba(36,148,200,.12);outline:0}.manual-assignment-form input,.manual-assignment-form select{height:34px;padding:0 10px;border:1px solid #c9dce6;border-radius:5px;background:#fff;color:#345c75}.manual-assignment-form .flt-btn{height:34px;white-space:nowrap}.manual-order-search-btn{align-self:end;height:34px;white-space:nowrap}.manual-order-search-results[hidden]{display:none}.manual-order-search-results{position:fixed;z-index:1050;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(21,49,66,.48)}.manual-order-search-dialog{width:min(980px,100%);max-height:min(760px,90vh);display:flex;flex-direction:column;background:#fff;border-radius:10px;box-shadow:0 14px 40px rgba(21,49,66,.28);overflow:hidden}.manual-order-search-head{display:flex;align-items:center;justify-content:space-between;padding:15px 20px;border-bottom:1px solid #e3edf2;color:#2d5b74}.manual-order-search-head strong i{margin-right:6px;color:#258fbd}.manual-order-search-close{border:0;background:transparent;color:#849aa6;font-size:26px;line-height:1;cursor:pointer}.manual-order-search-body{padding:14px 20px;overflow:auto}.manual-order-search-summary{margin-bottom:8px;color:#527187;font-size:12px}.manual-order-search-results table{width:100%;font-size:12px}.manual-order-search-results th{background:#edf7fb;color:#527187}.manual-order-search-results th,.manual-order-search-results td{padding:7px;border-bottom:1px solid #e5eef2;text-align:left}.manual-order-search-results td:nth-child(6),.manual-order-search-results td:nth-child(7){text-align:right}.manual-order-search-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid #e3edf2;background:#f8fbfc}.manual-order-search-foot .flt-btn{height:32px}.manual-assignment-log{margin-top:16px;border-top:1px solid #e2edf2;padding-top:12px}.manual-assignment-log h4{margin:0 0 8px;color:#345c75;font-size:13px}.manual-assignment-log table{width:100%;font-size:12px}.manual-assignment-log th{background:#edf7fb;color:#527187;font-weight:600}.manual-assignment-log th,.manual-assignment-log td{padding:8px;border-bottom:1px solid #e5eef2;text-align:left}.manual-assignment-log small{display:block;color:#8499a5;margin-top:3px}.platform-count.is-manual{background:#fff2d9;color:#b56b0a}.manual-order-note{padding:8px 10px;border-radius:5px;background:#fff7e8;color:#a46b1b;font-size:12px}.platform-count.is-manual i{margin-right:3px}@media(max-width:1100px){.manual-assignment-form{grid-template-columns:repeat(2,minmax(180px,1fr))}.manual-assignment-form>button{justify-self:start}}@media(max-width:620px){.manual-assignment-form{grid-template-columns:1fr}.manual-store-picker{grid-template-columns:1fr}.manual-store-picker .manual-store-search-wrap{grid-column:1;grid-row:2}.manual-store-picker select{grid-column:1;grid-row:3}}
 </style>
 @endpush
 
@@ -55,14 +55,15 @@
     @if($canViewAllStatistics)
         <div class="flt-card manual-assignment-card">
             <div class="manual-assignment-head"><div><h3><i class="fa fa-random"></i> 手动归属订单</h3><p>按 SKU 和店铺检索订单，并归属到指定的产品创建人。统计中会显示“手动归属”标识，避免与正常上架记录混淆。</p></div></div>
-            <form method="post" action="{{ route('aikaipin.product-order-statistics.manual-assignments.store') }}" class="manual-assignment-form">
-                @csrf
+            <form method="post" action="{{ route('aikaipin.product-order-statistics.manual-assignments.store') }}" class="manual-assignment-form" data-manual-assignment-form>
+                @csrf<input type="hidden" name="item_ids" data-manual-order-ids>
                 <label>SKU<input name="sku" required maxlength="191" placeholder="请输入订单中的 SKU"></label>
-                <label>店铺<select name="store_id"><option value="0">全部店铺</option>@foreach($storeOptions as $storeId => $storeLabel)<option value="{{ $storeId }}">{{ $storeLabel }}</option>@endforeach</select></label>
+                <label class="manual-store-picker" data-manual-store-picker><span>店铺 <small>支持名称或域名搜索</small></span><div class="manual-store-search-wrap"><i class="fa fa-search"></i><input type="search" data-manual-store-search placeholder="输入关键词筛选店铺"></div><select name="store_id" data-manual-store-select><option value="0">全部店铺</option>@foreach($storeOptions as $storeId => $storeLabel)<option value="{{ $storeId }}">{{ $storeLabel }}</option>@endforeach</select></label><button class="flt-btn manual-order-search-btn" type="button" data-manual-order-search data-search-url="{{ route('aikaipin.product-order-statistics.manual-assignments.search') }}"><i class="fa fa-search"></i> 搜索订单</button>
                 <label>指定产品创建人<select name="creator_id" required><option value="">请选择创建人</option>@foreach($manualAssignmentCreators as $creatorId => $creatorName)<option value="{{ $creatorId }}">{{ $creatorName }}</option>@endforeach</select></label>
                 <label class="manual-assignment-note">备注（选填）<input name="note" maxlength="1000" placeholder="例如：上架使用了非产品库 SKU"></label>
                 <button class="flt-btn flt-primary" type="submit"><i class="fa fa-plus"></i> 添加并统计</button>
             </form>
+            <div class="manual-order-search-results" data-manual-order-results hidden><div class="manual-order-search-dialog"><div class="manual-order-search-head"><strong><i class="fa fa-list"></i> 搜索到的订单</strong><button type="button" class="manual-order-search-close" data-manual-order-close aria-label="关闭">&times;</button></div><div class="manual-order-search-body"><div class="manual-order-search-summary" data-manual-order-summary></div><div class="table-responsive"><table><thead><tr><th><label><input type="checkbox" data-manual-order-select-all> 全选</label></th><th>订单号</th><th>时间</th><th>店铺</th><th>SKU</th><th>数量</th><th>营业额</th></tr></thead><tbody data-manual-order-rows></tbody></table></div></div><div class="manual-order-search-foot"><button type="button" class="flt-btn" data-manual-order-close>关闭</button><button type="button" class="flt-btn flt-primary" data-manual-order-use>使用已选订单</button></div></div></div>
             @if($manualAssignments->isNotEmpty())
                 <div class="manual-assignment-log"><h4>最近操作记录</h4><div class="table-responsive"><table><thead><tr><th>SKU / 店铺</th><th>归属创建人</th><th>匹配订单</th><th>匹配商品行</th><th>操作人 / 时间</th></tr></thead><tbody>@foreach($manualAssignments as $assignment)<tr><td><strong>{{ $assignment->sku }}</strong><small>{{ $assignment->store_name ?: '全部店铺' }}</small></td><td>{{ $assignment->creator_name }}</td><td>{{ number_format($assignment->matched_order_count) }}</td><td>{{ number_format($assignment->matched_item_count) }}</td><td>{{ $assignment->assigned_by_name ?: '—' }}<small>{{ optional($assignment->created_at)->timezone(config('app.timezone'))->format('Y-m-d H:i') }}</small></td></tr>@endforeach</tbody></table></div></div>
             @endif
@@ -350,6 +351,81 @@
                 body.html('<div class="order-detail-error"><i class="fa fa-exclamation-circle"></i> ' + escapeHtml(error.message || '产品详情加载失败') + '</div>');
             });
     });
+})();
+</script>
+@endpush
+@push('scripts')
+<script>
+(function () {
+    document.querySelectorAll('[data-manual-store-picker]').forEach(function (picker) {
+        var search = picker.querySelector('[data-manual-store-search]');
+        var select = picker.querySelector('[data-manual-store-select]');
+        if (!search || !select) return;
+        var options = Array.prototype.slice.call(select.options).map(function (option) {
+            return {value: option.value, text: option.text};
+        });
+        search.addEventListener('input', function () {
+            var keyword = search.value.trim().toLowerCase();
+            var current = select.value;
+            select.innerHTML = '';
+            options.filter(function (option) {
+                return !keyword || option.text.toLowerCase().indexOf(keyword) !== -1;
+            }).forEach(function (option) {
+                var element = document.createElement('option');
+                element.value = option.value;
+                element.textContent = option.text;
+                select.appendChild(element);
+            });
+            if (Array.prototype.some.call(select.options, function (option) { return option.value === current; })) {
+                select.value = current;
+            } else if (select.options.length) {
+                select.selectedIndex = 0;
+            }
+        });
+    });
+})();
+</script>
+@endpush
+@push('scripts')
+<script>
+(function () {
+    var button = document.querySelector('[data-manual-order-search]');
+    var results = document.querySelector('[data-manual-order-results]');
+    var rows = document.querySelector('[data-manual-order-rows]');
+    var summary = document.querySelector('[data-manual-order-summary]');
+    var idsInput = document.querySelector('[data-manual-order-ids]');
+    var form = document.querySelector('[data-manual-assignment-form]');
+    var closeButtons = document.querySelectorAll('[data-manual-order-close]');
+    var useButton = document.querySelector('[data-manual-order-use]');
+    function closeResults() { results.hidden = true; }
+    closeButtons.forEach(function (close) { close.addEventListener('click', closeResults); });
+    if (useButton) useButton.addEventListener('click', closeResults);
+    if (!button || !results || !rows || !idsInput || !form) return;
+    function selectedIds() { return Array.prototype.slice.call(rows.querySelectorAll('input[data-manual-item]:checked')).map(function (input) { return Number(input.value); }).filter(Boolean); }
+    function syncIds() { idsInput.value = JSON.stringify(selectedIds()); }
+    button.addEventListener('click', function () {
+        var sku = form.querySelector('[name="sku"]').value.trim();
+        var store = form.querySelector('[name="store_id"]').value || '0';
+        if (!sku) { form.querySelector('[name="sku"]').focus(); return; }
+        button.disabled = true; button.innerHTML = '<i class="fa fa-spinner fa-spin"></i> 搜索中';
+        fetch(button.getAttribute('data-search-url') + '?sku=' + encodeURIComponent(sku) + '&store_id=' + encodeURIComponent(store), {headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin'})
+            .then(function (response) { if (!response.ok) throw new Error('搜索失败，请稍后重试'); return response.json(); })
+            .then(function (data) {
+                rows.innerHTML = '';
+                (data.items || []).forEach(function (item) {
+                    var row = document.createElement('tr');
+                    row.innerHTML = '<td><input type="checkbox" data-manual-item value="' + item.item_id + '"></td><td>' + String(item.order_number || '—') + '</td><td>' + String(item.ordered_at || '—').replace('T', ' ').slice(0, 16) + '</td><td>' + String(item.store || '—') + '</td><td>' + String(item.sku || '—') + '</td><td class="text-right">' + Number(item.quantity || 0).toLocaleString() + '</td><td class="text-right">$' + Number(item.revenue || 0).toFixed(2) + '</td>';
+                    rows.appendChild(row);
+                });
+                summary.textContent = '找到 ' + Number(data.order_count || 0).toLocaleString() + ' 个订单、' + Number(data.count || 0).toLocaleString() + ' 个商品行，请勾选后添加。';
+                results.hidden = false; syncIds();
+            }).catch(function (error) { summary.textContent = error.message; rows.innerHTML = ''; results.hidden = false; }).finally(function () { button.disabled = false; button.innerHTML = '<i class="fa fa-search"></i> 搜索订单'; });
+    });
+    rows.addEventListener('change', syncIds);
+    var selectAll = document.querySelector('[data-manual-order-select-all]');
+    if (selectAll) selectAll.addEventListener('change', function () { rows.querySelectorAll('input[data-manual-item]').forEach(function (input) { input.checked = selectAll.checked; }); syncIds(); });
+    document.addEventListener('keydown', function (event) { if (event.key === 'Escape' && !results.hidden) closeResults(); });
+    form.addEventListener('submit', function (event) { syncIds(); if (!selectedIds().length) { event.preventDefault(); if (summary) summary.textContent = '请先搜索并勾选要添加到统计的订单。'; results.hidden = false; } });
 })();
 </script>
 @endpush
