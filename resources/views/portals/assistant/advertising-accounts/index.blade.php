@@ -87,7 +87,8 @@
         <div class="account-actions"><button class="btn btn-primary" type="submit"><i class="fa fa-search"></i> 查询</button><a class="btn btn-default" href="{{ route('assistant.advertising-accounts.index', ['assistant_department_id'=>$selectedAssistantDepartment->id]) }}"><i class="fa fa-refresh"></i> 重置</a></div>
     </form>
 
-    <form id="batchDeleteAccountsForm" class="account-card" method="post" action="{{ route('assistant.advertising-accounts.destroy-batch') }}">
+    <div class="account-card">
+    <form id="batchDeleteAccountsForm" method="post" action="{{ route('assistant.advertising-accounts.destroy-batch') }}">
         @csrf
         @method('DELETE')
         <input type="hidden" name="assistant_department_id" value="{{ $selectedAssistantDepartment->id }}">
@@ -144,8 +145,9 @@
             </td></tr>
         @empty<tr><td colspan="{{ $checkHistory ? 8 : 7 }}" class="muted" style="padding:45px">没有符合筛选条件的广告账号</td></tr>@endforelse
         </tbody></table></div>
-        <div class="account-pagination">@include('portals.assistant.partials.advertising-template-pagination', ['paginator'=>$accounts,'unit'=>'条账号','perPageOptions'=>[20,50,100]])</div>
     </form>
+        <div class="account-pagination">@include('portals.assistant.partials.advertising-template-pagination', ['paginator'=>$accounts,'unit'=>'条账号','perPageOptions'=>[20,50,100]])</div>
+    </div>
     @if($checkHistory)
         @foreach($accounts as $account)
             @if(!empty($reviews[$account->id]['reason']))
