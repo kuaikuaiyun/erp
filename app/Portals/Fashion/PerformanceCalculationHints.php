@@ -35,9 +35,7 @@ final class PerformanceCalculationHints
         $misc = '¥'.number_format($data['misc_fee_rmb'], 2);
         $miscUsd = self::usd($data['misc_fee_usd']);
         $rate = $formula['usd_to_rmb_rate'];
-        $profitRoi = $formula['profit_roi'];
-        $feeRate = '配置手续费 '.rtrim(rtrim(number_format($formula['store_fee_rate'] * 100, 4), '0'), '.').'%';
-        $profitRoiLabel = '配置 ROI '.rtrim(rtrim(number_format((float) $profitRoi, 4), '0'), '.');
+        $profitRoiLabel = '配置 ROI';
         $profit = '¥'.number_format($data['profit_rmb'], 2);
         $roi = $data['total_roi'] === null
             ? '实际广告费不大于 0，不计算 ROI。'
@@ -54,7 +52,7 @@ final class PerformanceCalculationHints
         return [
             'book_spend' => "{$scope} · 账面广告费\n汇总审核通过的各媒体账面广告费，合计 {$book}。\n含服务费的实际广告费为 {$actual}。",
             'service_fee' => "{$scope} · 广告服务费\n实际广告费 − 账面广告费\n{$actual} − {$book} = {$service}",
-            'store_fee' => "{$scope} · 店铺手续费\n营业额 × 配置手续费比例\n{$sales} × {$feeRate} = {$fee}",
+            'store_fee' => "{$scope} · 店铺手续费\n营业额 × 配置手续费百分比\n{$sales} × 配置手续费百分比 = {$fee}",
             'misc_fee' => "{$scope} · 杂费\n{$miscNote}",
             'roi' => "{$scope} · 总 ROI\n营业额 ÷（账面广告费 + 服务费）\n{$roi}\n实际广告费已含服务费。",
             'profit' => "{$scope} · 毛利\n（营业额 ÷ 配置 ROI − 实际广告费 − 店铺手续费）× 汇率 − 人民币杂费\n"

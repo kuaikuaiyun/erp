@@ -9,7 +9,7 @@
             $calculationConfig['formula']['department_profit_rois']
         );
     @endphp
-    <script defer src="{{ asset('js/report-calculations.js') }}?v=20261224-1"
+    <script defer src="{{ asset('js/report-calculations.js') }}?v=20261224-2"
             data-report-config="{{ json_encode($calculationConfig, JSON_THROW_ON_ERROR) }}"></script>
 @endpush
 
