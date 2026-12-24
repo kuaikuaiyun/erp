@@ -218,6 +218,13 @@ class ProductOrderStatisticsController extends Controller
         return AikaipinManualOrderStatisticAssignment::query()
             ->when(! $canViewAllStatistics, fn ($query) => $query->where('creator_id', (int) $user->getKey()))
             ->when($filters['created_by'] !== '', fn ($query) => $query->where('creator_id', (int) $filters['created_by']))
+            ->when($filters['store_id'] > 0, fn ($query) => $query->where('store_id', (int) $filters['store_id']))
+            ->when($filters['keyword'] !== '', function ($query) use ($filters): void {
+                $like = '%'.$filters['keyword'].'%';
+                $query->where(function ($nested) use ($like): void {
+                    $nested->where('sku', 'like', $like)->orWhere('store_name', 'like', $like);
+                });
+            })
             ->latest('id')->limit(100)->get();
     }
 
