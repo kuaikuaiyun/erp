@@ -48,7 +48,7 @@ class OperationManualController extends Controller
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191'],
-            'manual_file' => ['required', 'file', 'mimes:html,htm,txt', 'max:5120'],
+            'manual_file' => ['required', 'file', 'mimes:html,htm', 'max:5120'],
         ], [
             'title.required' => '请输入操作手册标题。',
             'manual_file.required' => '请选择 HTML 操作手册文件。',
@@ -79,7 +79,7 @@ class OperationManualController extends Controller
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191'],
-            'manual_file' => ['nullable', 'file', 'mimes:html,htm,txt', 'max:5120'],
+            'manual_file' => ['nullable', 'file', 'mimes:html,htm', 'max:5120'],
         ], [
             'title.required' => '请输入操作手册标题。',
             'manual_file.mimes' => '仅支持 HTML 文件。',

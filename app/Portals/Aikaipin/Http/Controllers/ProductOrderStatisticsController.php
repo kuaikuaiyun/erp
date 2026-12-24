@@ -595,8 +595,13 @@ class ProductOrderStatisticsController extends Controller
 
     private function matchedItems(Collection $publications, Collection $fallback, CarbonImmutable $from, CarbonImmutable $to): Collection
     {
+        // A logistics order item can be found through a publication, SKU fallback,
+        // or a manual assignment. Keep the first (normal publication) match and
+        // remove later matches by item ID so one imported line is counted once.
         return $this->statistics->publicationItems($publications->pluck('id')->all(), $from, $to)
-            ->keyBy('item_id')->union($fallback->keyBy('item_id'));
+            ->concat($fallback)
+            ->unique(fn ($item): int => (int) $item->item_id)
+            ->values();
     }
 
     private function period(Collection $index, Collection $firstPublishedAt, Collection $products, Collection $skuItems, CarbonImmutable $from, CarbonImmutable $to, Collection $conflictProductIds = new Collection()): array
@@ -637,7 +642,7 @@ class ProductOrderStatisticsController extends Controller
     /** @return array{order_count:int,item_quantity:float,revenue:float,first_order_at:?string,last_order_at:?string} */
     private function emptyStatistics(): array
     {
-        return ['order_count' => 0, 'item_quantity' => 0.0, 'revenue' => 0.0, 'first_order_at' => null, 'last_order_at' => null];
+        return ['order_count' => 0, 'manual_order_count' => 0, 'item_quantity' => 0.0, 'revenue' => 0.0, 'first_order_at' => null, 'last_order_at' => null];
     }
 
     private function visiblePublications(AdminUser $user, bool $canViewAllStatistics): Builder
