@@ -42,6 +42,8 @@ class SystemSettingService
 
     public const REPORT_PROFIT_ROIS = 'reports.profit_rois';
 
+    public const REPORT_STORE_FEE_RATES = 'reports.store_fee_rates';
+
     public const REPORT_REVENUE_PERCENTAGES = 'reports.revenue_percentages';
 
     public const BASIC_CONFIGURATION_KEYS = [
@@ -174,6 +176,27 @@ class SystemSettingService
         }
 
         $this->set(self::REPORT_PROFIT_ROIS, json_encode($values, JSON_THROW_ON_ERROR), false, $actor, $ip, $userAgent);
+    }
+
+    /** @return array<string, array<string, float>> */
+    public function reportStoreFeeRates(): array
+    {
+        return json_decode($this->get(self::REPORT_STORE_FEE_RATES, '{}'), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /** Store fee rates are received as percentages and persisted as decimals. */
+    public function saveReportStoreFeeRates(array $rates, Administrator $actor, ?string $ip, ?string $userAgent): void
+    {
+        $values = [];
+        foreach ($rates as $project => $regions) {
+            foreach ($regions as $region => $value) {
+                if (filled($value)) {
+                    $values[$project][$region] = (float) $value / 100;
+                }
+            }
+        }
+
+        $this->set(self::REPORT_STORE_FEE_RATES, json_encode($values, JSON_THROW_ON_ERROR), false, $actor, $ip, $userAgent);
     }
 
     public function summaryExchangeRate(): float
@@ -353,7 +376,7 @@ class SystemSettingService
     public function recentProfitRoiChanges(): Collection
     {
         return SystemSettingChangeLog::query()
-            ->where('key', self::REPORT_PROFIT_ROIS)
+            ->whereIn('key', [self::REPORT_PROFIT_ROIS, self::REPORT_STORE_FEE_RATES])
             ->latest('id')
             ->limit(12)
             ->get();

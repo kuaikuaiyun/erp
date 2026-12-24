@@ -23,6 +23,7 @@ class RevenuePercentageController extends Controller
             ->description('设置ROI比例')
             ->body(view('admin.configuration.revenue-percentages', [
                 'profitRois' => $this->settings->reportProfitRois(),
+                'storeFeeRates' => $this->settings->reportStoreFeeRates(),
                 'regions' => AssistantDomainStore::regionLabels(),
                 'exchangeRate' => $this->settings->summaryExchangeRate(),
                 'projects' => array_keys(OperationProjectCatalog::all()),
@@ -39,11 +40,16 @@ class RevenuePercentageController extends Controller
             'rois' => ['required', 'array:'.$projects, 'required_array_keys:'.$projects],
             'rois.*' => ['required', 'array:'.$regions, 'required_array_keys:'.$regions],
             'rois.*.*' => ['nullable', 'numeric', 'min:0.0001', 'decimal:0,4'],
-        ], ['rois.*.*.*' => '毛利 ROI 必须大于 0，最多保留四位小数。']);
+            'store_fees' => ['required', 'array:'.$projects, 'required_array_keys:'.$projects],
+            'store_fees.*' => ['required', 'array:'.$regions, 'required_array_keys:'.$regions],
+            'store_fees.*.*' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,4'],
+        ], ['rois.*.*.*' => '毛利 ROI 必须大于 0，最多保留四位小数。', 'store_fees.*.*' => '店铺手续费比例必须在 0 到 100 之间，最多保留四位小数。']);
 
         $this->settings->saveReportProfitRois($data['rois'], Admin::user(), $request->ip(), $request->userAgent());
-        admin_success('保存成功', '毛利 ROI 已更新。');
+        $this->settings->saveReportStoreFeeRates($data['store_fees'], Admin::user(), $request->ip(), $request->userAgent());
+        admin_success('保存成功', '毛利 ROI 和店铺手续费比例已更新。');
 
         return redirect(admin_url('configuration/revenue-percentages'));
     }
 }
+

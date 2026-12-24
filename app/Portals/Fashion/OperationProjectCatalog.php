@@ -116,7 +116,6 @@ final class OperationProjectCatalog
             'usd_to_rmb_rate' => 6.5,
         ];
         if ($code === 'fuzhuang') {
-            $formula['exempt_region'] = '郑州';
         }
 
         return $formula;
@@ -131,8 +130,11 @@ final class OperationProjectCatalog
                 break;
             }
         }
-        if (isset($formula['exempt_region']) && str_contains($department, $formula['exempt_region'])) {
-            $formula['store_fee_rate'] = 0.0;
+        foreach ($formula['department_store_fee_rates'] ?? [] as $name => $rate) {
+            if ($region !== null ? $region === $name : str_contains($department, $name)) {
+                $formula['store_fee_rate'] = max(0.0, (float) $rate);
+                break;
+            }
         }
 
         return $formula;
@@ -158,3 +160,4 @@ final class OperationProjectCatalog
         };
     }
 }
+
