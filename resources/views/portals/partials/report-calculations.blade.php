@@ -6,11 +6,10 @@
         unset(
             $calculationConfig['formula']['exempt_region'],
             $calculationConfig['formula']['department_regions'],
-            $calculationConfig['formula']['department_profit_rois'],
-            $calculationConfig['formula']['profit_roi']
+            $calculationConfig['formula']['department_profit_rois']
         );
     @endphp
-    <script defer src="{{ asset('js/report-calculations.js') }}?v=20261223-8"
+    <script defer src="{{ asset('js/report-calculations.js') }}?v=20261224-1"
             data-report-config="{{ json_encode($calculationConfig, JSON_THROW_ON_ERROR) }}"></script>
 @endpush
 
