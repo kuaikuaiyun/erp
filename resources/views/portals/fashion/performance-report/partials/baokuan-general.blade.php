@@ -153,7 +153,7 @@
             <li>{{ __($copy.'advertising_rule') }}</li>
             @if($operationProject['code'] === 'fuzhuang')
                 <li>各媒体显示账面广告费。实际广告费＝账面广告费＋服务费，总 ROI＝营业额÷（账面广告费＋服务费）。</li>
-                <li>店铺手续费按配置中心「ROI及店铺手续费」中的项目及地区比例计算。</li>
+                <li>店铺手续费按配置中心「ROI及店铺手续费」中的配置手续费比例计算。</li>
             @elseif($performanceFormula)
                 <li>{{ __($copy.'general_fee_rule') }}</li>
                 @if($isSingleGeneral)

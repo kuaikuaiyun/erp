@@ -16,6 +16,7 @@
     @forelse($sections as $code => $section)
         @php
             $formula = $section['formula'];
+            $feeRate = rtrim(rtrim(number_format((float) ($formula['store_fee_rate'] ?? 0.01) * 100, 4), '0'), '.').'%';
             $headers = $columns;
             $hints = [
                 'order_count'=>'所选期间内各运营人员的订单量相加。',
@@ -25,8 +26,8 @@
                 'service_fee'=>'各条广告费明细的手续费相加。每条手续费取实际广告费减去账面广告费，最低为 0。',
                 'misc_fee_rmb'=>'各运营人员的人民币杂费相加。按人民币从毛利中扣除。',
                 'roi'=>'销售额合计 ÷（广告费合计 + 服务费合计）。实际广告费不大于 0 时显示「—」。',
-                'store_fee'=>'按配置中心「ROI及店铺手续费」中的项目及地区比例计算，按人员计算后相加。',
-                'profit_rmb'=>'（营业额 / ROI − 实际广告费 − 店铺手续费）× '.$rate.' − 杂费（人民币）。ROI 取配置中心的「ROI及店铺手续费」；店铺手续费比例按项目及地区配置，按人员计算后相加。',
+                'store_fee'=>'配置手续费 '.$feeRate.'，按人员计算后相加。',
+                'profit_rmb'=>'（营业额 / ROI − 实际广告费 − 店铺手续费）× '.$rate.' − 杂费（人民币）。配置 ROI '.$formula['profit_roi'].'；配置手续费 '.$feeRate.'，按人员计算后相加。',
             ];
         @endphp
         <div class="ds-box ds-table-wrap">
