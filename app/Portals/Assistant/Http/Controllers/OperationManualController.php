@@ -63,7 +63,7 @@ class OperationManualController extends Controller
         return view('portals.assistant.operation-manuals.show', [
             'portal' => $context['portal']->loadMissing('menus'),
             'user' => $context['user'],
-            'manual' => $manual,
+            'manual' => $manual->setAttribute('display_html', $this->prepareHtmlForDisplay((string) $manual->html_content)),
             'canManageManuals' => $this->authorization->canManageAllDomainStores($context['user']),
         ]);
     }
@@ -152,7 +152,7 @@ class OperationManualController extends Controller
         // report that iframe as a narrow CSS viewport, which activates the source
         // mobile rule and moves the article below the directory. Keep the desktop
         // two-column tutorial layout inside the manual viewer.
-        $layoutFix = '<style data-assistant-layout-fix>.layout{display:grid!important;grid-template-columns:minmax(220px,285px) minmax(0,1fr)!important;gap:28px!important;padding:0 24px!important}.sidebar{position:sticky!important;top:20px!important;margin-bottom:0!important}.nav{display:block!important}.grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}.shots{grid-template-columns:repeat(2,minmax(0,1fr))!important}</style>';
+        $layoutFix = $this->embeddedLayoutFix();
         if (stripos($html, '</head>') !== false) {
             $html = preg_replace('/<\\/head>/i', $layoutFix.'</head>', $html, 1) ?: $html;
         } else {
@@ -160,5 +160,27 @@ class OperationManualController extends Controller
         }
 
         return $html;
+    }
+
+    private function prepareHtmlForDisplay(string $html): string
+    {
+        // Older uploads were stored with a malformed "< html>" prefix and
+        // without the embedded layout override. Repair those records at render
+        // time so they do not require another upload just to display correctly.
+        $html = preg_replace('/^\\s*<\\s+html>\\s*/iu', '', $html) ?: $html;
+        $html = preg_replace('/^\\s*Shopify\\s+下店操作教程\\s*(?=<style\\b)/iu', '', $html) ?: $html;
+        if (stripos($html, 'data-assistant-layout-fix') === false) {
+            $layoutFix = $this->embeddedLayoutFix();
+            $html = stripos($html, '</head>') !== false
+                ? (preg_replace('/<\\/head>/i', $layoutFix.'</head>', $html, 1) ?: $html)
+                : $html.$layoutFix;
+        }
+
+        return $html;
+    }
+
+    private function embeddedLayoutFix(): string
+    {
+        return '<style data-assistant-layout-fix>.layout{display:grid!important;grid-template-columns:minmax(220px,285px) minmax(0,1fr)!important;gap:28px!important;padding:0 24px!important}.sidebar{position:sticky!important;top:20px!important;margin-bottom:0!important}.nav{display:block!important}.grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}.shots{grid-template-columns:repeat(2,minmax(0,1fr))!important}</style>';
     }
 }
