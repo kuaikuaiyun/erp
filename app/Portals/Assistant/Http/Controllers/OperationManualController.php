@@ -148,6 +148,17 @@ class OperationManualController extends Controller
             return ' '.$match[1].'="'.e($value).'"';
         }, $html) ?: '';
 
+        // The portal displays manuals inside a full-width iframe. Some browsers
+        // report that iframe as a narrow CSS viewport, which activates the source
+        // mobile rule and moves the article below the directory. Keep the desktop
+        // two-column tutorial layout inside the manual viewer.
+        $layoutFix = '<style data-assistant-layout-fix>.layout{display:grid!important;grid-template-columns:minmax(220px,285px) minmax(0,1fr)!important;gap:28px!important;padding:0 24px!important}.sidebar{position:sticky!important;top:20px!important;margin-bottom:0!important}.nav{display:block!important}.grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}.shots{grid-template-columns:repeat(2,minmax(0,1fr))!important}</style>';
+        if (stripos($html, '</head>') !== false) {
+            $html = preg_replace('/<\\/head>/i', $layoutFix.'</head>', $html, 1) ?: $html;
+        } else {
+            $html .= $layoutFix;
+        }
+
         return $html;
     }
 }
