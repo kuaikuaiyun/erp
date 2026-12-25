@@ -13,6 +13,9 @@ class LogisticsOrder extends Model
     public const PROCUREMENT_ALIEXPRESS = 'aliexpress';
     public const PROCUREMENT_TONGTU = 'tongtu';
 
+    public const SHOPIFY_COLLECTION_ACCOUNT_ALIAS_KEY = 'yx_payment_alias';
+    public const SHOPIFY_COLLECTION_ACCOUNT_ALTERNATE_ALIAS_KEY = 'yx_payments_alias';
+
     public const MANUAL_DELIVERY_FILTERS = [
         'yes' => 'marked',
         'no' => 'unmarked',
@@ -98,6 +101,37 @@ class LogisticsOrder extends Model
     public function usesAliExpressProcurement(): bool
     {
         return $this->procurement_channel === self::PROCUREMENT_ALIEXPRESS;
+    }
+
+    public function collectionAccountAlias(): ?string
+    {
+        $account = trim((string) $this->collection_account);
+        if ($account !== '') {
+            return $account;
+        }
+
+        $payload = $this->shopify_payload;
+        $payload = is_string($payload) ? json_decode($payload, true) : $payload;
+        if (!is_array($payload)) {
+            return null;
+        }
+
+        foreach ([self::SHOPIFY_COLLECTION_ACCOUNT_ALIAS_KEY, self::SHOPIFY_COLLECTION_ACCOUNT_ALTERNATE_ALIAS_KEY] as $alias) {
+            foreach (['customAttributes' => 'key', 'note_attributes' => 'name'] as $field => $key) {
+                foreach ((array) ($payload[$field] ?? []) as $attribute) {
+                    if (!is_array($attribute) || ($attribute[$key] ?? null) !== $alias) {
+                        continue;
+                    }
+
+                    $value = $attribute['value'] ?? null;
+                    if (is_scalar($value) && trim((string) $value) !== '') {
+                        return trim((string) $value);
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     public static function paymentTypeFromTags(mixed $tags): ?string

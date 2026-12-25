@@ -1,5 +1,7 @@
 @php
     $t = static fn (string $key, array $replace = []): string => __('assistant.domain_stores.'.$key, $replace);
+    $loginRequired = !in_array('site_builder', $selectedFields, true)
+        && \App\Models\AssistantDomainStore::requiresLoginUrl($batchSiteBuilder ?? null);
     $quickOptionMap = is_array($quickOptions ?? null) ? $quickOptions : [];
     $normalizeOptionMap = static function (mixed $options): array {
         return is_array($options) ? $options : [];
@@ -66,15 +68,23 @@
                             $label = $field === 'user_name' ? $t('form.user_name_label') : $t('fields.'.$field);
                             $columnClass = in_array($field, $fullWidthFields, true) ? 'col-md-12' : 'col-md-6';
                         @endphp
-                        <div class="form-group {{ $columnClass }}" data-batch-field="{{ $field }}" @if (in_array($field, ['team', 'project'], true)) data-store-required-field="{{ $field }}" data-store-required-message="{{ $t('validation.required_field', ['field' => $label]) }}" @endif>
+                        <div class="form-group {{ $columnClass }}" data-batch-field="{{ $field }}"
+                             @if($field === 'shop_login_url')
+                                 data-login-builders="{{ implode(',', \App\Models\AssistantDomainStore::LOGIN_URL_REQUIRED_BUILDERS) }}"
+                                 data-store-required-message="{{ $t('validation.login_url_required') }}"
+                                 @if($loginRequired) data-store-required-field="shop_login_url" @endif
+                             @endif
+                             @if (in_array($field, ['team', 'project'], true)) data-store-required-field="{{ $field }}" data-store-required-message="{{ $t('validation.required_field', ['field' => $label]) }}" @endif>
                             <label for="assistant-batch-value-{{ $field }}">
                                 {{ $label }}
-                                @if (in_array($field, $requiredFields, true))
+                                @if ($field === 'shop_login_url')
+                                    <span class="text-red" data-login-marker @unless($loginRequired) hidden @endunless>*</span>
+                                @elseif (in_array($field, $requiredFields, true))
                                     <span class="text-red">*</span>
                                 @endif
                             </label>
 
-                            @unless(in_array($field, $requiredFields, true))
+                            @unless(in_array($field, $requiredFields, true) || ($field === 'shop_login_url' && $loginRequired))
                                 <label class="review-clear"><input type="checkbox" name="clear[]" value="{{ $field }}"> {{ __('assistant.review.clear') }}</label>
                             @endunless
                             @if(in_array($field, [...$presetFields, 'erp', 'project'], true))
@@ -101,7 +111,7 @@
                                     class="form-control"
                                     maxlength="{{ $config['maxlength'] }}"
                                     placeholder="{{ $t('batch_update.new_value') }}"
-                                    @if (!empty($config['required'])) required @endif
+                                    @required(!empty($config['required']) || ($field === 'shop_login_url' && $loginRequired))
                                     @if (!empty($config['autocomplete'])) autocomplete="{{ $config['autocomplete'] }}" @endif
                                 >
                             @elseif (in_array($field, ['domain_expires_at', 'plan_expires_at'], true))

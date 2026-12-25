@@ -39,7 +39,7 @@ class AssistantDomainStoreRequiredFieldsTest extends TestCase
         $rows = [$headers];
         foreach ($records as $record) {
             $data = array_replace([
-                'site_builder' => 'shopify', 'shop_name' => 'Test Store', 'domain' => 'test.example',
+                'site_builder' => 'shopify', 'shop_login_url' => 'demo.myshopify.com', 'shop_name' => 'Test Store', 'domain' => 'test.example',
                 'domain_expires_at' => '2027-01-01', 'domain_check_status' => 'not_checked',
                 'email_bound' => '否', 'shop_status' => '在用', 'team' => 'Team A', 'project' => 'Project A',
                 'user_name' => 'User A', 'owner_user_id' => 1, 'operation_department_id' => 1,
@@ -118,6 +118,27 @@ class AssistantDomainStoreRequiredFieldsTest extends TestCase
         self::assertContains('团队', $exportHeaders);
         self::assertContains('项目', $exportHeaders);
         self::assertNotContains('团队（必填）', $exportHeaders);
+    }
+
+    public function test_import_checks_the_login_url_for_each_builder_and_returns_a_translated_hint(): void
+    {
+        $controller = (new \ReflectionClass(DomainStoreController::class))->newInstanceWithoutConstructor();
+        $format = new \ReflectionMethod($controller, 'formatImportValidationIssues');
+        foreach ([false, true] as $xlsx) {
+            $rows = $this->readRows([
+                ['site_builder' => 'nbc', 'shop_login_url' => '  '],
+                ['site_builder' => '店匠', 'shop_login_url' => ''],
+                ['site_builder' => 'shopyy', 'shop_login_url' => 'admin.example.com'],
+            ], false, $xlsx);
+            $rules = $this->rules('importRules');
+            $invalid = Validator::make($rows[0]['data'], $rules);
+            self::assertTrue($invalid->fails());
+            self::assertSame(['shop_login_url'], array_keys($invalid->failed()));
+            $issues = $format->invoke($controller, $rows[0]['data'], $invalid->failed());
+            self::assertSame(__('assistant.domain_stores.validation.login_url_required'), $issues[0]['hint']);
+            self::assertTrue(Validator::make($rows[1]['data'], $rules)->passes());
+            self::assertTrue(Validator::make($rows[2]['data'], $rules)->passes());
+        }
     }
 
     public function test_mixed_import_rows_report_each_missing_field_and_keep_valid_rows_valid(): void

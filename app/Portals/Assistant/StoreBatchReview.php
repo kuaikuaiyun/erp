@@ -77,6 +77,9 @@ final class StoreBatchReview
                     $orders = $query->where('order_created_at', '>=', $at)->count();
                 }
             }
+            if (!$assignment && $copy->missingRequiredLoginUrl()) {
+                $error = __('assistant.domain_stores.validation.login_url_required');
+            }
             $blocked = $blocked || $error !== null;
             $versions[] = [$store->getRawOriginal(), $copy->getDirty(), $latest?->getRawOriginal(), $owner?->getRawOriginal()];
             $rows[] = ['id' => $store->id, 'shop' => $store->shop_name, 'domain' => $store->domain,

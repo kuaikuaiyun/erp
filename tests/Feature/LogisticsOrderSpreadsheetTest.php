@@ -108,15 +108,16 @@ class LogisticsOrderSpreadsheetTest extends TestCase
         }
     }
 
-    public function test_collection_account_priority_and_exact_plural_attribute_key(): void
+    public function test_collection_account_uses_saved_alias_then_either_shopify_attribute(): void
     {
         $order = new LogisticsOrder(['collection_account' => '已有账号', 'collection_account_email' => 'separate@example.com', 'shopify_payload' => json_encode(['customAttributes' => [['key' => 'yx_payments_alias', 'value' => '原始账号']]])]);
         self::assertSame('已有账号', $this->value($order, 'collection_account'));
         $order->collection_account = '  ';
+        self::assertSame('原始账号', $order->collectionAccountAlias());
         self::assertSame('原始账号', $this->value($order, 'collection_account'));
         self::assertSame('separate@example.com', $this->value($order, 'collection_account_email'));
-        $order->shopify_payload = json_encode(['customAttributes' => [['key' => 'yx_payment_alias', 'value' => '不是指定属性']]]);
-        self::assertSame('—', $this->value($order, 'collection_account'));
+        $order->shopify_payload = json_encode(['customAttributes' => [['key' => 'yx_payment_alias', 'value' => '单数版别名']]]);
+        self::assertSame('单数版别名', $this->value($order, 'collection_account'));
         $order->shopify_payload = json_encode(['note_attributes' => [['name' => 'yx_payments_alias', 'value' => '0']]]);
         self::assertSame('0', $this->value($order, 'collection_account'));
         foreach (['{bad json', 'null', '{}', json_encode(['customAttributes' => [['key' => 'yx_payments_alias', 'value' => []]]])] as $payload) {

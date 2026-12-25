@@ -202,7 +202,7 @@
                 <div class="logistics-order-detail-definition-grid">
                     <dl><dt>支付方式</dt><dd>{{ $display($order->payment_method) }}</dd></dl>
                     <dl><dt>支付渠道</dt><dd>{{ $display($order->payment_gateway) }}</dd></dl>
-                    <dl><dt>收款账号</dt><dd>{{ $display($order->collection_account) }}</dd></dl>
+                    <dl><dt>收款账号</dt><dd>{{ $display($order->collectionAccountAlias()) }}</dd></dl>
                     <dl><dt>收款账号邮箱</dt><dd>{{ $display($order->collection_account_email) }}</dd></dl>
                     <dl><dt>交易号 / yx_order_id</dt><dd>{{ $display($order->transaction_id) }}</dd></dl>
                     <dl><dt>支付网关订单号</dt><dd>{{ $display($order->payment_gateway_order_id) }}</dd></dl>

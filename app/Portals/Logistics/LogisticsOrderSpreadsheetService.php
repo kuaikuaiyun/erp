@@ -277,7 +277,7 @@ class LogisticsOrderSpreadsheetService
         $creditCardRefunds = $order->relationLoaded('creditCardRefunds') ? $order->creditCardRefunds : collect();
 
         return match ($field) {
-            'collection_account' => $this->collectionAccount($order),
+            'collection_account' => $order->collectionAccountAlias() ?? __('logistics.orders.export.unavailable'),
             'payment_gateway_order_id' => collect([$order->payment_gateway_order_id])
                 ->concat($order->relationLoaded('paymentReferences') ? $order->paymentReferences->pluck('gateway_order_id') : [])
                 ->map(static fn ($value): string => trim((string) $value))
@@ -354,24 +354,5 @@ class LogisticsOrderSpreadsheetService
         preg_match_all('/\bDispute\s+ID[\s:#：]*(PP-[A-Z0-9]+(?:-[A-Z0-9]+)+)\b/iu', $notes, $matches);
 
         return array_map('strtoupper', $matches[1] ?? []);
-    }
-
-    private function collectionAccount(LogisticsOrder $order): string
-    {
-        $account = trim((string) $order->collection_account);
-        if ($account !== '') return $account;
-
-        $payload = $order->shopify_payload;
-        if (is_string($payload)) $payload = json_decode($payload, true);
-        if (is_array($payload)) {
-            foreach (['customAttributes' => 'key', 'note_attributes' => 'name'] as $field => $key) {
-                foreach (is_array($payload[$field] ?? null) ? $payload[$field] : [] as $attribute) {
-                    if (!is_array($attribute) || ($attribute[$key] ?? null) !== 'yx_payments_alias') continue;
-                    $value = $attribute['value'] ?? null;
-                    if (is_scalar($value) && trim((string) $value) !== '') return trim((string) $value);
-                }
-            }
-        }
-        return __('logistics.orders.export.unavailable');
     }
 }

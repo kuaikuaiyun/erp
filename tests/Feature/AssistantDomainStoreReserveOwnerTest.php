@@ -193,7 +193,7 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
             $table->string('domain');
         });
         $input = [
-            'shop_name' => 'Demo', 'domain' => 'demo.example', 'site_builder' => 'nbc',
+            'shop_name' => 'Demo', 'domain' => 'demo.example', 'site_builder' => 'nbc', 'shop_login_url' => 'admin.example.com',
             'domain_expires_at' => '2027-01-01', 'email_bound' => '0', 'project' => 'Test',
             'shop_status' => AssistantDomainStore::SHOP_STATUS_IN_USE,
         ];
@@ -278,6 +278,47 @@ class AssistantDomainStoreReserveOwnerTest extends TestCase
             'project' => 'Demo', 'region' => 'xiamen'])->save();
         $legacy = app(AssistantStoreOwnerTimelineService::class)->ensureBaseline($store, $this->actor, now()->subMonth());
         return [$store, $department, $original, $replacement, $legacy];
+    }
+
+    public function test_batch_preview_and_confirmation_check_the_resulting_builder_and_login_for_each_store(): void
+    {
+        [$first] = $this->operationFixture();
+        Schema::table('assistant_domain_stores', function (Blueprint $table): void {
+            $table->string('site_builder')->nullable();
+            $table->string('shop_login_url')->nullable();
+        });
+        $first->forceFill(['site_builder' => 'nbc', 'shop_login_url' => 'demo.example/admin'])->save();
+        $second = AssistantDomainStore::create(['shop_name' => 'Second', 'domain' => 'second.test', 'site_builder' => '店匠']);
+        $this->mock(AssistantDomainStoreHistoryService::class)->shouldReceive('recordUpdated')->once();
+        $controller = app(DomainStoreController::class);
+        $send = fn ($data) => $controller->updateBatch(Request::create('/', 'POST', $data +
+            ['review' => 'preview', 'selected_ids' => [$first->id]], [], [], ['HTTP_ACCEPT' => 'application/json']))->getData(true);
+        $both = ['fields' => ['site_builder'], 'values' => ['site_builder' => 'shopify'],
+            'selected_ids' => [$first->id, $second->id]];
+        $preview = $send($both);
+        self::assertNull($preview['confirmation']);
+        self::assertNull($preview['rows'][0]['error']);
+        self::assertSame(__('assistant.domain_stores.validation.login_url_required'), $preview['rows'][1]['error']);
+        try {
+            $send(['review' => 'save', 'confirmation' => 'forged'] + $both);
+            self::fail('An incomplete batch cannot be saved');
+        } catch (\Illuminate\Validation\ValidationException $error) {
+            self::assertArrayHasKey('confirmation', $error->errors());
+        }
+        self::assertSame('nbc', $first->fresh()->site_builder);
+        self::assertSame('店匠', $second->fresh()->site_builder);
+        $clear = ['fields' => ['shop_login_url'], 'clear' => ['shop_login_url']];
+        self::assertNull($send($clear)['confirmation']);
+        self::assertNotNull($send(['fields' => ['shop_login_url', 'site_builder'],
+            'values' => ['site_builder' => '店匠']] + $clear)['confirmation']);
+        $second->forceFill(['site_builder' => 'shopyy'])->save();
+        self::assertNull($send(['selected_ids' => [$second->id], 'fields' => ['remark'], 'values' => ['remark' => 'example']])['confirmation']);
+        $fix = ['selected_ids' => [$second->id], 'fields' => ['shop_login_url'], 'values' => ['shop_login_url' => 'admin.second.test']];
+        $ok = $send($fix);
+        self::assertNotNull($ok['confirmation']);
+        $saved = $send(['confirmation' => $ok['confirmation'], 'review' => 'save'] + $fix);
+        self::assertSame(1, $saved['updated_count']);
+        self::assertSame('admin.second.test', $second->fresh()->shop_login_url);
     }
 
     public function test_batch_review_blocks_a_mixed_conflict_and_requires_explicit_clear(): void

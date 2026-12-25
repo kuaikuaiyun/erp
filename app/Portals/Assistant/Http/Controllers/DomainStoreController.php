@@ -664,6 +664,12 @@ class DomainStoreController extends Controller
                 }
             }
             $this->fillEditedStore($domainStore, $data);
+            // A partial edit may omit the builder. Check the locked store's final values too.
+            if ($domainStore->missingRequiredLoginUrl()) {
+                throw ValidationException::withMessages([
+                    'shop_login_url' => __('assistant.domain_stores.validation.login_url_required'),
+                ]);
+            }
             // Compare against the locked row so saving an open editor cannot undo a newer check.
             $this->resetCheckForChangedDomain($domainStore);
             $domainStore->owner_department_id = $departmentAccess['owner_department_id'];
@@ -798,6 +804,7 @@ class DomainStoreController extends Controller
             'selectedIds' => $selectedIds,
             'selectedCount' => $stores->count(),
             'batchCanAdd' => $this->canManageStoreQuickOptions($context['user']),
+            'batchSiteBuilder' => $stores->count() === 1 ? $stores->first()->site_builder : null,
             'selectedFields' => $selectedFields,
             'domainCheckLabels' => AssistantDomainStore::domainCheckLabels(),
             'shopStatusLabels' => AssistantDomainStore::shopStatusLabels(),
@@ -2209,7 +2216,9 @@ class DomainStoreController extends Controller
         foreach (array_keys($rules) as $field) {
             $attributes[$field] = AssistantDomainStore::fieldLabel(explode('.', $field)[0]);
         }
-        $data = $this->normalizeValidatedData($request->validate($rules, [], $attributes));
+        $data = $this->normalizeValidatedData($request->validate($rules, [
+            'shop_login_url.required' => __('assistant.domain_stores.validation.login_url_required'),
+        ], $attributes));
         if ($ignoreStore === null) {
             $data['domain_check_status'] = AssistantDomainStore::DOMAIN_CHECK_NOT_CHECKED;
         }
@@ -2508,7 +2517,8 @@ class DomainStoreController extends Controller
      */
     private function batchRulesForFields(array $fields): array
     {
-        $rules = $this->storeRules();
+        // The batch preview validates the merged fields for each shop separately.
+        $rules = $this->storeRules(batch: true);
         $selectedRules = [];
 
         foreach ($fields as $field) {
@@ -2629,7 +2639,7 @@ class DomainStoreController extends Controller
         ]);
     }
 
-    /** New-form requirements do not alter editing, batch editing, or imports. */
+    /** New records, including imports, require a builder and domain expiry. */
     private function createRules(): array
     {
         return array_replace($this->storeRules(), [
@@ -2638,9 +2648,9 @@ class DomainStoreController extends Controller
         ]);
     }
 
-    private function storeRules(): array
+    private function storeRules(bool $batch = false): array
     {
-        return [
+        $rules = [
             'site_builder' => ['nullable', 'string', 'max:100'],
             'shop_name' => ['required', 'string', 'max:100'],
             'domain' => ['required', 'string', 'max:191'],
@@ -2671,6 +2681,14 @@ class DomainStoreController extends Controller
             'payment_card' => ['nullable', 'string', 'max:255'],
             'remark' => ['nullable', 'string', 'max:2000'],
         ];
+        if (!$batch) {
+            $rules['shop_login_url'][] = Rule::when(
+                static fn ($input) => AssistantDomainStore::requiresLoginUrl($input->site_builder),
+                ['required']
+            );
+        }
+
+        return $rules;
     }
 
     /**
@@ -2776,6 +2794,10 @@ class DomainStoreController extends Controller
     /** @param array<int, mixed> $parameters */
     private function importValidationHint(string $field, string $attribute, string $rule, array $parameters): ?string
     {
+        if ($field === 'shop_login_url' && $rule === 'required') {
+            return __('assistant.domain_stores.validation.login_url_required');
+        }
+
         if ($rule === 'email') {
             return __('assistant.domain_stores.validation.email_hint');
         }

@@ -52,6 +52,8 @@ class AssistantDomainStore extends Model
             : self::isManualRegionDepartment($this->ownerOperationDepartment?->name);
     }
 
+    public const LOGIN_URL_REQUIRED_BUILDERS = ['nbc', 'shopify', 'shopline', 'xshoppy', 'xshopy', 'shopyy'];
+
     private const SITE_BUILDER_OPTIONS = [
         'xshopy' => 'xshopy',
         'xshoppy' => 'xshoppy',
@@ -263,6 +265,16 @@ class AssistantDomainStore extends Model
     public function shopifyAnalyticsPeriods(): HasMany
     {
         return $this->hasMany(AssistantShopifyStoreMetricPeriod::class, 'assistant_domain_store_id');
+    }
+
+    public static function requiresLoginUrl(mixed $builder): bool
+    {
+        return is_string($builder) && in_array(strtolower(trim($builder)), self::LOGIN_URL_REQUIRED_BUILDERS, true);
+    }
+
+    public function missingRequiredLoginUrl(): bool
+    {
+        return self::requiresLoginUrl($this->site_builder) && blank($this->shop_login_url);
     }
 
     /** @return array<string, string> */

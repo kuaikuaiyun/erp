@@ -549,7 +549,10 @@ GRAPHQL);
             'shopify_refund_amount_usd' => $refundData['shopify_amount'],
             'refunded_at' => $refundData['refunded_at'],
             'refund_reason' => $refundData['reason'],
-            'collection_account' => $this->incoming($attributes['yx_payment_alias'] ?? null, $current->collection_account),
+            'collection_account' => $this->incoming(
+                $attributes[LogisticsOrder::SHOPIFY_COLLECTION_ACCOUNT_ALIAS_KEY] ?? null,
+                $this->incoming($current->collection_account, $attributes[LogisticsOrder::SHOPIFY_COLLECTION_ACCOUNT_ALTERNATE_ALIAS_KEY] ?? null),
+            ),
             'collection_account_email' => $this->incoming($attributes['yx_paypal_merchant_email'] ?? null, $current->collection_account_email),
             'transaction_id' => $this->incoming($attributes['yx_order_id'] ?? ($paidTransaction['id'] ?? null), $current->transaction_id),
             'bill_number' => $this->incoming($attributes['yx_payment_gateway_txn_id'] ?? null, $current->bill_number),

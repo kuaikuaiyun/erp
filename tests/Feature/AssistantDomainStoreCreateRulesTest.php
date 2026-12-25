@@ -27,7 +27,7 @@ class AssistantDomainStoreCreateRulesTest extends TestCase
         return [
             'shop_name' => 'Test', 'domain' => 'example.com', 'domain_check_status' => 'not_checked',
             'team' => ['Team'], 'project' => 'Project', 'shop_status' => 'in_use',
-            'site_builder' => 'nbc', 'domain_expires_at' => '2027-11-21', 'email_bound' => '0',
+            'site_builder' => 'nbc', 'shop_login_url' => 'admin.example.com', 'domain_expires_at' => '2027-11-21', 'email_bound' => '0',
         ];
     }
 
@@ -48,6 +48,38 @@ class AssistantDomainStoreCreateRulesTest extends TestCase
             self::assertFalse(Validator::make(array_replace($data, ['email_bound' => $choice]), $rules)->fails());
         }
         self::assertTrue(Validator::make(array_replace($data, ['domain_expires_at' => 'invalid-date']), $rules)->fails());
+    }
+
+    public function test_login_url_follows_builder_for_form_saves_and_imports(): void
+    {
+        foreach (['createRules', 'storeRules', 'importRules'] as $method) {
+            $rules = $this->rules($method);
+            $row = $this->valid();
+            unset($row['shop_login_url']);
+            foreach (['nbc', ' Shopify ', 'shopline', 'xshoppy', 'xshopy', 'ShopYY'] as $builder) {
+                $row['site_builder'] = $builder;
+                foreach ([$row, $row + ['shop_login_url' => null], $row + ['shop_login_url' => '  ']] as $empty) {
+                    self::assertSame(['shop_login_url'], Validator::make($empty, $rules)->errors()->keys(), $method.' '.$builder);
+                }
+                self::assertTrue(Validator::make($row + ['shop_login_url' => 'admin.example.com'], $rules)->passes());
+            }
+            foreach (['店匠', '超店', 'custom'] as $builder) {
+                $row['site_builder'] = $builder;
+                self::assertTrue(Validator::make($row, $rules)->passes());
+            }
+        }
+    }
+
+    public function test_login_url_marker_and_required_flag_match_on_first_render(): void
+    {
+        foreach (['create', 'edit'] as $mode) {
+            foreach (['nbc' => 1, 'xshopy' => 1, '店匠' => 0, '' => 0] as $builder => $required) {
+                $xpath = $this->form($mode, false, [], ['site_builder' => $builder]);
+                self::assertSame($required, $xpath->query('//input[@name="shop_login_url"][@required]')->length);
+                self::assertSame($required, $xpath->query('//*[@data-login-marker][not(@hidden)]')->length);
+                self::assertSame($required, $xpath->query('//*[@data-store-required-field="shop_login_url"]')->length);
+            }
+        }
     }
 
     public function test_expiry_and_builder_remain_optional_for_edits_and_required_for_imports(): void

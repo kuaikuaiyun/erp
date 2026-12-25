@@ -60,6 +60,24 @@ class LogisticsOrderIdentifierPreservationTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_shopify_sync_fills_missing_collection_account_from_plural_alias(): void
+    {
+        $store = (new AssistantDomainStore())->forceFill(['id' => 1, 'shop_name' => '测试']);
+        $sync = app(ShopifyOrderSyncService::class);
+        $persist = new \ReflectionMethod($sync, 'persistOrder');
+        $payload = [
+            'legacyResourceId' => '123', 'name' => '#1001', 'displayFinancialStatus' => 'PAID',
+            'customAttributes' => [['key' => 'yx_payments_alias', 'value' => '原始收款账号']],
+        ];
+
+        $order = $persist->invoke($sync, $store, $payload, 'test.myshopify.com')['order'];
+        self::assertSame('原始收款账号', $order->fresh()->collection_account);
+
+        $order->update(['collection_account' => '已维护的账号']);
+        $updated = $persist->invoke($sync, $store, $payload, 'test.myshopify.com')['order'];
+        self::assertSame('已维护的账号', $updated->fresh()->collection_account);
+    }
+
     public function test_paid_webhook_orders_keep_their_stopped_store_and_use_ownership_history(): void
     {
         Schema::create('assistant_domain_stores', function (Blueprint $table): void {

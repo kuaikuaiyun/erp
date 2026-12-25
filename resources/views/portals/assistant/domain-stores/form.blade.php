@@ -9,6 +9,7 @@
     $isCreate = $formMode === 'create';
     $formAction = $isCreate ? route('assistant.domain-stores.store') : route('assistant.domain-stores.update', $store);
     $value = static fn (string $field, mixed $fallback = null): mixed => old($field, $store->getAttribute($field) ?? $fallback);
+    $loginRequired = \App\Models\AssistantDomainStore::requiresLoginUrl($value('site_builder'));
     $dateValue = static fn (mixed $date): string => $date instanceof \DateTimeInterface ? $date->format('Y-m-d') : (string) ($date ?? '');
     $emailBoundValue = $value('email_bound');
     $emailBoundChoice = $isCreate && ($emailBoundValue === null || $emailBoundValue === '')
@@ -139,9 +140,14 @@
                         <input id="domain" name="domain" class="form-control" value="{{ $value('domain') }}" maxlength="191" required>
                         @error('domain')<span class="help-block">{{ $message }}</span>@enderror
                     </div>
-                    <div class="form-group col-md-4 @error('shop_login_url') has-error @enderror">
-                        <label for="shop_login_url">{{ $t('fields.shop_login_url') }}</label>
-                        <input id="shop_login_url" type="text" name="shop_login_url" class="form-control" value="{{ $value('shop_login_url') }}" maxlength="2048" placeholder="{{ $t('form.login_url_placeholder') }}">
+                    <div class="form-group col-md-4 @error('shop_login_url') has-error @enderror"
+                         data-login-builders="{{ implode(',', \App\Models\AssistantDomainStore::LOGIN_URL_REQUIRED_BUILDERS) }}"
+                         data-store-required-message="{{ $t('validation.login_url_required') }}"
+                         @if($loginRequired) data-store-required-field="shop_login_url" @endif>
+                        <label for="shop_login_url">{{ $t('fields.shop_login_url') }} <span class="text-red" data-login-marker @unless($loginRequired) hidden @endunless>*</span></label>
+                        <input id="shop_login_url" type="text" name="shop_login_url" class="form-control" value="{{ $value('shop_login_url') }}" maxlength="2048"
+                               data-required-placeholder="{{ $t('form.login_url_required_placeholder') }}" data-optional-placeholder="{{ $t('form.login_url_placeholder') }}"
+                               placeholder="{{ $t($loginRequired ? 'form.login_url_required_placeholder' : 'form.login_url_placeholder') }}" @required($loginRequired)>
                         @error('shop_login_url')<span class="help-block">{{ $message }}</span>@enderror
                     </div>
                     <div class="form-group col-md-4 @error('email') has-error @enderror">
@@ -400,7 +406,7 @@
 @endsection
 
 @push('scripts')
-    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-required-fields.js?v=20261221-1"></script>
+    <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-required-fields.js?v=20261224-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-tags-20261007-3.js"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-form-20261008-1.js?v=20261117-1"></script>
     <script src="{{ $portalOrigin }}/assets/erp/assistant-domain-store-access-guide-20261009-1.js"></script>

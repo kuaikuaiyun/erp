@@ -78,6 +78,7 @@
             var list = document.createElement('ul');
             entries.forEach(function (entry) {
                 var item = document.createElement('li');
+                if (entry.group && entry.group.getAttribute('data-login-builders')) item.setAttribute('data-login-error', '');
                 var link = document.createElement(entry.group ? 'button' : 'span');
                 if (entry.group) {
                     link.type = 'button';
@@ -168,10 +169,53 @@
         }
     }
 
+    function syncLoginUrl(form) {
+        var group = form.querySelector('[data-login-builders]');
+        if (!group) return;
+        var builder = form.querySelector('#site_builder, #assistant-batch-value-site_builder');
+        // When only the URL is edited in a batch, Blade already used the stored builder.
+        if (!builder) return;
+        var input = group.querySelector('input[type="text"]');
+        var key = builder.disabled ? '' : builder.value.trim().toLowerCase();
+        var required = group.getAttribute('data-login-builders').split(',').includes(key);
+        input.required = required;
+        if (input.dataset.requiredPlaceholder) {
+            input.placeholder = required ? input.dataset.requiredPlaceholder : input.dataset.optionalPlaceholder;
+        }
+        group.querySelector('[data-login-marker]').hidden = !required;
+        var clear = group.querySelector('.review-clear input');
+        if (clear) {
+            clear.closest('label').hidden = clear.disabled = required;
+            if (required) clear.checked = input.disabled = false;
+        }
+        if (required) {
+            group.setAttribute('data-store-required-field', 'shop_login_url');
+        } else if (group.getAttribute('data-store-required-field')) {
+            group.removeAttribute('data-store-required-field');
+            clearError(group);
+            group.querySelectorAll('[data-store-validation-error]').forEach(function (node) { node.remove(); });
+            group.classList.remove('has-error', 'assistant-modal-has-error');
+            input.removeAttribute('aria-invalid');
+            var summary = form.querySelector('[data-store-validation-summary]');
+            if (summary && summary.querySelector('[data-login-error]')) {
+                summary.querySelectorAll('[data-login-error]').forEach(function (node) { node.remove(); });
+                if (!summary.querySelector('li')) summary.remove();
+            }
+        }
+    }
+
+    document.addEventListener('change', function (event) {
+        var field = event.target;
+        if (field.form && field.matches('#site_builder, #assistant-batch-value-site_builder, [name="clear[]"][value="site_builder"]')) {
+            syncLoginUrl(field.form);
+        }
+    });
+
     // Capture before the modal and batch AJAX submit handlers serialize the form.
     document.addEventListener('submit', function (event) {
         var form = event.target;
         if (!form.matches('.assistant-domain-store-form, [data-batch-edit-form]')) return;
+        syncLoginUrl(form);
         if (form.matches('.assistant-domain-store-form')) {
             var errors = collectErrors(form);
             if (Object.keys(errors).length) {
