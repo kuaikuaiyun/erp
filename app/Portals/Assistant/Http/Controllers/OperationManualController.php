@@ -98,34 +98,16 @@ class OperationManualController extends Controller
         return redirect()->route('assistant.operation-manuals.index')->with('success', '操作手册上传成功。');
     }
 
-    public function update(Request $request, AssistantOperationManual $manual): RedirectResponse
+    public function destroy(Request $request, AssistantOperationManual $manual): RedirectResponse
     {
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
         $this->authorization->ensureCanManage($context['user']);
         abort_unless($this->authorization->canManageAllDomainStores($context['user']), 403);
 
-        $validated = $request->validate([
-            'title' => ['required', 'string', 'max:191'],
-            'manual_file' => ['nullable', 'file', 'mimes:html,htm', 'max:5120'],
-        ], [
-            'title.required' => '请输入操作手册标题。',
-            'manual_file.mimes' => '仅支持 HTML 文件。',
-            'manual_file.max' => '操作手册不能超过 5MB。',
-        ]);
+        $manual->delete();
 
-        $changes = ['title' => trim($validated['title'])];
-        if ($request->hasFile('manual_file')) {
-            $html = $this->sanitizeHtml((string) $validated['manual_file']->get());
-            abort_if(trim(strip_tags($html)) === '', 422, '操作手册没有可展示的内容。');
-            $changes['html_content'] = $html;
-            $changes['original_filename'] = Str::limit((string) $validated['manual_file']->getClientOriginalName(), 191, '');
-        }
-        $changes['uploaded_by'] = $context['user']->getKey();
-        $changes['uploaded_by_name'] = (string) ($context['user']->name ?: $context['user']->username);
-        $manual->update($changes);
-
-        return redirect()->route('assistant.operation-manuals.index', ['manual' => $manual->getKey()])->with('success', '操作手册已更新。');
+        return redirect()->route('assistant.operation-manuals.index')->with('success', '操作手册已删除。');
     }
 
     private function context(Request $request): array|Response
@@ -139,7 +121,10 @@ class OperationManualController extends Controller
 
     private function sanitizeHtml(string $html): string
     {
-        $allowed = '<h1><h2><h3><h4><h5><h6><p><br><hr><div><span><ul><ol><li><table><thead><tbody><tfoot><tr><th><td><blockquote><pre><code><b><strong><em><i><u><s><small><a><img><figure><figcaption><section><article><dl><dt><dd>';
+        // Scripts are deliberately removed, while style blocks are retained so uploaded
+        // manuals render as designed instead of exposing their CSS as plain text.
+        $html = preg_replace('/<script\\b[^>]*>.*?<\\/script>/is', '', $html) ?: '';
+        $allowed = '<style><h1><h2><h3><h4><h5><h6><p><br><hr><div><span><ul><ol><li><table><thead><tbody><tfoot><tr><th><td><blockquote><pre><code><b><strong><em><i><u><s><small><a><img><figure><figcaption><section><article><dl><dt><dd>';
         $html = strip_tags($html, $allowed);
         $html = preg_replace("/\\s+(?:on[a-z]+|style)\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)/iu", '', $html) ?: '';
         $html = preg_replace_callback("/\\s+(href|src|action)\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)/iu", function (array $match): string {
