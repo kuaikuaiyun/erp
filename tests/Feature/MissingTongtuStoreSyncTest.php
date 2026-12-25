@@ -65,7 +65,7 @@ class MissingTongtuStoreSyncTest extends TestCase
         $response=$this->submit(1);
         self::assertSame(route('logistics.shopify-stores.index'),$response->getTargetUrl());
         $batch=LogisticsShopifySyncBatch::query()->sole(); $task=LogisticsShopifySyncTask::query()->sole();
-        self::assertEquals(180,$batch->sync_days); self::assertEquals(1,$batch->total_count); self::assertEquals(1,$task->assistant_domain_store_id);
+        self::assertEquals(10,$batch->sync_days); self::assertEquals(1,$batch->total_count); self::assertEquals(1,$task->assistant_domain_store_id);
         Bus::assertDispatched(SyncShopifyStoreJob::class,fn ($job)=>$job->taskId===$task->id && $job->connection==='database' && $job->queue==='logistics-shopify-high');
         $this->submit(1); self::assertSame(1,LogisticsShopifySyncBatch::query()->count()); Bus::assertDispatchedTimes(SyncShopifyStoreJob::class,1);
         Http::assertNothingSent();

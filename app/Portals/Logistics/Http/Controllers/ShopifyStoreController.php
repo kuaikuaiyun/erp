@@ -23,7 +23,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class ShopifyStoreController extends Controller
 {
-    private const MANUAL_SYNC_DAYS = 180;
+    private const MANUAL_SYNC_DAYS = 10;
     private const SEARCH_COLUMNS = ['shop_name', 'shop_login_url', 'store_prefix', 'tongtu_prefix', 'user_name', 'team'];
     private const DATE_COLUMNS = ['sync' => 'last_synced_at', 'webhook' => 'webhook_registered_at'];
 
