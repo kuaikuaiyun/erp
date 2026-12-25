@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\LogisticsOrder;
 use App\Models\LogisticsPayPalDispute;
 use App\Models\LogisticsPayPalDisputeOperation;
 use App\Portals\Logistics\Http\Controllers\PayPalDisputeAnalysisController;
@@ -106,6 +107,11 @@ class LogisticsPayPalDisputeAnalysisTest extends TestCase
 
             return $dispute;
         });
+        $order = new LogisticsOrder(['shopify_payload' => json_encode(['customAttributes' => [
+            ['key' => 'yx_payments_alias', 'value' => 'Shopify 收款账号'],
+        ]], JSON_THROW_ON_ERROR)]);
+        $order->setRelation('items', collect());
+        $disputes->first()->setRelation('order', $order);
         $filters = (new \ReflectionMethod(PayPalDisputeAnalysisController::class, 'filters'))->invoke(
             app(PayPalDisputeAnalysisController::class), Request::create('/paypal-dispute-analysis'),
         );
@@ -122,6 +128,7 @@ class LogisticsPayPalDisputeAnalysisTest extends TestCase
 
         preg_match_all('/<dt>是否结案：<\/dt><dd>\s*(.*?)\s*<\/dd>/u', $html, $matches);
         self::assertSame(['已结案', '已结案（2026-12-20 04:10:30）', '已结案', '未结案'], $matches[1]);
+        self::assertStringContainsString('收款账号：</dt><dd>Shopify 收款账号</dd>', $html);
         self::assertStringNotContainsString('2026-12-10 10:57:01', $html);
     }
 
@@ -171,6 +178,28 @@ class LogisticsPayPalDisputeAnalysisTest extends TestCase
             $table->id();
             $table->string('account_name');
         });
+        Schema::create('logistics_orders', function (Blueprint $table): void {
+            $table->id();
+            foreach (['collection_account', 'shopify_payload', 'buyer_email', 'subscription_type',
+                'subscription_origin_order_id', 'is_add_on', 'logistics_status', 'tracking_number',
+                'order_created_at', 'paid_amount_usd', 'tongtu_order_number', 'manual_delivery_marked_at'] as $column) {
+                $table->text($column)->nullable();
+            }
+        });
+        Schema::create('logistics_order_items', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('logistics_order_id');
+            foreach (['tongtu_sku', 'tongtu_product_name', 'product_title'] as $column) {
+                $table->string($column)->nullable();
+            }
+        });
+        Schema::create('logistics_sync_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('logistics_order_id');
+            $table->string('source');
+            $table->string('action');
+            $table->string('status');
+        });
         Schema::create('logistics_paypal_dispute_refunds', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('logistics_paypal_dispute_id');
@@ -190,7 +219,12 @@ class LogisticsPayPalDisputeAnalysisTest extends TestCase
             'type' => 'DEBIT', 'reason' => 'DISPUTE_SETTLEMENT',
         ];
         $underReview = $this->disputeWithNotes([$older, '  ', $latest]);
+        DB::table('logistics_paypal_accounts')->insert(['id' => 1, 'account_name' => 'PayPal 账户名称']);
+        $orderId = DB::table('logistics_orders')->insertGetId(['shopify_payload' => json_encode(['customAttributes' => [
+            ['key' => 'yx_payments_alias', 'value' => 'Shopify 收款账号'],
+        ]], JSON_THROW_ON_ERROR)]);
         $underReview->fill([
+            'logistics_order_id' => $orderId,
             'status' => 'UNDER_REVIEW',
             'raw_payload' => json_encode([
                 'money_movements' => [$debit + ['affected_party' => 'SELLER']],
@@ -228,10 +262,13 @@ class LogisticsPayPalDisputeAnalysisTest extends TestCase
             self::assertSame('待裁决', $first['解决方案']);
             self::assertSame('PayPal 审核中', $first['状态']);
             self::assertSame('USD 29.99', $first['结算扣款']);
+            self::assertSame('PayPal 账户名称', $first['PP账户']);
+            self::assertSame('Shopify 收款账号', $first['收款账号']);
             $second = array_combine($headers, fgetcsv($stream, escape: ''));
             self::assertSame('', $second['处理进度']);
             self::assertSame('卖家胜诉', $second['解决方案']);
             self::assertSame('', $second['结算扣款']);
+            self::assertSame('', $second['收款账号']);
             self::assertFalse(fgetcsv($stream, escape: ''));
         } finally {
             fclose($stream);

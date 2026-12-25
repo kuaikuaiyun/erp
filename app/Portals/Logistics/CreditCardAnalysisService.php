@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 class CreditCardAnalysisService
 {
-    public const ORDER_COLUMNS = 'id,assistant_domain_store_id,store_name,collection_account,buyer_email,shopify_order_number,paid_amount_usd,order_created_at,subscription_type,subscription_origin_order_id,is_add_on,logistics_status,tracking_number,tongtu_order_number';
+    public const ORDER_COLUMNS = 'id,assistant_domain_store_id,store_name,collection_account,shopify_payload,buyer_email,shopify_order_number,paid_amount_usd,order_created_at,subscription_type,subscription_origin_order_id,is_add_on,logistics_status,tracking_number,tongtu_order_number';
 
     public const RELATIONS = [
         'order:'.self::ORDER_COLUMNS,

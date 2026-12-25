@@ -98,7 +98,7 @@
                         <td class="ca-dispute-select-cell"><input class="ca-record-check" type="checkbox" value="{{ $record->id }}" aria-label="{{ $t('select_record',['reference'=>$reference]) }}"></td>
                         <td><dl class="ca-block">
                             <dt>{{ $t('fields.store_id') }}：</dt><dd>{{ $text($order?->store_name) }}</dd>
-                            <dt>{{ $t('fields.collection_account') }}：</dt><dd>{{ $text($order?->collection_account) }}</dd>
+                            <dt>{{ $t('fields.collection_account') }}：</dt><dd>{{ $text($order?->collectionAccountAlias()) }}</dd>
                             @php
                                 $references = ['refund_reference' => $record->refund_reference];
                                 $references += $showGatewayOrderId

@@ -160,6 +160,7 @@
                             <td class="pd-dispute-select-cell"><input class="paypal-dispute-check" type="checkbox" value="{{ $dispute->id }}" aria-label="选择事件 {{ $dispute->dispute_id }}"></td>
                             <td><dl class="pd-block">
                                 <dt>{{ $fields['account'] }}</dt><dd>{{ $text($dispute->account?->account_name) }}</dd>
+                                <dt>{{ __('logistics.orders.list.field_collection_account') }}：</dt><dd>{{ $text($order?->collectionAccountAlias()) }}</dd>
                                 <dt>{{ $fields['dispute_id'] }}</dt><dd>
                                     <span class="pd-mono">{{ $text($dispute->dispute_id) }}</span>
                                     <button class="pd-copy-button" type="button" data-copy-value="{{ $dispute->dispute_id }}" title="{{ __('logistics.paypal_dispute_analysis.copy_dispute_id') }}" aria-label="{{ __('logistics.paypal_dispute_analysis.copy_dispute_id') }}"><i class="fa fa-copy"></i></button>

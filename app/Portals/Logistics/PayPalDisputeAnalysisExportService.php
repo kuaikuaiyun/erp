@@ -27,12 +27,13 @@ class PayPalDisputeAnalysisExportService
                 '类型', '纠纷理由', '事件时物流状态', '事件时是否发货', '事件时物流单号', '当前物流状态',
                 __('logistics.manual_delivery.export_status'), '当前是否发货', '当前物流单号', '通途订单号', '通途SKU', '中文品名',
                 '解决方案', '状态', '首次操作人', __('logistics.common.handling_progress'), __('logistics.paypal_dispute.settlement_debit'),
+                __('logistics.orders.list.field_collection_account'),
             ], escape: '');
 
             $disputes->with([
                 'account:id,account_name',
                 'order' => fn ($order) => $order->select([
-                    'id', 'buyer_email', 'subscription_type', 'subscription_origin_order_id', 'is_add_on',
+                    'id', 'collection_account', 'shopify_payload', 'buyer_email', 'subscription_type', 'subscription_origin_order_id', 'is_add_on',
                     'logistics_status', 'tracking_number', 'order_created_at', 'paid_amount_usd', 'tongtu_order_number',
                     'manual_delivery_marked_at',
                 ])->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled'),
@@ -69,6 +70,7 @@ class PayPalDisputeAnalysisExportService
                         $this->text($dispute->outcomeLabel()), $this->text($dispute->statusLabel()), $this->text($dispute->first_handled_by_name),
                         $this->text($dispute->operations->pluck('payload.note')->filter(fn ($note) => filled($note))->implode("\n")),
                         $this->text($dispute->sellerSettlementDebitSummary()),
+                        $this->text($order?->collectionAccountAlias()),
                     ], escape: '');
                 }
             });

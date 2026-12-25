@@ -350,6 +350,12 @@ class CreditCardAnalysisTest extends TestCase
 
     public function test_apple_pay_and_card_routes_keep_lists_exports_and_handling_in_their_own_scope(): void
     {
+        LogisticsOrder::query()->findOrFail(1)->update([
+            'collection_account' => null,
+            'shopify_payload' => json_encode(['customAttributes' => [
+                ['key' => 'yx_payments_alias', 'value' => 'Shopify 收款账号'],
+            ]], JSON_THROW_ON_ERROR),
+        ]);
         $apple = $this->record('欺诈通知', ['refund_reference'=>'APPLE-ONLY', 'refund_payment_type'=>LogisticsCreditCardRefund::APPLE_PAY]);
         $card = $this->record('CDRN', ['refund_reference'=>'CARD-ONLY']);
         $appleController = app(ApplePayAnalysisController::class);
@@ -364,6 +370,7 @@ class CreditCardAnalysisTest extends TestCase
             $response->sendContent();
             $csv = ob_get_clean();
             self::assertStringContainsString($expected->refund_reference, $csv);
+            self::assertStringContainsString('Shopify 收款账号', $csv);
             self::assertStringNotContainsString($excluded->refund_reference, $csv);
             try {
                 $controller->handle(Request::create('/'.$path.'/'.$excluded->id.'/handle', 'POST', ['note'=>'跨类型处理']), $excluded);
@@ -377,6 +384,7 @@ class CreditCardAnalysisTest extends TestCase
         $source = str_replace("@extends('portal.layout')", '', file_get_contents(resource_path('views/portals/logistics/credit-card-analysis/index.blade.php')));
         $html = Blade::render($source.'@yield("content")', [...$view->getData(), 'errors'=>new ViewErrorBag()]);
         self::assertStringContainsString('苹果支付分析', $html);
+        self::assertStringContainsString('收款账号：</dt><dd>Shopify 收款账号</dd>', $html);
         self::assertStringContainsString('/apple-pay-analysis/export', $html);
         self::assertStringContainsString('/apple-pay-analysis/'.$apple->id.'/handle', $html);
         self::assertStringNotContainsString('导出信用卡分析', $html);
@@ -435,6 +443,12 @@ class CreditCardAnalysisTest extends TestCase
 
     public function test_export_scope_intersects_filters_and_csv_contains_notes_and_safe_text(): void
     {
+        LogisticsOrder::query()->findOrFail(1)->update([
+            'collection_account' => null,
+            'shopify_payload' => json_encode(['customAttributes' => [
+                ['key' => 'yx_payments_alias', 'value' => 'SHANGYUN-v2'],
+            ]], JSON_THROW_ON_ERROR),
+        ]);
         $a=$this->record('部分补偿',['refund_reference'=>'=HYPERLINK(1)']);
         $b=$this->record('Ethoca');
         $this->handle($a,['note'=>"第一条，原有换行\n第二行"]);
@@ -447,6 +461,7 @@ class CreditCardAnalysisTest extends TestCase
         $stream=fopen('php://temp','r+'); fwrite($stream,substr($csv,3)); rewind($stream);
         $headers=fgetcsv($stream); $row=fgetcsv($stream); self::assertFalse(fgetcsv($stream)); fclose($stream);
         self::assertCount(count($headers),$row);
+        self::assertSame('SHANGYUN-v2', $row[array_search('收款账号', $headers, true)]);
         self::assertSame("'=HYPERLINK(1)",$row[array_search('退款流水号',$headers,true)]);
         self::assertSame("'+危险公式",$row[array_search('最新处理备注',$headers,true)]);
         self::assertSame("'+危险公式\n第一条，原有换行\n第二行",$row[array_search('处理进度',$headers,true)]);
@@ -503,12 +518,19 @@ class CreditCardAnalysisTest extends TestCase
 
     public function test_page_renders_filters_rows_dialogs_escaping_and_pagination_without_missing_translations(): void
     {
+        LogisticsOrder::query()->findOrFail(1)->update([
+            'collection_account' => null,
+            'shopify_payload' => json_encode(['customAttributes' => [
+                ['key' => 'yx_payments_alias', 'value' => 'SHANGYUN-v2'],
+            ]], JSON_THROW_ON_ERROR),
+        ]);
         $a=$this->record('部分补偿',['refund_reference'=>'<script>alert(1)</script>']);
         $this->handle($a,['note'=>'<b>处理备注</b>']);
         $this->record('未知原因',['logistics_order_id'=>999]);
         $view=app(CreditCardAnalysisController::class)->index(Request::create('/credit-card-analysis'));
         $source=str_replace("@extends('portal.layout')",'',file_get_contents(resource_path('views/portals/logistics/credit-card-analysis/index.blade.php')));
         $html=Blade::render($source.'@yield("content") @stack("styles") @stack("scripts")',[...$view->getData(),'errors'=>new ViewErrorBag()]);
+        self::assertStringContainsString('收款账号：</dt><dd>SHANGYUN-v2</dd>', $html);
         foreach (['信用卡分析','客服退款','未分类','退款发生日期','北京时间','ca-check-all','ca-export-form','ca-handle-'.$a->id,'ca-history-'.$a->id,'credit-card-analysis.css','credit-card-analysis.js','&lt;b&gt;处理备注&lt;/b&gt;'] as $text) self::assertStringContainsString($text,$html);
         self::assertStringNotContainsString('<script>alert(1)</script>',$html);
         self::assertStringNotContainsString('credit_card_analysis.',$html);

@@ -34,7 +34,8 @@ class PayPalDisputeAnalysisController extends Controller
         $disputes = $this->query($filters)->with([
             'account:id,account_name',
             'order' => fn ($order) => $order->select([
-                'id', 'buyer_email', 'subscription_type', 'subscription_origin_order_id', 'is_add_on', 'subscription_status',
+                'id', 'collection_account', 'shopify_payload', 'buyer_email', 'subscription_type',
+                'subscription_origin_order_id', 'is_add_on', 'subscription_status',
                 'logistics_status', 'tracking_number', 'order_created_at', 'paid_amount_usd', 'tongtu_order_number', 'manual_delivery_marked_at',
             ])->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled'),
             'order.items:id,logistics_order_id,tongtu_sku,tongtu_product_name,product_title',
