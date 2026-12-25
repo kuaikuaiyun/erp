@@ -4,7 +4,7 @@
 
 @push('styles')
 <style>
-.manual-page{width:100%;max-width:none}.manual-card{border:0;border-radius:10px;box-shadow:0 4px 18px rgba(31,61,84,.08);overflow:hidden}.manual-library-card{background:#f5f8fc}.manual-hero{padding:42px 48px;background:linear-gradient(115deg,#18345f,#2e61bd);color:#fff;margin-bottom:0}.manual-hero-kicker{font-size:12px;letter-spacing:4px;opacity:.78;margin-bottom:12px}.manual-hero h2{margin:0 0 12px;font-size:34px;font-weight:700}.manual-hero p{margin:0;font-size:15px;opacity:.9}.manual-section-head{display:flex;align-items:center;justify-content:space-between;padding:28px 36px 16px;color:#173457}.manual-section-head h3{margin:0;font-size:21px}.manual-section-head span{color:#7c8d9d;font-size:13px}.manual-directory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:0 0 24px;padding:0 36px}.manual-item{display:flex;flex-direction:column;min-height:205px;padding:28px 26px 24px;color:#173457;background:#fff;border:1px solid #d8e3ef;border-radius:16px;box-shadow:0 8px 22px rgba(31,61,84,.06);transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}.manual-item:hover,.manual-item.active{color:#173457;text-decoration:none;border-color:#a9c7ef;box-shadow:0 12px 28px rgba(31,91,183,.14);transform:translateY(-2px)}.manual-item-index{color:#2865d5;font-size:13px;font-weight:600;margin-bottom:14px}.manual-item-title{font-size:22px;font-weight:700;line-height:1.35;margin-bottom:12px}.manual-item-desc{font-size:14px;color:#6c7e93;line-height:1.6;flex:1}.manual-item-meta{color:#98a6b2;font-size:12px;margin-top:12px}.manual-item-link{font-size:14px;color:#1d62cf;font-weight:600;margin-top:18px}.manual-content{padding:38px 56px;background:#fff;min-width:0;border-top:1px solid #e3ebf3}.manual-body{max-width:1120px;margin:0 auto;color:#334d66;font-size:15px;line-height:1.85;overflow-wrap:anywhere}.manual-body h1,.manual-body h2,.manual-body h3{color:#214a65;line-height:1.35;margin-top:1.4em}.manual-body p{margin:0 0 1em}.manual-content img{max-width:100%;height:auto}.manual-content table{max-width:100%;border-collapse:collapse}.manual-content th,.manual-content td{border:1px solid #d8e2e9;padding:7px}.manual-upload{background:#f8fbfd;border:1px dashed #a9c9da;padding:18px;border-radius:8px;margin-bottom:18px}.manual-upload .form-group{margin-bottom:12px}.manual-empty{padding:80px 20px;text-align:center;color:#8798a5}.manual-meta{color:#91a0aa;font-size:12px}.manual-note{font-size:12px;color:#738794;margin-top:8px}@media(max-width:800px){.manual-hero{padding:28px 24px}.manual-hero h2{font-size:28px}.manual-section-head{padding:22px 18px 14px}.manual-directory{grid-template-columns:1fr;gap:14px;padding:0 14px}.manual-item{min-height:160px;padding:22px}.manual-content{padding:20px 16px}}
+.manual-page{width:100%;max-width:none}.manual-card{border:0;border-radius:14px;box-shadow:0 8px 24px rgba(31,61,84,.08);overflow:hidden}.manual-library-card{background:#f5f8fc}.manual-hero{padding:54px clamp(28px,5vw,72px);background:linear-gradient(115deg,#152f5a,#2e61bd 72%,#4778cb);color:#fff}.manual-hero-kicker{font-size:12px;letter-spacing:4px;opacity:.78;margin-bottom:14px}.manual-hero h2{margin:0 0 12px;font-size:clamp(30px,3vw,42px);font-weight:700}.manual-hero p{margin:0;font-size:16px;opacity:.92}.manual-hero-stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}.manual-hero-stat{padding:8px 14px;border:1px solid rgba(255,255,255,.25);border-radius:999px;background:rgba(255,255,255,.1);font-size:13px}.manual-toolbar{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:25px clamp(20px,4vw,54px) 14px;color:#173457}.manual-toolbar h3{margin:0;font-size:22px}.manual-toolbar-count{color:#7c8d9d;font-size:13px}.manual-search{display:flex;gap:8px;padding:0 clamp(20px,4vw,54px) 24px}.manual-search input{flex:1;min-width:0;border:1px solid #cfdce9;border-radius:9px;padding:11px 14px;font-size:14px}.manual-search button{border:0;border-radius:9px;background:#2277c5;color:#fff;padding:0 18px}.manual-directory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin:0;padding:0 clamp(20px,4vw,54px) 34px}.manual-item{display:flex;flex-direction:column;min-height:255px;padding:28px 28px 24px;color:#173457;background:#fff;border:1px solid #d8e3ef;border-radius:16px;box-shadow:0 8px 22px rgba(31,61,84,.06);transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}.manual-item:hover,.manual-item.active{color:#173457;text-decoration:none;border-color:#8cb5eb;box-shadow:0 14px 30px rgba(31,91,183,.15);transform:translateY(-3px)}.manual-item-index{color:#2865d5;font-size:13px;font-weight:700;letter-spacing:.02em;margin-bottom:15px}.manual-item-title{font-size:23px;font-weight:700;line-height:1.35;margin-bottom:12px}.manual-item-desc{font-size:14px;color:#6c7e93;line-height:1.7;min-height:48px;flex:1}.manual-item-badges{display:flex;gap:7px;flex-wrap:wrap;margin-top:16px}.manual-item-badge{font-size:12px;color:#4c6b87;background:#f0f5fa;border-radius:999px;padding:4px 9px}.manual-item-meta{color:#98a6b2;font-size:12px;margin-top:15px}.manual-item-link{font-size:14px;color:#1d62cf;font-weight:700;margin-top:18px}.manual-content{padding:38px clamp(20px,5vw,72px);background:#fff;min-width:0;border-top:1px solid #e3ebf3}.manual-body{max-width:1120px;margin:0 auto;color:#334d66;font-size:15px;line-height:1.85;overflow-wrap:anywhere}.manual-body h1,.manual-body h2,.manual-body h3{color:#214a65;line-height:1.35;margin-top:1.4em}.manual-body p{margin:0 0 1em}.manual-content img{max-width:100%;height:auto}.manual-content table{max-width:100%;border-collapse:collapse}.manual-content th,.manual-content td{border:1px solid #d8e2e9;padding:7px}.manual-upload{background:#f8fbfd;border:1px dashed #a9c9da;padding:18px;border-radius:8px;margin-bottom:18px}.manual-upload .form-group{margin-bottom:12px}.manual-empty{padding:80px 20px;text-align:center;color:#8798a5}.manual-meta{color:#91a0aa;font-size:12px}.manual-note{font-size:12px;color:#738794;margin-top:8px}.manual-no-results{grid-column:1/-1;text-align:center;padding:42px 20px;color:#8798a5;background:#fff;border:1px dashed #c9d8e6;border-radius:14px}@media(max-width:800px){.manual-hero{padding:34px 24px}.manual-hero h2{font-size:30px}.manual-toolbar{padding:22px 18px 12px;display:block}.manual-toolbar-count{display:block;margin-top:6px}.manual-search{padding:0 18px 20px}.manual-directory{grid-template-columns:1fr;gap:14px;padding:0 14px 24px}.manual-item{min-height:210px;padding:22px}.manual-content{padding:20px 16px}}
 </style>
 @endpush
 
@@ -25,15 +25,31 @@
         </div>
     @endif
     <div class="box manual-card manual-library-card">
-        @if($manuals->isEmpty())
+        @if($manualTotal === 0)
             <div class="manual-empty"><i class="fa fa-book fa-3x"></i><h3>暂未上传操作手册</h3><p>请联系助理系统主管或副主管上传。</p></div>
         @else
-            <div class="manual-hero"><div class="manual-hero-kicker">ASSISTANT KNOWLEDGE BASE</div><h2>助理系统操作手册</h2><p>店铺创建、下店操作、支付配置与域名系统操作手册汇总</p></div>
-            <div class="manual-section-head"><h3>助理系统操作手册</h3><span>共 {{ $manuals->count() }} 篇</span></div>
+            <div class="manual-hero"><div class="manual-hero-kicker">ASSISTANT KNOWLEDGE BASE</div><h2>助理系统操作手册</h2><p>店铺创建、下店操作、支付配置与域名系统操作手册汇总</p><div class="manual-hero-stats"><span class="manual-hero-stat">共 {{ $manualTotal }} 篇教程</span><span class="manual-hero-stat">支持在线查看</span><span class="manual-hero-stat">持续更新</span></div></div>
+            <div class="manual-toolbar"><h3>教程目录</h3><span class="manual-toolbar-count">{{ $manualKeyword !== '' ? '搜索到 ' . $manuals->count() . ' 篇 · ' : '' }}共 {{ $manualTotal }} 篇</span></div>
+            <form method="get" action="{{ route('assistant.operation-manuals.index') }}" class="manual-search">
+                <input type="search" name="q" value="{{ $manualKeyword }}" placeholder="搜索教程名称或 HTML 文件名">
+                <button type="submit"><i class="fa fa-search"></i> 搜索</button>
+                @if($manualKeyword !== '')<a class="btn btn-default" href="{{ route('assistant.operation-manuals.index') }}">重置</a>@endif
+            </form>
             <div class="manual-directory">
-                @foreach($manuals as $item)<a class="manual-item {{ $manual && $manual->id === $item->id ? 'active' : '' }}" href="{{ route('assistant.operation-manuals.show', $item) }}"><span class="manual-item-index">手册 {{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span><span class="manual-item-title">{{ $item->title }}</span><span class="manual-item-desc">助理系统业务操作说明，点击进入查看完整内容。</span><span class="manual-item-meta">更新时间：{{ optional($item->updated_at)->timezone(config('app.timezone'))->format('Y-m-d') }}</span><span class="manual-item-link">查看手册 →</span></a>@endforeach
+                @forelse($manuals as $item)
+                    <a class="manual-item {{ $manual && $manual->id === $item->id ? 'active' : '' }}" href="{{ route('assistant.operation-manuals.show', $item) }}">
+                        <span class="manual-item-index">教程 {{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
+                        <span class="manual-item-title">{{ $item->title }}</span>
+                        <span class="manual-item-desc">{{ $item->summary ?: '助理系统业务操作说明，点击进入查看完整内容。' }}</span>
+                        <span class="manual-item-badges"><span class="manual-item-badge"><i class="fa fa-list"></i> {{ $item->chapter_count }} 个章节</span><span class="manual-item-badge"><i class="fa fa-image"></i> {{ $item->image_count }} 张图片</span></span>
+                        <span class="manual-item-meta">更新：{{ optional($item->updated_at)->timezone(config('app.timezone'))->format('Y-m-d') }}　·　{{ $item->uploaded_by_name ?: '系统' }}　·　{{ $item->original_filename ?: 'HTML' }}</span>
+                        <span class="manual-item-link">查看教程 <i class="fa fa-arrow-right"></i></span>
+                    </a>
+                @empty
+                    <div class="manual-no-results"><i class="fa fa-search fa-2x"></i><h3>没有找到匹配的教程</h3><p>请更换关键词后重新搜索。</p></div>
+                @endforelse
             </div>
-            <article class="manual-content">
+            @if($manual)<article class="manual-content">
                     <h2 style="margin-top:0">{{ $manual->title }}</h2>
                     <div class="manual-meta">发布人：{{ $manual->uploaded_by_name ?: '系统' }}　·　文件：{{ $manual->original_filename ?: 'HTML' }}</div>
                     @if($canManageManuals)
@@ -48,7 +64,7 @@
                     @endif
                     <hr>
                     <div class="manual-body">{!! $manual->html_content !!}</div>
-            </article>
+            </article>@endif
         @endif
     </div>
 </section>

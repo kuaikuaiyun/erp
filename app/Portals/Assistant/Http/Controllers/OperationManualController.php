@@ -26,7 +26,19 @@ class OperationManualController extends Controller
         if ($context instanceof Response) return $context;
         $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
 
-        $manuals = AssistantOperationManual::query()->orderByDesc('id')->get();
+        $allManuals = AssistantOperationManual::query()->orderBy('id')->get();
+        $allManuals->each(function (AssistantOperationManual $item): void {
+            $plainText = trim(preg_replace('/\\s+/u', ' ', html_entity_decode(strip_tags((string) $item->html_content), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?: '');
+            $item->setAttribute('summary', Str::limit($plainText, 128));
+            $item->setAttribute('chapter_count', preg_match_all('/<h[1-6]\\b/i', (string) $item->html_content) ?: 0);
+            $item->setAttribute('image_count', preg_match_all('/<img\\b/i', (string) $item->html_content) ?: 0);
+        });
+        $keyword = trim((string) $request->query('q', ''));
+        $manuals = $keyword === ''
+            ? $allManuals
+            : $allManuals->filter(function (AssistantOperationManual $item) use ($keyword): bool {
+                return Str::contains(mb_strtolower($item->title . ' ' . $item->original_filename . ' ' . $item->summary), mb_strtolower($keyword));
+            })->values();
         $selectedId = (int) $request->integer('manual');
         $manual = $manuals->firstWhere('id', $selectedId) ?: $manuals->first();
 
@@ -34,6 +46,8 @@ class OperationManualController extends Controller
             'portal' => $context['portal']->loadMissing('menus'),
             'user' => $context['user'],
             'manuals' => $manuals,
+            'manualTotal' => $allManuals->count(),
+            'manualKeyword' => $keyword,
             'manual' => $manual,
             'canManageManuals' => $this->authorization->canManageAllDomainStores($context['user']),
         ]);
