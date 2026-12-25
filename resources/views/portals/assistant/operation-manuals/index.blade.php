@@ -34,9 +34,9 @@
     @endif
     <div class="box manual-card manual-library-card">
         @if($manualTotal === 0)
-            <div class="manual-empty"><i class="fa fa-book fa-3x"></i><h3>暂未上传操作手册</h3><p>{{ $isSubscriptionPortal || $isProcurementPortal ? '请联系 BOSS 上传操作手册。' : '请联系助理系统主管或副主管上传。' }}</p></div>
+            <div class="manual-empty"><i class="fa fa-book fa-3x"></i><h3>暂未上传操作手册</h3><p>{{ $isSubscriptionPortal || $isProcurementPortal || $isWarehousePortal ? '请联系 BOSS 上传操作手册。' : '请联系助理系统主管或副主管上传。' }}</p></div>
         @else
-            <div class="manual-hero"><div class="manual-hero-inner"><div class="manual-hero-kicker">{{ $isSubscriptionPortal ? 'SUBSCRIPTION OPERATIONS KNOWLEDGE BASE' : ($isProcurementPortal ? 'PROCUREMENT REVIEW KNOWLEDGE BASE' : 'ASSISTANT KNOWLEDGE BASE') }}</div><h2>{{ $isSubscriptionPortal ? '订阅运营教程' : ($isProcurementPortal ? '录入审核知识库' : '助理工作知识库') }}</h2><p>{{ $isSubscriptionPortal ? '选品审核、AI 开品、运营录入、Shopify 店铺、运营广告和常用工具' : ($isProcurementPortal ? '录入审核部门业务流程和操作规范汇总' : '店铺创建、下店操作、支付配置与域名系统教程汇总') }}</p></div></div>
+            <div class="manual-hero"><div class="manual-hero-inner"><div class="manual-hero-kicker">{{ $isSubscriptionPortal ? 'SUBSCRIPTION OPERATIONS KNOWLEDGE BASE' : ($isProcurementPortal ? 'PROCUREMENT REVIEW KNOWLEDGE BASE' : ($isWarehousePortal ? 'WAREHOUSE KNOWLEDGE BASE' : 'ASSISTANT KNOWLEDGE BASE')) }}</div><h2>{{ $isSubscriptionPortal ? '订阅运营教程' : ($isProcurementPortal ? '录入审核教程' : ($isWarehousePortal ? '仓库教程' : '助理工作知识库')) }}</h2><p>{{ $isSubscriptionPortal ? '选品审核、AI 开品、运营录入、Shopify 店铺、运营广告和常用工具' : ($isProcurementPortal ? '录入审核部门业务流程和操作规范汇总' : ($isWarehousePortal ? '仓库系统业务流程和操作规范汇总' : '店铺创建、下店操作、支付配置与域名系统教程汇总')) }}</p></div></div>
             @if($isSubscriptionPortal)
             <div class="subscription-manual-layout">
                 <aside class="subscription-manual-categories" aria-label="内容分类">

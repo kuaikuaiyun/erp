@@ -236,6 +236,11 @@ Route::get('/procurement/operation-manuals/{manual}', [OperationManualController
 Route::post('/procurement/operation-manuals', [OperationManualController::class, 'store'])->name('procurement.operation-manuals.store');
 Route::put('/procurement/operation-manuals/{manual}', [OperationManualController::class, 'update'])->whereNumber('manual')->name('procurement.operation-manuals.update');
 Route::delete('/procurement/operation-manuals/{manual}', [OperationManualController::class, 'destroy'])->whereNumber('manual')->name('procurement.operation-manuals.destroy');
+Route::get('/warehouse/operation-manuals', [OperationManualController::class, 'index'])->name('warehouse.operation-manuals.index');
+Route::get('/warehouse/operation-manuals/{manual}', [OperationManualController::class, 'show'])->whereNumber('manual')->name('warehouse.operation-manuals.show');
+Route::post('/warehouse/operation-manuals', [OperationManualController::class, 'store'])->name('warehouse.operation-manuals.store');
+Route::put('/warehouse/operation-manuals/{manual}', [OperationManualController::class, 'update'])->whereNumber('manual')->name('warehouse.operation-manuals.update');
+Route::delete('/warehouse/operation-manuals/{manual}', [OperationManualController::class, 'destroy'])->whereNumber('manual')->name('warehouse.operation-manuals.destroy');
 Route::get('/advertising-agencies', [AdvertisingAgencyController::class, 'index'])->name('assistant.advertising-agencies.index');
 Route::post('/advertising-agencies', [AdvertisingAgencyController::class, 'store'])->name('assistant.advertising-agencies.store');
 Route::patch('/advertising-agencies/{advertisingAgency}', [AdvertisingAgencyController::class, 'update'])->name('assistant.advertising-agencies.update');
