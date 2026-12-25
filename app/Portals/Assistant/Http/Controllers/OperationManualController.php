@@ -169,12 +169,9 @@ class OperationManualController extends Controller
         // time so they do not require another upload just to display correctly.
         $html = preg_replace('/^\\s*<\\s+html>\\s*/iu', '', $html) ?: $html;
         $html = preg_replace('/Shopify\\s+下店操作教程/iu', '', $html) ?: $html;
-        if (stripos($html, 'data-assistant-layout-fix') === false) {
-            $layoutFix = $this->embeddedLayoutFix();
-            $html = stripos($html, '</head>') !== false
-                ? (preg_replace('/<\\/head>/i', $layoutFix.'</head>', $html, 1) ?: $html)
-                : $html.$layoutFix;
-        }
+        // Append the override after the uploaded document so it wins over
+        // legacy media queries and previously stored layout-fix styles.
+        $html .= $this->embeddedLayoutFix();
 
         return $html;
     }
