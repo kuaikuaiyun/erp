@@ -124,7 +124,7 @@ class OperationManualController extends Controller
             'uploaded_by_name' => (string) ($context['user']->name ?: $context['user']->username),
         ]);
 
-        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['index'])->with('success', '操作手册上传成功。');
+        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['indexRoute'])->with('success', '操作手册上传成功。');
     }
 
     public function update(Request $request, AssistantOperationManual $manual): RedirectResponse
@@ -158,7 +158,7 @@ class OperationManualController extends Controller
             'uploaded_by_name' => (string) ($context['user']->name ?: $context['user']->username),
         ]);
 
-        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['index'])->with('success', '操作手册已更新，原页面内容已覆盖。');
+        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['indexRoute'])->with('success', '操作手册已更新，原页面内容已覆盖。');
     }
 
     public function destroy(Request $request, AssistantOperationManual $manual): RedirectResponse
@@ -170,7 +170,7 @@ class OperationManualController extends Controller
 
         $manual->delete();
 
-        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['index'])->with('success', '操作手册已删除。');
+        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['indexRoute'])->with('success', '操作手册已删除。');
     }
 
     private function context(Request $request): array|Response
