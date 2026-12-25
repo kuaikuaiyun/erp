@@ -425,6 +425,34 @@ class CreditCardAnalysisTest extends TestCase
         }
     }
 
+    public function test_apple_pay_keyword_search_matches_refund_main_and_upsell_gateway_order_ids(): void
+    {
+        LogisticsOrder::query()->whereKey(1)->update([
+            'payment_gateway_order_id' => 'MAIN-APPLE',
+            'bill_number' => 'BILL-MAIN',
+        ]);
+        DB::table('logistics_order_payment_references')->insert([
+            ['logistics_order_id' => 1, 'reference_number' => 'BILL-UPSELL', 'reference_type' => 'upsell', 'gateway_order_id' => 'ADD-APPLE'],
+        ]);
+        $refundGateway = $this->record('取消订单', [
+            'payment_gateway_order_id' => 'REFUND-APPLE',
+            'refund_payment_type' => LogisticsCreditCardRefund::APPLE_PAY,
+        ]);
+        $main = $this->record('取消订单', [
+            'bill_number' => 'BILL-MAIN',
+            'refund_payment_type' => LogisticsCreditCardRefund::APPLE_PAY,
+        ]);
+        $upsell = $this->record('取消订单', [
+            'bill_number' => 'BILL-UPSELL',
+            'refund_payment_type' => LogisticsCreditCardRefund::APPLE_PAY,
+        ]);
+
+        self::assertSame([$refundGateway->id], $this->ids(['keyword' => 'REFUND-APPLE'], LogisticsCreditCardRefund::APPLE_PAY));
+        self::assertSame([$main->id], $this->ids(['keyword' => 'MAIN-APPLE'], LogisticsCreditCardRefund::APPLE_PAY));
+        self::assertSame([$upsell->id], $this->ids(['keyword' => 'ADD-APPLE'], LogisticsCreditCardRefund::APPLE_PAY));
+        self::assertSame([], $this->ids(['keyword' => 'ADD-APPLE'], LogisticsCreditCardRefund::CREDIT_CARD));
+    }
+
     public function test_menu_migration_is_repeatable_preserves_access_and_keeps_audit_on_rollback(): void
     {
         $menu=DB::table('portal_menus')->where('code','logistics_credit_card_analysis')->first();

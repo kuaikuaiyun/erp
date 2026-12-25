@@ -95,7 +95,20 @@ class CreditCardAnalysisService
         $this->amounts($q, 'refund_amount_usd', $f['refund_amount_min'], $f['refund_amount_max']);
         if ($f['keyword'] !== '') {
             $like = $this->like($f['keyword']);
-            $q->where(fn ($query) => $query->whereRaw("bill_number LIKE ? ESCAPE '!'",[$like])->orWhereRaw("refund_reference LIKE ? ESCAPE '!'",[$like]));
+            $q->where(function (Builder $query) use ($like, $paymentType): void {
+                $query->whereRaw("bill_number LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("refund_reference LIKE ? ESCAPE '!'", [$like]);
+                if ($paymentType !== LogisticsCreditCardRefund::APPLE_PAY) {
+                    return;
+                }
+
+                $query->orWhereRaw("payment_gateway_order_id LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereHas('order', function (Builder $order) use ($like): void {
+                        $order->whereRaw("payment_gateway_order_id LIKE ? ESCAPE '!'", [$like])
+                            ->orWhereHas('paymentReferences', fn (Builder $reference) =>
+                                $reference->whereRaw("gateway_order_id LIKE ? ESCAPE '!'", [$like]));
+                    });
+            });
         }
         if ($f['note'] !== '') {
             $q->whereHas('operations', function (Builder $operation) use ($f): void {

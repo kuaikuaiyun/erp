@@ -18,7 +18,7 @@ return [
     'unchanged'=>'不修改', 'not_modified'=>'未修改', 'to'=>'至', 'minimum'=>'最低', 'maximum'=>'最高',
     'categories'=>['alert'=>'预警', 'customer_service'=>'客服退款', 'dispute'=>'争议', 'uncategorized'=>'未分类'],
     'fields'=>[
-        'store_id'=>'店铺', 'collection_account'=>'收款账号', 'keyword'=>'交易 / 退款流水号', 'matched'=>'订单关联',
+        'store_id'=>'店铺', 'collection_account'=>'收款账号', 'keyword'=>'交易 / 退款流水号', 'keyword_apple_pay'=>'支付网关订单号 / 退款流水号', 'matched'=>'订单关联',
         'customer_email'=>'客户邮箱', 'category'=>'分类', 'reason'=>'退款原因', 'handled'=>'人工处理',
         'refund_amount'=>'退款金额（单笔）', 'order_amount'=>'订单金额', 'subscription_type'=>'订阅/定期',
         'post_upsell'=>'PostUpsell', 'repurchase'=>'是否复购单', 'subscription_cancelled'=>'取消订阅', 'add_on_cancelled'=>'取消加购',
@@ -30,7 +30,7 @@ return [
         'imported_at'=>'最近导入时间', 'imported_by'=>'首次导入人', 'subscription_origin'=>'首购订单ID',
         'per_page'=>'每页条数', 'return_to'=>'返回页面地址', 'selected_ids'=>'所选记录',
     ],
-    'placeholders'=>['keyword'=>'交易参考号或退款流水号', 'note'=>'模糊匹配最新非空处理备注', 'item_keyword'=>'输入SKU或品名', 'text'=>'输入关键词'],
+    'placeholders'=>['keyword'=>'交易参考号或退款流水号', 'keyword_apple_pay'=>'支付网关订单号或退款流水号', 'note'=>'模糊匹配最新非空处理备注', 'item_keyword'=>'输入SKU或品名', 'text'=>'输入关键词'],
     'columns'=>['basic'=>'基本信息', 'order'=>'订单信息', 'amount'=>'金额信息', 'subscription'=>'订阅信息', 'refund'=>'退款信息',
         'logistics'=>'物流信息', 'product'=>'商品信息', 'handling'=>'处理结果', 'actions'=>'操作'],
     'timezone'=>'日期筛选与显示均为北京时间（UTC+08:00）',
