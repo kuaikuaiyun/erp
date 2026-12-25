@@ -952,7 +952,7 @@ class AssistantFullDataAccessTest extends TestCase
         self::assertFalse($session->hasAny(['success', 'errors']));
     }
 
-    public function test_domain_store_keyword_search_includes_history_within_the_users_scope(): void
+    private function prepareDomainStoreSearch(): \Closure
     {
         $this->memberships([[35, 'manager']]);
         Schema::table('assistant_domain_stores', function (Blueprint $table): void {
@@ -971,6 +971,80 @@ class AssistantFullDataAccessTest extends TestCase
             $table->text('changes');
             $table->timestamps();
         });
+
+        $controller = app(DomainStoreController::class);
+        $filters = new \ReflectionMethod($controller, 'filters');
+        $storeQuery = new \ReflectionMethod($controller, 'storeQuery');
+
+        return function (array $parameters) use ($controller, $filters, $storeQuery): array {
+            $request = Request::create('/', 'GET', $parameters);
+
+            return $storeQuery->invoke($controller, $this->user, $filters->invoke($controller, $request))
+                ->orderBy('id')->pluck('id')->all();
+        };
+    }
+
+    public function test_only_original_and_current_xshoppy_names_match_within_the_users_scope(): void
+    {
+        $ids = $this->prepareDomainStoreSearch();
+        foreach ([1 => 'xshoppy', 2 => 'xshoppy', 3 => 'shopify'] as $id => $builder) {
+            DB::table('assistant_domain_stores')->where('id', $id)->update([
+                'site_builder' => $builder, 'shop_name' => 'Current-'.$id, 'project' => 'Project',
+            ]);
+            foreach ([
+                ['imported', null, 'First_Name'],
+                ['updated', 'First_Name', 'Middle'],
+                ['updated', 'Middle', 'Current-'.$id],
+            ] as [$event, $before, $after]) {
+                AssistantDomainStoreChangeLog::query()->create([
+                    'domain_store_id' => $id, 'event' => $event,
+                    'changes' => ['shop_name' => compact('before', 'after')],
+                ]);
+            }
+        }
+
+        $originals = AssistantDomainStore::query()
+            ->addSelect(['original_shop_name' => app(AssistantDomainStoreHistoryService::class)->originalXshoppyNameQuery()])
+            ->whereIn('id', [1, 3])->orderBy('id')->get()->pluck('original_shop_name', 'id')->all();
+        self::assertSame([1 => 'First_Name', 3 => null], $originals);
+        foreach (['keyword', 'shop_name'] as $filter) {
+            self::assertSame([1], $ids([$filter => 'first_na']));
+            self::assertSame([], $ids([$filter => 'Middle']));
+            self::assertSame([1, 3], $ids([$filter => 'Current']));
+            self::assertSame([], $ids([$filter => 'First_Name', 'project' => ['Other']]));
+            self::assertSame([], $ids([$filter => 'First%Name']));
+        }
+        self::assertSame([1, 3], $ids(['keyword' => 'First_Name,Current-3']));
+    }
+
+    public function test_xshoppy_name_uses_the_first_valid_log_and_falls_back_to_the_first_rename(): void
+    {
+        $ids = $this->prepareDomainStoreSearch();
+        DB::table('assistant_domain_stores')->whereIn('id', [1, 3])->update([
+            'site_builder' => 'XShoppy', 'shop_name' => 'Now',
+        ]);
+        foreach ([
+            [1, 'updated', 'Later', 'Now', '2026-11-02'],
+            [1, 'created', null, 'Start', '2026-11-01'],
+            [3, 'imported', null, '  ', '2026-11-01'],
+            [3, 'updated', null, 'Unknown', '2026-11-01'],
+            [3, 'updated', 'Earliest', 'Second', '2026-11-02'],
+            [3, 'updated', 'Second', 'Now', '2026-11-02'],
+        ] as [$id, $event, $before, $after, $date]) {
+            AssistantDomainStoreChangeLog::query()->forceCreate([
+                'domain_store_id' => $id, 'event' => $event, 'created_at' => $date,
+                'changes' => ['shop_name' => compact('before', 'after')],
+            ]);
+        }
+        self::assertSame([1], $ids(['shop_name' => 'Start']));
+        self::assertSame([], $ids(['shop_name' => 'Later']));
+        self::assertSame([3], $ids(['keyword' => 'Earliest']));
+        self::assertSame([], $ids(['keyword' => 'Second']));
+    }
+
+    public function test_domain_store_keyword_search_includes_history_within_the_users_scope(): void
+    {
+        $ids = $this->prepareDomainStoreSearch();
         DB::table('assistant_domain_stores')->where('id', 1)->update([
             'domain' => 'current.example', 'team' => json_encode(['Current Team']), 'project' => 'Current Project',
         ]);
@@ -991,16 +1065,6 @@ class AssistantFullDataAccessTest extends TestCase
                 'domain_store_id' => $storeId, 'event' => $event, 'changes' => $history,
             ]);
         }
-
-        $controller = app(DomainStoreController::class);
-        $filters = new \ReflectionMethod($controller, 'filters');
-        $storeQuery = new \ReflectionMethod($controller, 'storeQuery');
-        $ids = function (array $parameters) use ($controller, $filters, $storeQuery): array {
-            $request = Request::create('/', 'GET', $parameters);
-
-            return $storeQuery->invoke($controller, $this->user, $filters->invoke($controller, $request))
-                ->orderBy('id')->pluck('id')->all();
-        };
 
         foreach (['old.example', 'intermediate.example', 'current.example', '厦门运营', 'Legacy_Project', 'old.example,厦门运营'] as $keyword) {
             self::assertSame([1], $ids(['keyword' => $keyword]), $keyword);

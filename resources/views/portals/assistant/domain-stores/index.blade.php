@@ -495,6 +495,11 @@
                                     <dt>{{ $t('list_headers.shop_name') }}{{ $t('list_headers.separator') }}</dt>
                                     <dd>
                                         <span class="assistant-field-value assistant-field-strong">{{ $store->shop_name }}</span>
+                                        @if (filled($store->original_shop_name) && $store->original_shop_name !== trim((string) $store->shop_name))
+                                            <span class="text-muted" title="{{ $t('list_headers.original_shop_name') }}">
+                                                <i class="fa fa-long-arrow-left assistant-field-history-arrow" aria-hidden="true"></i>&nbsp;<span class="sr-only">{{ $t('list_headers.original_shop_name') }}{{ $t('list_headers.separator') }}</span>{{ $store->original_shop_name }}
+                                            </span>
+                                        @endif
                                         @if (($canSeeOrderAlerts ?? false) && $store->order_alert)
                                             <span class="label label-warning">{{ $t('order_alert.pending') }}</span>
                                         @endif

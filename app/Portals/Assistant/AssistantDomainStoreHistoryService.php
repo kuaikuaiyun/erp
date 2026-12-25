@@ -13,6 +13,30 @@ class AssistantDomainStoreHistoryService
 
     public const LIST_HISTORY_FIELDS = [...self::SEARCH_HISTORY_FIELDS, 'credit_card', 'wallet', 'paypal', 'other_payment'];
 
+    /** Shared scalar subquery for the list and both name searches. */
+    public function originalXshoppyNameQuery(): Builder
+    {
+        $logs = AssistantDomainStoreChangeLog::query();
+        $grammar = $logs->getQuery()->getGrammar();
+        $platform = $grammar->wrap('assistant_domain_stores.site_builder');
+        $before = $grammar->wrap('changes->shop_name->before');
+        $after = $grammar->wrap('changes->shop_name->after');
+        $name = "TRIM(CASE WHEN event = 'updated' THEN {$before} ELSE {$after} END)";
+
+        // A legacy store may only have the name recorded before its first rename.
+        return $logs->selectRaw($name)
+            ->whereColumn('domain_store_id', 'assistant_domain_stores.id')
+            ->whereRaw("LOWER(TRIM({$platform})) = ?", ['xshoppy'])
+            ->where(function (Builder $source): void {
+                $source->where(fn (Builder $new) => $new->whereIn('event', ['created', 'imported'])
+                    ->whereNotNull('changes->shop_name->after'))
+                    ->orWhere(fn (Builder $edit) => $edit->where('event', 'updated')
+                        ->whereNotNull('changes->shop_name->before'));
+            })
+            ->whereRaw("{$name} <> ''")
+            ->orderBy('created_at')->orderBy('id')->limit(1);
+    }
+
     public function fieldChanges(array $storeIds, array $fields): Builder
     {
         return AssistantDomainStoreChangeLog::query()

@@ -807,6 +807,7 @@ return [
             'terms' => '状态与期限',
             'audit' => '操作信息',
             'shop_name' => '店铺名称',
+            'original_shop_name' => '最初店铺名称',
             'legacy_user_name' => '使用人',
             'owner_operation_department' => '运营归属部门',
             'owner_effective_at' => '归属生效时间',

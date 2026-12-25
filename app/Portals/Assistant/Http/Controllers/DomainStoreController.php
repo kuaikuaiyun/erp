@@ -66,6 +66,7 @@ class DomainStoreController extends Controller
         $filters = $this->filters($request);
         $asOf = now()->utc();
         $stores = $this->storeQuery($context['user'], $filters)
+            ->addSelect(['original_shop_name' => $this->history->originalXshoppyNameQuery()])
             ->with([
                 'ownerUser:id,name,username', 'ownerDepartment:id,name', 'ownerOperationDepartment:id,name',
                 'ownerHistories' => fn ($query) => $query
@@ -1398,8 +1399,11 @@ class DomainStoreController extends Controller
             $query->whereHas('authorizedDepartments', fn (Builder $access) => $access->whereKey($departmentId));
         }
 
+        if ($filters['shop_name'] !== '') {
+            $this->matchShopName($query, $filters['shop_name']);
+        }
+
         foreach ([
-            'shop_name' => 'shop_name',
             'domain' => 'domain',
             'email' => 'email',
             'user_name' => 'user_name',
@@ -1459,11 +1463,25 @@ class DomainStoreController extends Controller
         return $query;
     }
 
+    private function matchShopName(Builder $query, string $term): Builder
+    {
+        $pattern = '%'.strtr($term, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+        $original = $this->history->originalXshoppyNameQuery();
+
+        // Match only after choosing the first name, never a matching intermediate rename.
+        return $query->where(function (Builder $names) use ($original, $pattern): void {
+            $names->whereRaw("shop_name LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("LOWER(({$original->toSql()})) LIKE LOWER(?) ESCAPE '!'", [
+                    ...$original->getBindings(), $pattern,
+                ]);
+        });
+    }
+
     private function applyKeywordSearch(Builder $query, string $term): void
     {
         $keyword = $this->containsValue($term);
 
-        $query->where('shop_name', 'like', $keyword)
+        $this->matchShopName($query, $term)
             ->orWhere('domain', 'like', $keyword)
             ->orWhere('email', 'like', $keyword)
             ->orWhere('team', 'like', $keyword)

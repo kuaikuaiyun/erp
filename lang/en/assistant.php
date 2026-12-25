@@ -790,6 +790,7 @@ return [
             'terms' => 'Status & expiry',
             'audit' => 'Activity',
             'shop_name' => 'Store name',
+            'original_shop_name' => 'Original store name',
             'legacy_user_name' => 'User',
             'owner_operation_department' => 'Operations department',
             'owner_effective_at' => 'Owner effective from',
