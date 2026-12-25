@@ -71,6 +71,7 @@ class OperationManualController extends Controller
             'canManageManuals' => $this->canManageManuals($context['user'], $portalCode),
             'isSubscriptionPortal' => $subscriptionPortal,
             'isProcurementPortal' => $this->isProcurementPortal($context),
+            'isWarehousePortal' => $this->isWarehousePortal($context),
             'manualPortalTitle' => $this->manualPortalTitle($portalCode),
             'manualPortalSubtitle' => $this->manualPortalSubtitle($portalCode),
             'manualCategories' => $subscriptionPortal ? $manuals->groupBy(fn (AssistantOperationManual $item): string => trim((string) ($item->category ?: '未分类'))) : collect(),
@@ -98,6 +99,7 @@ class OperationManualController extends Controller
             'canManageManuals' => $this->canManageManuals($context['user'], $portalCode),
             'isSubscriptionPortal' => $subscriptionPortal,
             'isProcurementPortal' => $this->isProcurementPortal($context),
+            'isWarehousePortal' => $this->isWarehousePortal($context),
             'manualPortalTitle' => $this->manualPortalTitle($portalCode),
             'manualPortalSubtitle' => $this->manualPortalSubtitle($portalCode),
             ...$this->manualRouteNames($portalCode),
@@ -188,7 +190,7 @@ class OperationManualController extends Controller
     {
         $context = $this->portalEntries->portalContext($request);
         if ($context instanceof Response) return $context;
-        abort_unless(in_array($context['portal']->code, [AssistantPortalAuthorizationService::PORTAL_CODE, 'yunying', 'caigou'], true), 404);
+        abort_unless(in_array($context['portal']->code, [AssistantPortalAuthorizationService::PORTAL_CODE, 'yunying', 'caigou', 'cangku'], true), 404);
 
         return $context;
     }
@@ -201,6 +203,11 @@ class OperationManualController extends Controller
     private function isProcurementPortal(array $context): bool
     {
         return (string) $context['portal']->code === 'caigou';
+    }
+
+    private function isWarehousePortal(array $context): bool
+    {
+        return (string) $context['portal']->code === 'cangku';
     }
 
     private function isAssistantPortal(array $context): bool
@@ -218,6 +225,7 @@ class OperationManualController extends Controller
         return match ($portalCode) {
             'yunying' => '订阅运营操作手册',
             'caigou' => '录入审核操作手册',
+            'cangku' => '仓库操作手册',
             default => '操作手册',
         };
     }
@@ -227,6 +235,7 @@ class OperationManualController extends Controller
         return match ($portalCode) {
             'yunying' => '订阅运营系统业务操作说明',
             'caigou' => '录入审核部门业务操作说明',
+            'cangku' => '仓库系统业务操作说明',
             default => '助理系统业务操作说明',
         };
     }
@@ -242,6 +251,10 @@ class OperationManualController extends Controller
             return $this->productRequestAccess->canImportLinkSkus($user);
         }
 
+        if ($portalCode === 'cangku') {
+            return $user->isAdministrator() || strcasecmp((string) $user->username, 'kky_boss') === 0;
+        }
+
         if ($portalCode === 'yunying') {
             return strcasecmp((string) $user->username, 'kky_boss') === 0;
         }
@@ -252,7 +265,7 @@ class OperationManualController extends Controller
     private function ensureCanManageManuals(array $context): void
     {
         $portalCode = (string) $context['portal']->code;
-        if (in_array($portalCode, ['yunying', 'caigou'], true)) {
+        if (in_array($portalCode, ['yunying', 'caigou', 'cangku'], true)) {
             abort_unless($this->canManageManuals($context['user'], $portalCode), 403);
 
             return;
@@ -268,6 +281,7 @@ class OperationManualController extends Controller
         $prefix = match ($portalCode) {
             'yunying' => 'operation.operation-manuals',
             'caigou' => 'procurement.operation-manuals',
+            'cangku' => 'warehouse.operation-manuals',
             default => 'assistant.operation-manuals',
         };
 
