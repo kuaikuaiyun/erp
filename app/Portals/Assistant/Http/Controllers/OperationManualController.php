@@ -157,7 +157,7 @@ class OperationManualController extends Controller
         // Preserve the small amount of JavaScript and iframe markup used by
         // nested tutorial pages. Standalone manuals remain script-free.
         $hasNestedPages = preg_match('/<(?:iframe|frame)\b|\bdata-src\s*=/iu', $html) === 1;
-        $hasInteractiveContent = preg_match('/<dialog\b|\bdata-step\s*=|\bdata-open\s*=|\bid=["\']guide-data["\']|\blocalStorage\b|\bwindow\.print\b/iu', $html) === 1;
+        $hasInteractiveContent = preg_match('/<dialog\b|\bdata-step\s*=|\bdata-check\s*=|\bdata-open\s*=|\bid=["\']guide-data["\']|\blocalStorage\b|\bwindow\.print\b|\bshowModal\s*\(|\baddEventListener\s*\(/iu', $html) === 1;
         if (!$hasNestedPages && !$hasInteractiveContent) {
             $html = preg_replace('/<script\b[^>]*>.*?<\/script>/is', '', $html) ?: '';
             $html = preg_replace('/<(?:iframe|object|embed)\b[^>]*>.*?<\/(?:iframe|object|embed)>/is', '', $html) ?: '';
