@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AssistantOperationManual;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
+use App\Portals\ProductRequests\ProductRequestAccessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -17,6 +18,7 @@ class OperationManualController extends Controller
     public function __construct(
         private readonly PortalEntryController $portalEntries,
         private readonly AssistantPortalAuthorizationService $authorization,
+        private readonly ProductRequestAccessService $productRequestAccess,
     ) {
     }
 
@@ -24,12 +26,13 @@ class OperationManualController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
+        $portalCode = (string) $context['portal']->code;
         $subscriptionPortal = $this->isSubscriptionPortal($context);
-        if (! $subscriptionPortal) {
+        $assistantPortal = $this->isAssistantPortal($context);
+        if ($assistantPortal) {
             $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
         }
 
-        $portalCode = (string) $context['portal']->code;
         $allManuals = AssistantOperationManual::query()
             ->where('portal_code', $portalCode)
             ->orderByRaw('CASE WHEN sort_order > 0 THEN sort_order ELSE 999999 END')
@@ -65,11 +68,14 @@ class OperationManualController extends Controller
             'manualTotal' => $allManuals->count(),
             'manualKeyword' => $keyword,
             'manual' => $manual,
-            'canManageManuals' => $this->canManageManuals($context['user'], $subscriptionPortal),
+            'canManageManuals' => $this->canManageManuals($context['user'], $portalCode),
             'isSubscriptionPortal' => $subscriptionPortal,
+            'isProcurementPortal' => $this->isProcurementPortal($context),
+            'manualPortalTitle' => $this->manualPortalTitle($portalCode),
+            'manualPortalSubtitle' => $this->manualPortalSubtitle($portalCode),
             'manualCategories' => $subscriptionPortal ? $manuals->groupBy(fn (AssistantOperationManual $item): string => trim((string) ($item->category ?: '未分类'))) : collect(),
             'subscriptionCategories' => $subscriptionCategories,
-            ...$this->manualRouteNames($subscriptionPortal),
+            ...$this->manualRouteNames($portalCode),
         ]);
     }
 
@@ -78,8 +84,10 @@ class OperationManualController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
         $this->ensureManualBelongsToPortal($manual, $context);
+        $portalCode = (string) $context['portal']->code;
         $subscriptionPortal = $this->isSubscriptionPortal($context);
-        if (! $subscriptionPortal) {
+        $assistantPortal = $this->isAssistantPortal($context);
+        if ($assistantPortal) {
             $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
         }
 
@@ -87,9 +95,12 @@ class OperationManualController extends Controller
             'portal' => $context['portal']->loadMissing('menus'),
             'user' => $context['user'],
             'manual' => $manual->setAttribute('display_html', $this->prepareHtmlForDisplay((string) $manual->html_content)),
-            'canManageManuals' => $this->canManageManuals($context['user'], $subscriptionPortal),
+            'canManageManuals' => $this->canManageManuals($context['user'], $portalCode),
             'isSubscriptionPortal' => $subscriptionPortal,
-            ...$this->manualRouteNames($subscriptionPortal),
+            'isProcurementPortal' => $this->isProcurementPortal($context),
+            'manualPortalTitle' => $this->manualPortalTitle($portalCode),
+            'manualPortalSubtitle' => $this->manualPortalSubtitle($portalCode),
+            ...$this->manualRouteNames($portalCode),
         ]);
     }
 
@@ -101,7 +112,7 @@ class OperationManualController extends Controller
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191'],
-            'category' => [$this->isSubscriptionPortal($context) ? 'required' : 'nullable', 'string', 'max:100'],
+            'category' => [$this->isCategorizedPortal($context) ? 'required' : 'nullable', 'string', 'max:100'],
             'manual_file' => ['required', 'file', 'mimes:html,htm', 'max:20480'],
         ], [
             'title.required' => '请输入操作手册标题。',
@@ -115,7 +126,7 @@ class OperationManualController extends Controller
 
         AssistantOperationManual::query()->create([
             'portal_code' => (string) $context['portal']->code,
-            'category' => $this->isSubscriptionPortal($context) ? trim((string) ($validated['category'] ?? '其他')) : null,
+            'category' => $this->isCategorizedPortal($context) ? trim((string) ($validated['category'] ?? '其他')) : null,
             'sort_order' => 0,
             'title' => trim($validated['title']),
             'html_content' => $html,
@@ -124,7 +135,7 @@ class OperationManualController extends Controller
             'uploaded_by_name' => (string) ($context['user']->name ?: $context['user']->username),
         ]);
 
-        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['indexRoute'])->with('success', '操作手册上传成功。');
+        return redirect()->route($this->manualRouteNames((string) $context['portal']->code)['indexRoute'])->with('success', '操作手册上传成功。');
     }
 
     public function update(Request $request, AssistantOperationManual $manual): RedirectResponse
@@ -136,7 +147,7 @@ class OperationManualController extends Controller
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191'],
-            'category' => [$this->isSubscriptionPortal($context) ? 'required' : 'nullable', 'string', 'max:100'],
+            'category' => [$this->isCategorizedPortal($context) ? 'required' : 'nullable', 'string', 'max:100'],
             'manual_file' => ['required', 'file', 'mimes:html,htm', 'max:20480'],
         ], [
             'title.required' => '请输入操作手册标题。',
@@ -150,7 +161,7 @@ class OperationManualController extends Controller
 
         $manual->update([
             'portal_code' => (string) $context['portal']->code,
-            'category' => $this->isSubscriptionPortal($context) ? trim((string) ($validated['category'] ?? $manual->category ?: '其他')) : $manual->category,
+            'category' => $this->isCategorizedPortal($context) ? trim((string) ($validated['category'] ?? $manual->category ?: '其他')) : $manual->category,
             'title' => trim($validated['title']),
             'html_content' => $html,
             'original_filename' => Str::limit((string) $validated['manual_file']->getClientOriginalName(), 191, ''),
@@ -158,7 +169,7 @@ class OperationManualController extends Controller
             'uploaded_by_name' => (string) ($context['user']->name ?: $context['user']->username),
         ]);
 
-        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['indexRoute'])->with('success', '操作手册已更新，原页面内容已覆盖。');
+        return redirect()->route($this->manualRouteNames((string) $context['portal']->code)['indexRoute'])->with('success', '操作手册已更新，原页面内容已覆盖。');
     }
 
     public function destroy(Request $request, AssistantOperationManual $manual): RedirectResponse
@@ -170,14 +181,14 @@ class OperationManualController extends Controller
 
         $manual->delete();
 
-        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['indexRoute'])->with('success', '操作手册已删除。');
+        return redirect()->route($this->manualRouteNames((string) $context['portal']->code)['indexRoute'])->with('success', '操作手册已删除。');
     }
 
     private function context(Request $request): array|Response
     {
         $context = $this->portalEntries->portalContext($request);
         if ($context instanceof Response) return $context;
-        abort_unless(in_array($context['portal']->code, [AssistantPortalAuthorizationService::PORTAL_CODE, 'yunying'], true), 404);
+        abort_unless(in_array($context['portal']->code, [AssistantPortalAuthorizationService::PORTAL_CODE, 'yunying', 'caigou'], true), 404);
 
         return $context;
     }
@@ -187,14 +198,51 @@ class OperationManualController extends Controller
         return (string) $context['portal']->code === 'yunying';
     }
 
+    private function isProcurementPortal(array $context): bool
+    {
+        return (string) $context['portal']->code === 'caigou';
+    }
+
+    private function isAssistantPortal(array $context): bool
+    {
+        return (string) $context['portal']->code === AssistantPortalAuthorizationService::PORTAL_CODE;
+    }
+
+    private function isCategorizedPortal(array $context): bool
+    {
+        return $this->isSubscriptionPortal($context);
+    }
+
+    private function manualPortalTitle(string $portalCode): string
+    {
+        return match ($portalCode) {
+            'yunying' => '订阅运营操作手册',
+            'caigou' => '录入审核操作手册',
+            default => '操作手册',
+        };
+    }
+
+    private function manualPortalSubtitle(string $portalCode): string
+    {
+        return match ($portalCode) {
+            'yunying' => '订阅运营系统业务操作说明',
+            'caigou' => '录入审核部门业务操作说明',
+            default => '助理系统业务操作说明',
+        };
+    }
+
     private function ensureManualBelongsToPortal(AssistantOperationManual $manual, array $context): void
     {
         abort_unless((string) $manual->portal_code === (string) $context['portal']->code, 404);
     }
 
-    private function canManageManuals($user, bool $subscriptionPortal): bool
+    private function canManageManuals($user, string $portalCode): bool
     {
-        if ($subscriptionPortal) {
+        if ($portalCode === 'caigou') {
+            return $this->productRequestAccess->canImportLinkSkus($user);
+        }
+
+        if ($portalCode === 'yunying') {
             return strcasecmp((string) $user->username, 'kky_boss') === 0;
         }
 
@@ -203,8 +251,9 @@ class OperationManualController extends Controller
 
     private function ensureCanManageManuals(array $context): void
     {
-        if ($this->isSubscriptionPortal($context)) {
-            abort_unless($this->canManageManuals($context['user'], true), 403);
+        $portalCode = (string) $context['portal']->code;
+        if (in_array($portalCode, ['yunying', 'caigou'], true)) {
+            abort_unless($this->canManageManuals($context['user'], $portalCode), 403);
 
             return;
         }
@@ -214,9 +263,13 @@ class OperationManualController extends Controller
     }
 
     /** @return array{indexRoute:string,showRoute:string,storeRoute:string,updateRoute:string,destroyRoute:string} */
-    private function manualRouteNames(bool $subscriptionPortal): array
+    private function manualRouteNames(string $portalCode): array
     {
-        $prefix = $subscriptionPortal ? 'operation.operation-manuals' : 'assistant.operation-manuals';
+        $prefix = match ($portalCode) {
+            'yunying' => 'operation.operation-manuals',
+            'caigou' => 'procurement.operation-manuals',
+            default => 'assistant.operation-manuals',
+        };
 
         return [
             'indexRoute' => $prefix.'.index',
