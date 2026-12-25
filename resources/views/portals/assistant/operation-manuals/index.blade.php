@@ -27,7 +27,7 @@
                 @csrf
                 <div class="col-md-4 form-group"><label>手册标题 <span class="text-red">*</span></label><input class="form-control" name="title" value="{{ old('title') }}" maxlength="191" placeholder="例如：广告费填写操作手册" required></div>
                 @if($isSubscriptionPortal)<div class="col-md-3 form-group"><label>内容分类 <span class="text-red">*</span></label><select id="manual-upload-category" class="form-control" name="category" required onchange="selectManualCategory(this)"><option value="">请选择分类</option>@foreach($subscriptionCategories as $category)<option value="{{ $category }}" @selected(old('category') === $category)>{{ $category }}</option>@endforeach<option value="__custom__">＋新增分类</option></select><div class="manual-note">需要新分类时选择“新增分类”，输入分类名称即可。</div></div>@endif
-                <div class="col-md-5 form-group"><label>HTML 文件 <span class="text-red">*</span></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,text/html" required><div class="manual-note">仅支持 .html 或 .htm 文件，单个文件不超过 5MB，上传后会自动清理脚本和危险链接。</div></div>
+                <div class="col-md-5 form-group"><label>HTML 文件 <span class="text-red">*</span></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,text/html" required><div class="manual-note">仅支持 .html 或 .htm 文件，单个文件不超过 20MB，上传后会自动清理脚本和危险链接。</div></div>
                 <div class="col-md-3 form-group" style="padding-top:25px"><button class="btn btn-primary"><i class="fa fa-upload"></i> 上传并发布</button></div>
             </form>
         </div>
@@ -113,7 +113,7 @@
         <h3><i class="fa fa-pencil"></i> 编辑并替换操作手册</h3>
         <div class="form-group"><label>手册标题 <span class="text-red">*</span></label><input id="manual-edit-title" class="form-control" name="title" maxlength="191" required></div>
         @if($isSubscriptionPortal)<div class="form-group"><label>内容分类 <span class="text-red">*</span></label><select id="manual-edit-category" class="form-control" name="category" required>@foreach($subscriptionCategories as $category)<option value="{{ $category }}">{{ $category }}</option>@endforeach</select></div>@endif
-        <div class="form-group"><label>新的 HTML 文件 <span class="text-red">*</span></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,text/html" required><div class="manual-note">上传后会覆盖当前手册内容，教程排序和记录编号保持不变。仅支持 HTML 文件，单个文件不超过 5MB。</div></div>
+        <div class="form-group"><label>新的 HTML 文件 <span class="text-red">*</span></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,text/html" required><div class="manual-note">上传后会覆盖当前手册内容，教程排序和记录编号保持不变。仅支持 HTML 文件，单个文件不超过 20MB。</div></div>
         <div class="manual-edit-buttons"><button type="button" class="btn btn-default" onclick="closeManualEdit()">取消</button><button type="submit" class="btn btn-primary"><i class="fa fa-upload"></i> 上传并覆盖</button></div>
     </form>
 </div>
@@ -126,4 +126,5 @@ document.getElementById('manual-edit-modal')?.addEventListener('click',function(
 @endif
 
 @endsection
+
 

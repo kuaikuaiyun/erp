@@ -102,12 +102,12 @@ class OperationManualController extends Controller
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191'],
             'category' => [$this->isSubscriptionPortal($context) ? 'required' : 'nullable', 'string', 'max:100'],
-            'manual_file' => ['required', 'file', 'mimes:html,htm', 'max:5120'],
+            'manual_file' => ['required', 'file', 'mimes:html,htm', 'max:20480'],
         ], [
             'title.required' => '请输入操作手册标题。',
             'manual_file.required' => '请选择 HTML 操作手册文件。',
             'manual_file.mimes' => '仅支持 HTML 文件。',
-            'manual_file.max' => '操作手册不能超过 5MB。',
+            'manual_file.max' => '操作手册不能超过 20MB。',
         ]);
 
         $html = $this->sanitizeHtml((string) $validated['manual_file']->get());
@@ -137,12 +137,12 @@ class OperationManualController extends Controller
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191'],
             'category' => [$this->isSubscriptionPortal($context) ? 'required' : 'nullable', 'string', 'max:100'],
-            'manual_file' => ['required', 'file', 'mimes:html,htm', 'max:5120'],
+            'manual_file' => ['required', 'file', 'mimes:html,htm', 'max:20480'],
         ], [
             'title.required' => '请输入操作手册标题。',
             'manual_file.required' => '请选择新的 HTML 操作手册文件。',
             'manual_file.mimes' => '仅支持 HTML 文件。',
-            'manual_file.max' => '操作手册不能超过 5MB。',
+            'manual_file.max' => '操作手册不能超过 20MB。',
         ]);
 
         $html = $this->sanitizeHtml((string) $validated['manual_file']->get());
@@ -350,3 +350,4 @@ class OperationManualController extends Controller
         return '<style data-assistant-layout-fix>main.layout{display:flex!important;flex-direction:row!important;align-items:flex-start!important;gap:28px!important;padding:0 24px!important;width:100%!important;max-width:1480px!important}.layout>.sidebar{display:block!important;position:sticky!important;top:20px!important;flex:0 0 285px!important;width:285px!important;margin:0!important}.layout>.content{display:block!important;flex:1 1 auto!important;width:auto!important;min-width:0!important}.nav{display:block!important}.grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}.shots{grid-template-columns:repeat(2,minmax(0,1fr))!important}</style>';
     }
 }
+
