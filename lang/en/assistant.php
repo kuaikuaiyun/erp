@@ -1908,4 +1908,7 @@ return [
             'records_suffix' => 'stores',
         ],
     ],
+    'subscription_operation_manual' => [
+        'menu' => 'Operation Manuals',
+    ],
 ];

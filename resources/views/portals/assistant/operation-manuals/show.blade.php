@@ -9,10 +9,10 @@
 @endpush
 
 @section('content')
-<section class="content-header manual-detail-header"><h1>操作手册 <small>助理系统业务操作说明</small></h1></section>
+<section class="content-header manual-detail-header"><h1>{{ $isSubscriptionPortal ? '订阅运营操作手册' : '操作手册' }} <small>{{ $isSubscriptionPortal ? '订阅运营系统业务操作说明' : '助理系统业务操作说明' }}</small></h1></section>
 <section class="content manual-detail-page">
-    <div class="manual-detail-hero"><div class="manual-detail-kicker">ASSISTANT KNOWLEDGE BASE</div><h1>{{ $manual->title }}</h1><p>助理系统操作手册 · 教程详情</p></div>
-    <div class="manual-detail-bar"><a href="{{ route('assistant.operation-manuals.index') }}"><i class="fa fa-arrow-left"></i> 返回教程目录</a><span class="manual-detail-meta">发布人：{{ $manual->uploaded_by_name ?: '系统' }}　·　文件：{{ $manual->original_filename ?: 'HTML' }}</span></div>
+    <div class="manual-detail-hero"><div class="manual-detail-kicker">{{ $isSubscriptionPortal ? 'SUBSCRIPTION OPERATIONS KNOWLEDGE BASE' : 'ASSISTANT KNOWLEDGE BASE' }}</div><h1>{{ $manual->title }}</h1><p>{{ $isSubscriptionPortal ? '订阅运营系统操作手册 · 教程详情' : '助理系统操作手册 · 教程详情' }}</p></div>
+    <div class="manual-detail-bar"><a href="{{ route($indexRoute) }}"><i class="fa fa-arrow-left"></i> 返回教程目录</a><span class="manual-detail-meta">发布人：{{ $manual->uploaded_by_name ?: '系统' }}　·　文件：{{ $manual->original_filename ?: 'HTML' }}</span></div>
     <article class="manual-detail-body"><iframe class="manual-detail-frame" title="{{ $manual->title }}" allow="fullscreen; clipboard-read; clipboard-write" srcdoc="{{ e($manual->display_html ?? $manual->html_content) }}"></iframe></article>
 </section>
 @endsection

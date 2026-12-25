@@ -24,7 +24,10 @@ class OperationManualController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
-        $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
+        $subscriptionPortal = $this->isSubscriptionPortal($context);
+        if (! $subscriptionPortal) {
+            $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
+        }
 
         $allManuals = AssistantOperationManual::query()->orderBy('id')->get();
         $allManuals->each(function (AssistantOperationManual $item): void {
@@ -50,7 +53,9 @@ class OperationManualController extends Controller
             'manualTotal' => $allManuals->count(),
             'manualKeyword' => $keyword,
             'manual' => $manual,
-            'canManageManuals' => $this->authorization->canManageAllDomainStores($context['user']),
+            'canManageManuals' => $this->canManageManuals($context['user'], $subscriptionPortal),
+            'isSubscriptionPortal' => $subscriptionPortal,
+            ...$this->manualRouteNames($subscriptionPortal),
         ]);
     }
 
@@ -58,13 +63,18 @@ class OperationManualController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
-        $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
+        $subscriptionPortal = $this->isSubscriptionPortal($context);
+        if (! $subscriptionPortal) {
+            $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
+        }
 
         return view('portals.assistant.operation-manuals.show', [
             'portal' => $context['portal']->loadMissing('menus'),
             'user' => $context['user'],
             'manual' => $manual->setAttribute('display_html', $this->prepareHtmlForDisplay((string) $manual->html_content)),
-            'canManageManuals' => $this->authorization->canManageAllDomainStores($context['user']),
+            'canManageManuals' => $this->canManageManuals($context['user'], $subscriptionPortal),
+            'isSubscriptionPortal' => $subscriptionPortal,
+            ...$this->manualRouteNames($subscriptionPortal),
         ]);
     }
 
@@ -72,8 +82,7 @@ class OperationManualController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
-        $this->authorization->ensureCanManage($context['user']);
-        abort_unless($this->authorization->canManageAllDomainStores($context['user']), 403);
+        $this->ensureCanManageManuals($context);
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191'],
@@ -96,15 +105,14 @@ class OperationManualController extends Controller
             'uploaded_by_name' => (string) ($context['user']->name ?: $context['user']->username),
         ]);
 
-        return redirect()->route('assistant.operation-manuals.index')->with('success', '操作手册上传成功。');
+        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['index'])->with('success', '操作手册上传成功。');
     }
 
     public function update(Request $request, AssistantOperationManual $manual): RedirectResponse
     {
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
-        $this->authorization->ensureCanManage($context['user']);
-        abort_unless($this->authorization->canManageAllDomainStores($context['user']), 403);
+        $this->ensureCanManageManuals($context);
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191'],
@@ -127,28 +135,67 @@ class OperationManualController extends Controller
             'uploaded_by_name' => (string) ($context['user']->name ?: $context['user']->username),
         ]);
 
-        return redirect()->route('assistant.operation-manuals.index')->with('success', '操作手册已更新，原页面内容已覆盖。');
+        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['index'])->with('success', '操作手册已更新，原页面内容已覆盖。');
     }
 
     public function destroy(Request $request, AssistantOperationManual $manual): RedirectResponse
     {
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
-        $this->authorization->ensureCanManage($context['user']);
-        abort_unless($this->authorization->canManageAllDomainStores($context['user']), 403);
+        $this->ensureCanManageManuals($context);
 
         $manual->delete();
 
-        return redirect()->route('assistant.operation-manuals.index')->with('success', '操作手册已删除。');
+        return redirect()->route($this->manualRouteNames($this->isSubscriptionPortal($context))['index'])->with('success', '操作手册已删除。');
     }
 
     private function context(Request $request): array|Response
     {
         $context = $this->portalEntries->portalContext($request);
         if ($context instanceof Response) return $context;
-        $this->authorization->assertAssistantPortal($context['portal']);
+        abort_unless(in_array($context['portal']->code, [AssistantPortalAuthorizationService::PORTAL_CODE, 'yunying'], true), 404);
 
         return $context;
+    }
+
+    private function isSubscriptionPortal(array $context): bool
+    {
+        return (string) $context['portal']->code === 'yunying';
+    }
+
+    private function canManageManuals($user, bool $subscriptionPortal): bool
+    {
+        if ($subscriptionPortal) {
+            return strcasecmp((string) $user->username, 'kky_boss') === 0;
+        }
+
+        return $this->authorization->canManageAllDomainStores($user);
+    }
+
+    private function ensureCanManageManuals(array $context): void
+    {
+        if ($this->isSubscriptionPortal($context)) {
+            abort_unless($this->canManageManuals($context['user'], true), 403);
+
+            return;
+        }
+
+        $this->authorization->ensureCanManage($context['user']);
+        abort_unless($this->authorization->canManageAllDomainStores($context['user']), 403);
+    }
+
+    /** @return array{indexRoute:string,showRoute:string,storeRoute:string,updateRoute:string,destroyRoute:string} */
+    private function manualRouteNames(bool $subscriptionPortal): array
+    {
+        $prefix = $subscriptionPortal ? 'operation.operation-manuals' : 'assistant.operation-manuals';
+
+        return [
+            'indexRoute' => $prefix.'.index',
+            'showRoute' => $prefix.'.show',
+            'storeRoute' => $prefix.'.store',
+            'updateRoute' => $prefix.'.update',
+            'destroyRoute' => $prefix.'.destroy',
+        ];
     }
 
     private function sanitizeHtml(string $html): string
