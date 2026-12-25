@@ -24,7 +24,6 @@ class OperationManualController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
-        $this->ensureManualBelongsToPortal($manual, $context);
         $subscriptionPortal = $this->isSubscriptionPortal($context);
         if (! $subscriptionPortal) {
             $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
@@ -71,6 +70,7 @@ class OperationManualController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
+        $this->ensureManualBelongsToPortal($manual, $context);
         $subscriptionPortal = $this->isSubscriptionPortal($context);
         if (! $subscriptionPortal) {
             $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
@@ -91,7 +91,6 @@ class OperationManualController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
         $this->ensureCanManageManuals($context);
-        $this->ensureManualBelongsToPortal($manual, $context);
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191'],
@@ -160,6 +159,7 @@ class OperationManualController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
         $this->ensureCanManageManuals($context);
+        $this->ensureManualBelongsToPortal($manual, $context);
 
         $manual->delete();
 
