@@ -168,7 +168,7 @@ class OperationManualController extends Controller
         // without the embedded layout override. Repair those records at render
         // time so they do not require another upload just to display correctly.
         $html = preg_replace('/^\\s*<\\s+html>\\s*/iu', '', $html) ?: $html;
-        $html = preg_replace('/^\\s*Shopify\\s+下店操作教程\\s*(?=<style\\b)/iu', '', $html) ?: $html;
+        $html = preg_replace('/Shopify\\s+下店操作教程/iu', '', $html) ?: $html;
         if (stripos($html, 'data-assistant-layout-fix') === false) {
             $layoutFix = $this->embeddedLayoutFix();
             $html = stripos($html, '</head>') !== false
