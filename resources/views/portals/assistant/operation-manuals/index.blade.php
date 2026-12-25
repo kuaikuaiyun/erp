@@ -26,7 +26,7 @@
             <form method="post" action="{{ route($storeRoute) }}" enctype="multipart/form-data" class="row">
                 @csrf
                 <div class="col-md-4 form-group"><label>手册标题 <span class="text-red">*</span></label><input class="form-control" name="title" value="{{ old('title') }}" maxlength="191" placeholder="例如：广告费填写操作手册" required></div>
-                @if($isSubscriptionPortal)<div class="col-md-3 form-group"><label>内容分类 <span class="text-red">*</span></label><select class="form-control" name="category" required>@foreach($subscriptionCategories as $category)<option value="{{ $category }}" @selected(old('category') === $category)>{{ $category }}</option>@endforeach</select></div>@endif
+                @if($isSubscriptionPortal)<div class="col-md-3 form-group"><label>内容分类 <span class="text-red">*</span></label><select id="manual-upload-category" class="form-control" name="category" required onchange="selectManualCategory(this)"><option value="">请选择分类</option>@foreach($subscriptionCategories as $category)<option value="{{ $category }}" @selected(old('category') === $category)>{{ $category }}</option>@endforeach<option value="__custom__">＋新增分类</option></select><div class="manual-note">需要新分类时选择“新增分类”，输入分类名称即可。</div></div>@endif
                 <div class="col-md-5 form-group"><label>HTML 文件 <span class="text-red">*</span></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,text/html" required><div class="manual-note">仅支持 .html 或 .htm 文件，单个文件不超过 5MB，上传后会自动清理脚本和危险链接。</div></div>
                 <div class="col-md-3 form-group" style="padding-top:25px"><button class="btn btn-primary"><i class="fa fa-upload"></i> 上传并发布</button></div>
             </form>
@@ -119,6 +119,7 @@
 </div>
 <script>
 function openManualEdit(button){const modal=document.getElementById('manual-edit-modal');document.getElementById('manual-edit-form').action=button.dataset.editUrl;document.getElementById('manual-edit-title').value=button.dataset.editTitle||'';const category=document.getElementById('manual-edit-category');if(category&&button.dataset.editCategory){category.value=button.dataset.editCategory}modal.hidden=false;document.body.style.overflow='hidden'}
+function selectManualCategory(select){if(select.value!=='__custom__')return;const value=window.prompt('请输入新的分类名称');if(value&&value.trim()){const name=value.trim();const option=Array.from(select.options).find(item=>item.value===name);if(!option){const newOption=new Option(name,name);select.insertBefore(newOption,select.options[select.options.length-1])}select.value=name}else{select.value=''}}
 function closeManualEdit(){document.getElementById('manual-edit-modal').hidden=true;document.body.style.overflow=''}
 document.getElementById('manual-edit-modal')?.addEventListener('click',function(event){if(event.target===this)closeManualEdit()});
 </script>

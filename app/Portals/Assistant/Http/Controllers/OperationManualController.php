@@ -35,6 +35,13 @@ class OperationManualController extends Controller
             ->orderByRaw('CASE WHEN sort_order > 0 THEN sort_order ELSE 999999 END')
             ->orderBy('id')
             ->get();
+        $subscriptionCategories = collect($this->subscriptionCategories())
+            ->merge($allManuals->pluck('category'))
+            ->map(fn ($category): string => trim((string) $category))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
         $allManuals->each(function (AssistantOperationManual $item): void {
             $summaryHtml = preg_replace('/<(?:style|script)\\b[^>]*>.*?<\\/(?:style|script)>/is', '', (string) $item->html_content) ?: '';
             $plainText = trim(preg_replace('/\\s+/u', ' ', html_entity_decode(strip_tags($summaryHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?: '');
@@ -61,7 +68,7 @@ class OperationManualController extends Controller
             'canManageManuals' => $this->canManageManuals($context['user'], $subscriptionPortal),
             'isSubscriptionPortal' => $subscriptionPortal,
             'manualCategories' => $subscriptionPortal ? $manuals->groupBy(fn (AssistantOperationManual $item): string => trim((string) ($item->category ?: '未分类'))) : collect(),
-            'subscriptionCategories' => $this->subscriptionCategories(),
+            'subscriptionCategories' => $subscriptionCategories,
             ...$this->manualRouteNames($subscriptionPortal),
         ]);
     }
