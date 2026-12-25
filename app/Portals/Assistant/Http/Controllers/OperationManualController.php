@@ -24,12 +24,18 @@ class OperationManualController extends Controller
     {
         $context = $this->context($request);
         if ($context instanceof Response) return $context;
+        $this->ensureManualBelongsToPortal($manual, $context);
         $subscriptionPortal = $this->isSubscriptionPortal($context);
         if (! $subscriptionPortal) {
             $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
         }
 
-        $allManuals = AssistantOperationManual::query()->orderBy('id')->get();
+        $portalCode = (string) $context['portal']->code;
+        $allManuals = AssistantOperationManual::query()
+            ->where('portal_code', $portalCode)
+            ->orderByRaw('CASE WHEN sort_order > 0 THEN sort_order ELSE 999999 END')
+            ->orderBy('id')
+            ->get();
         $allManuals->each(function (AssistantOperationManual $item): void {
             $summaryHtml = preg_replace('/<(?:style|script)\\b[^>]*>.*?<\\/(?:style|script)>/is', '', (string) $item->html_content) ?: '';
             $plainText = trim(preg_replace('/\\s+/u', ' ', html_entity_decode(strip_tags($summaryHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?: '');
@@ -55,6 +61,8 @@ class OperationManualController extends Controller
             'manual' => $manual,
             'canManageManuals' => $this->canManageManuals($context['user'], $subscriptionPortal),
             'isSubscriptionPortal' => $subscriptionPortal,
+            'manualCategories' => $subscriptionPortal ? $manuals->groupBy(fn (AssistantOperationManual $item): string => trim((string) ($item->category ?: '未分类'))) : collect(),
+            'subscriptionCategories' => $this->subscriptionCategories(),
             ...$this->manualRouteNames($subscriptionPortal),
         ]);
     }
@@ -83,9 +91,11 @@ class OperationManualController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
         $this->ensureCanManageManuals($context);
+        $this->ensureManualBelongsToPortal($manual, $context);
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191'],
+            'category' => [$this->isSubscriptionPortal($context) ? 'required' : 'nullable', 'string', 'max:100'],
             'manual_file' => ['required', 'file', 'mimes:html,htm', 'max:5120'],
         ], [
             'title.required' => '请输入操作手册标题。',
@@ -98,6 +108,9 @@ class OperationManualController extends Controller
         abort_if(trim(strip_tags($html)) === '', 422, '操作手册没有可展示的内容。');
 
         AssistantOperationManual::query()->create([
+            'portal_code' => (string) $context['portal']->code,
+            'category' => $this->isSubscriptionPortal($context) ? trim((string) ($validated['category'] ?? '其他')) : null,
+            'sort_order' => 0,
             'title' => trim($validated['title']),
             'html_content' => $html,
             'original_filename' => Str::limit((string) $validated['manual_file']->getClientOriginalName(), 191, ''),
@@ -113,9 +126,11 @@ class OperationManualController extends Controller
         $context = $this->context($request);
         if ($context instanceof Response) abort($context->getStatusCode());
         $this->ensureCanManageManuals($context);
+        $this->ensureManualBelongsToPortal($manual, $context);
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:191'],
+            'category' => [$this->isSubscriptionPortal($context) ? 'required' : 'nullable', 'string', 'max:100'],
             'manual_file' => ['required', 'file', 'mimes:html,htm', 'max:5120'],
         ], [
             'title.required' => '请输入操作手册标题。',
@@ -128,6 +143,8 @@ class OperationManualController extends Controller
         abort_if(trim(strip_tags($html)) === '', 422, '操作手册没有可展示的内容。');
 
         $manual->update([
+            'portal_code' => (string) $context['portal']->code,
+            'category' => $this->isSubscriptionPortal($context) ? trim((string) ($validated['category'] ?? $manual->category ?: '其他')) : $manual->category,
             'title' => trim($validated['title']),
             'html_content' => $html,
             'original_filename' => Str::limit((string) $validated['manual_file']->getClientOriginalName(), 191, ''),
@@ -163,6 +180,11 @@ class OperationManualController extends Controller
         return (string) $context['portal']->code === 'yunying';
     }
 
+    private function ensureManualBelongsToPortal(AssistantOperationManual $manual, array $context): void
+    {
+        abort_unless((string) $manual->portal_code === (string) $context['portal']->code, 404);
+    }
+
     private function canManageManuals($user, bool $subscriptionPortal): bool
     {
         if ($subscriptionPortal) {
@@ -195,6 +217,19 @@ class OperationManualController extends Controller
             'storeRoute' => $prefix.'.store',
             'updateRoute' => $prefix.'.update',
             'destroyRoute' => $prefix.'.destroy',
+        ];
+    }
+
+    /** @return list<string> */
+    private function subscriptionCategories(): array
+    {
+        return [
+            '运营选品及审核',
+            'AI开品系统教程',
+            '运营录入系统教程',
+            'Shopify 项目店铺',
+            '运营广告相关内容',
+            '工具类',
         ];
     }
 

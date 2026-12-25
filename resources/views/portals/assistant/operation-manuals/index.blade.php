@@ -10,6 +10,7 @@
 @if($isSubscriptionPortal)
 <style>
 .subscription-manual-page{background:#f6f8fc;padding:0 0 64px!important}.subscription-manual-page .manual-library-card{background:transparent}.subscription-manual-page .manual-hero{padding:72px 48px 78px;background:linear-gradient(120deg,#1d3f7a,#2b5db5);border-radius:0}.subscription-manual-page .manual-hero-inner{max-width:1120px}.subscription-manual-page .manual-hero-kicker{font-size:13px;letter-spacing:4px;color:#dce9ff}.subscription-manual-page .manual-hero h2{font-size:clamp(38px,5vw,64px);letter-spacing:-.035em;margin:20px 0 16px}.subscription-manual-page .manual-hero p{font-size:18px;color:#e7efff}.subscription-manual-page .manual-directory{max-width:1120px;padding:38px 0 0;gap:20px}.subscription-manual-page .manual-item{min-height:250px;padding:30px;border-radius:22px;background:rgba(255,255,255,.92);box-shadow:0 14px 38px rgba(15,23,42,.06);border-color:#e4e7ec}.subscription-manual-page .manual-item:hover,.subscription-manual-page .manual-item.active{transform:translateY(-4px);border-color:#b9d0ff;box-shadow:0 20px 46px rgba(15,23,42,.1)}.subscription-manual-page .manual-item-index{color:#2563eb;letter-spacing:.12em}.subscription-manual-page .manual-item-title{font-size:27px;color:#172033}.subscription-manual-page .manual-item-desc{font-size:16px;color:#667085}.subscription-manual-page .manual-item-link{font-size:16px;color:#1d4ed8}.subscription-manual-page .manual-upload{max-width:1120px;margin:28px auto 0;background:#fff;border:1px solid #dbe5f5;border-radius:18px;padding:24px}.subscription-manual-page .manual-toolbar,.subscription-manual-page .manual-search{display:none}@media(max-width:800px){.subscription-manual-page .manual-hero{padding:48px 24px 54px}.subscription-manual-page .manual-directory{padding:24px 14px 0;grid-template-columns:1fr}.subscription-manual-page .manual-upload{margin:18px 14px 0}}
+ .subscription-manual-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:36px;max-width:1120px;margin:0 auto;padding:34px 0 70px}.subscription-manual-categories{align-self:start;position:sticky;top:20px;padding:18px 12px;border:1px solid #e0e7f0;border-radius:18px;background:#fff;box-shadow:0 8px 24px rgba(15,23,42,.04)}.subscription-category-heading{padding:0 10px 14px;color:#667085;font-size:13px;font-weight:700}.subscription-manual-categories a{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 10px;border-radius:10px;color:#344054;text-decoration:none;font-size:14px;line-height:1.4}.subscription-manual-categories a:hover{color:#1d4ed8;background:#eff6ff}.subscription-manual-categories a b{color:#667085;font-size:12px;font-weight:500}.subscription-category-note{margin:12px 10px 0;padding-top:14px;border-top:1px solid #e4e7ec;color:#667085;font-size:12px;line-height:1.5}.subscription-category-empty{padding:10px;color:#98a2b3;font-size:13px}.subscription-manual-group{scroll-margin-top:20px;margin-bottom:42px}.subscription-group-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:18px}.subscription-group-heading h3{margin:0;color:#172033;font-size:24px;line-height:1.3}.subscription-group-heading span{color:#667085;font-size:13px}.subscription-manual-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.subscription-manual-cards .manual-item{min-height:220px}.subscription-manual-empty{padding:60px 20px;text-align:center;color:#667085;border:1px dashed #cbd5e1;border-radius:18px;background:#fff}@media(max-width:960px){.subscription-manual-layout{grid-template-columns:180px minmax(0,1fr);gap:20px;padding-left:18px;padding-right:18px}}@media(max-width:720px){.subscription-manual-layout{display:block;padding:20px 14px 48px}.subscription-manual-categories{position:static;margin-bottom:24px;display:flex;flex-wrap:wrap;gap:5px;padding:12px}.subscription-category-heading{width:100%;padding:4px 8px 8px}.subscription-manual-categories a{padding:8px 9px}.subscription-category-note{display:none}.subscription-manual-cards{grid-template-columns:1fr}.subscription-group-heading h3{font-size:21px}}
 </style>
 @endif
 @endpush
@@ -25,6 +26,7 @@
             <form method="post" action="{{ route($storeRoute) }}" enctype="multipart/form-data" class="row">
                 @csrf
                 <div class="col-md-4 form-group"><label>手册标题 <span class="text-red">*</span></label><input class="form-control" name="title" value="{{ old('title') }}" maxlength="191" placeholder="例如：广告费填写操作手册" required></div>
+                @if($isSubscriptionPortal)<div class="col-md-3 form-group"><label>内容分类 <span class="text-red">*</span></label><select class="form-control" name="category" required>@foreach($subscriptionCategories as $category)<option value="{{ $category }}" @selected(old('category') === $category)>{{ $category }}</option>@endforeach</select></div>@endif
                 <div class="col-md-5 form-group"><label>HTML 文件 <span class="text-red">*</span></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,text/html" required><div class="manual-note">仅支持 .html 或 .htm 文件，单个文件不超过 5MB，上传后会自动清理脚本和危险链接。</div></div>
                 <div class="col-md-3 form-group" style="padding-top:25px"><button class="btn btn-primary"><i class="fa fa-upload"></i> 上传并发布</button></div>
             </form>
@@ -35,6 +37,42 @@
             <div class="manual-empty"><i class="fa fa-book fa-3x"></i><h3>暂未上传操作手册</h3><p>{{ $isSubscriptionPortal ? '请联系 BOSS 上传操作手册。' : '请联系助理系统主管或副主管上传。' }}</p></div>
         @else
             <div class="manual-hero"><div class="manual-hero-inner"><div class="manual-hero-kicker">{{ $isSubscriptionPortal ? 'SUBSCRIPTION OPERATIONS KNOWLEDGE BASE' : 'ASSISTANT KNOWLEDGE BASE' }}</div><h2>{{ $isSubscriptionPortal ? '订阅运营教程' : '助理工作知识库' }}</h2><p>{{ $isSubscriptionPortal ? '选品审核、AI 开品、运营录入、Shopify 店铺、运营广告和常用工具' : '店铺创建、下店操作、支付配置与域名系统教程汇总' }}</p></div></div>
+            @if($isSubscriptionPortal)
+            <div class="subscription-manual-layout">
+                <aside class="subscription-manual-categories" aria-label="内容分类">
+                    <div class="subscription-category-heading">内容分类</div>
+                    @foreach($manualCategories as $category => $categoryItems)
+                        <a href="#subscription-category-{{ \Illuminate\Support\Str::slug($category) }}"><span>{{ $category }}</span><b>{{ $categoryItems->count() }}</b></a>
+                    @endforeach
+                    @if($manualCategories->isEmpty())<div class="subscription-category-empty">暂无分类内容</div>@endif
+                    <div class="subscription-category-note">订阅运营系统教程独立管理</div>
+                </aside>
+                <main class="subscription-manual-groups">
+                    @forelse($manualCategories as $category => $categoryItems)
+                        <section class="subscription-manual-group" id="subscription-category-{{ \Illuminate\Support\Str::slug($category) }}">
+                            <div class="subscription-group-heading"><h3>{{ $category }}</h3><span>共 {{ $categoryItems->count() }} 篇</span></div>
+                            <div class="subscription-manual-cards">
+                            @foreach($categoryItems as $item)
+                                <a class="manual-item" href="{{ route($showRoute, $item) }}">
+                                    <span class="manual-item-index">GUIDE {{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
+                                    <span class="manual-item-title">{{ $item->title }}</span>
+                                    <span class="manual-item-desc">{{ $item->summary ?: '订阅运营系统操作教程，点击进入查看完整内容。' }}</span>
+                                    <span class="manual-item-meta">更新：{{ optional($item->updated_at)->timezone(config('app.timezone'))->format('Y-m-d') }}　·　{{ $item->original_filename ?: 'HTML' }}</span>
+                                    <span class="manual-item-link">查看教程 <i class="fa fa-arrow-right"></i></span>
+                                    @if($canManageManuals)
+                                        <span class="manual-actions"><button type="button" class="manual-edit" data-edit-url="{{ route($updateRoute, $item) }}" data-edit-title="{{ $item->title }}" data-edit-category="{{ $item->category }}" onclick="event.preventDefault();event.stopPropagation();openManualEdit(this)"><i class="fa fa-pencil"></i> 编辑并替换</button><span class="manual-delete"><button type="button" onclick="event.preventDefault();event.stopPropagation();if(confirm('确定删除这篇操作手册吗？删除后无法恢复。')){document.getElementById('delete-manual-{{ $item->id }}').submit();}"><i class="fa fa-trash"></i> 删除教程</button></span></span>
+                                    @endif
+                                </a>
+                                @if($canManageManuals)<form id="delete-manual-{{ $item->id }}" method="post" action="{{ route($destroyRoute, $item) }}" style="display:none">@csrf @method('delete')</form>@endif
+                            @endforeach
+                            </div>
+                        </section>
+                    @empty
+                        <div class="subscription-manual-empty">暂无订阅运营教程，请由 BOSS 上传第一篇教程。</div>
+                    @endforelse
+                </main>
+            </div>
+            @else
             <div class="manual-toolbar"><h3>教程目录</h3><span class="manual-toolbar-count">{{ $manualKeyword !== '' ? '搜索到 ' . $manuals->count() . ' 篇 · ' : '' }}共 {{ $manualTotal }} 篇</span></div>
             <form method="get" action="{{ route($indexRoute) }}" class="manual-search">
                 <input type="search" name="q" value="{{ $manualKeyword }}" placeholder="搜索教程名称或 HTML 文件名">
@@ -64,6 +102,7 @@
                     <div class="manual-no-results"><i class="fa fa-search fa-2x"></i><h3>没有找到匹配的教程</h3><p>请更换关键词后重新搜索。</p></div>
                 @endforelse
             </div>
+            @endif
         @endif
     </div>
 </section>
@@ -73,12 +112,13 @@
         @csrf @method('put')
         <h3><i class="fa fa-pencil"></i> 编辑并替换操作手册</h3>
         <div class="form-group"><label>手册标题 <span class="text-red">*</span></label><input id="manual-edit-title" class="form-control" name="title" maxlength="191" required></div>
+        @if($isSubscriptionPortal)<div class="form-group"><label>内容分类 <span class="text-red">*</span></label><select id="manual-edit-category" class="form-control" name="category" required>@foreach($subscriptionCategories as $category)<option value="{{ $category }}">{{ $category }}</option>@endforeach</select></div>@endif
         <div class="form-group"><label>新的 HTML 文件 <span class="text-red">*</span></label><input class="form-control" type="file" name="manual_file" accept=".html,.htm,text/html" required><div class="manual-note">上传后会覆盖当前手册内容，教程排序和记录编号保持不变。仅支持 HTML 文件，单个文件不超过 5MB。</div></div>
         <div class="manual-edit-buttons"><button type="button" class="btn btn-default" onclick="closeManualEdit()">取消</button><button type="submit" class="btn btn-primary"><i class="fa fa-upload"></i> 上传并覆盖</button></div>
     </form>
 </div>
 <script>
-function openManualEdit(button){const modal=document.getElementById('manual-edit-modal');document.getElementById('manual-edit-form').action=button.dataset.editUrl;document.getElementById('manual-edit-title').value=button.dataset.editTitle||'';modal.hidden=false;document.body.style.overflow='hidden'}
+function openManualEdit(button){const modal=document.getElementById('manual-edit-modal');document.getElementById('manual-edit-form').action=button.dataset.editUrl;document.getElementById('manual-edit-title').value=button.dataset.editTitle||'';const category=document.getElementById('manual-edit-category');if(category&&button.dataset.editCategory){category.value=button.dataset.editCategory}modal.hidden=false;document.body.style.overflow='hidden'}
 function closeManualEdit(){document.getElementById('manual-edit-modal').hidden=true;document.body.style.overflow=''}
 document.getElementById('manual-edit-modal')?.addEventListener('click',function(event){if(event.target===this)closeManualEdit()});
 </script>

@@ -9,6 +9,9 @@ class AssistantOperationManual extends Model
     protected $table = 'assistant_operation_manuals';
 
     protected $fillable = [
+        'portal_code',
+        'category',
+        'sort_order',
         'title',
         'html_content',
         'original_filename',
