@@ -124,11 +124,23 @@ class OperationManualController extends Controller
         // Scripts are deliberately removed, while style blocks are retained so uploaded
         // manuals render as designed instead of exposing their CSS as plain text.
         $html = preg_replace('/<script\\b[^>]*>.*?<\\/script>/is', '', $html) ?: '';
-        $allowed = '<style><h1><h2><h3><h4><h5><h6><p><br><hr><div><span><ul><ol><li><table><thead><tbody><tfoot><tr><th><td><blockquote><pre><code><b><strong><em><i><u><s><small><a><img><figure><figcaption><section><article><dl><dt><dd>';
+        $allowed = '<style><meta><header><main><nav><footer><section><article><dialog><h1><h2><h3><h4><h5><h6><p><br><hr><div><span><ul><ol><li><table><thead><tbody><tfoot><tr><th><td><blockquote><pre><code><b><strong><em><i><u><s><small><a><img><figure><figcaption><dl><dt><dd><input><label><button><svg><path>';
         $html = strip_tags($html, $allowed);
-        $html = preg_replace("/\\s+(?:on[a-z]+|style)\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)/iu", '', $html) ?: '';
+        $html = preg_replace('/\\s+on[a-z]+\\s*=\\s*("[^"]*"|\'[^\']*\'|[^\\s>]+)/iu', '', $html) ?: '';
+        $html = preg_replace_callback('/\\s+style\\s*=\\s*("[^"]*"|\'[^\']*\'|[^\\s>]+)/iu', function (array $match): string {
+            $value = trim($match[1], "\\\"'");
+            if (preg_match('/(?:expression\\s*\\(|url\\s*\\(.*?(?:javascript|data|vbscript):|behavior\\s*:|@import)/iu', $value)) return '';
+            return ' style="'.e($value).'"';
+        }, $html) ?: '';
         $html = preg_replace_callback("/\\s+(href|src|action)\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)/iu", function (array $match): string {
+            $attribute = strtolower($match[1]);
             $value = trim($match[2], "\\\"'");
+            // Uploaded manuals commonly embed screenshots as Base64 data URLs.
+            // Keep safe raster images in src attributes, while blocking data URLs
+            // everywhere else and rejecting script-capable protocols.
+            if ($attribute === 'src' && preg_match('/^data:image\\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+\\/=\\s]+$/i', $value)) {
+                return ' src="'.e($value).'"';
+            }
             if (preg_match('/^(?:javascript|vbscript|data):/i', $value)) return '';
             return ' '.$match[1].'="'.e($value).'"';
         }, $html) ?: '';
