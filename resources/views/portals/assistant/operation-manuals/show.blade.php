@@ -13,6 +13,6 @@
 <section class="content manual-detail-page">
     <div class="manual-detail-hero"><div class="manual-detail-kicker">ASSISTANT KNOWLEDGE BASE</div><h1>{{ $manual->title }}</h1><p>助理系统操作手册 · 教程详情</p></div>
     <div class="manual-detail-bar"><a href="{{ route('assistant.operation-manuals.index') }}"><i class="fa fa-arrow-left"></i> 返回教程目录</a><span class="manual-detail-meta">发布人：{{ $manual->uploaded_by_name ?: '系统' }}　·　文件：{{ $manual->original_filename ?: 'HTML' }}</span></div>
-    <article class="manual-detail-body"><iframe class="manual-detail-frame" title="{{ $manual->title }}" sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-modals" srcdoc="{{ e($manual->display_html ?? $manual->html_content) }}"></iframe></article>
+    <article class="manual-detail-body"><iframe class="manual-detail-frame" title="{{ $manual->title }}" allow="fullscreen; clipboard-read; clipboard-write" srcdoc="{{ e($manual->display_html ?? $manual->html_content) }}"></iframe></article>
 </section>
 @endsection
