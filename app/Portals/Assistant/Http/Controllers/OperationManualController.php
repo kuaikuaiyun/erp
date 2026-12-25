@@ -137,6 +137,10 @@ class OperationManualController extends Controller
         // Keep the uploaded document structure intact. strip_tags() changes full
         // documents into fragments and breaks CSS layout in srcdoc rendering.
         $html = preg_replace('/\\s+on[a-z]+\\s*=\\s*("[^"]*"|\'[^\']*\'|[^\\s>]+)/iu', '', $html) ?: '';
+        // The public tutorials include a floating link back to the public
+        // knowledge base. Inside the assistant portal that relative link
+        // points back into the portal and creates a recursively nested page.
+        $html = preg_replace('/<a\\b[^>]*href\\s*=\\s*["\'][^"\']*assistant-tutorials\\.html[^"\']*["\'][^>]*>.*?<\\/a>/isu', '', $html) ?: '';
         $html = preg_replace_callback('/\\s+style\\s*=\\s*("[^"]*"|\'[^\']*\'|[^\\s>]+)/iu', function (array $match): string {
             $value = trim($match[1], "\\\"'");
             if (preg_match('/(?:expression\\s*\\(|url\\s*\\(.*?(?:javascript|data|vbscript):|behavior\\s*:|@import)/iu', $value)) return '';
@@ -193,6 +197,7 @@ class OperationManualController extends Controller
         // time so they do not require another upload just to display correctly.
         $html = preg_replace('/^\\s*<\\s+html>\\s*/iu', '', $html) ?: $html;
         $html = preg_replace('/Shopify\\s+下店操作教程/iu', '', $html) ?: $html;
+        $html = preg_replace('/<a\\b[^>]*href\\s*=\\s*["\'][^"\']*assistant-tutorials\\.html[^"\']*["\'][^>]*>.*?<\\/a>/isu', '', $html) ?: $html;
         // Append the override after the uploaded document so it wins over
         // legacy media queries and previously stored layout-fix styles.
         $html .= $this->embeddedLayoutFix();
