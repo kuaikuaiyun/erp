@@ -178,6 +178,6 @@ class OperationManualController extends Controller
 
     private function embeddedLayoutFix(): string
     {
-        return '<style data-assistant-layout-fix>.layout{display:grid!important;grid-template-columns:minmax(220px,285px) minmax(0,1fr)!important;gap:28px!important;padding:0 24px!important}.sidebar{position:sticky!important;top:20px!important;margin-bottom:0!important}.nav{display:block!important}.grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}.shots{grid-template-columns:repeat(2,minmax(0,1fr))!important}</style>';
+        return '<style data-assistant-layout-fix>main.layout{display:flex!important;flex-direction:row!important;align-items:flex-start!important;gap:28px!important;padding:0 24px!important;width:100%!important;max-width:1480px!important}.layout>.sidebar{display:block!important;position:sticky!important;top:20px!important;flex:0 0 285px!important;width:285px!important;margin:0!important}.layout>.content{display:block!important;flex:1 1 auto!important;width:auto!important;min-width:0!important}.nav{display:block!important}.grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}.shots{grid-template-columns:repeat(2,minmax(0,1fr))!important}</style>';
     }
 }
