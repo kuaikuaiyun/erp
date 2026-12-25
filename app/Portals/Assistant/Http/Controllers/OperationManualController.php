@@ -41,7 +41,7 @@ class OperationManualController extends Controller
                 return Str::contains(mb_strtolower($item->title . ' ' . $item->original_filename . ' ' . $item->summary), mb_strtolower($keyword));
             })->values();
         $selectedId = (int) $request->integer('manual');
-        $manual = $manuals->firstWhere('id', $selectedId) ?: $manuals->first();
+        $manual = $selectedId > 0 ? $manuals->firstWhere('id', $selectedId) : null;
 
         return view('portals.assistant.operation-manuals.index', [
             'portal' => $context['portal']->loadMissing('menus'),
@@ -125,7 +125,8 @@ class OperationManualController extends Controller
         // Scripts are deliberately removed, while style blocks are retained so uploaded
         // manuals render as designed instead of exposing their CSS as plain text.
         $html = preg_replace('/<script\\b[^>]*>.*?<\\/script>/is', '', $html) ?: '';
-        $allowed = '<!doctype><html><head><title><meta><style><body><header><main><nav><footer><section><article><dialog><h1><h2><h3><h4><h5><h6><p><br><hr><div><span><ul><ol><li><table><thead><tbody><tfoot><tr><th><td><blockquote><pre><code><b><strong><em><i><u><s><small><a><img><figure><figcaption><dl><dt><dd><input><label><button><svg><path>';
+        $html = preg_replace('/<!doctype\\b[^>]*>/i', '', $html) ?: '';
+        $allowed = '<html><head><title><meta><style><body><header><main><nav><footer><section><article><dialog><h1><h2><h3><h4><h5><h6><p><br><hr><div><span><ul><ol><li><table><thead><tbody><tfoot><tr><th><td><blockquote><pre><code><b><strong><em><i><u><s><small><a><img><figure><figcaption><dl><dt><dd><input><label><button><svg><path>';
         $html = strip_tags($html, $allowed);
         $html = preg_replace('/\\s+on[a-z]+\\s*=\\s*("[^"]*"|\'[^\']*\'|[^\\s>]+)/iu', '', $html) ?: '';
         $html = preg_replace_callback('/\\s+style\\s*=\\s*("[^"]*"|\'[^\']*\'|[^\\s>]+)/iu', function (array $match): string {

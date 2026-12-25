@@ -56,12 +56,6 @@
                     <div class="manual-no-results"><i class="fa fa-search fa-2x"></i><h3>没有找到匹配的教程</h3><p>请更换关键词后重新搜索。</p></div>
                 @endforelse
             </div>
-            @if($manual)<article class="manual-content">
-                    <h2 style="margin-top:0">{{ $manual->title }}</h2>
-                    <div class="manual-meta">发布人：{{ $manual->uploaded_by_name ?: '系统' }}　·　文件：{{ $manual->original_filename ?: 'HTML' }}</div>
-                    <hr>
-                    <div class="manual-embed"><iframe class="manual-embed-frame" title="{{ $manual->title }}" sandbox="allow-same-origin" srcdoc="{{ e($manual->html_content) }}"></iframe></div>
-            </article>@endif
         @endif
     </div>
 </section>
