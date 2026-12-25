@@ -19,6 +19,12 @@
 | AppLovin 下店后分配使用人前操作事项 | `applovin-pre-assignment-checklist.html` |
 | Apple Pay 域名绑定与验证 | `apple-pay-domain-verification-guide.html` |
 
-`shopify-guide.html` 必须和 4 个 Shopify 子页面放在同一目录打开，否则页面中间的教程区域会空白。系统上传时，建议将 4 个 Shopify 子页面分别作为独立手册上传，或者先合并正文后再上传。
+`shopify-store-guide.html` 页面内部还有三个部分链接，上传到助理系统时请按下面顺序分别创建 3 篇手册，目录卡片就是这 3 个入口。
+
+1. `shopify-store-guide.html`，标题填写“Shopify 下店教程”
+2. `shopify-payment-guide.html`，标题填写“Shopify 支付教程”
+3. `shopify-erp-guide.html`，标题填写“通途与 ERP 教程”
+
+原页面中的第 2、3 部分链接已改为上述实际文件名。`shopify-guide.html` 是官网的导航壳，必须和 4 个 Shopify 子页面放在同一目录直接打开。助理系统当前按单个 HTML 手册保存，上传导航壳不会自动把相邻的 3 个 HTML 一起导入，因此系统内建议上传这 3 个子页面。若需要完全保留官网顶部导航和页面间跳转，需要把它们合并成一个 HTML 后再上传。
 
 注意：助理系统当前限制单个 HTML 文件不超过 5MB。`starsass-paypal-onboarding-guide.html`、`shopify-payment-guide.html` 等原始文件超过限制，需要先压缩图片或清理内嵌资源。
