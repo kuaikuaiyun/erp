@@ -308,6 +308,11 @@ class OperationManualController extends Controller
             return 'https://www.kuaiyun888.com/blog/'.$path;
         }
 
+        // Resolve same-directory image and video references from uploaded tutorials.
+        if (preg_match('/\\.(?:png|jpe?g|gif|webp|svg|mp4|webm|mov|m4v|ogg|mp3|wav)(?:[?#].*)?$/iu', $path)) {
+            return 'https://www.kuaiyun888.com/blog/'.$path;
+        }
+
         return $value;
     }
 
@@ -320,6 +325,7 @@ class OperationManualController extends Controller
         $html = preg_replace('/^\\s*<\\s+html>\\s*/iu', '', $html) ?: $html;
         $html = preg_replace('/Shopify\\s+下店操作教程/iu', '', $html) ?: $html;
         $html = preg_replace('/<a\\b[^>]*href\\s*=\\s*["\'][^"\']*assistant-tutorials\\.html[^"\']*["\'][^>]*>.*?<\\/a>/isu', '', $html) ?: $html;
+        $html = $this->rewriteRelativeAssetReferences($html);
         // Append the override after the uploaded document so it wins over
         // legacy media queries and previously stored layout-fix styles.
         $html .= $this->embeddedLayoutFix();
@@ -327,6 +333,14 @@ class OperationManualController extends Controller
         return $html;
     }
 
+    private function rewriteRelativeAssetReferences(string $html): string
+    {
+        return preg_replace_callback("/\\s+(src|data-src)\\s*=\\s*(\"[^\"]*\"|\'[^\']*\'|[^\\s>]+)/iu", function (array $match): string {
+            $value = html_entity_decode(trim($match[2], "\\\"'"), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $resolved = $this->resolveNestedReference($value);
+            return ' '.$match[1].'="'.e($resolved).'"';
+        }, $html) ?: $html;
+    }
     private function unwrapPortalManualShell(string $html): string
     {
         // A page saved from the portal detail view can contain the portal's
@@ -350,5 +364,7 @@ class OperationManualController extends Controller
         return '<style data-assistant-layout-fix>main:not(.layout){width:min(1280px,calc(100% - 48px))!important;max-width:1280px!important}main.layout{display:flex!important;flex-direction:row!important;align-items:flex-start!important;gap:28px!important;padding:0 24px!important;width:100%!important;max-width:1480px!important}.layout>.sidebar{display:block!important;position:sticky!important;top:20px!important;flex:0 0 285px!important;width:285px!important;margin:0!important}.layout>.content{display:block!important;flex:1 1 auto!important;width:auto!important;min-width:0!important}.nav{display:block!important}.grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}.shots{grid-template-columns:repeat(2,minmax(0,1fr))!important}</style>';
     }
 }
+
+
 
 
