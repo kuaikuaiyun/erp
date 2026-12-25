@@ -153,6 +153,7 @@ class OperationManualController extends Controller
 
     private function sanitizeHtml(string $html): string
     {
+        $html = $this->unwrapPortalManualShell($html);
         // Preserve the small amount of JavaScript and iframe markup used by
         // nested tutorial pages. Standalone manuals remain script-free.
         $hasNestedPages = preg_match('/<(?:iframe|frame)\b|\bdata-src\s*=/iu', $html) === 1;
@@ -223,6 +224,7 @@ class OperationManualController extends Controller
 
     private function prepareHtmlForDisplay(string $html): string
     {
+        $html = $this->unwrapPortalManualShell($html);
         // Older uploads were stored with a malformed "< html>" prefix and
         // without the embedded layout override. Repair those records at render
         // time so they do not require another upload just to display correctly.
@@ -232,6 +234,24 @@ class OperationManualController extends Controller
         // Append the override after the uploaded document so it wins over
         // legacy media queries and previously stored layout-fix styles.
         $html .= $this->embeddedLayoutFix();
+
+        return $html;
+    }
+
+    private function unwrapPortalManualShell(string $html): string
+    {
+        // A page saved from the portal detail view can contain the portal's
+        // own manual-detail iframe. Unwrap it so the portal is not rendered
+        // recursively inside the tutorial body.
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            if (! preg_match('/<iframe\\b[^>]*class\\s*=\\s*["\'][^"\']*\\bmanual-detail-frame\\b[^"\']*["\'][^>]*\\bsrcdoc\\s*=\\s*["\'](.*?)["\']/isu', $html, $match)) {
+                break;
+            }
+
+            $unwrapped = html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            if (trim($unwrapped) === '' || $unwrapped === $html) break;
+            $html = $unwrapped;
+        }
 
         return $html;
     }
