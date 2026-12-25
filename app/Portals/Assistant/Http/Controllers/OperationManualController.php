@@ -99,6 +99,37 @@ class OperationManualController extends Controller
         return redirect()->route('assistant.operation-manuals.index')->with('success', '操作手册上传成功。');
     }
 
+    public function update(Request $request, AssistantOperationManual $manual): RedirectResponse
+    {
+        $context = $this->context($request);
+        if ($context instanceof Response) abort($context->getStatusCode());
+        $this->authorization->ensureCanManage($context['user']);
+        abort_unless($this->authorization->canManageAllDomainStores($context['user']), 403);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:191'],
+            'manual_file' => ['required', 'file', 'mimes:html,htm', 'max:5120'],
+        ], [
+            'title.required' => '请输入操作手册标题。',
+            'manual_file.required' => '请选择新的 HTML 操作手册文件。',
+            'manual_file.mimes' => '仅支持 HTML 文件。',
+            'manual_file.max' => '操作手册不能超过 5MB。',
+        ]);
+
+        $html = $this->sanitizeHtml((string) $validated['manual_file']->get());
+        abort_if(trim(strip_tags($html)) === '', 422, '操作手册没有可展示的内容。');
+
+        $manual->update([
+            'title' => trim($validated['title']),
+            'html_content' => $html,
+            'original_filename' => Str::limit((string) $validated['manual_file']->getClientOriginalName(), 191, ''),
+            'uploaded_by' => $context['user']->getKey(),
+            'uploaded_by_name' => (string) ($context['user']->name ?: $context['user']->username),
+        ]);
+
+        return redirect()->route('assistant.operation-manuals.index')->with('success', '操作手册已更新，原页面内容已覆盖。');
+    }
+
     public function destroy(Request $request, AssistantOperationManual $manual): RedirectResponse
     {
         $context = $this->context($request);
