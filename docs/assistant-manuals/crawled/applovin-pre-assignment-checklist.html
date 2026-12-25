@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AppLovin 下户后分配使用人前操作事项</title>
+  <style>
+    :root{--navy:#12364b;--teal:#087e7b;--teal2:#139a96;--mint:#e8f6f3;--bg:#f2f7f9;--card:#fff;--line:#d7e5ea;--ink:#17384b;--muted:#607786;--orange:#c65b19;--orange-bg:#fff7ed;--shadow:0 12px 34px rgba(18,54,75,.08)}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;padding-left:230px;background:var(--bg);color:var(--ink);font:16px/1.75 "Microsoft YaHei","PingFang SC",Arial,sans-serif}
+    .topbar{position:fixed;inset:0 auto 0 0;z-index:10;width:230px;background:var(--navy);box-shadow:5px 0 20px rgba(18,54,75,.13)}.topbar-in{height:100%;padding:30px 22px;display:flex;flex-direction:column;align-items:stretch;color:#fff}.brand{font-weight:800;font-size:18px;line-height:1.5}.back-link{display:block;margin-top:18px;padding:9px 12px;border:1px solid rgba(255,255,255,.28);border-radius:9px;color:#fff;text-decoration:none;font-size:14px}.back-link:hover{background:rgba(255,255,255,.12)}.nav-title{margin:28px 10px 8px;color:#8fc9c5;font-size:12px;font-weight:800;letter-spacing:.12em}.nav{display:flex;flex-direction:column;gap:7px}.nav a{display:block;color:#dff5f2;text-decoration:none;padding:10px 12px;border-radius:9px;font-size:15px}.nav a:hover{background:rgba(255,255,255,.12)}
+    main{max-width:1120px;margin:28px auto 62px;padding:0 22px}.hero{position:relative;overflow:hidden;padding:44px 48px;border-radius:22px;background:linear-gradient(120deg,#123e55 0%,#087e7b 72%,#139a96 100%);color:#fff;box-shadow:0 18px 44px rgba(18,54,75,.15)}.hero:before,.hero:after{content:"";position:absolute;border-radius:50%;background:rgba(147,232,222,.17)}.hero:before{width:270px;height:270px;right:-75px;top:-160px}.hero:after{width:190px;height:190px;right:105px;bottom:-145px}.eyebrow{position:relative;margin:0 0 7px;color:#bceee8;font-size:13px;font-weight:800;letter-spacing:.14em}.hero h1{position:relative;margin:0;font-size:38px;line-height:1.3}.hero p{position:relative;max-width:780px;margin:12px 0 0;color:#e4f5f3}.chips{position:relative;display:flex;flex-wrap:wrap;gap:9px;margin-top:20px}.chip{padding:5px 11px;border:1px solid rgba(255,255,255,.34);border-radius:999px;font-size:13px}
+    .gate{margin:22px 0 0;padding:18px 21px;border-left:5px solid var(--orange);border-radius:0 13px 13px 0;background:var(--orange-bg);box-shadow:var(--shadow)}.gate strong{display:block;color:#9b3d0d;font-size:18px}.gate p{margin:3px 0 0}.section{scroll-margin-top:75px;margin-top:24px;padding:30px 34px;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}.section-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:18px}.section-head h2{margin:0;font-size:27px;line-height:1.35}.section-head p{margin:0;color:var(--muted);font-size:14px}.platform{display:inline-flex;align-items:center;gap:8px;margin-bottom:8px;color:var(--teal);font-size:13px;font-weight:800;letter-spacing:.08em}.platform:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--teal2)}
+    .steps{counter-reset:step;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.step{position:relative;display:grid;grid-template-columns:42px 1fr;gap:14px;align-content:start;min-height:132px;padding:19px;border:1px solid var(--line);border-radius:14px;background:#fbfdfd}.num{width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:var(--mint);color:var(--teal);font-weight:800}.step h3{margin:0 0 3px;font-size:18px}.step p{margin:0;color:#476473}.details{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.tag{padding:3px 9px;border:1px solid #c9dce1;border-radius:999px;background:#fff;color:#466370;font-size:13px}
+    .flow{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;margin:18px 0}.flow-card{padding:18px;border:1px solid var(--line);border-radius:13px;background:#fff}.flow-card b{display:block;color:var(--teal);font-size:17px}.arrow{color:var(--teal);font-size:26px;font-weight:800}.note{margin-top:16px;padding:15px 17px;border-radius:11px;background:var(--mint);color:#315864}.note strong{color:var(--teal)}
+    .checklist{display:grid;gap:0}.check{display:grid;grid-template-columns:22px 1fr;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line);cursor:pointer}.check:last-child{border-bottom:0}.check input{width:18px;height:18px;margin:4px 0 0;accent-color:var(--teal)}.check b{display:block}.check span{color:var(--muted);font-size:14px}.check.done b,.check.done span{text-decoration:line-through;color:#8ba0aa}.actions{display:flex;justify-content:flex-end;margin-top:16px}.reset{border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);padding:8px 13px;cursor:pointer}.reset:hover{background:#f4f8fa}
+    footer{max-width:1120px;margin:-34px auto 34px;padding:0 22px;text-align:center;color:#718591;font-size:13px}
+    @media(max-width:860px){body{padding-left:0}.topbar{position:sticky;inset:auto;top:0;width:auto}.topbar-in{height:auto;padding:10px 18px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px}.brand{font-size:16px}.back-link{margin:0;padding:6px 9px;white-space:nowrap}.nav-title{display:none}.nav{display:none}.hero{padding:32px 24px}.hero h1{font-size:29px}.section{padding:24px 20px}.section-head{align-items:flex-start;flex-direction:column}.steps{grid-template-columns:1fr}.flow{grid-template-columns:1fr}.arrow{transform:rotate(90deg);text-align:center}.step{grid-template-columns:36px 1fr;min-height:0}.num{width:34px;height:34px}footer{flex-direction:column;gap:3px}}
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="topbar-in"><div class="brand">AppLovin 下户后操作教程</div><a class="back-link" href="assistant-tutorials.html">← 返回助理工作知识库</a><div class="nav-title">教程目录</div><nav class="nav" aria-label="教程目录"><a href="#shopify">Shopify</a><a href="#xshoppy">XShoppy</a><a href="#check">完成检查</a></nav></div></header>
+  <main>
+    <header class="hero">
+      <p class="eyebrow">PRE-ASSIGNMENT CHECKLIST</p>
+      <h1>AppLovin 下户后<br>分配使用人前操作事项</h1>
+      <p>账户下户后不要立即分配使用人。先根据店铺类型完成系统绑定、资料同步和支付配置，确认全部完成后再分配。</p>
+      <div class="chips"><span class="chip">先完成配置</span><span class="chip">再分配使用人</span><span class="chip">系统信息保持一致</span></div>
+    </header>
+
+    <div class="gate"><strong>操作原则：先完成、后分配</strong><p>Shopify 与 XShoppy 的处理流程不同。请先确认店铺类型，再按对应流程逐项完成。</p></div>
+
+    <section class="section" id="shopify">
+      <div class="platform">SHOPIFY STORE</div>
+      <div class="section-head"><h2>Shopify 店铺</h2></div>
+      <div class="steps">
+        <article class="step"><div class="num">1</div><div><h3>下掉公司主体信息</h3><p>检查网站底部、隐私政策及服务条款，确认其中的公司主体信息已下架。</p></div></article>
+        <article class="step"><div class="num">2</div><div><h3>绑定 ERP</h3><p>在店铺后台完成对应 ERP 绑定，并确认授权或连接状态正常。</p></div></article>
+        <article class="step"><div class="num">3</div><div><h3>通途同步分组</h3><p>在通途系统中同步店铺，并按当前项目要求加入对应分组。</p></div></article>
+        <article class="step"><div class="num">4</div><div><h3>支付加白并绑定支付</h3><p>完成支付加白后，再绑定对应支付方式，并检查绑定状态是否正常。</p></div></article>
+        <article class="step"><div class="num">5</div><div><h3>鸥翼系统同步邮箱备注</h3><p>找到对应店铺记录，同步邮箱及备注。</p><div class="details"><span class="tag">邮箱</span><span class="tag">备注</span></div></div></article>
+        <article class="step"><div class="num">6</div><div><h3>域名系统同步对应信息</h3><p>在域名系统补充并核对该店铺的全部相关信息，以下仅为示例。</p><div class="details"><span class="tag">例如：团队</span><span class="tag">使用人</span><span class="tag">ERP</span><span class="tag">支付</span><span class="tag">其他对应信息</span></div></div></article>
+      </div>
+    </section>
+
+    <section class="section" id="xshoppy">
+      <div class="platform">XSHOPPY STORE</div>
+      <div class="section-head"><h2>XShoppy 店铺</h2></div>
+      <div class="steps">
+        <article class="step"><div class="num">1</div><div><h3>素店重新关联</h3><p>将素店重新关联到对应普店，确认关联关系正确。</p></div></article>
+        <article class="step"><div class="num">2</div><div><h3>域名系统同步对应信息</h3><p>在域名系统补充并核对该店铺的全部相关信息，以下仅为示例。</p><div class="details"><span class="tag">例如：团队</span><span class="tag">使用人</span><span class="tag">ERP</span><span class="tag">支付</span><span class="tag">其他对应信息</span></div></div></article>
+      </div>
+      <div class="note"><strong>注意：</strong>关联普店时先核对店铺名称，避免将素店关联到错误的普店。</div>
+    </section>
+
+    <section class="section" id="check">
+      <div class="section-head"><h2>分配使用人前完成检查</h2><p>勾选状态保存在当前浏览器</p></div>
+      <div class="checklist" id="checklist">
+        <label class="check"><input type="checkbox" data-key="type"><div><b>已确认店铺类型</b><span>先确认本次处理的是 Shopify 还是 XShoppy 店铺。</span></div></label>
+        <label class="check"><input type="checkbox" data-key="shopify"><div><b>Shopify 店铺流程已完成（如适用）</b><span>主体信息、ERP、通途分组、支付加白与绑定、鸥翼邮箱备注同步及域名系统同步均已完成。</span></div></label>
+        <label class="check"><input type="checkbox" data-key="xshoppy"><div><b>XShoppy 店铺流程已完成（如适用）</b><span>素店已重新关联到对应普店，域名系统中的相关信息已完成同步。</span></div></label>
+        <label class="check"><input type="checkbox" data-key="user"><div><b>信息核对完成，可以分配使用人</b><span>对应平台的所有步骤已经完成，没有遗漏或错误关联。</span></div></label>
+      </div>
+      <div class="actions"><button class="reset" id="reset" type="button">清空勾选</button></div>
+    </section>
+  </main>
+  <footer>教程更新时间：2026年10月14日</footer>
+  <script>
+    (()=>{const ns='applovin-preassign:';const boxes=[...document.querySelectorAll('#checklist input')];function paint(b){b.closest('.check').classList.toggle('done',b.checked)}boxes.forEach(b=>{b.checked=localStorage.getItem(ns+b.dataset.key)==='1';paint(b);b.addEventListener('change',()=>{localStorage.setItem(ns+b.dataset.key,b.checked?'1':'0');paint(b)})});document.getElementById('reset').addEventListener('click',()=>{boxes.forEach(b=>{b.checked=false;localStorage.removeItem(ns+b.dataset.key);paint(b)})})})();
+  </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"9f5bc9bb61fb4395b15b88d792d3463b","r":1,"spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>

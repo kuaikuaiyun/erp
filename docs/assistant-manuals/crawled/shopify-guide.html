@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Shopify 全流程教程</title>
+  <style>
+    :root{color-scheme:light;--ink:#15251f;--green:#008060}*{box-sizing:border-box}html,body{height:100%;margin:0;font-family:Inter,"Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:#fff}
+    body{display:grid;grid-template-rows:auto 1fr;overflow:hidden}header{display:flex;align-items:center;gap:18px;padding:12px 20px;background:#08291f;color:#fff;box-shadow:0 4px 18px #0002;z-index:2}
+    .brand{min-width:max-content}.brand b{display:block;font-size:18px}.brand small{opacity:.72}nav{display:flex;gap:8px;flex-wrap:wrap}
+    button{border:1px solid #ffffff40;background:#ffffff12;color:#fff;border-radius:999px;padding:9px 16px;font-weight:700;cursor:pointer}button:hover{background:#ffffff22}button.active{background:#fff;color:#073c2d;border-color:#fff}
+    #frame{width:100%;height:100%;border:0;background:#fff}@media(max-width:700px){header{align-items:flex-start;flex-direction:column;gap:10px;padding:10px 12px}.brand small{display:none}nav{width:100%}button{flex:1;padding:8px 7px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><b>Shopify 全流程教程</b><small>下店 → 通途与 ERP → 快云数据 → 支付</small></div>
+    <nav aria-label="教程切换">
+      <button type="button" data-src="shopify-store-guide.html?v=20261012-4&amp;embed=1">① Shopify 下店</button>
+      <button type="button" data-src="shopify-erp-guide.html?v=20261010-4&amp;embed=1">② 通途与 ERP</button>
+      <button type="button" data-src="shopify-kuaiyun-data-guide.html?v=20261110&amp;embed=1">③ 快云数据</button>
+      <button type="button" data-src="shopify-payment-guide.html?v=20261010-7&amp;embed=1">④ Shopify 支付</button>
+    </nav>
+  </header>
+  <iframe id="frame" title="Shopify 教程内容"></iframe>
+  <script>
+    const frame=document.getElementById('frame'),buttons=[...document.querySelectorAll('button[data-src]')];
+    function openGuide(button){buttons.forEach(b=>b.classList.toggle('active',b===button));frame.src=button.dataset.src;location.hash=button.dataset.src.split('?')[0].replace('.html','')}
+    buttons.forEach(button=>button.addEventListener('click',()=>openGuide(button)));
+    const wanted=location.hash.slice(1)+'.html',initial=buttons.find(b=>b.dataset.src.split('?')[0]===wanted)||buttons[0];openGuide(initial);
+  </script>
+<a href="/blog/assistant-tutorials.html" target="_top" aria-label="返回知识库" title="返回助理工作知识库" style="position:fixed;right:18px;top:18px;z-index:2147483647;display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:10px;background:#1d4ed8;color:#fff;text-decoration:none;font:700 14px/1.2 Microsoft YaHei,system-ui,sans-serif;box-shadow:0 8px 24px rgba(15,23,42,.22);border:1px solid rgba(255,255,255,.32)"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5z"/></svg><span>知识库</span></a><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"9f5bc9bb61fb4395b15b88d792d3463b","r":1,"spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>
