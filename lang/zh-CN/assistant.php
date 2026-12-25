@@ -1982,4 +1982,7 @@ return [
             'records_suffix' => '家',
         ],
     ],
+    'subscription_operation_manual' => [
+        'menu' => '操作手册',
+    ],
 ];
