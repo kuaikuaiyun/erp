@@ -122,11 +122,17 @@ class OperationManualController extends Controller
 
     private function sanitizeHtml(string $html): string
     {
-        // Scripts are deliberately removed, while style blocks are retained so uploaded
-        // manuals render as designed instead of exposing their CSS as plain text.
-        $html = preg_replace('/<script\\b[^>]*>.*?<\\/script>/is', '', $html) ?: '';
-        $html = preg_replace('/<(?:iframe|object|embed)\\b[^>]*>.*?<\\/(?:iframe|object|embed)>/is', '', $html) ?: '';
-        $html = preg_replace('/<(?:iframe|object|embed)\\b[^>]*\\/?\s*>/is', '', $html) ?: '';
+        // Preserve the small amount of JavaScript and iframe markup used by
+        // nested tutorial pages. Standalone manuals remain script-free.
+        $hasNestedPages = preg_match('/<(?:iframe|frame)\b|\bdata-src\s*=/iu', $html) === 1;
+        if (!$hasNestedPages) {
+            $html = preg_replace('/<script\b[^>]*>.*?<\/script>/is', '', $html) ?: '';
+            $html = preg_replace('/<(?:iframe|object|embed)\b[^>]*>.*?<\/(?:iframe|object|embed)>/is', '', $html) ?: '';
+            $html = preg_replace('/<(?:iframe|object|embed)\b[^>]*\/?\s*>/is', '', $html) ?: '';
+        } else {
+            $html = preg_replace('/<(?:object|embed)\b[^>]*>.*?<\/(?:object|embed)>/is', '', $html) ?: '';
+            $html = preg_replace('/<(?:object|embed)\b[^>]*\/?\s*>/is', '', $html) ?: '';
+        }
         // Keep the uploaded document structure intact. strip_tags() changes full
         // documents into fragments and breaks CSS layout in srcdoc rendering.
         $html = preg_replace('/\\s+on[a-z]+\\s*=\\s*("[^"]*"|\'[^\']*\'|[^\\s>]+)/iu', '', $html) ?: '';
@@ -135,9 +141,9 @@ class OperationManualController extends Controller
             if (preg_match('/(?:expression\\s*\\(|url\\s*\\(.*?(?:javascript|data|vbscript):|behavior\\s*:|@import)/iu', $value)) return '';
             return ' style="'.e($value).'"';
         }, $html) ?: '';
-        $html = preg_replace_callback("/\\s+(href|src|action)\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)/iu", function (array $match): string {
+        $html = preg_replace_callback("/\\s+(href|src|action|data-src)\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)/iu", function (array $match): string {
             $attribute = strtolower($match[1]);
-            $value = trim($match[2], "\\\"'");
+            $value = html_entity_decode(trim($match[2], "\\\"'"), ENT_QUOTES | ENT_HTML5, 'UTF-8');
             // Uploaded manuals commonly embed screenshots as Base64 data URLs.
             // Keep safe raster images in src attributes, while blocking data URLs
             // everywhere else and rejecting script-capable protocols.
@@ -145,6 +151,9 @@ class OperationManualController extends Controller
                 return ' src="'.e($value).'"';
             }
             if (preg_match('/^(?:javascript|vbscript|data):/i', $value)) return '';
+            if (in_array($attribute, ['src', 'data-src'], true)) {
+                $value = $this->resolveNestedReference($value);
+            }
             return ' '.$match[1].'="'.e($value).'"';
         }, $html) ?: '';
 
@@ -160,6 +169,20 @@ class OperationManualController extends Controller
         }
 
         return $html;
+    }
+
+    private function resolveNestedReference(string $value): string
+    {
+        if ($value === '' || preg_match('/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/iu', $value)) {
+            return $value;
+        }
+
+        $path = ltrim($value, './');
+        if (preg_match('/\.html(?:[?#].*)?$/iu', $path)) {
+            return 'https://www.kuaiyun888.com/blog/'.$path;
+        }
+
+        return $value;
     }
 
     private function prepareHtmlForDisplay(string $html): string
