@@ -39,6 +39,20 @@ class OperationManualController extends Controller
         ]);
     }
 
+    public function show(Request $request, AssistantOperationManual $manual): Response|View
+    {
+        $context = $this->context($request);
+        if ($context instanceof Response) return $context;
+        $this->authorization->ensureCanViewShopifyAnalytics($context['user']);
+
+        return view('portals.assistant.operation-manuals.show', [
+            'portal' => $context['portal']->loadMissing('menus'),
+            'user' => $context['user'],
+            'manual' => $manual,
+            'canManageManuals' => $this->authorization->canManageAllDomainStores($context['user']),
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $context = $this->context($request);
