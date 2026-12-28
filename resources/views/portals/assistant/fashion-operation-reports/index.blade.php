@@ -506,37 +506,16 @@ $(function(){
     var imageFilename={{ Illuminate\Support\Js::from($imageFilename) }};
     var tableTotal={{ Illuminate\Support\Js::from($imageTableTotal) }};
     var departmentMode=@json($isDepartmentMode);
-    var headers=['运营部门','人名','订单量','总业绩($)','客单价($)','各媒体 / 广告费','广告费($)'];
-    var widths=[180,145,110,150,130,420,140],padding=34,lineHeight=24;
-    if(supportsMiscFee){headers.push('杂费(RMB / USD)','总成本($)');widths.push(190,140);}headers.push('总 ROI');widths.push(110);
-    @if($showImageFees)
-    headers.splice(6, 1, '实际广告费($)', '服务费($)', '店铺手续费($)');
-    widths.splice(6, 1, 165, 140, 150);
-    @endif
-    var roiIndex=headers.length-1;
-    @if($showImageFees)
-    headers.push('毛利(¥)');
-    widths.push(165);
-    @endif
-    @if($isDepartmentMode)
-    headers=['项目名','媒体','部门','订单量','销售额($)','客单价($)','广告费($)','服务费($)','店铺手续费($)','杂费（RMB）','ROI','毛利（RMB）'];
-    widths=[190,170,190,110,150,130,140,130,150,140,110,165];
-    roiIndex=10;
-    @endif
+    var headers=['项目名','媒体','团队','负责人','订单量','销售额','客单价','广告费','服务费','店铺手续费 USD','杂费 RMB','ROI','毛利'];
+    var widths=[190,170,190,130,110,150,130,140,130,150,140,110,165],padding=34,lineHeight=24;
+    var roiIndex=11;
     function money(value){return '$'+Number(value||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
     function valueRows(row){
-        if(departmentMode){return [row.project||'—',row.media&&row.media.length?row.media[0].name:'—',row.department||'—',String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),money(row.ad_spend),money(row.service_fee),money(row.store_fee),'¥'+Number(row.misc_fee_rmb||0).toFixed(2),row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2),'¥'+Number(row.profit_rmb||0).toFixed(2)];}
-        var media=(row.media||[]).map(function(item){return (item.name||'未设置媒体')+'  '+money(item.spend);});
-        var values=[row.department||'—',(row.operator||'—')+(row.is_resigned?'（离职）':''),String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),media.length?media.join('\n'):'暂无已审核的广告费',money(row.ad_spend)];
-    @if($showImageFees)
-        values.push(money(row.service_fee), money(row.store_fee));
-    @endif
-        if(supportsMiscFee){values.push('¥'+Number(row.misc_fee_rmb||0).toFixed(2)+' / '+money(row.misc_fee_usd),money(row.total_cost_usd));}values.push(row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2));
-        @if($showImageFees)
-        values.push('¥'+Number(row.profit_rmb).toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2}));
-        @endif
-        return values;
+        var media=(row.media||[]).map(function(item){return item.name||'未设置媒体';});
+        return [row.project||imageTitle,media.length?media.join('、'):'—',row.department||'—',(row.operator||'—')+(row.is_resigned?'（离职）':''),String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),money(row.ad_spend),money(row.service_fee),money(row.store_fee),'¥'+Number(row.misc_fee_rmb||0).toFixed(2),row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2),'¥'+Number(row.profit_rmb||0).toFixed(2)];
     }
+    var imageTotals=rows.reduce(function(total,row){total.orders+=Number(row.order_count||0);total.revenue+=Number(row.revenue||0);total.ad+=Number(row.ad_spend||0);total.service+=Number(row.service_fee||0);total.store+=Number(row.store_fee||0);total.misc+=Number(row.misc_fee_rmb||0);total.profit+=Number(row.profit_rmb||0);return total;},{orders:0,revenue:0,ad:0,service:0,store:0,misc:0,profit:0});
+    tableTotal=['汇总','—','—','—',String(imageTotals.orders),money(imageTotals.revenue),imageTotals.orders?money(imageTotals.revenue/imageTotals.orders):'—',money(imageTotals.ad),money(imageTotals.service),money(imageTotals.store),'¥'+imageTotals.misc.toFixed(2),imageTotals.ad?Number(imageTotals.revenue/imageTotals.ad).toFixed(2):'—','¥'+imageTotals.profit.toFixed(2)];
     function roiColors(value){var roi=Number(value);if(!Number.isFinite(roi))return null;if(roi>1.8)return {bg:'#d8eee2',fg:'#14532d'};if(roi>=1.6)return {bg:'#fff0b8',fg:'#8a6500'};if(roi>=1.4)return {bg:'#ffe0ad',fg:'#b45309'};if(roi>=1.2)return {bg:'#ffd2bd',fg:'#c2410c'};return {bg:'#f8c9c9',fg:'#8b1a1a'};}
     function wrap(ctx,text,maxWidth){
         var output=[];String(text==null?'':text).split('\n').forEach(function(paragraph){if(paragraph===''){output.push('');return;}var line='';Array.from(paragraph).forEach(function(char){var next=line+char;if(line&&ctx.measureText(next).width>maxWidth){output.push(line);line=char;}else line=next;});if(line)output.push(line);});return output.length?output:[''];

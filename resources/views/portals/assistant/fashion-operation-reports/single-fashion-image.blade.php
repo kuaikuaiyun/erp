@@ -3,8 +3,8 @@ function drawSingleFashionReport() {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const gap = 12;
-    const columns = departmentMode
-        ? [190, 170, 190, 110, 150, 130, 140, 130, 150, 140, 110, 165]
+    const columns = headers.length === 13
+        ? [190, 170, 190, 130, 110, 150, 130, 140, 130, 150, 140, 110, 165]
         : [200, 160, 92, 150, 120, 310, 155, 230, 150, 110];
     const metrics = [
         ['运营人数', String(rows.length)],
@@ -68,7 +68,7 @@ function drawSingleFashionReport() {
     box(padding, top, width, 48, '#b9d8ea');
     let x = padding;
     headers.forEach((title, i) => {
-        label(i === 1 ? '运营人员' : title, x + columns[i] / 2, top + 24, columns[i] - 12, '#173d5f', 16, 700, 'center');
+        label(title, x + columns[i] / 2, top + 24, columns[i] - 12, '#173d5f', 16, 700, 'center');
         x += columns[i];
     });
     let y = top + 48;
@@ -80,7 +80,7 @@ function drawSingleFashionReport() {
         x = padding;
         row.cells.forEach((lines, i) => {
             const w = columns[i];
-            if (i === 5 && row.media.length) {
+            if (i === 1 && row.media.length) {
                 row.media.forEach((item, j) => {
                     const cy = mid + (j - (row.media.length - 1) / 2) * 36;
                     box(x + 10, cy - 15, w - 20, 30, '#ebf4fb', 6);
