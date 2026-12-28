@@ -9,6 +9,7 @@
     $reportProjectLabel = $reportProjectLabel ?? '运营报表';
     $reportProject = $reportProject ?? ['code' => 'fuzhuang', 'name' => $reportProjectLabel];
     $generalFormula = $generalFormula ?? null;
+    $fashionReportIndexRoute = $fashionReportIndexRoute ?? ($isDashboard ? 'operation-dashboard.fashion-operation-reports.index' : 'assistant.fashion-operation-reports.index');
     $filters = array_merge([
         'date_range' => 'custom', 'date_from' => now()->toDateString(), 'date_to' => now()->toDateString(),
         'timezone' => 'UTC', 'department_ids' => [], 'operator' => '', 'display_mode' => 'performance',
