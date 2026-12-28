@@ -8,7 +8,12 @@
 @endphp
 <div class="report-note"><i class="fa fa-sitemap"></i> 部门汇总模式按当前筛选时间范围合并统计，每个部门只显示一行。</div>
 <div class="box assistant-report-box subscription-results">
-    <div class="box-header with-border"><h3 class="box-title">部门汇总 <small>{{ $dateFrom }} 至 {{ $dateTo }}</small></h3></div>
+    <div class="box-header with-border">
+        <h3 class="box-title">部门汇总 <small>{{ $dateFrom }} 至 {{ $dateTo }}</small></h3>
+        <button type="button" class="btn btn-info btn-sm report-image-download" data-report-image-download="department">
+            <i class="fa fa-sitemap"></i> <span>下载部门汇总</span>
+        </button>
+    </div>
     <div class="box-body no-padding report-table-wrap"><table id="assistant-report-table" class="table table-bordered table-hover report-table">
         <thead><tr><th>项目名</th><th>媒体</th><th>团队</th><th>订单量</th><th>销售额($)</th><th>客单价($)</th><th>广告费($)</th><th>服务费($)</th><th>店铺手续费($)</th><th>杂费</th><th>ROI</th><th>毛利($)</th></tr></thead>
         <tbody>

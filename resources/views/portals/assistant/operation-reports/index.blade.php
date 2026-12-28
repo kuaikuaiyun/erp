@@ -129,7 +129,43 @@
         <div class="report-kpi"><span>首单总成本</span><strong>${{ number_format($totals['first_total_cost'],2) }}</strong></div>
         <div class="report-kpi"><span>实际广告费</span><strong>${{ number_format($totals['actual_ad_spend'],2) }}</strong></div>
         <div class="report-kpi"><span>首单盈利</span><strong class="{{ $totals['first_profit'] >= 0 ? 'profit-positive' : 'profit-negative' }}">${{ number_format($totals['first_profit'],2) }}</strong></div>
-        @if($isPersonalMode)
+@unless($isPersonalMode)
+<script>
+(function () {
+    var button = document.getElementById('subscriptionDepartmentImageDownload');
+    if (!button) return;
+    var rows = @json(collect($departmentSummaryRows ?? [])->values());
+    var title = {{ Illuminate\Support\Js::from(($reportProjectLabel ?? 'Shopify订阅报表').'部门汇总') }};
+    var dateText = {{ Illuminate\Support\Js::from($dateFrom.' 至 '.$dateTo) }};
+    function money(value) { return '$' + Number(value || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+    button.addEventListener('click', function () {
+        if (!rows.length) { window.alert('当前筛选范围暂无部门数据'); return; }
+        button.disabled = true;
+        try {
+            var headers = ['项目名','媒体','团队','订单量','销售额','客单价','广告费','服务费','店铺手续费 USD','杂费 RMB','ROI','毛利'];
+            var widths = [180,130,150,90,120,100,110,100,145,110,80,120], pad = 24, headH = 54, rowH = 42, totalH = 48;
+            var total = {orders: 0, revenue: 0, spend: 0, service: 0, store: 0, misc: 0, profit: 0};
+            var data = rows.map(function (row) {
+                total.orders += Number(row.order_count || 0); total.revenue += Number(row.revenue || 0); total.spend += Number(row.ad_spend || 0);
+                total.service += Number(row.service_fee || 0); total.store += Number(row.store_fee || 0); total.misc += Number(row.misc_fee_rmb || 0); total.profit += Number(row.profit || 0);
+                return [title, row.media || '合并媒体', row.department || '未分配部门', String(row.order_count || 0), money(row.revenue), row.aov == null ? '—' : money(row.aov), money(row.ad_spend), money(row.service_fee), money(row.store_fee), '¥' + Number(row.misc_fee_rmb || 0).toFixed(2), row.roi == null ? '—' : Number(row.roi).toFixed(2), money(row.profit)];
+            });
+            var average = total.orders ? total.revenue / total.orders : 0, roi = total.spend ? total.revenue / total.spend : null;
+            data.push(['汇总', '—', '—', String(total.orders), money(total.revenue), money(average), money(total.spend), money(total.service), money(total.store), '¥' + total.misc.toFixed(2), roi == null ? '—' : roi.toFixed(2), money(total.profit)]);
+            var width = widths.reduce(function (sum, value) { return sum + value; }, 0), height = 130 + headH + data.length * rowH + totalH, ratio = Math.min(2, 30000 / Math.max(width + pad * 2, height));
+            var canvas = document.createElement('canvas'); canvas.width = Math.ceil((width + pad * 2) * ratio); canvas.height = Math.ceil(height * ratio);
+            var ctx = canvas.getContext('2d'); ctx.scale(ratio, ratio); ctx.fillStyle = '#f4f8fb'; ctx.fillRect(0, 0, width + pad * 2, height);
+            ctx.fillStyle = '#173d5f'; ctx.font = '700 25px "Microsoft YaHei",Arial'; ctx.textAlign = 'center'; ctx.fillText(dateText + ' | ' + title, (width + pad * 2) / 2, 32); ctx.font = '500 16px "Microsoft YaHei",Arial'; ctx.fillText('部门数据汇总', (width + pad * 2) / 2, 62); ctx.textAlign = 'left'; ctx.fillStyle = '#acd4e9'; ctx.fillRect(pad, 88, width, 3);
+            var y = 108, x = pad; ctx.font = '700 14px "Microsoft YaHei",Arial';
+            headers.forEach(function (header, index) { ctx.fillStyle = '#b9d8ea'; ctx.fillRect(x, y, widths[index], headH); ctx.strokeStyle = '#66889b'; ctx.strokeRect(x + .5, y + .5, widths[index] - 1, headH - 1); ctx.fillStyle = '#173d5f'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(header, x + widths[index] / 2, y + headH / 2); x += widths[index]; });
+            y += headH; data.forEach(function (row, rowIndex) { x = pad; var totalRow = rowIndex === data.length - 1; row.forEach(function (value, index) { ctx.fillStyle = totalRow ? '#c9e5b8' : (rowIndex % 2 ? '#fff' : '#edf5fa'); ctx.fillRect(x, y, widths[index], rowH); ctx.strokeStyle = '#9eb6c3'; ctx.strokeRect(x + .5, y + .5, widths[index] - 1, rowH - 1); ctx.fillStyle = '#233f52'; ctx.font = (totalRow ? '700 ' : '500 ') + '13px "Microsoft YaHei",Arial'; ctx.textAlign = 'center'; ctx.fillText(String(value), x + widths[index] / 2, y + rowH / 2); x += widths[index]; }); y += rowH; });
+            var link = document.createElement('a'); link.download = title + '_' + dateText.replace(/\s+/g, '_') + '.png'; link.href = canvas.toDataURL('image/png'); document.body.appendChild(link); link.click(); link.remove();
+        } catch (error) { window.alert('部门汇总图片生成失败'); if (window.console) console.error(error); } finally { button.disabled = false; }
+    });
+})();
+</script>
+@endunless
+@if($isPersonalMode)
             @php
                 $continuousLossRows = $personalRows->where('continuous_loss', true);
             @endphp
@@ -178,6 +214,7 @@
             @endif
             <button type="button" class="{{ $useReportShortcuts ? 'flt-btn' : 'btn btn-success btn-sm' }} report-image-download" data-report-image-download="detail" data-date-from="{{ $dateFrom }}" data-date-to="{{ $dateTo }}" data-timezone="{{ $timezone }}"><i class="fa fa-download"></i><span>{{ $useReportShortcuts ? __('assistant.subscription_report.list.image_detail') : '下载明细图片' }}</span></button>
             <button type="button" class="{{ $useReportShortcuts ? 'flt-btn' : 'btn btn-info btn-sm' }} report-image-download" data-report-image-download="list" data-date-from="{{ $dateFrom }}" data-date-to="{{ $dateTo }}" data-timezone="{{ $timezone }}"><i class="fa fa-download"></i><span>{{ $useReportShortcuts ? __('assistant.subscription_report.list.image_list') : '下载列表图片' }}</span></button>
+            <button type="button" class="{{ $useReportShortcuts ? 'flt-btn' : 'btn btn-info btn-sm' }}" id="subscriptionDepartmentImageDownload"><i class="fa fa-sitemap"></i><span>下载部门汇总</span></button>
             <button type="button" class="{{ $useReportShortcuts ? 'flt-btn flt-primary' : 'btn btn-primary btn-sm' }} report-enlarge-button" data-toggle="modal" data-target="#assistantReportEnlargeModal"><i class="fa fa-expand"></i>{{ $useReportShortcuts ? __('assistant.subscription_report.list.enlarge') : '放大查看' }}</button>
             <button type="button" class="{{ $useReportShortcuts ? 'flt-btn' : 'btn btn-default btn-sm' }} detail-column-toggle" data-table="assistant-report-table"
                 @if ($useReportShortcuts)
@@ -741,7 +778,7 @@
     }
     buttons.forEach(function(button){button.addEventListener('click',function(){
         if(button.disabled)return;button.disabled=true;var label=button.querySelector('span'),original=label.textContent;label.textContent='正在生成高清图片…';
-        var isList=button.getAttribute('data-report-image-download')==='list';
+                var imageType=button.getAttribute('data-report-image-download'),isList=imageType==='list',isDepartment=imageType==='department';
         var holder=document.createElement('div'),table=source.cloneNode(true);holder.className='report-image-render-source '+(isList?'report-image-list':'report-image-detail');table.removeAttribute('id');table.classList.toggle('details-collapsed',isList);table.querySelectorAll('.roi-statistics-timezone').forEach(function(node){node.remove();});removeZeroValueRows(table);if(!@json($isDepartmentMode)){window.reorderOperationReportColumns(table,!isList);window.syncOperationReportRowspans(table,isList);}holder.appendChild(table);document.body.appendChild(holder);
         window.requestAnimationFrame(function(){
             try {
@@ -759,7 +796,7 @@
                 ctx.translate(padding,0);
                 renderTable(table,ctx,headerHeight);
                 var link=document.createElement('a');
-                link.download='Shopify订阅报表_'+(isList?'列表':'明细')+'_{{$dateFrom}}_{{$dateTo}}.png';
+                link.download='Shopify订阅报表_'+(isDepartment?'部门汇总':(isList?'列表':'明细'))+'_{{$dateFrom}}_{{$dateTo}}.png';
                 link.href=canvas.toDataURL('image/png');
                 if(link.href==='data:,') throw new Error('Canvas export failed');
                 document.body.appendChild(link);
