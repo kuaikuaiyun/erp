@@ -18,6 +18,8 @@
 /public/storage
 /storage/*.key
 /storage/pail
+shopify-stores-health*.json
+shopify-health-results*.json
 /vendor
 Homestead.json
 Homestead.yaml
