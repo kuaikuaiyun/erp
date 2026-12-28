@@ -46,8 +46,8 @@ final class OrderQueryController extends Controller
                 'paid_at', 'completed_at', 'fulfillment_status', 'shipping_country', 'shipping_state', 'shipping_city',
             ]);
 
-        $rows = $logistics->map(fn (LogisticsOrder $order): array => $this->logistics($order))
-            ->merge($fashion->map(fn (FashionLogisticsOrder $order): array => $this->fashion($order)))
+        $rows = collect($logistics->map(fn (LogisticsOrder $order): array => $this->logistics($order))->all())
+            ->merge($fashion->map(fn (FashionLogisticsOrder $order): array => $this->fashion($order))->all())
             ->sortByDesc(fn (array $order): string => (string) ($order['order_info']['order_created_at'] ?? ''))
             ->values();
         $offset = ($page - 1) * $pageSize;
