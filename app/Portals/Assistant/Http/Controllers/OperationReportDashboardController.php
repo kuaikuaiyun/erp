@@ -64,7 +64,7 @@ class OperationReportDashboardController extends Controller
             'scope_user_id' => ['nullable', 'integer'],
             'sort_by' => ['nullable', Rule::in(['first_subscription_orders', 'first_total_orders'])],
             'sort_direction' => ['nullable', Rule::in(['asc', 'desc'])],
-            'display_mode' => ['nullable', Rule::in(['personal', 'performance', 'team', 'timezone_roi'])],
+            'display_mode' => ['nullable', Rule::in(['personal', 'performance', 'team', 'department', 'timezone_roi'])],
             'personal_range' => ['nullable', Rule::in(['7', '14', 'custom'])],
             'profit_coefficient' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
             'export_mode' => ['nullable', Rule::in(['summary', 'detail'])],
@@ -111,8 +111,10 @@ class OperationReportDashboardController extends Controller
             ? 'timezone_roi'
             : 'standard';
         $isTimezoneRoiMode = $calculationMode === 'timezone_roi';
-        $displayMode = $selectedDataMode === 'timezone_roi' ? 'performance' : $selectedDataMode;
+        // 账户时区 ROI 模式统一按团队顺序展示，时区计算规则保持不变。
+        $displayMode = $isTimezoneRoiMode ? 'team' : $selectedDataMode;
         $isPersonalMode = $isDashboard && $displayMode === 'personal';
+        $isDepartmentMode = $displayMode === 'department';
         $personalRangeMode = (string) ($validated['personal_range'] ?? '7');
         $personalRange = $personalRangeMode === '14' ? 14 : 7;
         $profitCoefficient = (float) ($validated['profit_coefficient'] ?? 1.4);
@@ -735,6 +737,29 @@ class OperationReportDashboardController extends Controller
 
         $totals = $this->totals($rows);
         $totals['first_roi_class'] = $this->roiClass($totals['first_roi'] ?? null);
+        $departmentSummaryRows = collect($rows)
+            ->groupBy(fn (array $row): string => trim((string) ($row['operation_department_name'] ?? '')) ?: '未分配部门')
+            ->map(function (Collection $members, string $department): array {
+                $orders = (int) $members->sum('daily_first_total_orders');
+                $revenue = round((float) $members->sum('daily_first_total_revenue'), 2);
+                $adSpend = round((float) $members->unique('_report_id')->sum('report_actual_ad_spend'), 2);
+                $cost = round((float) $members->sum('daily_first_total_cost'), 2);
+
+                return [
+                    'department' => $department,
+                    'media' => $members->pluck('daily_media_names')->flatten()->filter()->unique()->count() > 1
+                        ? '合并媒体' : ($members->pluck('daily_media_names')->flatten()->filter()->first() ?: '—'),
+                    'order_count' => $orders,
+                    'revenue' => $revenue,
+                    'aov' => $orders > 0 ? $revenue / $orders : null,
+                    'ad_spend' => $adSpend,
+                    'service_fee' => 0.0,
+                    'store_fee' => 0.0,
+                    'misc_fee_rmb' => 0.0,
+                    'roi' => $adSpend > 0 ? $revenue / $adSpend : null,
+                    'profit' => round($revenue - $adSpend - $cost, 2),
+                ];
+            })->sortByDesc('order_count')->values();
         if ($isExport) {
             abort_if($isDashboard || $isOperationPortal, 403);
 
@@ -839,6 +864,8 @@ class OperationReportDashboardController extends Controller
             'isDashboard' => $isDashboard,
             'isOperationPortal' => $isOperationPortal,
             'isPersonalMode' => $isPersonalMode,
+            'isDepartmentMode' => $isDepartmentMode,
+            'departmentSummaryRows' => $departmentSummaryRows,
             'personalRange' => $personalRange,
             'personalRangeMode' => $personalRangeMode,
             'profitCoefficient' => $profitCoefficient,

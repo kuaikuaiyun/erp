@@ -1,6 +1,6 @@
 @extends('portal.layout')
 
-@section('page_title', $reportProjectLabel.'运营报表')
+@section('page_title', ($reportProjectLabel ?? '运营报表').'运营报表')
 
 @push('styles')
 <style>

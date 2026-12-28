@@ -1,5 +1,13 @@
 @extends('portal.layout')
-@section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel]))
+@php
+    // Keep the report shell renderable while an async report request is being
+    // retried or when an older bookmarked URL omits optional context fields.
+    $isDashboard = $isDashboard ?? false;
+    $isPersonalMode = $isPersonalMode ?? false;
+    $isDepartmentMode = $isDepartmentMode ?? false;
+    $reportProjectLabel = $reportProjectLabel ?? '运营报表';
+@endphp
+@section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel ?? '运营报表']))
 @php
     $useFashionTemplate = !$isDashboard && $portal->code === \App\Portals\Assistant\AssistantPortalAuthorizationService::PORTAL_CODE;
     $isSingleGeneral = $reportProject['code'] === 'danbao-general' && !$isPersonalMode;
@@ -87,7 +95,7 @@
 @section('content')
 <section class="content-header"><h1>{{ __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel]) }} <small>{{ __('assistant.fashion_operation_report.description') }}</small></h1></section>
 <section class="content {{ $useSingleReportLayout ? 'single-fashion-report' : '' }} {{ $isSingleGeneral ? 'single-general-report' : '' }} assistant-review-template assistant-operation-report-template {{ $useFashionTemplate ? 'zhuli-fashion-report' : '' }}">
-@if($isDashboard)<div class="dashboard-mode-switch" role="group" aria-label="数据模式切换"><button type="button" class="{{ $isPersonalMode ? 'active' : '' }}" data-dashboard-mode="personal"><i class="fa fa-user"></i>个人模式<small>按人员查看盈亏与 ROI</small></button><button type="button" class="{{ !$isPersonalMode ? 'active' : '' }}" data-dashboard-mode="performance"><i class="fa fa-bar-chart"></i>{{ __('assistant.subscription_report.performance_mode') }}<small>查看运营部门业绩明细</small></button></div>@endif
+@if($isDashboard)<div class="dashboard-mode-switch" role="group" aria-label="数据模式切换"><button type="button" class="{{ $isPersonalMode ? 'active' : '' }}" data-dashboard-mode="personal"><i class="fa fa-user"></i>个人模式<small>按人员查看盈亏与 ROI</small></button><button type="button" class="{{ !$isPersonalMode && !$isDepartmentMode ? 'active' : '' }}" data-dashboard-mode="performance"><i class="fa fa-bar-chart"></i>{{ __('assistant.subscription_report.performance_mode') }}<small>查看运营部门业绩明细</small></button><button type="button" class="{{ $isDepartmentMode ? 'active' : '' }}" data-dashboard-mode="department"><i class="fa fa-sitemap"></i>部门汇总<small>按部门合并统计</small></button></div>@endif
 <div class="box fashion-report-filter assistant-review-filter-card"><div class="box-body"><form class="report-filter report-template-filter {{ $useFashionTemplate ? 'flt assistant-subscription-filter fashion-report-filters' : '' }}" method="get" @if ($useFashionTemplate) data-subscription-date-filter @endif><input type="hidden" name="project_code" value="{{ $reportProject['code'] }}">
     @if ($useFashionTemplate)
         <input type="hidden" name="date_range" value="{{ $filters['date_range'] }}">
@@ -99,7 +107,7 @@
  <div class="form-group" id="fashion-timezone-field" @if($isTimezoneRoiMode) hidden @endif><label>{{ __('assistant.subscription_report.timezone') }}</label><select class="form-control" id="fashion-timezone" name="timezone" @disabled($isTimezoneRoiMode)>@foreach($timezoneOptions as $value=>$label)<option value="{{ $value }}" @selected($filters['timezone']===$value)>{{ $label }}</option>@endforeach</select></div>
  <div class="form-group"><label>{{ __('assistant.subscription_report.departments') }}</label><select class="form-control" name="department_ids[]" multiple data-filter-multiselect data-placeholder="{{ __('assistant.subscription_report.all_departments') }}" data-search-placeholder="{{ __('assistant.subscription_report.search_departments') }}" data-no-results="{{ __('assistant.subscription_report.no_departments') }}" data-select-all-text="{{ __('frontend_list_template.select_all_options') }}" data-clear-text="{{ __('frontend_list_template.clear_choice') }}">@foreach($departmentOptions as $department)<option value="{{ $department->id }}" @selected(in_array((int)$department->id,$filters['department_ids']??[],true))>{{ $department->name }}</option>@endforeach</select></div><div class="form-group"><label>{{ __('assistant.subscription_report.operators') }}</label><select class="form-control" name="operator" @if ($useFashionTemplate) data-filter-multiselect @endif data-placeholder="{{ __('assistant.subscription_report.all_operators') }}" data-search-placeholder="{{ __('assistant.subscription_report.search_operators') }}" data-no-results="{{ __('assistant.subscription_report.no_operators') }}"><option value="">{{ __('assistant.subscription_report.all_operators') }}</option>@foreach($operatorOptions as $operatorName)<option value="{{ $operatorName }}" @selected(($filters['operator']??'')===$operatorName)>{{ $operatorName }}</option>@endforeach</select></div>
  <div class="form-group"><label>{{ __('assistant.subscription_report.resigned_operators') }}</label><select class="form-control" name="exclude_resigned"><option value="0" @selected(!($filters['exclude_resigned']??false))>{{ __('assistant.subscription_report.include_resigned') }}</option><option value="1" @selected($filters['exclude_resigned']??false)>{{ __('assistant.subscription_report.exclude_resigned') }}</option></select></div>
- @if($isDashboard)<input type="hidden" name="display_mode" id="fashion-display-mode" value="{{ $isPersonalMode ? 'personal' : 'performance' }}"><div class="form-group personal-mode-setting"><label>盈亏测算系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $filters['profit_coefficient']??1.65 }}"></div>@else<div class="form-group"><label>{{ __('assistant.subscription_report.display_mode') }}</label><select class="form-control" name="display_mode" id="fashion-display-mode"><option value="performance" @selected(($filters['display_mode']??'performance')==='performance')>{{ __('assistant.subscription_report.performance_mode') }}</option><option value="team" @selected(($filters['display_mode']??'performance')==='team')>{{ __('assistant.subscription_report.team_mode') }}</option><option value="timezone_roi" @selected(($filters['display_mode']??'performance')==='timezone_roi')>账户时区ROI模式</option></select></div>@endif
+ @if($isDashboard)<input type="hidden" name="display_mode" id="fashion-display-mode" value="{{ $filters['display_mode'] ?? ($isPersonalMode ? 'personal' : 'performance') }}"><div class="form-group personal-mode-setting"><label>盈亏测算系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $filters['profit_coefficient']??1.65 }}"></div>@else<div class="form-group"><label>{{ __('assistant.subscription_report.display_mode') }}</label><select class="form-control" name="display_mode" id="fashion-display-mode"><option value="performance" @selected(($filters['display_mode']??'performance')==='performance')>{{ __('assistant.subscription_report.performance_mode') }}</option><option value="team" @selected(($filters['display_mode']??'performance')==='team')>{{ __('assistant.subscription_report.team_mode') }}</option><option value="department" @selected(($filters['display_mode']??'performance')==='department')>部门汇总</option><option value="timezone_roi" @selected(($filters['display_mode']??'performance')==='timezone_roi')>账户时区ROI模式</option></select></div>@endif
     @if ($useFashionTemplate)
         <div class="report-filter-actions assistant-subscription-actions">
             <div class="assistant-subscription-shortcuts" role="group" aria-label="{{ __('assistant.subscription_report.quick_dates') }}">
@@ -206,7 +214,9 @@
     $fashionSortBy = $filters['sort_by'] ?? '';
     $fashionSortDirection = $filters['sort_order'] ?? 'desc';
 @endphp
-@if($isPersonalMode)
+@if($isDepartmentMode)
+    @include('portals.assistant.fashion-operation-reports.partials.department-inline-summary')
+@elseif($isPersonalMode)
 <div class="report-note"><i class="fa fa-user"></i> 个人模式统计 {{ $filters['date_from'] }} 至 {{ $filters['date_to'] }}，按每天计算：<b>当天营业额 ÷ {{ number_format((float)$filters['profit_coefficient'], 2) }} − 当天实际广告费 − 折美元杂费</b>。人民币毛利按项目公式单独计算，不使用盈亏测算系数。筛选区间内连续亏损达到 7 天或 14 天时姓名标红。</div>
 <div class="report-summary"><div class="report-card"><span>服务费</span><strong>${{ number_format($personalSummary['service_fee'], 2) }}</strong></div>
 <div class="report-card"><span>店铺手续费</span><strong>${{ number_format($personalSummary['store_fee'], 2) }}</strong></div>
@@ -439,6 +449,21 @@ $(function(){
         $imageTableTotal[] = $profitTotal;
         $imageTotalSummary .= "　服务费：{$serviceTotal}　店铺手续费：{$storeTotal}　毛利：{$profitTotal}";
     }
+    if ($isDepartmentMode) {
+        $imageRows = collect($departmentSummaryRows)->map(fn (array $row): array => [
+            'project' => $reportProject['name'] ?? $reportProjectLabel,
+            'department' => $row['department'], 'operator' => $row['department'],
+            'order_count' => $row['order_count'], 'revenue' => $row['revenue'], 'aov' => $row['aov'],
+            'ad_spend' => $row['ad_spend'], 'service_fee' => $row['service_fee'], 'store_fee' => $row['store_fee'],
+            'misc_fee_rmb' => $row['misc_fee_rmb'], 'misc_fee_usd' => 0, 'total_cost_usd' => 0,
+            'roi' => $row['roi'], 'profit_rmb' => $row['profit_rmb'],
+            'media' => [['name' => $row['media'], 'spend' => $row['ad_spend']]],
+        ])->values();
+        $imageTitle = ($reportProject['name'] ?? $reportProjectLabel).'部门汇总';
+        $imageFilename = $imageTitle.'_'.$filters['date_from'].'_'.$filters['date_to'].'.png';
+        $imageTotalSummary = '部门数：'.$imageRows->count().'　订单量：'.$imageRows->sum('order_count').'　销售额：$'.number_format($imageRows->sum('revenue'), 2).'　广告费：$'.number_format($imageRows->sum('ad_spend'), 2).'　ROI：'.($imageRoi !== null ? number_format($imageRoi, 2) : '—');
+        $imageTableTotal = ['合计', '', (string) $imageRows->sum('order_count'), '$'.number_format($imageRows->sum('revenue'), 2), $imageAov !== null ? '$'.number_format($imageAov, 2) : '—', '$'.number_format($imageRows->sum('ad_spend'), 2), '$'.number_format($imageRows->sum('service_fee'), 2), '$'.number_format($imageRows->sum('store_fee'), 2), '¥'.number_format($imageRows->sum('misc_fee_rmb'), 2), $imageRoi !== null ? number_format($imageRoi, 2) : '—', '¥'.number_format($imageRows->sum('profit_rmb'), 2)];
+    }
 @endphp
 <script>
 (function(){
@@ -452,6 +477,7 @@ $(function(){
     var imageTitle={{ Illuminate\Support\Js::from($imageTitle) }};
     var imageFilename={{ Illuminate\Support\Js::from($imageFilename) }};
     var tableTotal={{ Illuminate\Support\Js::from($imageTableTotal) }};
+    var departmentMode=@json($isDepartmentMode);
     var headers=['运营部门','人名','订单量','总业绩($)','客单价($)','各媒体 / 广告费','广告费($)'];
     var widths=[180,145,110,150,130,420,140],padding=34,lineHeight=24;
     if(supportsMiscFee){headers.push('杂费(RMB / USD)','总成本($)');widths.push(190,140);}headers.push('总 ROI');widths.push(110);
@@ -464,8 +490,14 @@ $(function(){
     headers.push('毛利(¥)');
     widths.push(165);
     @endif
+    @if($isDepartmentMode)
+    headers=['项目名','媒体','部门','订单量','销售额($)','客单价($)','广告费($)','服务费($)','店铺手续费($)','杂费（RMB）','ROI','毛利（RMB）'];
+    widths=[190,170,190,110,150,130,140,130,150,140,110,165];
+    roiIndex=10;
+    @endif
     function money(value){return '$'+Number(value||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
     function valueRows(row){
+        if(departmentMode){return [row.project||'—',row.media&&row.media.length?row.media[0].name:'—',row.department||'—',String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),money(row.ad_spend),money(row.service_fee),money(row.store_fee),'¥'+Number(row.misc_fee_rmb||0).toFixed(2),row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2),'¥'+Number(row.profit_rmb||0).toFixed(2)];}
         var media=(row.media||[]).map(function(item){return (item.name||'未设置媒体')+'  '+money(item.spend);});
         var values=[row.department||'—',(row.operator||'—')+(row.is_resigned?'（离职）':''),String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),media.length?media.join('\n'):'暂无已审核的广告费',money(row.ad_spend)];
     @if($showImageFees)
