@@ -107,7 +107,16 @@ final class OrderQueryController extends Controller
     }
 
     private function date(mixed $value): ?string { return $value ? Carbon::parse($value)->toIso8601String() : null; }
-    private function decimal(mixed $value): ?string { return $value === null ? null : rtrim(rtrim(number_format((float) $value, 4, '.', ''), '0'), '.') ?: '0'; }
+    private function decimal(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $formatted = rtrim(rtrim(number_format((float) $value, 4, '.', ''), '0'), '.');
+
+        return $formatted === '' ? '0' : $formatted;
+    }
     private function boolean(mixed $value): ?bool
     {
         return match (strtolower(trim((string) $value))) {
