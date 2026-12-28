@@ -176,6 +176,8 @@ final class DashboardData
         $total = $included->sum('total_orders');
         $success = $included->sum('success_orders');
         $denominator = $rated->sum('rate_orders');
+        $blockRateRows = $included->filter(fn ($row) => $row->reported_block_rate !== null && (int) $row->total_orders > 0);
+        $blockRateWeight = $blockRateRows->sum('total_orders');
 
         return [
             'days' => $included->pluck('stat_date')->values(),
@@ -183,7 +185,32 @@ final class DashboardData
             'success' => $included->isNotEmpty() ? $success : null,
             'rate_orders' => $rated->isNotEmpty() ? $denominator : null,
             'rate' => $denominator > 0 ? round(100 * $success / $denominator, 2) : null,
+            'reported_block_rate' => $blockRateWeight > 0
+                ? round($blockRateRows->sum(fn ($row) => (float) $row->reported_block_rate * (int) $row->total_orders) / $blockRateWeight, 2)
+                : null,
+            'amounts' => $this->aggregateAmounts($included),
         ];
+    }
+
+    private function aggregateAmounts(Collection $rows): array
+    {
+        $amounts = [];
+        foreach ($rows as $row) {
+            foreach ($this->decodeAmounts($row->amounts) as $amount) {
+                $currency = $amount['currency'];
+                if (!isset($amounts[$currency])) {
+                    $amounts[$currency] = [
+                        'currency' => $currency, 'total_amount' => '0.00', 'success_amount' => '0.00',
+                        'success_orders' => 0,
+                    ];
+                }
+                $amounts[$currency]['total_amount'] = $this->addAmount($amounts[$currency]['total_amount'], $amount['total_amount']);
+                $amounts[$currency]['success_amount'] = $this->addAmount($amounts[$currency]['success_amount'], $amount['success_amount']);
+                $amounts[$currency]['success_orders'] += (int) $amount['success_orders'];
+            }
+        }
+
+        return array_values($amounts);
     }
 
     private function decodeAmounts(?string $amounts): array

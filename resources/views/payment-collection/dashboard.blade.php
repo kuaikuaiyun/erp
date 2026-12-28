@@ -174,5 +174,5 @@
     </dialog>
     @endisset
 </div>
-<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261228-6">
-<script src="{{ asset('js/payment-collection.js') }}?v=20261228-6"></script>
+<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261228-7">
+<script src="{{ asset('js/payment-collection.js') }}?v=20261228-7"></script>

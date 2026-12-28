@@ -129,8 +129,7 @@
         const isRange = periodKey === 'week' || periodKey === 'month';
         const period = periodFor(record, periodKey);
         const cell = element('td', undefined, 'payment-period-cell');
-        cell.append(metrics(periodMetrics(period)));
-        if (!isRange) cell.append(metrics(financialMetrics(period), 'payment-financial-metrics'));
+        cell.append(metrics(periodMetrics(period)), metrics(financialMetrics(period), 'payment-financial-metrics'));
         const note = element('div', undefined, 'payment-period-note');
         if (isRange) {
             note.append(element('span', copy.periods[activeShortcut]));
