@@ -6,6 +6,7 @@
     $isPersonalMode = $isPersonalMode ?? false;
     $isDepartmentMode = $isDepartmentMode ?? false;
     $reportProjectLabel = $reportProjectLabel ?? '运营报表';
+    $reportProject = $reportProject ?? ['code' => 'fuzhuang', 'name' => $reportProjectLabel];
 @endphp
 @section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel ?? '运营报表']))
 @php
