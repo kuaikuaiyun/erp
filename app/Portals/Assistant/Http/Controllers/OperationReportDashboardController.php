@@ -111,7 +111,8 @@ class OperationReportDashboardController extends Controller
             ? 'timezone_roi'
             : 'standard';
         $isTimezoneRoiMode = $calculationMode === 'timezone_roi';
-        $displayMode = $selectedDataMode === 'timezone_roi' ? 'performance' : $selectedDataMode;
+        // 账户时区 ROI 模式统一按团队顺序展示，时区计算规则保持不变。
+        $displayMode = $selectedDataMode === 'timezone_roi' ? 'team' : $selectedDataMode;
         $isPersonalMode = $isDashboard && $displayMode === 'personal';
         $personalRangeMode = (string) ($validated['personal_range'] ?? '7');
         $personalRange = $personalRangeMode === '14' ? 14 : 7;

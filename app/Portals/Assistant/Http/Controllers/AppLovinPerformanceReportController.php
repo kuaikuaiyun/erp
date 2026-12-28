@@ -461,7 +461,8 @@ class AppLovinPerformanceReportController extends Controller
                 && (float) $row['total_consumption'] <= $maximumConsumption)->values();
         }
 
-        $displayMode = $selectedDataMode === 'account_timezone' ? 'performance' : $selectedDataMode;
+        // 账号时区模式统一按团队顺序展示，账号时区计算仍按每日最高实际花费账号处理。
+        $displayMode = $selectedDataMode === 'account_timezone' ? 'team' : $selectedDataMode;
         $sortBy = (string) ($filters['sort_by'] ?? 'ad_spend');
         $sortDirection = (string) ($filters['sort_direction'] ?? 'desc');
         $rows = $rows->sort(function (array $left, array $right) use ($sortBy, $sortDirection): int {
