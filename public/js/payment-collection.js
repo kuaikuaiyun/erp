@@ -25,6 +25,7 @@
     let visible = [];
     let filtered = projects;
     let detailRequest;
+    let activeShortcut = 'week';
 
     function element(tag, text, className) {
         const item = document.createElement(tag);
@@ -137,6 +138,17 @@
             const card = find('[data-payment-summary="' + day + '"]');
             Object.entries(values).forEach(([key, value]) => { card.querySelector('[data-metric="' + key + '"]').textContent = value; });
         }
+        const selectedRanges = projects.map(record => activeShortcut === 'today'
+            ? record.periods.today : activeShortcut === 'yesterday' ? record.periods.yesterday : record.ranges?.[activeShortcut])
+            .filter(item => item && item.total !== null);
+        const sum = (rows, key) => rows.reduce((value, row) => value + Number(row[key] || 0), 0);
+        const denominator = sum(selectedRanges, 'rate_orders');
+        const rangeCard = find('[data-payment-range-summary]');
+        rangeCard.querySelector('h3').textContent = copy.periods[activeShortcut];
+        rangeCard.querySelector('[data-metric="range-total"]').textContent = selectedRanges.length ? sum(selectedRanges, 'total') : '—';
+        rangeCard.querySelector('[data-metric="range-success"]').textContent = selectedRanges.length ? sum(selectedRanges, 'success') : '—';
+        rangeCard.querySelector('[data-metric="range-denominator"]').textContent = denominator || '—';
+        rangeCard.querySelector('[data-metric="range-rate"]').textContent = denominator ? rate(sum(range, 'success'), denominator, null) : '—';
     }
 
     function render() {
@@ -492,6 +504,13 @@
     const filters = find('.flt-filters');
     if (filters) {
         initFilters(filters);
+    root.querySelectorAll('[data-payment-shortcut]').forEach(button => {
+        button.onclick = () => {
+            activeShortcut = button.dataset.paymentShortcut;
+            root.querySelectorAll('[data-payment-shortcut]').forEach(item => item.classList.toggle('flt-primary', item === button));
+            renderSummary();
+        };
+    });
     } else {
         render();
     }

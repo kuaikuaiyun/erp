@@ -15,6 +15,8 @@ final class DashboardData
     {
         $now = CarbonImmutable::now('Asia/Shanghai');
         $days = ['today' => $now->toDateString(), 'yesterday' => $now->subDay()->toDateString()];
+        $rangeStart = $now->subDays(6)->toDateString();
+        $monthStart = $now->subDays(29)->toDateString();
         $reference = $now->subMinutes(5)->timestamp;
 
         $daily = $this->projectRows('payment_collection_daily', $projectKeys);
@@ -23,11 +25,13 @@ final class DashboardData
             ->select('project_key')->selectRaw('MAX(stat_date) AS last_date')->groupBy('project_key');
         $periods = $daily->whereIn('stat_date', array_values($days))
             ->get()->groupBy('project_key')->map->keyBy('stat_date');
+        $rangeRows = $daily->whereBetween('stat_date', [$rangeStart, $days['today']])->get();
+        $monthRows = $daily->whereBetween('stat_date', [$monthStart, $days['today']])->get();
         $projects = DB::table('payment_collection_daily as daily')->joinSub($lastDays, 'recent', function ($join): void {
             $join->on('recent.project_key', '=', 'daily.project_key')->on('recent.last_date', '=', 'daily.stat_date');
         })->orderBy('daily.channel_name')->orderBy('daily.project_name')->orderBy('daily.project_key')
             ->get(['daily.project_key', 'daily.project_name', 'daily.channel_name', 'daily.provider'])
-            ->map(function ($record) use ($days, $now, $periods, $reference, $schedules): array {
+            ->map(function ($record) use ($days, $now, $periods, $rangeRows, $monthRows, $reference, $schedules): array {
                 $snapshots = $periods->get($record->project_key);
                 $schedule = $schedules->get($record->project_key);
 
@@ -38,6 +42,10 @@ final class DashboardData
                         'today' => $this->period($snapshots?->get($days['today']), $this->expectedCutoff($schedule, $now, $reference)),
                         'yesterday' => $this->period($snapshots?->get($days['yesterday']), $days['yesterday'].' 23:59:59'),
                     ],
+                    'ranges' => [
+                        'week' => $this->range($rangeRows->where('project_key', $record->project_key)),
+                        'month' => $this->range($monthRows->where('project_key', $record->project_key)),
+                    ],
                 ];
             });
 
@@ -45,6 +53,7 @@ final class DashboardData
             'projects' => $projects,
             'channels' => $projects->pluck('channel')->unique()->values(),
             'days' => $days,
+            'range' => ['start' => $rangeStart, 'end' => $days['today']],
         ];
     }
 
@@ -103,6 +112,23 @@ final class DashboardData
             'covered' => $record?->covered_until ? substr($record->covered_until, 11) : null,
             'received' => $record?->received_at
                 ? CarbonImmutable::parse($record->received_at, 'UTC')->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s') : null,
+        ];
+    }
+
+    private function range(Collection $rows): array
+    {
+        $included = $rows->filter(fn ($row) => $row->covered_until !== null && $row->total_orders !== null);
+        $rated = $included->filter(fn ($row) => $row->rate_orders !== null && $row->success_orders !== null);
+        $total = $included->sum('total_orders');
+        $success = $included->sum('success_orders');
+        $denominator = $rated->sum('rate_orders');
+
+        return [
+            'days' => $included->pluck('stat_date')->values(),
+            'total' => $included->isNotEmpty() ? $total : null,
+            'success' => $included->isNotEmpty() ? $success : null,
+            'rate_orders' => $rated->isNotEmpty() ? $denominator : null,
+            'rate' => $denominator > 0 ? round(100 * $success / $denominator, 2) : null,
         ];
     }
 

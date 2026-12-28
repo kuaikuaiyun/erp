@@ -45,6 +45,13 @@
         </div>
     </form>
     @endif
+    <div class="payment-period-shortcuts" role="group" aria-label="{{ $copy['period_shortcuts'] }}">
+        <span>{{ $copy['period_shortcuts'] }}</span>
+        <button type="button" class="flt-btn" data-payment-shortcut="today">{{ $copy['periods']['today'] }}</button>
+        <button type="button" class="flt-btn" data-payment-shortcut="yesterday">{{ $copy['periods']['yesterday'] }}</button>
+        <button type="button" class="flt-btn flt-primary" data-payment-shortcut="week">{{ $copy['periods']['week'] }}</button>
+        <button type="button" class="flt-btn" data-payment-shortcut="month">{{ $copy['periods']['month'] }}</button>
+    </div>
     <section class="payment-summary" aria-labelledby="payment-summary-heading">
         <div class="payment-heading"><h3 id="payment-summary-heading">{{ $copy['overview'] }}</h3><span>{{ $copy['day'] }}</span></div>
         <div class="payment-day-grid">
@@ -59,6 +66,14 @@
                     <div class="payment-summary-scope" data-metric="scope" aria-live="polite"></div>
                 </article>
             @endforeach
+            <article class="flt-card payment-day-card" data-payment-range-summary>
+                <div class="payment-heading"><h3>{{ $copy['periods']['week'] }}</h3><time>{{ $days['yesterday'] }} 至 {{ $days['today'] }}</time></div>
+                <dl class="payment-metrics">
+                    @foreach (['total', 'success', 'denominator', 'rate'] as $metric)
+                        <div><dt>{{ $copy['columns'][$metric] }}</dt><dd data-metric="range-{{ $metric }}">—</dd></div>
+                    @endforeach
+                </dl>
+            </article>
         </div>
     </section>
     <section class="flt-card flt-records">
