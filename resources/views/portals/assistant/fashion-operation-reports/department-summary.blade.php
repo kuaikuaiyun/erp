@@ -159,5 +159,5 @@
 })();
 </script>
 <script src="{{ asset('js/department-report-formulas.js') }}"></script>
-<script src="{{ asset('js/department-report-image.js') }}?v=3"></script>
+<script src="{{ asset('js/department-report-image.js') }}?v=4"></script>
 @endpush
