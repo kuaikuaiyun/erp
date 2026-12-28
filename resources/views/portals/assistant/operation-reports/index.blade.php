@@ -742,7 +742,7 @@
     buttons.forEach(function(button){button.addEventListener('click',function(){
         if(button.disabled)return;button.disabled=true;var label=button.querySelector('span'),original=label.textContent;label.textContent='正在生成高清图片…';
         var isList=button.getAttribute('data-report-image-download')==='list';
-        var holder=document.createElement('div'),table=source.cloneNode(true);holder.className='report-image-render-source '+(isList?'report-image-list':'report-image-detail');table.removeAttribute('id');table.classList.toggle('details-collapsed',isList);table.querySelectorAll('.roi-statistics-timezone').forEach(function(node){node.remove();});removeZeroValueRows(table);window.reorderOperationReportColumns(table,!isList);window.syncOperationReportRowspans(table,isList);holder.appendChild(table);document.body.appendChild(holder);
+        var holder=document.createElement('div'),table=source.cloneNode(true);holder.className='report-image-render-source '+(isList?'report-image-list':'report-image-detail');table.removeAttribute('id');table.classList.toggle('details-collapsed',isList);table.querySelectorAll('.roi-statistics-timezone').forEach(function(node){node.remove();});removeZeroValueRows(table);if(!@json($isDepartmentMode)){window.reorderOperationReportColumns(table,!isList);window.syncOperationReportRowspans(table,isList);}holder.appendChild(table);document.body.appendChild(holder);
         window.requestAnimationFrame(function(){
             try {
                 var rect=table.getBoundingClientRect(), padding=28, headerHeight=270;

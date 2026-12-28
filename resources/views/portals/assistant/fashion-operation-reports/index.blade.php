@@ -441,6 +441,21 @@ $(function(){
         $imageTableTotal[] = $profitTotal;
         $imageTotalSummary .= "　服务费：{$serviceTotal}　店铺手续费：{$storeTotal}　毛利：{$profitTotal}";
     }
+    if ($isDepartmentMode) {
+        $imageRows = collect($departmentSummaryRows)->map(fn (array $row): array => [
+            'project' => $reportProject['name'] ?? $reportProjectLabel,
+            'department' => $row['department'], 'operator' => $row['department'],
+            'order_count' => $row['order_count'], 'revenue' => $row['revenue'], 'aov' => $row['aov'],
+            'ad_spend' => $row['ad_spend'], 'service_fee' => $row['service_fee'], 'store_fee' => $row['store_fee'],
+            'misc_fee_rmb' => $row['misc_fee_rmb'], 'misc_fee_usd' => 0, 'total_cost_usd' => 0,
+            'roi' => $row['roi'], 'profit_rmb' => $row['profit_rmb'],
+            'media' => [['name' => $row['media'], 'spend' => $row['ad_spend']]],
+        ])->values();
+        $imageTitle = ($reportProject['name'] ?? $reportProjectLabel).'部门汇总';
+        $imageFilename = $imageTitle.'_'.$filters['date_from'].'_'.$filters['date_to'].'.png';
+        $imageTotalSummary = '部门数：'.$imageRows->count().'　订单量：'.$imageRows->sum('order_count').'　销售额：$'.number_format($imageRows->sum('revenue'), 2).'　广告费：$'.number_format($imageRows->sum('ad_spend'), 2).'　ROI：'.($imageRoi !== null ? number_format($imageRoi, 2) : '—');
+        $imageTableTotal = ['合计', '', (string) $imageRows->sum('order_count'), '$'.number_format($imageRows->sum('revenue'), 2), $imageAov !== null ? '$'.number_format($imageAov, 2) : '—', '$'.number_format($imageRows->sum('ad_spend'), 2), '$'.number_format($imageRows->sum('service_fee'), 2), '$'.number_format($imageRows->sum('store_fee'), 2), '¥'.number_format($imageRows->sum('misc_fee_rmb'), 2), $imageRoi !== null ? number_format($imageRoi, 2) : '—', '¥'.number_format($imageRows->sum('profit_rmb'), 2)];
+    }
 @endphp
 <script>
 (function(){
@@ -454,6 +469,7 @@ $(function(){
     var imageTitle={{ Illuminate\Support\Js::from($imageTitle) }};
     var imageFilename={{ Illuminate\Support\Js::from($imageFilename) }};
     var tableTotal={{ Illuminate\Support\Js::from($imageTableTotal) }};
+    var departmentMode=@json($isDepartmentMode);
     var headers=['运营部门','人名','订单量','总业绩($)','客单价($)','各媒体 / 广告费','广告费($)'];
     var widths=[180,145,110,150,130,420,140],padding=34,lineHeight=24;
     if(supportsMiscFee){headers.push('杂费(RMB / USD)','总成本($)');widths.push(190,140);}headers.push('总 ROI');widths.push(110);
@@ -466,8 +482,14 @@ $(function(){
     headers.push('毛利(¥)');
     widths.push(165);
     @endif
+    @if($isDepartmentMode)
+    headers=['项目名','媒体','部门','订单量','销售额($)','客单价($)','广告费($)','服务费($)','店铺手续费($)','杂费（RMB）','ROI','毛利（RMB）'];
+    widths=[190,170,190,110,150,130,140,130,150,140,110,165];
+    roiIndex=10;
+    @endif
     function money(value){return '$'+Number(value||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
     function valueRows(row){
+        if(departmentMode){return [row.project||'—',row.media&&row.media.length?row.media[0].name:'—',row.department||'—',String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),money(row.ad_spend),money(row.service_fee),money(row.store_fee),'¥'+Number(row.misc_fee_rmb||0).toFixed(2),row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2),'¥'+Number(row.profit_rmb||0).toFixed(2)];}
         var media=(row.media||[]).map(function(item){return (item.name||'未设置媒体')+'  '+money(item.spend);});
         var values=[row.department||'—',(row.operator||'—')+(row.is_resigned?'（离职）':''),String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),media.length?media.join('\n'):'暂无已审核的广告费',money(row.ad_spend)];
     @if($showImageFees)
