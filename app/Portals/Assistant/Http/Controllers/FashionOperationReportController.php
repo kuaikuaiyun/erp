@@ -267,7 +267,9 @@ class FashionOperationReportController extends Controller
         $excludeResigned = (bool) ($validated['exclude_resigned'] ?? $isDashboard);
         $selectedDataMode = (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
         $isTimezoneRoiMode = ! $isDashboard && $selectedDataMode === 'timezone_roi';
-        $displayMode = $isTimezoneRoiMode ? 'performance' : $selectedDataMode;
+        // 账户时区 ROI 需要按团队查看，保持同一团队的人员相邻并使用团队分组样式。
+        // ROI 的时区计算仍按每天广告实际花费最高的账号处理。
+        $displayMode = $isTimezoneRoiMode ? 'team' : $selectedDataMode;
         $isPersonalMode = $isDashboard && $displayMode === 'personal';
         $personalRangeMode = (string) ($validated['personal_range'] ?? '7');
         $personalRange = $personalRangeMode === '14' ? 14 : 7;
