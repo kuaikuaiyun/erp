@@ -35,7 +35,7 @@ function drawSingleFashionReport() {
     const width = columns.reduce((sum, w) => sum + w, 0);
     const filters = wrap(ctx, filterSummary, width - 8);
     const banner = 79 + filters.length * lineHeight;
-    const top = banner + 118;
+    const top = banner + 24;
     const fullWidth = width + 2 * padding;
     const height = top + 48 + prepared.reduce((sum, row) => sum + row.height, 0) + padding;
     const scale = Math.min(2, 30000 / Math.max(fullWidth, height), Math.sqrt(100000000 / (fullWidth * height)));
@@ -64,16 +64,6 @@ function drawSingleFashionReport() {
     label(imageTitle, padding + 18, 37, width - 180, '#173d5f', 28, 700);
     label(teamMode ? '团队模式' : '业绩模式', padding + width, 37, 160, '#245d7d', 17, 600, 'right');
     filters.forEach((line, i) => label(line, padding, 73 + i * lineHeight, width, '#dbecf7'));
-    const unit = (width - (metrics.length - 1) * gap) / 8.4;
-    let left = padding;
-    metrics.forEach(([title, value, color], index) => {
-        const w = index === 5 ? unit * 1.4 : unit;
-        box(left, banner + 16, w, 86, '#fff', 10);
-        label(title, left + 14, banner + 40, w - 28, '#536f84', 15);
-        label(value, left + 14, banner + 74, w - 28, color || '#173f60', index === 5 ? 18 : 22, 700);
-        left += w + gap;
-    });
-
     box(padding, top, width, 48, '#b9d8ea');
     let x = padding;
     headers.forEach((title, i) => {
