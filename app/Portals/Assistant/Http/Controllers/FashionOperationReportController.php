@@ -172,7 +172,7 @@ class FashionOperationReportController extends Controller
             'exclude_resigned' => ['nullable', 'boolean'],
             'sort_by' => ['nullable', Rule::in(['order_count', 'revenue'])],
             'sort_order' => ['nullable', Rule::in(['asc', 'desc'])],
-            'display_mode' => ['nullable', Rule::in(['personal', 'performance', 'team', 'timezone_roi'])],
+            'display_mode' => ['nullable', Rule::in(['personal', 'performance', 'team', 'department', 'timezone_roi'])],
             'personal_range' => ['nullable', Rule::in(['7', '14', 'custom'])],
             'profit_coefficient' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
         ]);
@@ -267,6 +267,7 @@ class FashionOperationReportController extends Controller
         $excludeResigned = (bool) ($validated['exclude_resigned'] ?? $isDashboard);
         $selectedDataMode = (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
         $isTimezoneRoiMode = ! $isDashboard && $selectedDataMode === 'timezone_roi';
+        $isDepartmentMode = $selectedDataMode === 'department';
         // 账户时区 ROI 需要按团队查看，保持同一团队的人员相邻并使用团队分组样式。
         // ROI 的时区计算仍按每天广告实际花费最高的账号处理。
         $displayMode = $isTimezoneRoiMode ? 'team' : $selectedDataMode;
@@ -711,6 +712,30 @@ class FashionOperationReportController extends Controller
             ));
         }
 
+        $departmentSummaryRows = $rows->groupBy(fn (array $row): string => (string) ($row['department'] ?: '未分配部门'))
+            ->map(function (Collection $members, string $department): array {
+                $orders = (int) $members->sum('order_count');
+                $revenue = round((float) $members->sum('revenue'), 2);
+                $adSpend = round((float) $members->sum('ad_spend'), 2);
+                $serviceFee = round((float) $members->sum('service_fee'), 2);
+                $actualSpend = round($adSpend + $serviceFee, 2);
+
+                return [
+                    'department' => $department,
+                    'media' => $members->flatMap(fn (array $row) => $row['media'] ?? [])->pluck('name')->unique()->count() > 1
+                        ? '合并媒体' : ($members->flatMap(fn (array $row) => $row['media'] ?? [])->pluck('name')->first() ?: '—'),
+                    'order_count' => $orders,
+                    'revenue' => $revenue,
+                    'aov' => $orders > 0 ? $revenue / $orders : null,
+                    'ad_spend' => $adSpend,
+                    'service_fee' => $serviceFee,
+                    'store_fee' => round((float) $members->sum('store_fee'), 2),
+                    'misc_fee_rmb' => round((float) $members->sum('misc_fee_rmb'), 2),
+                    'roi' => $actualSpend > 0 ? $revenue / $actualSpend : null,
+                    'profit_rmb' => round((float) $members->sum('profit_rmb'), 2),
+                ];
+            })->sortByDesc('order_count')->values();
+
         if ($departmentMode) {
             return [
                 'rows' => $rows, 'departmentOptions' => $departmentOptions,
@@ -780,6 +805,7 @@ class FashionOperationReportController extends Controller
         $summaryRoi = ! $summaryTimezoneMissing && $summarySpend > 0 ? $summaryRevenue / $summarySpend : null;
         return [
             'rows' => $rows, 'personalRows' => $personalRows, 'personalSummaryRows' => $personalSummaryRows, 'isPersonalMode' => $isPersonalMode,
+            'isDepartmentMode' => $isDepartmentMode, 'departmentSummaryRows' => $departmentSummaryRows,
             'personalSummary' => ['profit' => (float) $personalSummaryRows->sum('profit'),
                 'service_fee' => $personalSummaryRows->sum('service_fee'),
                 'store_fee' => $personalSummaryRows->sum('store_fee'),
