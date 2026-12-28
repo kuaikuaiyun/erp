@@ -5,20 +5,29 @@
     $isDashboard = $isDashboard ?? false;
     $isPersonalMode = $isPersonalMode ?? false;
     $isDepartmentMode = $isDepartmentMode ?? false;
+    $isTimezoneRoiMode = $isTimezoneRoiMode ?? false;
     $reportProjectLabel = $reportProjectLabel ?? '运营报表';
     $reportProject = $reportProject ?? ['code' => 'fuzhuang', 'name' => $reportProjectLabel];
     $generalFormula = $generalFormula ?? null;
+    $filters = array_merge([
+        'date_range' => 'custom', 'date_from' => now()->toDateString(), 'date_to' => now()->toDateString(),
+        'timezone' => 'UTC', 'department_ids' => [], 'operator' => '', 'display_mode' => 'performance',
+        'exclude_resigned' => false, 'profit_coefficient' => 1.65,
+    ], $filters ?? []);
+    $timezoneOptions = $timezoneOptions ?? ['UTC' => 'UTC'];
+    $departmentOptions = $departmentOptions ?? collect();
+    $operatorOptions = $operatorOptions ?? collect();
 @endphp
 @section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel ?? '运营报表']))
 @php
-    $useFashionTemplate = !$isDashboard && $portal->code === \App\Portals\Assistant\AssistantPortalAuthorizationService::PORTAL_CODE;
+    $useFashionTemplate = !$isDashboard && isset($portal) && $portal->code === \App\Portals\Assistant\AssistantPortalAuthorizationService::PORTAL_CODE;
     $isSingleGeneral = $reportProject['code'] === 'danbao-general' && !$isPersonalMode;
     $usesTransactionAmount = \App\Models\FashionLogisticsOrder::usesNbcTransactionAmount($reportProject['code']);
     $reportScope = __('assistant.fashion_operation_report.'.($usesTransactionAmount ? 'general_scope' : 'scope'));
     $showGeneralFees = $generalFormula !== null && !$isPersonalMode;
     $showImageFees = $reportProject['code'] === 'baokuan-general' && !$isPersonalMode;
     $useSingleReportLayout = $isSingleGeneral || ($reportProject['code'] === 'fuzhuang' && !$isPersonalMode);
-    $canImportLegacyPerformance = $useFashionTemplate && $reportProject['code'] === 'danbao-general' && $user->isAdministrator();
+    $canImportLegacyPerformance = $useFashionTemplate && $reportProject['code'] === 'danbao-general' && isset($user) && $user->isAdministrator();
     $supportsMiscFee = \App\Portals\Fashion\OperationProjectCatalog::supportsMiscFeeRmb($reportProject['code']);
     // 杂费统一在助理系统“杂费管理”菜单维护，本报表在毛利中扣除杂费。
     $canEditMiscFee = false;
@@ -255,7 +264,7 @@
 <div class="modal fade" id="personalReportDetailModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title" id="personalReportDetailTitle">个人每日数据</h4></div><div class="modal-body" id="personalReportDetailBody"></div></div></div></div>
 <div class="modal fade" id="continuousLossModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-exclamation-triangle text-red"></i> 亏损人员</h4></div><div class="modal-body table-responsive" id="continuousLossBody"></div></div></div></div>
 @else
-<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">{{ __('assistant.fashion_operation_report.details') }} <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ ($isTimezoneRoiMode ? '按广告账号时区统计' : $timezoneOptions[$filters['timezone']]) }}</small></h3></div><div class="table-responsive {{ $useFashionTemplate ? 'fashion-report-scroll' : '' }}" @if ($useFashionTemplate) tabindex="0" role="region" aria-label="{{ __('assistant.fashion_operation_report.details') }}" @endif><table class="table table-bordered fashion-report-table performance-fashion-report-table"><thead><tr><th>{{ __('assistant.fashion_operation_report.person') }}</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'order_count','label'=>__('assistant.fashion_operation_report.metrics.orders'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'revenue','label'=>__('assistant.fashion_operation_report.columns.revenue'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>{{ __('assistant.fashion_operation_report.columns.aov') }}</th><th>{{ __('assistant.fashion_operation_report.columns.media') }}</th>
+<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">{{ __('assistant.fashion_operation_report.details') }} <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ ($isTimezoneRoiMode ? '按广告账号时区统计' : ($timezoneOptions[$filters['timezone']] ?? $filters['timezone'])) }}</small></h3></div><div class="table-responsive {{ $useFashionTemplate ? 'fashion-report-scroll' : '' }}" @if ($useFashionTemplate) tabindex="0" role="region" aria-label="{{ __('assistant.fashion_operation_report.details') }}" @endif><table class="table table-bordered fashion-report-table performance-fashion-report-table"><thead><tr><th>{{ __('assistant.fashion_operation_report.person') }}</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'order_count','label'=>__('assistant.fashion_operation_report.metrics.orders'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'revenue','label'=>__('assistant.fashion_operation_report.columns.revenue'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>{{ __('assistant.fashion_operation_report.columns.aov') }}</th><th>{{ __('assistant.fashion_operation_report.columns.media') }}</th>
 @if($showGeneralFees)
     <th>实际广告费($)</th><th>服务费($)</th><th>店铺手续费($)</th>
 @else
@@ -420,7 +429,7 @@ $(function(){
     $imageAov = $imageOrders > 0 ? $imageRevenue / $imageOrders : null;
     $imageRoi = ! ($isTimezoneRoiMode && $imageRows->contains('roi_timezone_missing', true)) && $imageAdSpend > 0 ? $imageRevenue / $imageAdSpend : null;
     $imageFilterSummary = '日期：'.$filters['date_from'].' 至 '.$filters['date_to']
-        .'　时区：'.($isTimezoneRoiMode ? '按广告账号时区统计' : $timezoneOptions[$filters['timezone']])
+        .'　时区：'.($isTimezoneRoiMode ? '按广告账号时区统计' : ($timezoneOptions[$filters['timezone']] ?? $filters['timezone']))
         .'　运营部门：'.($departmentOptions->whereIn('id',$filters['department_ids']??[])->pluck('name')->implode('、') ?: '全部')
         .'　运营人员：'.(($filters['operator'] ?? '') !== '' ? $filters['operator'] : '全部');
     $imageTotalSummary = '运营人数：'.$imageRows->count()
