@@ -712,17 +712,11 @@ class FashionOperationReportController extends Controller
         });
         $sortBy = (string) ($validated['sort_by'] ?? 'order_count');
         $sortOrder = (string) ($validated['sort_order'] ?? 'desc');
-        $rows = $rows->sort(function (array $left, array $right) use ($sortBy, $sortOrder, $displayMode): int {
-                if ($displayMode === 'team') {
-                    return [$left['department'], $left['team_rank'], $left['operator']]
-                        <=> [$right['department'], $right['team_rank'], $right['operator']];
-                }
-                $comparison = ((float) $left[$sortBy]) <=> ((float) $right[$sortBy]);
-                if ($comparison === 0) {
-                    $comparison = [$left['department'], $left['operator']] <=> [$right['department'], $right['operator']];
-                }
-
-                return $sortOrder === 'desc' ? -$comparison : $comparison;
+        $rows = $rows->sort(function (array $left, array $right): int {
+                // Keep each team together in every list. The team leader is
+                // always the first row, followed by deputy and members.
+                return [$left['department'], $left['team_rank'], $left['operator']]
+                    <=> [$right['department'], $right['team_rank'], $right['operator']];
             })->values();
 
         if ($generalFormula) {
