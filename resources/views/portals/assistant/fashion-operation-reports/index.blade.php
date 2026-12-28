@@ -18,6 +18,17 @@
     $timezoneOptions = $timezoneOptions ?? ['UTC' => 'UTC'];
     $departmentOptions = $departmentOptions ?? collect();
     $operatorOptions = $operatorOptions ?? collect();
+    $summary = array_merge([
+        'people' => 0, 'stores' => 0, 'orders' => 0, 'revenue' => 0.0, 'aov' => null,
+        'ad_spend' => 0.0, 'service_fee' => 0.0, 'store_fee' => 0.0, 'profit_rmb' => 0.0,
+        'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0, 'total_cost_usd' => 0.0, 'roi' => null, 'roi_class' => '',
+    ], $summary ?? []);
+    $personalSummary = $personalSummary ?? ['profit' => 0.0, 'service_fee' => 0.0, 'store_fee' => 0.0, 'profit_rmb' => 0.0, 'continuous_loss_people' => 0, 'continuous_loss_7_people' => 0, 'continuous_loss_14_people' => 0];
+    $rows = $rows ?? collect();
+    $personalRows = $personalRows ?? collect();
+    $personalSummaryRows = $personalSummaryRows ?? collect();
+    $departmentSummaryRows = $departmentSummaryRows ?? collect();
+    $teamBands = $teamBands ?? [];
 @endphp
 @section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel ?? '运营报表']))
 @php
