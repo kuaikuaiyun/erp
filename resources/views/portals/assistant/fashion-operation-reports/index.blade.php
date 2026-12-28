@@ -1,4 +1,12 @@
 @extends('portal.layout')
+@php
+    // Keep the report shell renderable while an async report request is being
+    // retried or when an older bookmarked URL omits optional context fields.
+    $isDashboard = $isDashboard ?? false;
+    $isPersonalMode = $isPersonalMode ?? false;
+    $isDepartmentMode = $isDepartmentMode ?? false;
+    $reportProjectLabel = $reportProjectLabel ?? '运营报表';
+@endphp
 @section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel ?? '运营报表']))
 @php
     $useFashionTemplate = !$isDashboard && $portal->code === \App\Portals\Assistant\AssistantPortalAuthorizationService::PORTAL_CODE;
