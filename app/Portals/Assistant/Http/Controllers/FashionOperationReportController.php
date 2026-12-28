@@ -363,7 +363,7 @@ class FashionOperationReportController extends Controller
         // Keep historical owners when their saved operation department belongs
         // to this project, even if their current department assignment changed.
         $historicalProjectOperatorIds = $ownerTimelines->flatten(1)
-            ->filter(fn ($history): bool => in_array((int) $history->operation_department_id, $projectDepartmentIds, true))
+            ->filter(fn ($history): bool => $projectDepartmentIds->contains((int) $history->operation_department_id))
             ->pluck('owner_user_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values();
         $operators = AdminUser::query()->with('departments')->whereIn('id', $operatorIds)
             ->where(function ($query) use ($historicalProjectOperatorIds, $projectDepartmentIds): void {
