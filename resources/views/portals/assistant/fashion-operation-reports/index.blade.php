@@ -134,7 +134,7 @@
  <div class="form-group" id="fashion-timezone-field" @if($isTimezoneRoiMode) hidden @endif><label>{{ __('assistant.subscription_report.timezone') }}</label><select class="form-control" id="fashion-timezone" name="timezone" @disabled($isTimezoneRoiMode)>@foreach($timezoneOptions as $value=>$label)<option value="{{ $value }}" @selected($filters['timezone']===$value)>{{ $label }}</option>@endforeach</select></div>
  <div class="form-group"><label>{{ __('assistant.subscription_report.departments') }}</label><select class="form-control" name="department_ids[]" multiple data-filter-multiselect data-placeholder="{{ __('assistant.subscription_report.all_departments') }}" data-search-placeholder="{{ __('assistant.subscription_report.search_departments') }}" data-no-results="{{ __('assistant.subscription_report.no_departments') }}" data-select-all-text="{{ __('frontend_list_template.select_all_options') }}" data-clear-text="{{ __('frontend_list_template.clear_choice') }}">@foreach($departmentOptions as $department)<option value="{{ $department->id }}" @selected(in_array((int)$department->id,$filters['department_ids']??[],true))>{{ $department->name }}</option>@endforeach</select></div><div class="form-group"><label>{{ __('assistant.subscription_report.operators') }}</label><select class="form-control" name="operator" @if ($useFashionTemplate) data-filter-multiselect @endif data-placeholder="{{ __('assistant.subscription_report.all_operators') }}" data-search-placeholder="{{ __('assistant.subscription_report.search_operators') }}" data-no-results="{{ __('assistant.subscription_report.no_operators') }}"><option value="">{{ __('assistant.subscription_report.all_operators') }}</option>@foreach($operatorOptions as $operatorName)<option value="{{ $operatorName }}" @selected(($filters['operator']??'')===$operatorName)>{{ $operatorName }}</option>@endforeach</select></div>
  <div class="form-group"><label>{{ __('assistant.subscription_report.resigned_operators') }}</label><select class="form-control" name="exclude_resigned"><option value="0" @selected(!($filters['exclude_resigned']??false))>{{ __('assistant.subscription_report.include_resigned') }}</option><option value="1" @selected($filters['exclude_resigned']??false)>{{ __('assistant.subscription_report.exclude_resigned') }}</option></select></div>
- @if($isDashboard)<input type="hidden" name="display_mode" id="fashion-display-mode" value="{{ $filters['display_mode'] ?? ($isPersonalMode ? 'personal' : 'performance') }}"><div class="form-group personal-mode-setting"><label>盈亏测算系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $filters['profit_coefficient']??1.65 }}"></div>@else<div class="form-group"><label>{{ __('assistant.subscription_report.display_mode') }}</label><select class="form-control" name="display_mode" id="fashion-display-mode"><option value="performance" @selected(($filters['display_mode']??'performance')==='performance')>{{ __('assistant.subscription_report.performance_mode') }}</option><option value="team" @selected(($filters['display_mode']??'performance')==='team')>{{ __('assistant.subscription_report.team_mode') }}</option><option value="department" @selected(($filters['display_mode']??'performance')==='department')>部门汇总</option><option value="timezone_roi" @selected(($filters['display_mode']??'performance')==='timezone_roi')>账户时区ROI模式</option></select></div>@endif
+ @if($isDashboard)<input type="hidden" name="display_mode" id="fashion-display-mode" value="{{ $filters['display_mode'] ?? ($isPersonalMode ? 'personal' : 'performance') }}"><div class="form-group personal-mode-setting"><label>盈亏测算系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $filters['profit_coefficient']??1.65 }}"></div>@else<div class="form-group"><label>{{ __('assistant.subscription_report.display_mode') }}</label><select class="form-control" name="display_mode" id="fashion-display-mode"><option value="performance" @selected(($filters['display_mode']??'performance')==='performance')>{{ __('assistant.subscription_report.performance_mode') }}</option><option value="team" @selected(($filters['display_mode']??'performance')==='team')>{{ __('assistant.subscription_report.team_mode') }}</option><option value="timezone_roi" @selected(($filters['display_mode']??'performance')==='timezone_roi')>账户时区ROI模式</option></select></div>@endif
     @if ($useFashionTemplate)
         <div class="report-filter-actions assistant-subscription-actions">
             <div class="assistant-subscription-shortcuts" role="group" aria-label="{{ __('assistant.subscription_report.quick_dates') }}">
@@ -148,7 +148,7 @@
             <div class="assistant-subscription-submit">
                 <button type="submit" class="flt-btn flt-primary"><i class="fa fa-search" aria-hidden="true"></i> {{ __('frontend_list_template.query') }}</button>
                 <a class="flt-btn" href="{{ route($fashionReportIndexRoute, ['project_code' => $reportProject['code']]) }}"><i class="fa fa-refresh" aria-hidden="true"></i> {{ __('frontend_list_template.reset') }}</a>
-                <button type="button" class="flt-btn" id="fashionReportImageDownload"><i class="fa fa-download" aria-hidden="true"></i> <span>{{ __('assistant.subscription_report.list.image_list') }}</span></button>
+                <button type="button" class="flt-btn" id="fashionReportImageDownload"><i class="fa fa-download" aria-hidden="true"></i> <span>{{ __('assistant.subscription_report.list.image_list') }}</span></button><button type="button" class="flt-btn" id="fashionDepartmentImageDownload"><i class="fa fa-sitemap" aria-hidden="true"></i> <span>下载部门汇总图片</span></button>
                 @if ($canImportLegacyPerformance)
                     <a class="flt-btn" href="{{ route('assistant.fashion-operation-reports.legacy-performance-template') }}"><i class="fa fa-file-excel-o" aria-hidden="true"></i> {{ __('assistant.fashion_operation_report.legacy_import.download_template') }}</a>
                     <button type="button" class="flt-btn" data-toggle="modal" data-target="#legacyPerformanceImportModal"><i class="fa fa-upload" aria-hidden="true"></i> {{ __('assistant.fashion_operation_report.legacy_import.title') }}</button>
@@ -156,7 +156,7 @@
             </div>
         </div>
     @else
- <div class="report-filter-actions"><button class="btn btn-primary"><i class="fa fa-search"></i> 查询</button><a class="btn btn-default" href="{{ route($fashionReportIndexRoute, ['project_code' => $reportProject['code']]) }}"><i class="fa fa-refresh"></i> 重置</a>@unless($isPersonalMode)<button type="button" class="btn btn-info btn-sm report-image-download" id="fashionReportImageDownload"><i class="fa fa-download"></i> <span>下载列表图片</span></button>@endunless</div>
+ <div class="report-filter-actions"><button class="btn btn-primary"><i class="fa fa-search"></i> 查询</button><a class="btn btn-default" href="{{ route($fashionReportIndexRoute, ['project_code' => $reportProject['code']]) }}"><i class="fa fa-refresh"></i> 重置</a>@unless($isPersonalMode)<button type="button" class="btn btn-info btn-sm report-image-download" id="fashionReportImageDownload"><i class="fa fa-download"></i> <span>下载列表图片</span></button><button type="button" class="btn btn-info btn-sm report-image-download" id="fashionDepartmentImageDownload"><i class="fa fa-sitemap"></i> <span>下载部门汇总图片</span></button>@endunless</div>
     @endif
 </form></div></div>
 @if($isTimezoneRoiMode)<div class="report-note"><i class="fa fa-clock-o"></i> 账户时区ROI模式按每天广告花费最高账号的时区统计业绩并计算 ROI；账号未填写时区时仍显示订单和营业额，ROI 暂不计算并显示“缺少账号时区”。</div>@endif
@@ -584,6 +584,39 @@ $(function(){
                 }
             }catch(error){window.alert(@js(__('assistant.fashion_operation_report.image_failed')));if(window.console)console.error(error);}finally{button.disabled=false;label.textContent=original;}
         },30);
+    });
+})();
+</script>
+@endunless
+@unless($isPersonalMode)
+<script>
+(function(){
+    var button=document.getElementById('fashionDepartmentImageDownload');
+    if(!button)return;
+    var rows=@json(collect($departmentSummaryRows ?? [])->values());
+    var title={{ Illuminate\Support\Js::from(($reportProjectLabel ?? '运营报表').'部门汇总') }};
+    var dateText={{ Illuminate\Support\Js::from(($filters['date_from'] ?? '').' 至 '.($filters['date_to'] ?? '')) }};
+    function money(v){return '$'+Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+    button.addEventListener('click',function(){
+        if(!rows.length){window.alert('当前筛选范围暂无部门数据');return;}
+        button.disabled=true;
+        try{
+            var headers=['项目名','媒体','团队','负责人','订单量','销售额','客单价','广告费','服务费','店铺手续费 USD','杂费 RMB','ROI','毛利'];
+            var widths=[180,130,130,110,90,120,100,110,100,145,110,80,120], pad=24, headH=54, rowH=42, totalH=48;
+            var total={orders:0,revenue:0,spend:0,service:0,store:0,misc:0,profit:0};
+            var data=rows.map(function(r){
+                total.orders+=Number(r.order_count||0); total.revenue+=Number(r.revenue||0); total.spend+=Number(r.ad_spend||0); total.service+=Number(r.service_fee||0); total.store+=Number(r.store_fee||0); total.misc+=Number(r.misc_fee_rmb||0); total.profit+=Number(r.profit_rmb||0);
+                return [title,r.media||'合并媒体',r.department||'未分配部门',r.manager||r.operator||'—',String(r.order_count||0),money(r.revenue),r.aov==null?'—':money(r.aov),money(r.ad_spend),money(r.service_fee),money(r.store_fee),'¥'+Number(r.misc_fee_rmb||0).toFixed(2),r.roi==null?'—':Number(r.roi).toFixed(2),'¥'+Number(r.profit_rmb||0).toFixed(2)];
+            });
+            var avg=total.orders?total.revenue/total.orders:0, roi=total.spend+total.service?total.revenue/(total.spend+total.service):null;
+            data.push(['汇总','—','—','—',String(total.orders),money(total.revenue),money(avg),money(total.spend),money(total.service),money(total.store),'¥'+total.misc.toFixed(2),roi==null?'—':roi.toFixed(2),'¥'+total.profit.toFixed(2)]);
+            var width=widths.reduce(function(a,b){return a+b;},0), height=130+headH+data.length*rowH+totalH, ratio=Math.min(2,30000/Math.max(width+pad*2,height));
+            var canvas=document.createElement('canvas'); canvas.width=Math.ceil((width+pad*2)*ratio); canvas.height=Math.ceil(height*ratio); var ctx=canvas.getContext('2d'); ctx.scale(ratio,ratio); ctx.fillStyle='#f4f8fb'; ctx.fillRect(0,0,width+pad*2,height);
+            ctx.fillStyle='#173d5f';ctx.font='700 25px "Microsoft YaHei",Arial';ctx.textAlign='center';ctx.fillText(dateText+' | '+title,(width+pad*2)/2,32);ctx.font='500 16px "Microsoft YaHei",Arial';ctx.fillText('部门数据汇总', (width+pad*2)/2,62);ctx.textAlign='left';ctx.fillStyle='#acd4e9';ctx.fillRect(pad,88,width,3);
+            var y=108,x=pad;ctx.font='700 14px "Microsoft YaHei",Arial';headers.forEach(function(h,i){ctx.fillStyle='#b9d8ea';ctx.fillRect(x,y,widths[i],headH);ctx.strokeStyle='#66889b';ctx.strokeRect(x+.5,y+.5,widths[i]-1,headH-1);ctx.fillStyle='#173d5f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(h,x+widths[i]/2,y+headH/2);x+=widths[i];});
+            y+=headH; data.forEach(function(row,ri){x=pad;var totalRow=ri===data.length-1;row.forEach(function(v,i){ctx.fillStyle=totalRow?'#c9e5b8':(ri%2?'#ffffff':'#edf5fa');ctx.fillRect(x,y,widths[i],rowH);ctx.strokeStyle='#9eb6c3';ctx.strokeRect(x+.5,y+.5,widths[i]-1,rowH-1);ctx.fillStyle='#233f52';ctx.font=(totalRow?'700 ':'500 ')+'13px "Microsoft YaHei",Arial';ctx.textAlign='center';ctx.fillText(String(v),x+widths[i]/2,y+rowH/2);x+=widths[i];});y+=rowH;});
+            var link=document.createElement('a');link.download=title+'_'+dateText.replace(/\s+/g,'_')+'.png';link.href=canvas.toDataURL('image/png');document.body.appendChild(link);link.click();link.remove();
+        }catch(error){window.alert('部门汇总图片生成失败');if(window.console)console.error(error);}finally{button.disabled=false;}
     });
 })();
 </script>
