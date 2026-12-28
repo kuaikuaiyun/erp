@@ -20,7 +20,13 @@
                 const cell = row.cells[index];
                 return cell.dataset.imageText ?? cell.textContent.trim();
             }));
-            const widths = rows[0].map((_, i) => Math.max(86, ...rows.map(row => Math.ceil(ctx.measureText(row[i]).width) + 28)));
+            const widths = rows[0].map((_, i) => {
+                const measured = Math.max(86, ...rows.map(row => Math.ceil(ctx.measureText(row[i]).width) + 28));
+                // Team names are usually the longest field. Keep this column
+                // wide enough so it does not collapse into a narrow blank
+                // strip in the exported summary image.
+                return i === 2 ? Math.max(220, measured) : measured;
+            });
             return { rows, widths, name: table.caption.textContent, size: widths.reduce((a,b) => a+b, 0) };
         });
         const width = Math.max(1450, ...blocks.map(block => block.size));
@@ -41,7 +47,14 @@
             ctx.fillStyle = numeric && text.startsWith('-') ? '#af3232' : '#173650';
             ctx.font = (bold ? 'bold ' : '') + font;
             ctx.textAlign = numeric ? 'right' : 'center';
-            ctx.fillText(text, numeric ? x+w-12 : x+w/2, y+h/2, w-16);
+            const value = String(text ?? '');
+            if (!numeric && ctx.measureText(value).width > w - 16) {
+                let clipped = value;
+                while (clipped.length > 1 && ctx.measureText(clipped + '…').width > w - 16) clipped = clipped.slice(0, -1);
+                ctx.fillText(clipped + '…', x+w/2, y+h/2, w-16);
+            } else {
+                ctx.fillText(value, numeric ? x+w-12 : x+w/2, y+h/2, w-16);
+            }
         }
         cell(0, 0, width, 46, title, '#bfd9ef', true);
         cell(0, 46, width, 36, root.querySelector('.ds-note').dataset.imageText, '#fff4d0', false);

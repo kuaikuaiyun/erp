@@ -261,6 +261,7 @@ class FashionOperationReportController extends Controller
 
     private function projectData(Request $request, array $validated, string $projectCode, ?array $visibleDepartmentIds, bool $isDashboard, ?Collection $departmentRows = null): array
     {
+        $routeDepartmentMode = $departmentRows !== null;
         $project = OperationProjectCatalog::get($projectCode);
         $timezones = $this->timezoneOptions();
         $timezone = (string) ($validated['timezone'] ?? OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE);
@@ -357,17 +358,18 @@ class FashionOperationReportController extends Controller
             ->get(['admin_user_id', 'submitter_username', 'employee_name', 'department_name', 'work_date', 'sales_usd', 'orders', 'store_reference', 'team_name']);
         $legacyMetrics = $legacyRows->whereNotNull('admin_user_id')
             ->groupBy(fn (LegacyOperationPerformance $row): int => (int) $row->admin_user_id);
+        $departmentRows ??= Department::business()->get(['id', 'name', 'slug', 'parent_id', 'sort']);
+        $projectDepartmentIds = OperationProjectCatalog::departmentIds($projectCode, $departmentRows);
         $operatorIds = $storesByOperator->keys()->merge($legacyMetrics->keys())->map(fn ($id) => (int) $id)->unique()->values();
-        // Store ownership is the source of truth for the report list. An
-        // operator can remain the historical owner of a project store after
-        // their current department assignment changes, so do not drop that
-        // row solely because the current department no longer matches the
-        // project department list.
-        $storeOperatorIds = $storesByOperator->keys()->map(fn ($id): int => (int) $id)->values();
+        // Keep historical owners when their saved operation department belongs
+        // to this project, even if their current department assignment changed.
+        $historicalProjectOperatorIds = $ownerTimelines->flatten(1)
+            ->filter(fn ($history): bool => $projectDepartmentIds->contains((int) $history->operation_department_id))
+            ->pluck('owner_user_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values();
         $operators = AdminUser::query()->with('departments')->whereIn('id', $operatorIds)
-            ->where(function ($query) use ($storeOperatorIds, $projectCode): void {
-                $query->whereIn('id', $storeOperatorIds)
-                    ->orWhereHas('departments', fn ($departments) => $departments->whereIn('admin_roles.id', OperationProjectCatalog::departmentIds($projectCode)));
+            ->where(function ($query) use ($historicalProjectOperatorIds, $projectDepartmentIds): void {
+                $query->whereHas('departments', fn ($departments) => $departments->whereIn('admin_roles.id', $projectDepartmentIds))
+                    ->orWhereIn('id', $historicalProjectOperatorIds);
             })
             ->when($excludeResigned, fn ($query) => $query->where(function ($employment) {
                 $employment->whereNull('employment_status')->orWhere('employment_status', '!=', 'resigned');
@@ -518,14 +520,20 @@ class FashionOperationReportController extends Controller
         // The route-level full-project summary passes department rows into this
         // method. The inline "部门汇总" display mode must keep the normal
         // project context and only change the rendered table.
-        $departmentMode = $departmentRows !== null;
+        $departmentMode = $routeDepartmentMode;
         $generalFormula = $departmentMode ? null : app(ReportRevenueRates::class)->formula($projectCode);
-        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($ownerTimelines, $departmentMode, $generalFormula, $operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
+        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($ownerTimelines, $departmentRows, $departmentMode, $generalFormula, $operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
             $operator = $operators->get($operatorId);
             if (! $operator) {
                 return null;
             }
-            $department = $operator->departments->first(fn ($item) => (int) $item->id !== $fashionRootDepartmentId && $fashionDepartmentIds->contains((int) $item->id))
+            $historicalDepartmentId = $ownerTimelines->flatten(1)
+                ->filter(fn ($history): bool => (int) $history->owner_user_id === $operatorId
+                    && $history->operation_department_id !== null
+                    && $fashionDepartmentIds->contains((int) $history->operation_department_id))
+                ->sortByDesc('effective_from')->first()?->operation_department_id;
+            $department = $departmentRows->firstWhere('id', (int) $historicalDepartmentId)
+                ?: $operator->departments->first(fn ($item) => (int) $item->id !== $fashionRootDepartmentId && $fashionDepartmentIds->contains((int) $item->id))
                 ?: $operator->departments->first(fn ($item) => $fashionDepartmentIds->contains((int) $item->id))
                 ?: $operator->departments->first(fn ($item) => (bool) ($item->pivot->is_primary ?? false))
                 ?: $operator->departments->first();
