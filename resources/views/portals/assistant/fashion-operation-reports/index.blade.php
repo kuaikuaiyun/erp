@@ -1,5 +1,5 @@
 @extends('portal.layout')
-@section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel]))
+@section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel ?? '运营报表']))
 @php
     $useFashionTemplate = !$isDashboard && $portal->code === \App\Portals\Assistant\AssistantPortalAuthorizationService::PORTAL_CODE;
     $isSingleGeneral = $reportProject['code'] === 'danbao-general' && !$isPersonalMode;
