@@ -59,10 +59,10 @@ function drawSingleFashionReport() {
     }
 
     box(0, 0, fullWidth, height, '#edf3f8');
-    box(0, 0, fullWidth, banner, '#163953');
-    box(padding, 22, 5, 30, '#39d3bf');
-    label(imageTitle, padding + 18, 37, width - 180, '#fff', 28, 700);
-    label(teamMode ? '团队模式' : '业绩模式', padding + width, 37, 160, '#97e7de', 17, 600, 'right');
+    box(0, 0, fullWidth, banner, '#b9d8ea');
+    box(padding, 22, 5, 30, '#2f789e');
+    label(imageTitle, padding + 18, 37, width - 180, '#173d5f', 28, 700);
+    label(teamMode ? '团队模式' : '业绩模式', padding + width, 37, 160, '#245d7d', 17, 600, 'right');
     filters.forEach((line, i) => label(line, padding, 73 + i * lineHeight, width, '#dbecf7'));
     const unit = (width - (metrics.length - 1) * gap) / 8.4;
     let left = padding;
@@ -74,10 +74,10 @@ function drawSingleFashionReport() {
         left += w + gap;
     });
 
-    box(padding, top, width, 48, '#244f6e');
+    box(padding, top, width, 48, '#b9d8ea');
     let x = padding;
     headers.forEach((title, i) => {
-        label(i === 1 ? '运营人员' : title, x + columns[i] / 2, top + 24, columns[i] - 12, '#fff', 16, 700, 'center');
+        label(i === 1 ? '运营人员' : title, x + columns[i] / 2, top + 24, columns[i] - 12, '#173d5f', 16, 700, 'center');
         x += columns[i];
     });
     let y = top + 48;
