@@ -5,6 +5,7 @@ namespace App\Portals\Fashion\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantOperationMiscFee;
+use App\Models\AssistantDomainStoreOwnerHistory;
 use App\Models\AssistantShopifyStoreOrder;
 use App\Models\FashionAdvertisingReport;
 use App\Models\FashionLogisticsOrder;
@@ -79,7 +80,11 @@ class PerformanceReportController extends Controller
         $identityMap = DB::connection($connection)->query()
             ->fromSub($nameIdentities->unionAll($usernameIdentities), 'operator_identities')
             ->selectRaw('MIN(owner_id) as owner_id, identity')->groupBy('identity');
-        $resolvedOwnerSql = 'COALESCE(stores.owner_user_id, owner_identity.owner_id)';
+        // Resolve the store owner at the order timestamp. This keeps historical
+        // orders with the operator who owned the store when the order was paid,
+        // while preserving the current-owner fallback for stores without a
+        // recorded timeline.
+        $resolvedOwnerSql = $this->historicalOwnerSql();
         // Both platforms store their China-normalized payment time in this legacy
         // column. The selected report timezone is applied below for date grouping.
         $orderTimestampSql = 'orders.paid_at_utc';
@@ -152,7 +157,9 @@ class PerformanceReportController extends Controller
         }
 
         $base = DB::connection($connection)->table($orderTable.' as orders')
-            ->join($storeTable.' as stores', 'stores.id', '=', 'orders.assistant_domain_store_id')
+            ->join($storeTable.' as stores', 'stores.id', '=', 'orders.assistant_domain_store_id');
+        $this->joinOwnerHistory($base, $connection, 'orders.paid_at_utc', legacyChinaWallTime: true);
+        $base
             ->leftJoinSub($identityMap, 'owner_identity', fn ($join) => $join->on('owner_identity.identity', '=', DB::raw('LOWER(TRIM(stores.user_name))')))
             ->leftJoin($userTable.' as owners', 'owners.id', '=', DB::raw($resolvedOwnerSql))
             ->whereNotNull('orders.paid_at_utc')
@@ -179,16 +186,11 @@ class PerformanceReportController extends Controller
                 ? $operators->filter(fn (AdminUser $operator): bool => (int) $operator->getKey() === $selectedOperatorId)
                 : $operators;
             $ownerIds = $scopeOperators->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
-            $ownerNames = $scopeOperators->flatMap(fn (AdminUser $operator) => [$operator->name, $operator->username])
-                ->filter()->map(fn ($name): string => trim((string) $name))->unique()->values()->all();
-            $base->where(function ($binding) use ($ownerIds, $ownerNames): void {
+            $base->where(function ($binding) use ($ownerIds, $resolvedOwnerSql): void {
                 if ($ownerIds !== []) {
-                    $binding->whereIn('stores.owner_user_id', $ownerIds);
+                    $binding->whereIn(DB::raw($resolvedOwnerSql), $ownerIds);
                 } else {
                     $binding->whereRaw('1 = 0');
-                }
-                if ($ownerNames !== []) {
-                    $binding->orWhereIn('stores.user_name', $ownerNames);
                 }
             });
         }
@@ -397,6 +399,7 @@ class PerformanceReportController extends Controller
         ?int $selectedOperatorId,
         array $siteBuilderOptions,
     ): View {
+        $resolvedOwnerSql = $this->historicalOwnerSql();
         $storeTable = 'assistant_domain_stores';
         $userTable = config('admin.database.users_table');
         $orderTable = (new AssistantShopifyStoreOrder)->getTable();
@@ -405,7 +408,9 @@ class PerformanceReportController extends Controller
         $revenueSql = $this->shopifyRevenueSql('orders.original_currency_code', 'orders.original_total_price');
 
         $base = DB::connection($connection)->table($orderTable.' as orders')
-            ->join($storeTable.' as stores', 'stores.id', '=', 'orders.assistant_domain_store_id')
+            ->join($storeTable.' as stores', 'stores.id', '=', 'orders.assistant_domain_store_id');
+        $this->joinOwnerHistory($base, $connection, 'orders.shopify_created_at');
+        $base
             ->leftJoinSub($identityMap, 'owner_identity', fn ($join) => $join->on('owner_identity.identity', '=', DB::raw('LOWER(TRIM(stores.user_name))')))
             ->leftJoin($userTable.' as owners', 'owners.id', '=', DB::raw($resolvedOwnerSql))
             ->whereIn(DB::raw('TRIM(stores.project)'), OperationProjectCatalog::storeProjectNames($this->project))
@@ -425,16 +430,11 @@ class PerformanceReportController extends Controller
                 ? $operators->filter(fn (AdminUser $operator): bool => (int) $operator->getKey() === $selectedOperatorId)
                 : $operators;
             $ownerIds = $scopeOperators->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
-            $ownerNames = $scopeOperators->flatMap(fn (AdminUser $operator) => [$operator->name, $operator->username])
-                ->filter()->map(fn ($name): string => trim((string) $name))->unique()->values()->all();
-            $base->where(function ($binding) use ($ownerIds, $ownerNames): void {
+            $base->where(function ($binding) use ($ownerIds, $resolvedOwnerSql): void {
                 if ($ownerIds !== []) {
-                    $binding->whereIn('stores.owner_user_id', $ownerIds);
+                    $binding->whereIn(DB::raw($resolvedOwnerSql), $ownerIds);
                 } else {
                     $binding->whereRaw('1 = 0');
-                }
-                if ($ownerNames !== []) {
-                    $binding->orWhereIn('stores.user_name', $ownerNames);
                 }
             });
         }
@@ -541,6 +541,52 @@ class PerformanceReportController extends Controller
             'isShopifyPerformance' => true,
             'performanceFormula' => $performanceFormula,
         ]);
+    }
+
+    /**
+     * Build the owner expression shared by the project performance queries.
+     * paid_at_utc is a legacy Shanghai wall-clock column, while Shopify order
+     * timestamps are stored as UTC instants.
+     */
+    private function historicalOwnerSql(): string
+    {
+        return 'CASE WHEN owner_history.id IS NOT NULL THEN owner_history.owner_user_id
+            WHEN first_owner_history.id IS NOT NULL THEN first_owner_history.owner_user_id
+            ELSE COALESCE(stores.owner_user_id, owner_identity.owner_id) END';
+    }
+
+    private function joinOwnerHistory($query, string $connection, string $timestampSql, bool $legacyChinaWallTime = false): void
+    {
+        $historyTable = (new AssistantDomainStoreOwnerHistory)->getTable();
+        $instantSql = $legacyChinaWallTime
+            ? "DATE_SUB({$timestampSql}, INTERVAL 8 HOUR)"
+            : $timestampSql;
+        $query->leftJoin($historyTable.' as owner_history', function ($join) use ($instantSql, $historyTable): void {
+            $join->on('owner_history.assistant_domain_store_id', '=', 'stores.id')
+                ->whereRaw('owner_history.effective_from <= '.$instantSql)
+                ->where(function ($range) use ($instantSql): void {
+                    $range->whereNull('owner_history.effective_to')
+                        ->orWhereRaw('owner_history.effective_to > '.$instantSql);
+                })
+                // A repaired timeline can contain overlapping legacy rows.
+                // Keep the same latest-row rule used by OwnerAttribution so a
+                // store/order is never duplicated by the join.
+                ->whereRaw("NOT EXISTS (
+                    SELECT 1 FROM {$historyTable} later_owner_history
+                    WHERE later_owner_history.assistant_domain_store_id = owner_history.assistant_domain_store_id
+                      AND later_owner_history.effective_from <= {$instantSql}
+                      AND (later_owner_history.effective_to IS NULL OR later_owner_history.effective_to > {$instantSql})
+                      AND (later_owner_history.effective_from > owner_history.effective_from
+                        OR (later_owner_history.effective_from = owner_history.effective_from
+                            AND later_owner_history.id > owner_history.id))
+                )");
+        });
+        $first = DB::connection($connection)->table($historyTable.' as first_owner_history_ids')
+            ->select('first_owner_history_ids.assistant_domain_store_id')
+            ->selectRaw('MIN(first_owner_history_ids.id) as first_id')
+            ->groupBy('first_owner_history_ids.assistant_domain_store_id');
+        $query->leftJoinSub($first, 'first_owner_history_ids', 'first_owner_history_ids.assistant_domain_store_id', '=', 'stores.id')
+            ->leftJoin($historyTable.' as first_owner_history', 'first_owner_history.id', '=', 'first_owner_history_ids.first_id');
     }
 
     /** @return array{book_ad_spend:float,service_fee:float,actual_ad_spend:float,store_fee:float,misc_fee_rmb:float,misc_fee_usd:float,total_roi:?float,profit_rmb:?float} */
@@ -906,8 +952,12 @@ class PerformanceReportController extends Controller
         $stores = DB::connection(config('admin.database.connection') ?: config('database.default'))
             ->table('assistant_domain_stores')
             ->tap(fn ($query) => $this->storeProjects->stores($query, $this->project))
-            ->get(['owner_user_id', 'user_name']);
-        $ids = $stores->pluck('owner_user_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values();
+            ->get(['id', 'owner_user_id', 'user_name']);
+        $historyIds = AssistantDomainStoreOwnerHistory::query()
+            ->whereIn('assistant_domain_store_id', $stores->pluck('id')->all())
+            ->whereNotNull('owner_user_id')
+            ->pluck('owner_user_id');
+        $ids = $stores->pluck('owner_user_id')->merge($historyIds)->filter()->map(fn ($id): int => (int) $id)->unique()->values();
         $names = $stores->pluck('user_name')->filter()->map(fn ($name): string => trim((string) $name))->unique()->values();
 
         return AdminUser::query()->where(function ($query) use ($ids, $names): void {

@@ -391,7 +391,7 @@ class OperationReportDashboardController extends Controller
                 ->max('id'),
         ]);
         $decisionVersion = $isTimezoneRoiMode ? sha1(json_encode($timezoneDecisions)) : $timezone;
-        $cacheKey = 'assistant-operation-report:v8-range-source:'.$orderSourceVersion.':'.$calculationMode.':'.$decisionVersion.':'.$dateFrom.':'.$dateTo.':'.sha1($operatorIds->implode(','));
+        $cacheKey = 'assistant-operation-report:v9-history-range-source:'.$orderSourceVersion.':'.$this->metrics->ownerHistoryCacheVersion().':'.$calculationMode.':'.$decisionVersion.':'.$dateFrom.':'.$dateTo.':'.sha1($operatorIds->implode(','));
         $calculatedByOperator = Cache::remember($cacheKey, now()->addMinutes(5), function () use ($operatorIds, $dateFrom, $dateTo, $timezone, $isTimezoneRoiMode, $timezoneDecisions): array {
             $calculated = [];
             // Short dashboard ranges can safely process more operators per
@@ -411,6 +411,7 @@ class OperationReportDashboardController extends Controller
                         $dateTo,
                         $operatorIdBatch->values()->all(),
                         $timezone,
+                        attributeByStoreOwnerHistory: true,
                         useShopifySourceMetrics: true,
                     );
                     gc_collect_cycles();
@@ -444,6 +445,7 @@ class OperationReportDashboardController extends Controller
                         $dateTo,
                         $operatorIdBatch->values()->all(),
                         (string) $decisionTimezone,
+                        attributeByStoreOwnerHistory: true,
                         useShopifySourceMetrics: true,
                     );
                     foreach ($operatorIdBatch as $operatorId) {

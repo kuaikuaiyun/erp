@@ -29,6 +29,14 @@ class OperationReportMetricsService
         private readonly ShopifyAnalyticsReferenceRateService $referenceRates,
     ) {}
 
+    /**
+     * Changes to store-owner history must invalidate cached report aggregates.
+     */
+    public function ownerHistoryCacheVersion(): string
+    {
+        return $this->ownerAttribution->cacheVersion();
+    }
+
     /** @return list<array{sku:string,product_name:string,missing_fields:list<string>,item_count:int,quantity:float,latest_order_at:?string}> */
     public function missingGuideSkuSummary(array $excludedStoreNames = []): array
     {

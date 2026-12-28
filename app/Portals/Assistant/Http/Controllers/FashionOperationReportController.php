@@ -12,6 +12,7 @@ use App\Models\FashionLogisticsOrder;
 use App\Models\LegacyOperationPerformance;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
+use App\Portals\Assistant\AssistantStoreOwnerAttributionService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\DepartmentPerformanceSummary;
 use App\Portals\Assistant\OperationDashboardDepartmentScopeService;
@@ -40,6 +41,7 @@ class FashionOperationReportController extends Controller
     public function __construct(
         private readonly PortalEntryController $portalEntries,
         private readonly AssistantPortalAuthorizationService $authorization,
+        private readonly AssistantStoreOwnerAttributionService $ownerAttribution,
         private readonly AssistantStoreOwnerService $storeOwners,
         private readonly ReportStoreProjects $storeProjects,
         private readonly OperationDashboardDepartmentScopeService $dashboardScopes,
@@ -328,13 +330,24 @@ class FashionOperationReportController extends Controller
             ->orWhereIn('username', $stores->pluck('user_name')->filter()->unique())->get()
             ->keyBy(fn (AdminUser $user) => mb_strtolower((string) ($user->name ?: $user->username)));
 
-        $storesByOperator = $stores->groupBy(function (AssistantDomainStore $store) use ($nameUsers): int {
-            if ($store->owner_user_id) {
-                return (int) $store->owner_user_id;
+        // A store may have belonged to several operators during the selected
+        // range. Keep every historical owner in the candidate set, then use the
+        // order timestamp to decide which owner receives each day's metrics.
+        $ownerTimelines = $this->ownerAttribution->timelines($stores->pluck('id'));
+        $storesByOperator = collect();
+        foreach ($stores as $store) {
+            $currentOwnerId = (int) ($store->owner_user_id
+                ?: ($nameUsers->get(mb_strtolower(trim((string) $store->user_name)))?->getKey() ?? 0));
+            $ownerIds = collect([$currentOwnerId])
+                ->merge($ownerTimelines->get((int) $store->getKey(), collect())->pluck('owner_user_id'))
+                ->map(fn ($id): int => (int) $id)->filter()->unique();
+            foreach ($ownerIds as $ownerId) {
+                $storesByOperator->put(
+                    $ownerId,
+                    $storesByOperator->get($ownerId, collect())->push($store),
+                );
             }
-
-            return (int) ($nameUsers->get(mb_strtolower(trim((string) $store->user_name)))?->getKey() ?? 0);
-        })->forget(0);
+        }
         $legacyRows = LegacyOperationPerformance::query()
             ->where('project_code', $projectCode)
             ->whereBetween('work_date', [$dateFrom, $dateTo])
@@ -361,8 +374,8 @@ class FashionOperationReportController extends Controller
                 $storesByOperator->put($operatorId, collect());
             }
         }
-        $stores = $stores->filter(fn (AssistantDomainStore $store): bool => $storesByOperator->has((int) ($store->owner_user_id
-            ?: ($nameUsers->get(mb_strtolower(trim((string) $store->user_name)))?->getKey() ?? 0))))->values();
+        $stores = $stores->filter(fn (AssistantDomainStore $store): bool => $storesByOperator
+            ->contains(fn (Collection $operatorStores): bool => $operatorStores->contains('id', $store->getKey())))->values();
         $departmentRows ??= Department::business()->get(['id', 'name', 'slug', 'parent_id', 'sort']);
         $projectRootDepartmentIds = $departmentRows->whereIn('name', $project['departments'])->pluck('id')
             ->map(fn ($id): int => (int) $id)->values();
@@ -444,7 +457,7 @@ class FashionOperationReportController extends Controller
             $dateExpression = sprintf('DATE(DATE_ADD(paid_at_utc, INTERVAL %d MINUTE))', $timezoneMinutes - 480);
             $metrics = (clone $ordersQuery)->whereBetween('paid_at_utc', [$metricFrom, $metricTo])
                 ->tap(fn ($query) => $this->storeProjects->payments($query, $project, $metricFrom, $metricTo))
-                ->selectRaw("assistant_domain_store_id, {$dateExpression} report_date, COUNT(*) order_count, COALESCE(SUM({$revenueSql}),0) revenue")
+                ->selectRaw("assistant_domain_store_id, {$dateExpression} report_date, MIN(paid_at_utc) first_paid_at, COUNT(*) order_count, COALESCE(SUM({$revenueSql}),0) revenue")
                 ->groupBy('assistant_domain_store_id')->groupByRaw($dateExpression)->get()
                 ->keyBy(fn (FashionLogisticsOrder $order): string => (int) $order->assistant_domain_store_id.'|'.$order->report_date);
 
@@ -459,6 +472,15 @@ class FashionOperationReportController extends Controller
                 foreach ($operatorStores as $store) {
                     $metric = $timezoneMetrics->get((int) $store->getKey().'|'.$dateString);
                     if ($metric) {
+                        if ($ownerTimelines->has((int) $store->getKey())) {
+                            $metric->history_owner_user_id = $this->ownerAttribution->resolve(
+                                $ownerTimelines,
+                                (int) $store->getKey(),
+                                CarbonImmutable::parse((string) $metric->first_paid_at, 'Asia/Shanghai'),
+                            )['owner_user_id'];
+                        } else {
+                            $metric->history_owner_user_id = (int) $operatorId;
+                        }
                         $personalOrderMetrics->put((int) $store->getKey().'|'.$dateString, $metric);
                     }
                 }
@@ -483,7 +505,7 @@ class FashionOperationReportController extends Controller
             : [];
         $departmentMode = $displayMode === 'department';
         $generalFormula = $departmentMode ? null : app(ReportRevenueRates::class)->formula($projectCode);
-        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($departmentMode, $generalFormula, $operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
+        $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($ownerTimelines, $departmentMode, $generalFormula, $operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
             $operator = $operators->get($operatorId);
             if (! $operator) {
                 return null;
@@ -494,9 +516,13 @@ class FashionOperationReportController extends Controller
                 ?: $operator->departments->first();
             $operatorLegacy = $legacyMetrics->get($operatorId, collect());
             $legacyDates = $operatorLegacy->map(fn (LegacyOperationPerformance $row): string => $row->work_date->format('Y-m-d'))->unique();
-            $storeRows = $operatorStores->map(function (AssistantDomainStore $store) use ($dailyMetricsByStore, $legacyDates): array {
+            $storeRows = $operatorStores->map(function (AssistantDomainStore $store) use ($dailyMetricsByStore, $legacyDates, $ownerTimelines, $operatorId): array {
                 $metrics = $dailyMetricsByStore->get((int) $store->getKey(), collect())
                     ->reject(fn (FashionLogisticsOrder $metric): bool => $legacyDates->contains((string) $metric->report_date));
+                if ($ownerTimelines->has((int) $store->getKey())) {
+                    $metrics = $metrics->filter(fn (FashionLogisticsOrder $metric): bool =>
+                        (int) ($metric->history_owner_user_id ?? 0) === $operatorId);
+                }
 
                 $builder = mb_strtolower(trim((string) $store->site_builder));
 
@@ -551,9 +577,14 @@ class FashionOperationReportController extends Controller
                 : ($operatorReports->contains('status', FashionAdvertisingReport::STATUS_PENDING) ? 'pending' : 'submitted');
             $hireDays = $operator->hired_at ? max(1, $operator->hired_at->diffInDays(CarbonImmutable::parse($dateTo)) + 1) : null;
             $position = (string) ($department?->pivot?->position ?: Department::POSITION_MEMBER);
-            $personalDays = $isPersonalMode ? $personalDates->map(function (string $date) use ($operatorStores, $operatorId, $personalOrderMetrics, $operatorLegacy, $reportsByOperatorDate, $profitCoefficient, $department, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): array {
-                $dayMetrics = $operatorStores->map(function (AssistantDomainStore $store) use ($personalOrderMetrics, $date) {
-                    return $personalOrderMetrics->get((int) $store->getKey().'|'.$date);
+            $personalDays = $isPersonalMode ? $personalDates->map(function (string $date) use ($operatorStores, $operatorId, $personalOrderMetrics, $operatorLegacy, $reportsByOperatorDate, $profitCoefficient, $department, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode, $ownerTimelines): array {
+                $dayMetrics = $operatorStores->map(function (AssistantDomainStore $store) use ($personalOrderMetrics, $date, $ownerTimelines, $operatorId) {
+                    $metric = $personalOrderMetrics->get((int) $store->getKey().'|'.$date);
+                    if ($metric && $ownerTimelines->has((int) $store->getKey())
+                        && (int) ($metric->history_owner_user_id ?? 0) !== $operatorId) {
+                        return null;
+                    }
+                    return $metric;
                 })->filter();
                 $legacyDay = $operatorLegacy->filter(fn (LegacyOperationPerformance $row): bool => $row->work_date->format('Y-m-d') === $date);
                 $dayRevenue = round((float) $dayMetrics->sum('revenue') + (float) $legacyDay->sum('sales_usd'), 2);

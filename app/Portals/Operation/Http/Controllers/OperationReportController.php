@@ -100,7 +100,13 @@ class OperationReportController extends Controller
         $operatorIds = $selectAllOperators
             ? $operatorOptions->pluck('id')->map(fn ($id) => (int) $id)->values()
             : collect([$operatorId]);
-        $calculatedByOperator = $this->metrics->buildRangeForOperators($dateFrom, $dateTo, $operatorIds->all(), $timezone);
+        $calculatedByOperator = $this->metrics->buildRangeForOperators(
+            $dateFrom,
+            $dateTo,
+            $operatorIds->all(),
+            $timezone,
+            attributeByStoreOwnerHistory: true,
+        );
         $calculated = [
             'rows' => $operatorIds->flatMap(function (int $id) use ($calculatedByOperator) {
                 return collect($calculatedByOperator[$id]['rows'] ?? [])->map(function (array $row) use ($id): array {
@@ -328,7 +334,11 @@ class OperationReportController extends Controller
         $weeklyRows = $periods->flatMap(function (array $period) use ($operatorIds, $operatorsById, $departmentsByOperator, $timezone) {
             [$periodFrom, $periodTo] = $period;
             $calculatedByOperator = $this->metrics->buildRangeForOperators(
-                $periodFrom, $periodTo, $operatorIds->all(), $timezone, lightweight: true
+                $periodFrom,
+                $periodTo,
+                $operatorIds->all(),
+                $timezone,
+                attributeByStoreOwnerHistory: true,
             );
             $reportsByOperator = OperationReport::query()
                 ->whereIn('operator_user_id', $operatorIds->all())
