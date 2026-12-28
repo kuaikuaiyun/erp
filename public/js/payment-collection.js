@@ -511,12 +511,14 @@
     const filters = find('.flt-filters');
     if (filters) {
         initFilters(filters);
-    root.querySelectorAll('[data-payment-shortcut]').forEach(button => {
-        button.onclick = () => {
-            activeShortcut = button.dataset.paymentShortcut;
-            root.querySelectorAll('[data-payment-shortcut]').forEach(item => item.classList.toggle('flt-primary', item === button));
-            renderSummary();
-        };
+    root.addEventListener('click', event => {
+        const button = event.target.closest('[data-payment-shortcut]');
+        if (!button || !root.contains(button)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        activeShortcut = button.dataset.paymentShortcut;
+        root.querySelectorAll('[data-payment-shortcut]').forEach(item => item.classList.toggle('flt-primary', item === button));
+        renderSummary();
     });
     } else {
         render();

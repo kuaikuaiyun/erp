@@ -11,6 +11,10 @@
     border: 1px solid #dbe6ee;
     border-radius: 8px;
     background: #fff;
+    white-space: nowrap;
+}
+.payment-collection .payment-period-shortcuts .flt-btn {
+    flex: 0 0 auto;
 }
 .payment-collection .payment-period-shortcuts > span {
     margin-right: 4px;
