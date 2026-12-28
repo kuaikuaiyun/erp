@@ -497,19 +497,15 @@ $(function(){
 (function(){
     var button=document.getElementById('fashionReportImageDownload');
     if(!button)return;
-    var rows=@json(collect($departmentSummaryRows ?? [])->values());
+    var rows=@json($imageRows);
     var teamMode=@json($imageTeamMode);
     var supportsMiscFee=@json($supportsMiscFee);
     var filterSummary={{ Illuminate\Support\Js::from($imageFilterSummary) }};
     var totalSummary={{ Illuminate\Support\Js::from($imageTotalSummary) }};
-    var imageTitle={{ Illuminate\Support\Js::from(($reportProject['name'] ?? $reportProjectLabel).'部门汇总') }};
+    var imageTitle={{ Illuminate\Support\Js::from($imageTitle) }};
     var imageFilename={{ Illuminate\Support\Js::from($imageFilename) }};
     var tableTotal={{ Illuminate\Support\Js::from($imageTableTotal) }};
-    var departmentMode=true;
-    imageFilename=imageTitle+'_'+{{ Illuminate\Support\Js::from(($filters['date_from'] ?? '').'_'.$filters['date_to']) }}+'.png';
-    rows=rows.map(function(row){return Object.assign({},row,{project:imageTitle,media:row.media?[{name:row.media,spend:row.ad_spend}]:[] ,operator:row.department,profit_rmb:row.profit_rmb||0});});
-    var departmentTotals=rows.reduce(function(total,row){total.orders+=Number(row.order_count||0);total.revenue+=Number(row.revenue||0);total.spend+=Number(row.ad_spend||0);total.service+=Number(row.service_fee||0);total.store+=Number(row.store_fee||0);total.misc+=Number(row.misc_fee_rmb||0);total.profit+=Number(row.profit_rmb||0);return total;},{orders:0,revenue:0,spend:0,service:0,store:0,misc:0,profit:0});
-    tableTotal=['合计','—',String(departmentTotals.orders),money(departmentTotals.revenue),departmentTotals.orders?money(departmentTotals.revenue/departmentTotals.orders):'—',money(departmentTotals.spend),money(departmentTotals.service),money(departmentTotals.store),'¥'+departmentTotals.misc.toFixed(2),departmentTotals.spend?Number(departmentTotals.revenue/departmentTotals.spend).toFixed(2):'—','¥'+departmentTotals.profit.toFixed(2)];
+    var departmentMode=@json($isDepartmentMode);
     var headers=['运营部门','人名','订单量','总业绩($)','客单价($)','各媒体 / 广告费','广告费($)'];
     var widths=[180,145,110,150,130,420,140],padding=34,lineHeight=24;
     if(supportsMiscFee){headers.push('杂费(RMB / USD)','总成本($)');widths.push(190,140);}headers.push('总 ROI');widths.push(110);
@@ -527,9 +523,6 @@ $(function(){
     widths=[190,170,190,110,150,130,140,130,150,140,110,165];
     roiIndex=10;
     @endif
-    headers=['项目名','媒体','团队','订单量','销售额($)','客单价($)','广告费($)','服务费($)','店铺手续费($)','杂费（RMB）','ROI','毛利（RMB）'];
-    widths=[190,170,190,110,150,130,140,130,150,140,110,165];
-    roiIndex=10;
     function money(value){return '$'+Number(value||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
     function valueRows(row){
         if(departmentMode){return [row.project||'—',row.media&&row.media.length?row.media[0].name:'—',row.department||'—',String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),money(row.ad_spend),money(row.service_fee),money(row.store_fee),'¥'+Number(row.misc_fee_rmb||0).toFixed(2),row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2),'¥'+Number(row.profit_rmb||0).toFixed(2)];}

@@ -63,9 +63,8 @@ function drawSingleFashionReport() {
     box(0, 0, fullWidth, height, '#edf3f8');
     box(0, 0, fullWidth, banner, '#b9d8ea');
     box(padding, 22, 5, 30, '#2f789e');
-    label(imageTitle, padding + 18, 37, width - 180, '#173d5f', 28, 700);
-    label(teamMode ? '团队模式' : '业绩模式', padding + width, 37, 160, '#245d7d', 17, 600, 'right');
-    filters.forEach((line, i) => label(line, padding, 73 + i * lineHeight, width, '#dbecf7'));
+    label(imageTitle, fullWidth / 2, 37, width, '#173d5f', 28, 700, 'center');
+    filters.forEach((line, i) => label(line, fullWidth / 2, 73 + i * lineHeight, width, '#315d78', 17, 500, 'center'));
     box(padding, top, width, 48, '#b9d8ea');
     let x = padding;
     headers.forEach((title, i) => {
