@@ -10,11 +10,8 @@
 <div class="box assistant-report-box subscription-results">
     <div class="box-header with-border">
         <h3 class="box-title">部门汇总 <small>{{ $dateFrom }} 至 {{ $dateTo }}</small></h3>
-        <button type="button" class="btn btn-success btn-sm report-department-csv-download" data-department-csv-download>
-            <i class="fa fa-file-excel-o"></i> 下载部门汇总数据
-        </button>
         <button type="button" class="btn btn-info btn-sm report-image-download" data-report-image-download="department">
-            <i class="fa fa-download"></i> 下载部门汇总图片
+            <i class="fa fa-sitemap"></i> <span>下载部门汇总</span>
         </button>
     </div>
     <div class="box-body no-padding report-table-wrap"><table id="assistant-report-table" class="table table-bordered table-hover report-table">
@@ -31,26 +28,3 @@
         @endif
     </table></div>
 </div>
-<script>
-(function () {
-    var button = document.querySelector('[data-department-csv-download]');
-    var table = document.getElementById('assistant-report-table');
-    if (!button || !table) return;
-    button.addEventListener('click', function () {
-        var rows = Array.prototype.slice.call(table.querySelectorAll('tr'));
-        var csv = rows.map(function (row) {
-            return Array.prototype.slice.call(row.children).map(function (cell) {
-                var value = cell.textContent.replace(/\s+/g, ' ').trim();
-                return '"' + value.replace(/"/g, '""') + '"';
-            }).join(',');
-        }).join('\r\n');
-        var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-        var link = document.createElement('a');
-        link.download = 'Shopify订阅报表_部门汇总_{{ $dateFrom }}_{{ $dateTo }}.csv';
-        link.href = URL.createObjectURL(blob);
-        document.body.appendChild(link);
-        link.click();
-        setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 0);
-    });
-})();
-</script>
