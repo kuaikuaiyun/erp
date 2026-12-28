@@ -506,7 +506,10 @@ class FashionOperationReportController extends Controller
         $selectedDepartmentIds = !empty($validated['department_ids'])
             ? collect($validated['department_ids'] ?? [])->map(fn ($id) => (int) $id)->intersect($fashionDepartmentIds)->unique()->values()->all()
             : [];
-        $departmentMode = $displayMode === 'department';
+        // The route-level full-project summary passes department rows into this
+        // method. The inline "部门汇总" display mode must keep the normal
+        // project context and only change the rendered table.
+        $departmentMode = $departmentRows !== null;
         $generalFormula = $departmentMode ? null : app(ReportRevenueRates::class)->formula($projectCode);
         $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($ownerTimelines, $departmentMode, $generalFormula, $operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
             $operator = $operators->get($operatorId);
