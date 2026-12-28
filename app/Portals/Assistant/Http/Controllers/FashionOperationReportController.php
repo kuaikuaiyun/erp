@@ -261,6 +261,7 @@ class FashionOperationReportController extends Controller
 
     private function projectData(Request $request, array $validated, string $projectCode, ?array $visibleDepartmentIds, bool $isDashboard, ?Collection $departmentRows = null): array
     {
+        $routeDepartmentMode = $departmentRows !== null;
         $project = OperationProjectCatalog::get($projectCode);
         $timezones = $this->timezoneOptions();
         $timezone = (string) ($validated['timezone'] ?? OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE);
@@ -519,7 +520,7 @@ class FashionOperationReportController extends Controller
         // The route-level full-project summary passes department rows into this
         // method. The inline "部门汇总" display mode must keep the normal
         // project context and only change the rendered table.
-        $departmentMode = $departmentRows !== null;
+        $departmentMode = $routeDepartmentMode;
         $generalFormula = $departmentMode ? null : app(ReportRevenueRates::class)->formula($projectCode);
         $allRows = $storesByOperator->map(function ($operatorStores, int $operatorId) use ($ownerTimelines, $departmentRows, $departmentMode, $generalFormula, $operators, $dailyMetricsByStore, $legacyMetrics, $reports, $dateTo, $fashionDepartmentIds, $fashionRootDepartmentId, $isPersonalMode, $personalDates, $personalOrderMetrics, $reportsByOperatorDate, $profitCoefficient, $miscFeesByOperator, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode): ?array {
             $operator = $operators->get($operatorId);
