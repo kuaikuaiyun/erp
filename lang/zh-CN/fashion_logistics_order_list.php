@@ -27,6 +27,8 @@ return [
     'clear_selection' => '取消选择',
     'keyword' => '关键词',
     'keyword_hint' => '订单号、客户、邮箱、SKU、商品名称',
+    'email' => '客户邮箱',
+    'email_hint' => '输入客户邮箱或部分邮箱',
     'store' => '店铺',
     'store_info' => '店铺信息',
     'store_name' => '店铺名称',

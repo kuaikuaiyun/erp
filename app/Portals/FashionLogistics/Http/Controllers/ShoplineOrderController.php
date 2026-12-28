@@ -42,6 +42,7 @@ class ShoplineOrderController extends Controller
 
         $validated = $request->validate([
             'keyword' => ['nullable', 'string', 'max:191'],
+            'email' => ['nullable', 'string', 'max:191'],
             'store_id' => ['nullable', 'integer'],
             'store_handle' => ['nullable', 'string', 'max:191'],
             'operator_id' => ['nullable', 'integer', 'min:1'],
@@ -88,6 +89,7 @@ class ShoplineOrderController extends Controller
         $canSelectOperator = $user->isAdministrator();
         $operatorOrders = clone $query;
         $keyword = trim((string) ($validated['keyword'] ?? ''));
+        $email = trim((string) ($validated['email'] ?? ''));
         if ($keyword !== '') {
             $query->where(function ($orders) use ($keyword): void {
                 $orders->where('order_number', 'like', "%{$keyword}%")
@@ -98,6 +100,9 @@ class ShoplineOrderController extends Controller
                     ->orWhere('customer_phone', 'like', "%{$keyword}%")
                     ->orWhereHas('items', fn ($items) => $items->where('sku', 'like', "%{$keyword}%")->orWhere('product_name', 'like', "%{$keyword}%"));
             });
+        }
+        if ($email !== '') {
+            $query->where('customer_email', 'like', "%{$email}%");
         }
         $query->when($validated['store_id'] ?? null, fn ($orders, $storeId) => $orders->where('assistant_domain_store_id', $storeId));
         $storeHandle = strtolower(trim((string) ($validated['store_handle'] ?? '')));

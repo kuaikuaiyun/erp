@@ -72,6 +72,7 @@ return [
     'reported' => '通道报送',
     'overview' => '总体汇总',
     'periods' => ['today' => '今日', 'yesterday' => '昨日', 'week' => '近 7 天', 'month' => '近 30 天'],
+    'filter_result' => '筛选结果',
     'period_shortcuts' => '时间快捷选择',
     'summary_scope' => '已有数据 {included}/{total} 个 · 沿用当日此前回传 {older} 个 · 缺少当日数据 {missing} 个 · 成功率按 {rated} 个有有效分母的项目计算',
     'covered_at' => '覆盖至 {time}',

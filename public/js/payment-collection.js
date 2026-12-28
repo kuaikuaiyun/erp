@@ -19,8 +19,8 @@
     const size = find('[data-payment-size]');
     const jump = find('[data-payment-jump] input');
     const dialog = find('.payment-collection-detail');
-    const periodHead = find('[data-payment-period-head]');
-    const periodHeadTime = find('[data-payment-period-head-time]');
+    const filterHead = find('[data-payment-filter-head]');
+    const filterHeadTime = find('[data-payment-filter-head-time]');
     const selected = new Set();
     const days = ['today', 'yesterday'];
     let page = 1;
@@ -108,11 +108,11 @@
         return badge;
     }
 
-    function periodCell(record) {
-        const period = activeShortcut === 'today' || activeShortcut === 'yesterday'
-            ? record.periods[activeShortcut]
-            : record.ranges?.[activeShortcut] || { total: null, success: null, rate_orders: null };
-        const isRange = activeShortcut === 'week' || activeShortcut === 'month';
+    function periodCell(record, periodKey) {
+        const isRange = periodKey === 'week' || periodKey === 'month';
+        const period = isRange
+            ? record.ranges?.[periodKey] || { total: null, success: null, rate_orders: null }
+            : record.periods[periodKey];
         const cell = element('td', undefined, 'payment-period-cell');
         cell.append(metrics(periodMetrics(period)));
         if (!isRange) cell.append(metrics(financialMetrics(period), 'payment-financial-metrics'));
@@ -129,20 +129,20 @@
     }
 
     function renderPeriodHeader() {
-        if (!periodHead || !periodHeadTime) return;
-        periodHead.firstChild.textContent = copy.periods[activeShortcut] + ' ';
+        if (!filterHead || !filterHeadTime) return;
+        filterHead.firstChild.textContent = copy.filter_result + ' · ' + copy.periods[activeShortcut] + ' ';
         if (activeShortcut === 'today' || activeShortcut === 'yesterday') {
             const card = find('[data-payment-summary="' + activeShortcut + '"]');
-            periodHeadTime.textContent = card?.querySelector('time')?.textContent || '';
-            periodHeadTime.dateTime = periodHeadTime.textContent;
+            filterHeadTime.textContent = card?.querySelector('time')?.textContent || '';
+            filterHeadTime.dateTime = filterHeadTime.textContent;
             return;
         }
         const end = root.dataset.paymentRangeEnd;
         const date = new Date(end + 'T00:00:00');
         date.setDate(date.getDate() - (activeShortcut === 'week' ? 6 : 29));
         const start = date.toISOString().slice(0, 10);
-        periodHeadTime.textContent = start + ' 至 ' + end;
-        periodHeadTime.dateTime = start + '/' + end;
+        filterHeadTime.textContent = start + ' 至 ' + end;
+        filterHeadTime.dateTime = start + '/' + end;
     }
 
     function renderSummary() {
@@ -221,7 +221,7 @@
                 failures.onclick = () => showDetail(record, true);
                 actions.append(failures);
             }
-            row.append(mark, name, periodCell(record), actions);
+            row.append(mark, name, ...days.map(day => periodCell(record, day)), periodCell(record, activeShortcut), actions);
             return row;
         }));
         find('[data-payment-total]').textContent = copy.projects_count.replace('{count}', filtered.length);

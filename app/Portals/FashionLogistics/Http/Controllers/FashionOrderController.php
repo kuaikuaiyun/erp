@@ -62,6 +62,7 @@ class FashionOrderController extends Controller
 
         $validated = $request->validate([
             'keyword' => ['nullable', 'string', 'max:191'],
+            'email' => ['nullable', 'string', 'max:191'],
             'store_id' => ['nullable', 'integer'],
             'store_keyword' => ['nullable', 'string', 'max:191'],
             'operator_id' => ['nullable', 'integer', 'min:1'],
@@ -74,6 +75,7 @@ class FashionOrderController extends Controller
 
         $keyword = trim((string) ($validated['keyword'] ?? ''));
         $storeKeyword = trim((string) ($validated['store_keyword'] ?? ''));
+        $email = trim((string) ($validated['email'] ?? ''));
         $selectedStatus = (string) ($validated['status'] ?? '');
         $query = FashionLogisticsOrder::query()
             ->select([
@@ -116,6 +118,9 @@ class FashionOrderController extends Controller
                             ->orWhere('domain', 'like', "%{$storeKeyword}%");
                     });
             });
+        }
+        if ($email !== '') {
+            $query->where('customer_email', 'like', "%{$email}%");
         }
         $operations->filter($query, $validated, $canSelectOperator);
         $query->when($selectedStatus !== '', fn ($orders) => $orders->where('status', $selectedStatus));
