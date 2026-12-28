@@ -32,6 +32,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(\App\Http\Controllers\FinanceSyncController::renderException(...));
+        $exceptions->render(\App\Http\Controllers\OrderQueryController::renderException(...));
         $exceptions->dontFlash(['relay_hmac_secret', 'authCode', 'code', 'state', 'encrypt', 'app_secret', 'callback_token', 'callback_aes_key']);
     })->create();
 

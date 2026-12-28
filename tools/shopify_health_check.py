@@ -7,8 +7,12 @@ the check. This script never prints credentials and never changes Shopify data.
 from __future__ import annotations
 
 import json
+import base64
+import hashlib
+import hmac
 import sys
 import time
+import uuid
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
@@ -108,19 +112,32 @@ def graphql_errors(payload: dict) -> list[str]:
     return [str(item.get("message", item)) if isinstance(item, dict) else str(item) for item in errors]
 
 
-def check_webhook_endpoint(url: str) -> dict:
+def check_webhook_endpoint(url: str, domain: str, client_secret: str) -> dict:
     if not url:
         return {"status": "not_configured", "message": "没有配置 Webhook URL"}
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.netloc:
         return {"status": "invalid", "message": "Webhook URL 必须是 HTTPS 地址"}
+    body = b"{}"
+    signature = base64.b64encode(hmac.new(client_secret.encode("utf-8"), body, hashlib.sha256).digest()).decode("ascii")
+    request = Request(
+        url,
+        data=body,
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Shopify-Shop-Domain": domain,
+            "X-Shopify-Webhook-Id": str(uuid.uuid4()),
+            "X-Shopify-Hmac-Sha256": signature,
+            "X-Shopify-Topic": "order_transactions/create",
+        },
+        method="POST",
+    )
     try:
-        with urlopen(Request(url, headers={"Accept": "application/json"}, method="GET"), timeout=REQUEST_TIMEOUT_SECONDS) as response:
+        with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             return {"status": "reachable", "http_status": response.status}
     except HTTPError as error:
-        # 405、419、422 等说明应用已响应，只是 GET 不是 Webhook 接收方法。
-        status = "reachable" if error.code in {400, 401, 403, 405, 419, 422} else "failed"
-        return {"status": status, "http_status": error.code, "message": "应用已响应 HTTP 请求"}
+        return {"status": "failed", "http_status": error.code, "message": "Webhook POST 被应用拒绝"}
     except (URLError, TimeoutError, OSError) as error:
         return {"status": "unreachable", "message": str(error)}
 
@@ -174,7 +191,9 @@ def check_store(store: dict) -> dict:
         except RuntimeError as error:
             result[key] = {"ok": False, "message": str(error)}
     if CHECK_WEBHOOK_ENDPOINT:
-        result["webhook_endpoint"] = check_webhook_endpoint(str(store.get("webhook_url") or ""))
+        result["webhook_endpoint"] = check_webhook_endpoint(
+            str(store.get("webhook_url") or ""), domain, str(store.get("client_secret") or "")
+        )
     required = ["token", "shop_api", "orders_api", "webhooks_api"]
     result["overall"] = "ok" if all(result[key].get("ok") for key in required) else "failed"
     return result

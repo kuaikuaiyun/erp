@@ -6,6 +6,8 @@ use App\Portals\Assistant\Http\Controllers\ReceiveStoreOrderAlertController;
 use App\PaymentCollection\ReceiveSnapshotController;
 use App\Portals\Uppay\ReceiveDisputesController;
 use App\WorkOrders\WorkOrderCallbackController;
+use App\Http\Controllers\OrderQueryController;
+use App\Http\Middleware\AuthenticateOrderQuery;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/aliexpress/webhooks/procurement', ProcurementWebhookController::class)
@@ -25,3 +27,6 @@ Route::post('/integrations/v1/uppay/disputes', ReceiveDisputesController::class)
 
 Route::post('/integrations/v1/assistant/store-order-alert', ReceiveStoreOrderAlertController::class)
     ->middleware('throttle:120,1')->name('assistant.store-order-alert.receive');
+
+Route::get('/v1/order-query/orders', [OrderQueryController::class, 'orders'])
+    ->middleware(AuthenticateOrderQuery::class)->name('order-query.orders');
