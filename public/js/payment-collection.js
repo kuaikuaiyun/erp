@@ -144,6 +144,7 @@
         const sum = (rows, key) => rows.reduce((value, row) => value + Number(row[key] || 0), 0);
         const denominator = sum(selectedRanges, 'rate_orders');
         const rangeCard = find('[data-payment-range-summary]');
+        if (!rangeCard) return;
         rangeCard.querySelector('h3').textContent = copy.periods[activeShortcut];
         rangeCard.querySelector('time').textContent = activeShortcut === 'today'
             ? document.querySelector('[data-payment-summary="today"] time').textContent
@@ -155,7 +156,9 @@
         rangeCard.querySelector('[data-metric="range-total"]').textContent = selectedRanges.length ? sum(selectedRanges, 'total') : '—';
         rangeCard.querySelector('[data-metric="range-success"]').textContent = selectedRanges.length ? sum(selectedRanges, 'success') : '—';
         rangeCard.querySelector('[data-metric="range-denominator"]').textContent = denominator || '—';
-        rangeCard.querySelector('[data-metric="range-rate"]').textContent = denominator ? rate(sum(range, 'success'), denominator, null) : '—';
+        rangeCard.querySelector('[data-metric="range-rate"]').textContent = denominator
+            ? rate(sum(selectedRanges, 'success'), denominator, null)
+            : '—';
     }
 
     function render() {
