@@ -624,18 +624,18 @@
     }
     function drawReportHeader(ctx, width, padding, isList) {
         var font=' "Microsoft YaHei","PingFang SC",Arial,sans-serif';
-        ctx.fillStyle='#143955';
+        ctx.fillStyle='#b9d8ea';
         ctx.fillRect(0,0,width,112);
-        ctx.fillStyle='#49d1bd';
+        ctx.fillStyle='#2f789e';
         ctx.fillRect(padding,23,6,33);
         ctx.textBaseline='middle';
-        ctx.fillStyle='#fff';
+        ctx.fillStyle='#173d5f';
         ctx.font='700 32px'+font;
         ctx.fillText('Shopify 订阅报表',padding+21,40);
         ctx.font='600 19px'+font;
-        ctx.fillStyle='#a0e8dd';
+        ctx.fillStyle='#245d7d';
         ctx.fillText(isList?'运营汇总':'店铺明细',padding+310,42);
-        ctx.fillStyle='#d8e8f2';
+        ctx.fillStyle='#315d78';
         ctx.font='500 18px'+font;
         ctx.fillText(filterSummary,padding,82,width-2*padding);
         var gap=14, box=(width-2*padding-gap*(imageStats.length-1))/imageStats.length;
