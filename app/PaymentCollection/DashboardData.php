@@ -77,17 +77,53 @@ final class DashboardData
         $dailyIds = $this->projectRows('payment_collection_daily', $projectKeys)
             ->where('project_key', $projectKey)->whereBetween('stat_date', [$start, $end])->select('id');
 
-        return DB::table('payment_collection_details')
+        $rows = DB::table('payment_collection_details')
             ->whereIn('daily_id', $dailyIds)
-            ->selectRaw('dimension, site, SUM(total_orders) AS total_orders, SUM(success_orders) AS success_orders, SUM(rate_orders) AS rate_orders')
-            ->groupBy('dimension', 'site')->orderByDesc('total_orders')->orderBy('dimension')->orderBy('site')
-            ->get()->map(function ($detail) {
-                $detail->reported_rate = null;
-                $detail->reported_block_rate = null;
-                $detail->amounts = [];
+            ->get(['dimension', 'site', 'total_orders', 'success_orders', 'rate_orders', 'reported_block_rate', 'amounts']);
+        $groups = [];
+        foreach ($rows as $row) {
+            $key = $row->dimension."\0".$row->site;
+            $group = $groups[$key] ?? (object) [
+                'dimension' => $row->dimension, 'site' => $row->site,
+                'total_orders' => 0, 'success_orders' => 0, 'rate_orders' => null,
+                'reported_rate' => null, 'reported_block_rate' => null, 'amounts' => [],
+                '_block_rate_sum' => 0.0, '_block_rate_weight' => 0,
+            ];
+            $group->total_orders += (int) $row->total_orders;
+            $group->success_orders += (int) $row->success_orders;
+            if ($row->rate_orders !== null) {
+                $group->rate_orders = ($group->rate_orders ?? 0) + (int) $row->rate_orders;
+            }
+            if ($row->reported_block_rate !== null && (int) $row->total_orders > 0) {
+                $group->_block_rate_sum += (float) $row->reported_block_rate * (int) $row->total_orders;
+                $group->_block_rate_weight += (int) $row->total_orders;
+            }
+            foreach ($this->decodeAmounts($row->amounts) as $amount) {
+                $currency = $amount['currency'];
+                $index = array_search($currency, array_column($group->amounts, 'currency'), true);
+                if ($index === false) {
+                    $group->amounts[] = [
+                        'currency' => $currency, 'total_amount' => '0.00', 'success_amount' => '0.00',
+                        'success_orders' => 0,
+                    ];
+                    $index = array_key_last($group->amounts);
+                }
+                $group->amounts[$index]['total_amount'] = $this->addAmount($group->amounts[$index]['total_amount'], $amount['total_amount']);
+                $group->amounts[$index]['success_amount'] = $this->addAmount($group->amounts[$index]['success_amount'], $amount['success_amount']);
+                $group->amounts[$index]['success_orders'] += (int) $amount['success_orders'];
+            }
+            $groups[$key] = $group;
+        }
 
-                return $detail;
-            });
+        foreach ($groups as $group) {
+            $group->reported_block_rate = $group->_block_rate_weight > 0
+                ? round($group->_block_rate_sum / $group->_block_rate_weight, 2) : null;
+            unset($group->_block_rate_sum, $group->_block_rate_weight);
+        }
+
+        return collect(array_values($groups))->sort(function ($left, $right) {
+            return [$right->total_orders, $left->dimension, $left->site] <=> [$left->total_orders, $right->dimension, $right->site];
+        })->values();
     }
 
     private function projectRows(string $table, ?Builder $projectKeys): Builder
@@ -153,5 +189,22 @@ final class DashboardData
     private function decodeAmounts(?string $amounts): array
     {
         return $amounts === null ? [] : json_decode($amounts, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function addAmount(string $left, string $right): string
+    {
+        $toMinor = static function (string $value): int {
+            $negative = str_starts_with($value, '-');
+            $value = ltrim($value, '+-');
+            [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '0');
+            $minor = ((int) $whole * 100) + (int) str_pad(substr($fraction, 0, 2), 2, '0');
+
+            return $negative ? -$minor : $minor;
+        };
+        $minor = $toMinor($left) + $toMinor($right);
+        $sign = $minor < 0 ? '-' : '';
+        $minor = abs($minor);
+
+        return $sign.intdiv($minor, 100).'.'.str_pad((string) ($minor % 100), 2, '0', STR_PAD_LEFT);
     }
 }
