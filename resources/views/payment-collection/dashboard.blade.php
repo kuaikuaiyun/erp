@@ -43,15 +43,15 @@
             <button type="submit" class="flt-btn flt-primary"><i class="fa fa-search" aria-hidden="true"></i> {{ $list['query'] }}</button>
             <button type="reset" class="flt-btn">{{ $list['reset'] }}</button>
         </div>
+        <div class="payment-period-shortcuts" role="group" aria-label="{{ $copy['period_shortcuts'] }}">
+            <span>{{ $copy['period_shortcuts'] }}</span>
+            <button type="button" class="flt-btn" data-payment-shortcut="today">{{ $copy['periods']['today'] }}</button>
+            <button type="button" class="flt-btn" data-payment-shortcut="yesterday">{{ $copy['periods']['yesterday'] }}</button>
+            <button type="button" class="flt-btn flt-primary" data-payment-shortcut="week">{{ $copy['periods']['week'] }}</button>
+            <button type="button" class="flt-btn" data-payment-shortcut="month">{{ $copy['periods']['month'] }}</button>
+        </div>
     </form>
     @endif
-    <div class="payment-period-shortcuts" role="group" aria-label="{{ $copy['period_shortcuts'] }}">
-        <span>{{ $copy['period_shortcuts'] }}</span>
-        <button type="button" class="flt-btn" data-payment-shortcut="today">{{ $copy['periods']['today'] }}</button>
-        <button type="button" class="flt-btn" data-payment-shortcut="yesterday">{{ $copy['periods']['yesterday'] }}</button>
-        <button type="button" class="flt-btn flt-primary" data-payment-shortcut="week">{{ $copy['periods']['week'] }}</button>
-        <button type="button" class="flt-btn" data-payment-shortcut="month">{{ $copy['periods']['month'] }}</button>
-    </div>
     <section class="payment-summary" aria-labelledby="payment-summary-heading">
         <div class="payment-heading"><h3 id="payment-summary-heading">{{ $copy['overview'] }}</h3><span>{{ $copy['day'] }}</span></div>
         <div class="payment-day-grid">

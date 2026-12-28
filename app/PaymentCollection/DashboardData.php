@@ -23,10 +23,10 @@ final class DashboardData
         $schedules = $this->projectRows('payment_collection_schedules', $projectKeys)->get()->keyBy('project_key');
         $lastDays = (clone $daily)->where('stat_date', '<=', $days['today'])
             ->select('project_key')->selectRaw('MAX(stat_date) AS last_date')->groupBy('project_key');
-        $periods = $daily->whereIn('stat_date', array_values($days))
+        $periods = (clone $daily)->whereIn('stat_date', array_values($days))
             ->get()->groupBy('project_key')->map->keyBy('stat_date');
-        $rangeRows = $daily->whereBetween('stat_date', [$rangeStart, $days['today']])->get();
-        $monthRows = $daily->whereBetween('stat_date', [$monthStart, $days['today']])->get();
+        $rangeRows = (clone $daily)->whereBetween('stat_date', [$rangeStart, $days['today']])->get();
+        $monthRows = (clone $daily)->whereBetween('stat_date', [$monthStart, $days['today']])->get();
         $projects = DB::table('payment_collection_daily as daily')->joinSub($lastDays, 'recent', function ($join): void {
             $join->on('recent.project_key', '=', 'daily.project_key')->on('recent.last_date', '=', 'daily.stat_date');
         })->orderBy('daily.channel_name')->orderBy('daily.project_name')->orderBy('daily.project_key')

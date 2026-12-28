@@ -145,6 +145,13 @@
         const denominator = sum(selectedRanges, 'rate_orders');
         const rangeCard = find('[data-payment-range-summary]');
         rangeCard.querySelector('h3').textContent = copy.periods[activeShortcut];
+        rangeCard.querySelector('time').textContent = activeShortcut === 'today'
+            ? document.querySelector('[data-payment-summary="today"] time').textContent
+            : activeShortcut === 'yesterday'
+                ? document.querySelector('[data-payment-summary="yesterday"] time').textContent
+                : activeShortcut === 'week'
+                    ? copy.periods.week
+                    : copy.periods.month;
         rangeCard.querySelector('[data-metric="range-total"]').textContent = selectedRanges.length ? sum(selectedRanges, 'total') : '—';
         rangeCard.querySelector('[data-metric="range-success"]').textContent = selectedRanges.length ? sum(selectedRanges, 'success') : '—';
         rangeCard.querySelector('[data-metric="range-denominator"]').textContent = denominator || '—';
