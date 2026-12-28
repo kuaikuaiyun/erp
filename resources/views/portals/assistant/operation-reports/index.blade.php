@@ -741,7 +741,7 @@
     }
     buttons.forEach(function(button){button.addEventListener('click',function(){
         if(button.disabled)return;button.disabled=true;var label=button.querySelector('span'),original=label.textContent;label.textContent='正在生成高清图片…';
-        var isList=button.getAttribute('data-report-image-download')==='list';
+                var imageType=button.getAttribute('data-report-image-download'),isList=imageType==='list',isDepartment=imageType==='department';
         var holder=document.createElement('div'),table=source.cloneNode(true);holder.className='report-image-render-source '+(isList?'report-image-list':'report-image-detail');table.removeAttribute('id');table.classList.toggle('details-collapsed',isList);table.querySelectorAll('.roi-statistics-timezone').forEach(function(node){node.remove();});removeZeroValueRows(table);if(!@json($isDepartmentMode)){window.reorderOperationReportColumns(table,!isList);window.syncOperationReportRowspans(table,isList);}holder.appendChild(table);document.body.appendChild(holder);
         window.requestAnimationFrame(function(){
             try {
@@ -759,7 +759,7 @@
                 ctx.translate(padding,0);
                 renderTable(table,ctx,headerHeight);
                 var link=document.createElement('a');
-                link.download='Shopify订阅报表_'+(isList?'列表':'明细')+'_{{$dateFrom}}_{{$dateTo}}.png';
+                link.download='Shopify订阅报表_'+(isDepartment?'部门汇总':(isList?'列表':'明细'))+'_{{$dateFrom}}_{{$dateTo}}.png';
                 link.href=canvas.toDataURL('image/png');
                 if(link.href==='data:,') throw new Error('Canvas export failed');
                 document.body.appendChild(link);
