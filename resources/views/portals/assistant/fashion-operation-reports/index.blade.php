@@ -100,7 +100,7 @@
 @if($isDashboard)<div class="dashboard-mode-switch" role="group" aria-label="数据模式切换"><button type="button" class="{{ $isPersonalMode ? 'active' : '' }}" data-dashboard-mode="personal"><i class="fa fa-user"></i>个人模式<small>按人员查看盈亏与 ROI</small></button><button type="button" class="{{ !$isPersonalMode && !$isDepartmentMode ? 'active' : '' }}" data-dashboard-mode="performance"><i class="fa fa-bar-chart"></i>{{ __('assistant.subscription_report.performance_mode') }}<small>查看运营部门业绩明细</small></button><button type="button" class="{{ $isDepartmentMode ? 'active' : '' }}" data-dashboard-mode="department"><i class="fa fa-sitemap"></i>部门汇总<small>按部门合并统计</small></button></div>@endif
 <div class="box fashion-report-filter assistant-review-filter-card"><div class="box-body"><form class="report-filter report-template-filter {{ $useFashionTemplate ? 'flt assistant-subscription-filter fashion-report-filters' : '' }}" method="get" @if ($useFashionTemplate) data-subscription-date-filter @endif><input type="hidden" name="project_code" value="{{ $reportProject['code'] }}">
     @if ($useFashionTemplate)
-        <input type="hidden" name="date_range" value="{{ $filters['date_range'] }}">
+        <input type="hidden" name="date_range" value="{{ $filters['date_range'] ?? 'custom' }}">
     @else
  <div class="form-group"><label>时间范围</label><select class="form-control" name="date_range" id="fashion-date-range"><option value="today" @selected(($filters['date_range']??'yesterday')==='today')>今天</option><option value="yesterday" @selected(($filters['date_range']??'yesterday')==='yesterday')>昨天</option><option value="last_7_days" @selected(($filters['date_range']??'yesterday')==='last_7_days')>近 7 天</option><option value="last_15_days" @selected(($filters['date_range']??'yesterday')==='last_15_days')>近 15 天</option><option value="last_30_days" @selected(($filters['date_range']??'yesterday')==='last_30_days')>近 30 天</option><option value="this_month" @selected(($filters['date_range']??'yesterday')==='this_month')>本月</option><option value="last_month" @selected(($filters['date_range']??'yesterday')==='last_month')>上月</option><option value="custom" @selected(($filters['date_range']??'yesterday')==='custom')>自定义时间</option></select></div>
     @endif
@@ -115,7 +115,7 @@
             <div class="assistant-subscription-shortcuts" role="group" aria-label="{{ __('assistant.subscription_report.quick_dates') }}">
                 <span>{{ __('assistant.subscription_report.quick_dates') }}</span>
                 @foreach (['today', 'yesterday', 'last_7_days', 'last_15_days', 'last_30_days', 'this_month', 'last_month'] as $range)
-                    <button type="button" class="flt-btn" data-report-date-range="{{ $range }}" aria-pressed="{{ $filters['date_range'] === $range ? 'true' : 'false' }}">
+                    <button type="button" class="flt-btn" data-report-date-range="{{ $range }}" aria-pressed="{{ ($filters['date_range'] ?? 'custom') === $range ? 'true' : 'false' }}">
                         {{ __('assistant.subscription_report.ranges.'.$range) }}
                     </button>
                 @endforeach
