@@ -3,7 +3,9 @@ function drawSingleFashionReport() {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const gap = 12;
-    const columns = [200, 160, 92, 150, 120, 310, 155, 230, 150, 110];
+    const columns = departmentMode
+        ? [190, 170, 190, 110, 150, 130, 140, 130, 150, 140, 110, 165]
+        : [200, 160, 92, 150, 120, 310, 155, 230, 150, 110];
     const metrics = [
         ['运营人数', String(rows.length)],
         ['订单量', tableTotal[2]],
