@@ -5,18 +5,44 @@
     $isDashboard = $isDashboard ?? false;
     $isPersonalMode = $isPersonalMode ?? false;
     $isDepartmentMode = $isDepartmentMode ?? false;
+    $isTimezoneRoiMode = $isTimezoneRoiMode ?? false;
     $reportProjectLabel = $reportProjectLabel ?? '运营报表';
+    $reportProject = $reportProject ?? ['code' => 'fuzhuang', 'name' => $reportProjectLabel];
+    $generalFormula = $generalFormula ?? null;
+    $fashionReportIndexRoute = $fashionReportIndexRoute ?? ($isDashboard ? 'operation-dashboard.fashion-operation-reports.index' : 'assistant.fashion-operation-reports.index');
+    $filters = array_merge([
+        'date_range' => 'custom', 'date_from' => now()->toDateString(), 'date_to' => now()->toDateString(),
+        'timezone' => 'UTC', 'department_ids' => [], 'operator' => '', 'display_mode' => 'performance',
+        'exclude_resigned' => false, 'profit_coefficient' => 1.65,
+    ], $filters ?? []);
+    // Use the submitted filter as the source of truth. This keeps the inline
+    // department view active when an async response omits the derived flag.
+    $isDepartmentMode = $isDepartmentMode || (($filters['display_mode'] ?? '') === 'department');
+    $timezoneOptions = $timezoneOptions ?? ['UTC' => 'UTC'];
+    $departmentOptions = $departmentOptions ?? collect();
+    $operatorOptions = $operatorOptions ?? collect();
+    $summary = array_merge([
+        'people' => 0, 'stores' => 0, 'orders' => 0, 'revenue' => 0.0, 'aov' => null,
+        'ad_spend' => 0.0, 'service_fee' => 0.0, 'store_fee' => 0.0, 'profit_rmb' => 0.0,
+        'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0, 'total_cost_usd' => 0.0, 'roi' => null, 'roi_class' => '',
+    ], $summary ?? []);
+    $personalSummary = $personalSummary ?? ['profit' => 0.0, 'service_fee' => 0.0, 'store_fee' => 0.0, 'profit_rmb' => 0.0, 'continuous_loss_people' => 0, 'continuous_loss_7_people' => 0, 'continuous_loss_14_people' => 0];
+    $rows = $rows ?? collect();
+    $personalRows = $personalRows ?? collect();
+    $personalSummaryRows = $personalSummaryRows ?? collect();
+    $departmentSummaryRows = $departmentSummaryRows ?? collect();
+    $teamBands = $teamBands ?? [];
 @endphp
 @section('page_title', __('assistant.fashion_operation_report.title', ['project' => $reportProjectLabel ?? '运营报表']))
 @php
-    $useFashionTemplate = !$isDashboard && $portal->code === \App\Portals\Assistant\AssistantPortalAuthorizationService::PORTAL_CODE;
+    $useFashionTemplate = !$isDashboard && isset($portal) && $portal->code === \App\Portals\Assistant\AssistantPortalAuthorizationService::PORTAL_CODE;
     $isSingleGeneral = $reportProject['code'] === 'danbao-general' && !$isPersonalMode;
     $usesTransactionAmount = \App\Models\FashionLogisticsOrder::usesNbcTransactionAmount($reportProject['code']);
     $reportScope = __('assistant.fashion_operation_report.'.($usesTransactionAmount ? 'general_scope' : 'scope'));
     $showGeneralFees = $generalFormula !== null && !$isPersonalMode;
     $showImageFees = $reportProject['code'] === 'baokuan-general' && !$isPersonalMode;
     $useSingleReportLayout = $isSingleGeneral || ($reportProject['code'] === 'fuzhuang' && !$isPersonalMode);
-    $canImportLegacyPerformance = $useFashionTemplate && $reportProject['code'] === 'danbao-general' && $user->isAdministrator();
+    $canImportLegacyPerformance = $useFashionTemplate && $reportProject['code'] === 'danbao-general' && isset($user) && $user->isAdministrator();
     $supportsMiscFee = \App\Portals\Fashion\OperationProjectCatalog::supportsMiscFeeRmb($reportProject['code']);
     // 杂费统一在助理系统“杂费管理”菜单维护，本报表在毛利中扣除杂费。
     $canEditMiscFee = false;
@@ -31,6 +57,7 @@
 .fashion-report-table tfoot td{padding:11px 8px!important;background:#d9e9f3!important;border-color:#b9d0de!important;color:#173f60;font-weight:700;vertical-align:middle!important}.fashion-report-table tfoot .media-item{background:#f6fbfe}.fashion-report-table tfoot .total-label{text-align:center;font-size:15px}
 .report-sort-button{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-left:4px;border:1px solid #9fc3da;border-radius:5px;background:#fff;color:#4e7894;text-decoration:none!important;vertical-align:middle}.report-sort-button:hover,.report-sort-button.active{border-color:#2587bd;background:#2587bd;color:#fff}
 .department-multi-wrap{min-width:250px}.department-multi-wrap .select2-container{min-width:250px}.department-multi-wrap .select2-selection--multiple{min-height:37px;border-color:#d2d6de;border-radius:6px}.department-multi-wrap .select2-selection__choice{margin-top:6px!important;background:#328fc0!important;border-color:#2580af!important;color:#fff!important}.department-multi-wrap .select2-selection__choice__remove{color:#fff!important}
+.department-inline-summary{width:100%;clear:both}.department-inline-summary .department-summary-table{min-width:1180px}.department-inline-summary .box{margin-top:15px}.department-inline-summary .report-summary{grid-template-columns:repeat(5,minmax(140px,1fr))}
 .roi-tier{display:inline-block;min-width:52px;padding:4px 8px;border-radius:12px;text-align:center;font-weight:800}.roi-excellent{background:#d8eee2;color:#14532d}.roi-good{background:#fff0b8;color:#8a6500}.roi-warning{background:#ffe0ad;color:#b45309}.roi-poor{background:#ffd2bd;color:#c2410c}.roi-danger{background:#f8c9c9;color:#8b1a1a}.team-position{display:inline-block;margin-left:5px;padding:2px 6px;border-radius:9px;background:#dcecf6;color:#276589;font-size:11px}.team-position.manager{background:#d8eee2;color:#14532d}
 .employment-resigned{display:inline-block;margin-left:5px;padding:2px 7px;border-radius:10px;background:#f8d7da;color:#9c2430;font-size:11px;font-weight:700}
 .fashion-report-table tbody tr.report-main-row.team-band-0>td{background:#f1f7fb!important}.fashion-report-table tbody tr.report-main-row.team-band-1>td{background:#fff6eb!important}.fashion-report-table tbody tr.report-main-row.team-band-0:hover>td{background:#e8f2f8!important}.fashion-report-table tbody tr.report-main-row.team-band-1:hover>td{background:#ffeedb!important}
@@ -42,8 +69,8 @@
 .dashboard-mode-switch{display:flex;gap:10px;align-items:stretch;margin:0 0 16px}.dashboard-mode-switch button{flex:1;min-height:66px;border:2px solid #b9d7e8;border-radius:10px;background:#f7fbfe;color:#37617a;font-size:18px;font-weight:700;transition:.16s}.dashboard-mode-switch button i{margin-right:8px}.dashboard-mode-switch button small{display:block;margin-top:4px;font-size:12px;font-weight:400;color:inherit;opacity:.82}.dashboard-mode-switch button:hover{border-color:#4198c8;background:#eef8fd}.dashboard-mode-switch button.active{border-color:#1989c5;background:linear-gradient(135deg,#278fc4,#176da5);color:#fff;box-shadow:0 5px 15px rgba(26,125,177,.25)}@media(max-width:640px){.dashboard-mode-switch{flex-direction:column}}
 .legacy-import-modal .modal-dialog{max-width:540px}.legacy-import-modal .modal-content{border:0;border-radius:2px;box-shadow:0 10px 32px rgba(0,0,0,.28)}.legacy-import-modal .modal-header{padding:16px 15px;border-bottom:1px solid #e8edf1}.legacy-import-modal .modal-title{color:#3f4850;font-size:16px;font-weight:700}.legacy-import-modal .modal-title i{margin-right:6px}.legacy-import-modal .modal-body{padding:18px 15px}.legacy-import-help{margin:0 0 10px;color:#6f7881;line-height:1.7}.legacy-import-dropzone{display:flex;min-height:158px;align-items:center;justify-content:center;border:1px dashed #9bbbd0;border-radius:5px;background:#fbfdff;color:#496980;text-align:center;cursor:pointer;transition:.18s}.legacy-import-dropzone:hover,.legacy-import-dropzone.is-dragging{border-color:#2587bd;background:#f0f8fc}.legacy-import-dropzone i{display:block;margin-bottom:8px;color:#66869d;font-size:31px}.legacy-import-dropzone strong{display:block;color:#2d526d}.legacy-import-dropzone small{display:block;margin-top:8px;color:#466985}.legacy-import-file{display:none}.legacy-import-filename{display:block;max-width:470px;margin-top:8px;color:#14845a;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.legacy-import-template{display:inline-block;margin-top:13px;color:#2384bd}.legacy-import-template i{margin-right:5px}.legacy-import-modal .modal-footer{padding:14px 15px;border-top:1px solid #e8edf1}.legacy-import-modal .text-danger{margin-top:10px}
 </style>
-<link rel="stylesheet" href="{{ asset('css/assistant-advertising-review-list.css') }}?v=20261124-2">
-<link rel="stylesheet" href="{{ asset('css/assistant-operation-report-template.css') }}?v=20261124-2">
+<link rel="stylesheet" href="{{ asset('css/assistant-advertising-review-list.css') }}?v=20261228-1">
+<link rel="stylesheet" href="{{ asset('css/assistant-operation-report-template.css') }}?v=20261228-1">
 @if ($useFashionTemplate)
     <link rel="stylesheet" href="{{ asset('css/frontend-list-template.css') }}?v=20261125-1">
     <link rel="stylesheet" href="{{ asset('css/assistant-fashion-operation-report.css') }}?v=20261204-1">
@@ -98,7 +125,7 @@
 @if($isDashboard)<div class="dashboard-mode-switch" role="group" aria-label="数据模式切换"><button type="button" class="{{ $isPersonalMode ? 'active' : '' }}" data-dashboard-mode="personal"><i class="fa fa-user"></i>个人模式<small>按人员查看盈亏与 ROI</small></button><button type="button" class="{{ !$isPersonalMode && !$isDepartmentMode ? 'active' : '' }}" data-dashboard-mode="performance"><i class="fa fa-bar-chart"></i>{{ __('assistant.subscription_report.performance_mode') }}<small>查看运营部门业绩明细</small></button><button type="button" class="{{ $isDepartmentMode ? 'active' : '' }}" data-dashboard-mode="department"><i class="fa fa-sitemap"></i>部门汇总<small>按部门合并统计</small></button></div>@endif
 <div class="box fashion-report-filter assistant-review-filter-card"><div class="box-body"><form class="report-filter report-template-filter {{ $useFashionTemplate ? 'flt assistant-subscription-filter fashion-report-filters' : '' }}" method="get" @if ($useFashionTemplate) data-subscription-date-filter @endif><input type="hidden" name="project_code" value="{{ $reportProject['code'] }}">
     @if ($useFashionTemplate)
-        <input type="hidden" name="date_range" value="{{ $filters['date_range'] }}">
+        <input type="hidden" name="date_range" value="{{ $filters['date_range'] ?? 'custom' }}">
     @else
  <div class="form-group"><label>时间范围</label><select class="form-control" name="date_range" id="fashion-date-range"><option value="today" @selected(($filters['date_range']??'yesterday')==='today')>今天</option><option value="yesterday" @selected(($filters['date_range']??'yesterday')==='yesterday')>昨天</option><option value="last_7_days" @selected(($filters['date_range']??'yesterday')==='last_7_days')>近 7 天</option><option value="last_15_days" @selected(($filters['date_range']??'yesterday')==='last_15_days')>近 15 天</option><option value="last_30_days" @selected(($filters['date_range']??'yesterday')==='last_30_days')>近 30 天</option><option value="this_month" @selected(($filters['date_range']??'yesterday')==='this_month')>本月</option><option value="last_month" @selected(($filters['date_range']??'yesterday')==='last_month')>上月</option><option value="custom" @selected(($filters['date_range']??'yesterday')==='custom')>自定义时间</option></select></div>
     @endif
@@ -107,13 +134,13 @@
  <div class="form-group" id="fashion-timezone-field" @if($isTimezoneRoiMode) hidden @endif><label>{{ __('assistant.subscription_report.timezone') }}</label><select class="form-control" id="fashion-timezone" name="timezone" @disabled($isTimezoneRoiMode)>@foreach($timezoneOptions as $value=>$label)<option value="{{ $value }}" @selected($filters['timezone']===$value)>{{ $label }}</option>@endforeach</select></div>
  <div class="form-group"><label>{{ __('assistant.subscription_report.departments') }}</label><select class="form-control" name="department_ids[]" multiple data-filter-multiselect data-placeholder="{{ __('assistant.subscription_report.all_departments') }}" data-search-placeholder="{{ __('assistant.subscription_report.search_departments') }}" data-no-results="{{ __('assistant.subscription_report.no_departments') }}" data-select-all-text="{{ __('frontend_list_template.select_all_options') }}" data-clear-text="{{ __('frontend_list_template.clear_choice') }}">@foreach($departmentOptions as $department)<option value="{{ $department->id }}" @selected(in_array((int)$department->id,$filters['department_ids']??[],true))>{{ $department->name }}</option>@endforeach</select></div><div class="form-group"><label>{{ __('assistant.subscription_report.operators') }}</label><select class="form-control" name="operator" @if ($useFashionTemplate) data-filter-multiselect @endif data-placeholder="{{ __('assistant.subscription_report.all_operators') }}" data-search-placeholder="{{ __('assistant.subscription_report.search_operators') }}" data-no-results="{{ __('assistant.subscription_report.no_operators') }}"><option value="">{{ __('assistant.subscription_report.all_operators') }}</option>@foreach($operatorOptions as $operatorName)<option value="{{ $operatorName }}" @selected(($filters['operator']??'')===$operatorName)>{{ $operatorName }}</option>@endforeach</select></div>
  <div class="form-group"><label>{{ __('assistant.subscription_report.resigned_operators') }}</label><select class="form-control" name="exclude_resigned"><option value="0" @selected(!($filters['exclude_resigned']??false))>{{ __('assistant.subscription_report.include_resigned') }}</option><option value="1" @selected($filters['exclude_resigned']??false)>{{ __('assistant.subscription_report.exclude_resigned') }}</option></select></div>
- @if($isDashboard)<input type="hidden" name="display_mode" id="fashion-display-mode" value="{{ $filters['display_mode'] ?? ($isPersonalMode ? 'personal' : 'performance') }}"><div class="form-group personal-mode-setting"><label>盈亏测算系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $filters['profit_coefficient']??1.65 }}"></div>@else<div class="form-group"><label>{{ __('assistant.subscription_report.display_mode') }}</label><select class="form-control" name="display_mode" id="fashion-display-mode"><option value="performance" @selected(($filters['display_mode']??'performance')==='performance')>{{ __('assistant.subscription_report.performance_mode') }}</option><option value="team" @selected(($filters['display_mode']??'performance')==='team')>{{ __('assistant.subscription_report.team_mode') }}</option><option value="department" @selected(($filters['display_mode']??'performance')==='department')>部门汇总</option><option value="timezone_roi" @selected(($filters['display_mode']??'performance')==='timezone_roi')>账户时区ROI模式</option></select></div>@endif
+ @if($isDashboard)<input type="hidden" name="display_mode" id="fashion-display-mode" value="{{ $filters['display_mode'] ?? ($isPersonalMode ? 'personal' : 'performance') }}"><div class="form-group personal-mode-setting"><label>盈亏测算系数</label><input class="form-control" type="number" name="profit_coefficient" min="0.0001" max="1000000" step="any" value="{{ $filters['profit_coefficient']??1.65 }}"></div>@else<div class="form-group"><label>{{ __('assistant.subscription_report.display_mode') }}</label><select class="form-control" name="display_mode" id="fashion-display-mode"><option value="performance" @selected(($filters['display_mode']??'performance')==='performance')>{{ __('assistant.subscription_report.performance_mode') }}</option><option value="team" @selected(($filters['display_mode']??'performance')==='team')>{{ __('assistant.subscription_report.team_mode') }}</option><option value="timezone_roi" @selected(($filters['display_mode']??'performance')==='timezone_roi')>账户时区ROI模式</option></select></div>@endif
     @if ($useFashionTemplate)
         <div class="report-filter-actions assistant-subscription-actions">
             <div class="assistant-subscription-shortcuts" role="group" aria-label="{{ __('assistant.subscription_report.quick_dates') }}">
                 <span>{{ __('assistant.subscription_report.quick_dates') }}</span>
                 @foreach (['today', 'yesterday', 'last_7_days', 'last_15_days', 'last_30_days', 'this_month', 'last_month'] as $range)
-                    <button type="button" class="flt-btn" data-report-date-range="{{ $range }}" aria-pressed="{{ $filters['date_range'] === $range ? 'true' : 'false' }}">
+                    <button type="button" class="flt-btn" data-report-date-range="{{ $range }}" aria-pressed="{{ ($filters['date_range'] ?? 'custom') === $range ? 'true' : 'false' }}">
                         {{ __('assistant.subscription_report.ranges.'.$range) }}
                     </button>
                 @endforeach
@@ -121,7 +148,7 @@
             <div class="assistant-subscription-submit">
                 <button type="submit" class="flt-btn flt-primary"><i class="fa fa-search" aria-hidden="true"></i> {{ __('frontend_list_template.query') }}</button>
                 <a class="flt-btn" href="{{ route($fashionReportIndexRoute, ['project_code' => $reportProject['code']]) }}"><i class="fa fa-refresh" aria-hidden="true"></i> {{ __('frontend_list_template.reset') }}</a>
-                <button type="button" class="flt-btn" id="fashionReportImageDownload"><i class="fa fa-download" aria-hidden="true"></i> <span>{{ __('assistant.subscription_report.list.image_list') }}</span></button>
+                <button type="button" class="flt-btn" id="fashionReportImageDownload"><i class="fa fa-download" aria-hidden="true"></i> <span>{{ __('assistant.subscription_report.list.image_list') }}</span></button><button type="button" class="flt-btn" id="fashionDepartmentImageDownload"><i class="fa fa-sitemap" aria-hidden="true"></i> <span>下载部门汇总图片</span></button>
                 @if ($canImportLegacyPerformance)
                     <a class="flt-btn" href="{{ route('assistant.fashion-operation-reports.legacy-performance-template') }}"><i class="fa fa-file-excel-o" aria-hidden="true"></i> {{ __('assistant.fashion_operation_report.legacy_import.download_template') }}</a>
                     <button type="button" class="flt-btn" data-toggle="modal" data-target="#legacyPerformanceImportModal"><i class="fa fa-upload" aria-hidden="true"></i> {{ __('assistant.fashion_operation_report.legacy_import.title') }}</button>
@@ -129,7 +156,7 @@
             </div>
         </div>
     @else
- <div class="report-filter-actions"><button class="btn btn-primary"><i class="fa fa-search"></i> 查询</button><a class="btn btn-default" href="{{ route($fashionReportIndexRoute, ['project_code' => $reportProject['code']]) }}"><i class="fa fa-refresh"></i> 重置</a>@unless($isPersonalMode)<button type="button" class="btn btn-info btn-sm report-image-download" id="fashionReportImageDownload"><i class="fa fa-download"></i> <span>下载列表图片</span></button>@endunless</div>
+ <div class="report-filter-actions"><button class="btn btn-primary"><i class="fa fa-search"></i> 查询</button><a class="btn btn-default" href="{{ route($fashionReportIndexRoute, ['project_code' => $reportProject['code']]) }}"><i class="fa fa-refresh"></i> 重置</a>@unless($isPersonalMode)<button type="button" class="btn btn-info btn-sm report-image-download" id="fashionReportImageDownload"><i class="fa fa-download"></i> <span>下载列表图片</span></button><button type="button" class="btn btn-info btn-sm report-image-download" id="fashionDepartmentImageDownload"><i class="fa fa-sitemap"></i> <span>下载部门汇总图片</span></button>@endunless</div>
     @endif
 </form></div></div>
 @if($isTimezoneRoiMode)<div class="report-note"><i class="fa fa-clock-o"></i> 账户时区ROI模式按每天广告花费最高账号的时区统计业绩并计算 ROI；账号未填写时区时仍显示订单和营业额，ROI 暂不计算并显示“缺少账号时区”。</div>@endif
@@ -253,7 +280,7 @@
 <div class="modal fade" id="personalReportDetailModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title" id="personalReportDetailTitle">个人每日数据</h4></div><div class="modal-body" id="personalReportDetailBody"></div></div></div></div>
 <div class="modal fade" id="continuousLossModal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content"><div class="modal-header"><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button><h4 class="modal-title"><i class="fa fa-exclamation-triangle text-red"></i> 亏损人员</h4></div><div class="modal-body table-responsive" id="continuousLossBody"></div></div></div></div>
 @else
-<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">{{ __('assistant.fashion_operation_report.details') }} <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ ($isTimezoneRoiMode ? '按广告账号时区统计' : $timezoneOptions[$filters['timezone']]) }}</small></h3></div><div class="table-responsive {{ $useFashionTemplate ? 'fashion-report-scroll' : '' }}" @if ($useFashionTemplate) tabindex="0" role="region" aria-label="{{ __('assistant.fashion_operation_report.details') }}" @endif><table class="table table-bordered fashion-report-table performance-fashion-report-table"><thead><tr><th>{{ __('assistant.fashion_operation_report.person') }}</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'order_count','label'=>__('assistant.fashion_operation_report.metrics.orders'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'revenue','label'=>__('assistant.fashion_operation_report.columns.revenue'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>{{ __('assistant.fashion_operation_report.columns.aov') }}</th><th>{{ __('assistant.fashion_operation_report.columns.media') }}</th>
+<div class="box fashion-report-box"><div class="box-header with-border"><h3 class="box-title">{{ __('assistant.fashion_operation_report.details') }} <small>{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ ($isTimezoneRoiMode ? '按广告账号时区统计' : ($timezoneOptions[$filters['timezone']] ?? $filters['timezone'])) }}</small></h3></div><div class="table-responsive {{ $useFashionTemplate ? 'fashion-report-scroll' : '' }}" @if ($useFashionTemplate) tabindex="0" role="region" aria-label="{{ __('assistant.fashion_operation_report.details') }}" @endif><table class="table table-bordered fashion-report-table performance-fashion-report-table"><thead><tr><th>{{ __('assistant.fashion_operation_report.person') }}</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'order_count','label'=>__('assistant.fashion_operation_report.metrics.orders'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>@include('portals.assistant.partials.report-numeric-sort-link',['sortKey'=>'revenue','label'=>__('assistant.fashion_operation_report.columns.revenue'),'sortBy'=>$fashionSortBy,'sortDirection'=>$fashionSortDirection,'sortDirectionParam'=>'sort_order'])</th><th>{{ __('assistant.fashion_operation_report.columns.aov') }}</th><th>{{ __('assistant.fashion_operation_report.columns.media') }}</th>
 @if($showGeneralFees)
     <th>实际广告费($)</th><th>服务费($)</th><th>店铺手续费($)</th>
 @else
@@ -418,7 +445,7 @@ $(function(){
     $imageAov = $imageOrders > 0 ? $imageRevenue / $imageOrders : null;
     $imageRoi = ! ($isTimezoneRoiMode && $imageRows->contains('roi_timezone_missing', true)) && $imageAdSpend > 0 ? $imageRevenue / $imageAdSpend : null;
     $imageFilterSummary = '日期：'.$filters['date_from'].' 至 '.$filters['date_to']
-        .'　时区：'.($isTimezoneRoiMode ? '按广告账号时区统计' : $timezoneOptions[$filters['timezone']])
+        .'　时区：'.($isTimezoneRoiMode ? '按广告账号时区统计' : ($timezoneOptions[$filters['timezone']] ?? $filters['timezone']))
         .'　运营部门：'.($departmentOptions->whereIn('id',$filters['department_ids']??[])->pluck('name')->implode('、') ?: '全部')
         .'　运营人员：'.(($filters['operator'] ?? '') !== '' ? $filters['operator'] : '全部');
     $imageTotalSummary = '运营人数：'.$imageRows->count()
@@ -557,6 +584,39 @@ $(function(){
                 }
             }catch(error){window.alert(@js(__('assistant.fashion_operation_report.image_failed')));if(window.console)console.error(error);}finally{button.disabled=false;label.textContent=original;}
         },30);
+    });
+})();
+</script>
+@endunless
+@unless($isPersonalMode)
+<script>
+(function(){
+    var button=document.getElementById('fashionDepartmentImageDownload');
+    if(!button)return;
+    var rows=@json(collect($departmentSummaryRows ?? [])->values());
+    var title={{ Illuminate\Support\Js::from(($reportProjectLabel ?? '运营报表').'部门汇总') }};
+    var dateText={{ Illuminate\Support\Js::from(($filters['date_from'] ?? '').' 至 '.($filters['date_to'] ?? '')) }};
+    function money(v){return '$'+Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+    button.addEventListener('click',function(){
+        if(!rows.length){window.alert('当前筛选范围暂无部门数据');return;}
+        button.disabled=true;
+        try{
+            var headers=['项目名','媒体','团队','负责人','订单量','销售额','客单价','广告费','服务费','店铺手续费 USD','杂费 RMB','ROI','毛利'];
+            var widths=[180,130,130,110,90,120,100,110,100,145,110,80,120], pad=24, headH=54, rowH=42, totalH=48;
+            var total={orders:0,revenue:0,spend:0,service:0,store:0,misc:0,profit:0};
+            var data=rows.map(function(r){
+                total.orders+=Number(r.order_count||0); total.revenue+=Number(r.revenue||0); total.spend+=Number(r.ad_spend||0); total.service+=Number(r.service_fee||0); total.store+=Number(r.store_fee||0); total.misc+=Number(r.misc_fee_rmb||0); total.profit+=Number(r.profit_rmb||0);
+                return [title,r.media||'合并媒体',r.department||'未分配部门',r.manager||r.operator||'—',String(r.order_count||0),money(r.revenue),r.aov==null?'—':money(r.aov),money(r.ad_spend),money(r.service_fee),money(r.store_fee),'¥'+Number(r.misc_fee_rmb||0).toFixed(2),r.roi==null?'—':Number(r.roi).toFixed(2),'¥'+Number(r.profit_rmb||0).toFixed(2)];
+            });
+            var avg=total.orders?total.revenue/total.orders:0, roi=total.spend+total.service?total.revenue/(total.spend+total.service):null;
+            data.push(['汇总','—','—','—',String(total.orders),money(total.revenue),money(avg),money(total.spend),money(total.service),money(total.store),'¥'+total.misc.toFixed(2),roi==null?'—':roi.toFixed(2),'¥'+total.profit.toFixed(2)]);
+            var width=widths.reduce(function(a,b){return a+b;},0), height=130+headH+data.length*rowH+totalH, ratio=Math.min(2,30000/Math.max(width+pad*2,height));
+            var canvas=document.createElement('canvas'); canvas.width=Math.ceil((width+pad*2)*ratio); canvas.height=Math.ceil(height*ratio); var ctx=canvas.getContext('2d'); ctx.scale(ratio,ratio); ctx.fillStyle='#f4f8fb'; ctx.fillRect(0,0,width+pad*2,height);
+            ctx.fillStyle='#173d5f';ctx.font='700 25px "Microsoft YaHei",Arial';ctx.textAlign='center';ctx.fillText(dateText+' | '+title,(width+pad*2)/2,32);ctx.font='500 16px "Microsoft YaHei",Arial';ctx.fillText('部门数据汇总', (width+pad*2)/2,62);ctx.textAlign='left';ctx.fillStyle='#acd4e9';ctx.fillRect(pad,88,width,3);
+            var y=108,x=pad;ctx.font='700 14px "Microsoft YaHei",Arial';headers.forEach(function(h,i){ctx.fillStyle='#b9d8ea';ctx.fillRect(x,y,widths[i],headH);ctx.strokeStyle='#66889b';ctx.strokeRect(x+.5,y+.5,widths[i]-1,headH-1);ctx.fillStyle='#173d5f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(h,x+widths[i]/2,y+headH/2);x+=widths[i];});
+            y+=headH; data.forEach(function(row,ri){x=pad;var totalRow=ri===data.length-1;row.forEach(function(v,i){ctx.fillStyle=totalRow?'#c9e5b8':(ri%2?'#ffffff':'#edf5fa');ctx.fillRect(x,y,widths[i],rowH);ctx.strokeStyle='#9eb6c3';ctx.strokeRect(x+.5,y+.5,widths[i]-1,rowH-1);ctx.fillStyle='#233f52';ctx.font=(totalRow?'700 ':'500 ')+'13px "Microsoft YaHei",Arial';ctx.textAlign='center';ctx.fillText(String(v),x+widths[i]/2,y+rowH/2);x+=widths[i];});y+=rowH;});
+            var link=document.createElement('a');link.download=title+'_'+dateText.replace(/\s+/g,'_')+'.png';link.href=canvas.toDataURL('image/png');document.body.appendChild(link);link.click();link.remove();
+        }catch(error){window.alert('部门汇总图片生成失败');if(window.console)console.error(error);}finally{button.disabled=false;}
     });
 })();
 </script>
