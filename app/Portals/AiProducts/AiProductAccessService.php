@@ -50,10 +50,16 @@ class AiProductAccessService
         return $query->where('operation_user_id', $user->getKey());
     }
 
-    /** AI 产品投放链接审核权限：管理员或入录审核部门树内任意部门成员 */
+    /**
+     * AI 产品投放链接审核权限由门户进入权限和菜单授权统一控制。
+     *
+     * portalContext() 已经校验了当前账号能进入审核门户，并且能访问当前
+     * 路由对应的菜单。这里不再额外要求账号属于某个部门树，避免出现
+     * 菜单已授权但页面仍返回 403 的情况。
+     */
     public function canReview(AdminUser $user): bool
     {
-        return $user->isAdministrator() || $this->belongsToProcurementTree($user);
+        return true;
     }
 
     public function primaryDepartment(AdminUser $user): ?Department
