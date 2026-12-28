@@ -5,7 +5,8 @@
     }
     $copy = __('payment_collection');
 @endphp
-<div class="flt payment-collection" data-payment-collection data-endpoint="{{ $endpoint }}">
+<div class="flt payment-collection" data-payment-collection data-endpoint="{{ $endpoint }}"
+    data-payment-range-start="{{ $range['start'] }}" data-payment-range-end="{{ $range['end'] }}">
     <div hidden data-payment-projects>{{ $projects->toJson() }}</div>
     @isset($bindingEndpoint)
     <div hidden data-payment-companies>{{ $companies->toJson() }}</div>
@@ -89,9 +90,7 @@
             <table aria-label="{{ $dashboardTitle }}">
                 <thead><tr><th class="flt-check"><input type="checkbox" data-payment-all aria-label="{{ $list['check_page'] }}"></th>
                     <th scope="col">{{ $copy['columns']['project'] }}</th>
-                    @foreach ($days as $period => $date)
-                        <th scope="col">{{ $copy['periods'][$period] }} <time datetime="{{ $date }}">{{ $date }}</time></th>
-                    @endforeach
+                    <th scope="col" data-payment-period-head>{{ $copy['periods']['week'] }} <time data-payment-period-head-time>{{ $range['start'] }} 至 {{ $range['end'] }}</time></th>
                     <th scope="col">{{ $copy['columns']['actions'] }}</th>
                 </tr></thead>
                 <tbody data-payment-rows></tbody>
@@ -169,5 +168,5 @@
     </dialog>
     @endisset
 </div>
-<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261228-3">
-<script src="{{ asset('js/payment-collection.js') }}?v=20261228-3"></script>
+<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261228-4">
+<script src="{{ asset('js/payment-collection.js') }}?v=20261228-4"></script>

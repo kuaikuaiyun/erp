@@ -19,6 +19,8 @@
     const size = find('[data-payment-size]');
     const jump = find('[data-payment-jump] input');
     const dialog = find('.payment-collection-detail');
+    const periodHead = find('[data-payment-period-head]');
+    const periodHeadTime = find('[data-payment-period-head-time]');
     const selected = new Set();
     const days = ['today', 'yesterday'];
     let page = 1;
@@ -106,16 +108,41 @@
         return badge;
     }
 
-    function periodCell(record, day) {
-        const period = record.periods[day];
+    function periodCell(record) {
+        const period = activeShortcut === 'today' || activeShortcut === 'yesterday'
+            ? record.periods[activeShortcut]
+            : record.ranges?.[activeShortcut] || { total: null, success: null, rate_orders: null };
+        const isRange = activeShortcut === 'week' || activeShortcut === 'month';
         const cell = element('td', undefined, 'payment-period-cell');
-        cell.append(metrics(periodMetrics(period)), metrics(financialMetrics(period), 'payment-financial-metrics'));
+        cell.append(metrics(periodMetrics(period)));
+        if (!isRange) cell.append(metrics(financialMetrics(period), 'payment-financial-metrics'));
         const note = element('div', undefined, 'payment-period-note');
-        note.append(stateBadge(period.status));
-        if (period.covered) note.append(element('span', copy.covered_at.replace('{time}', period.covered)));
-        if (period.currency) note.append(element('span', period.currency));
+        if (isRange) {
+            note.append(element('span', copy.periods[activeShortcut]));
+        } else {
+            note.append(stateBadge(period.status));
+            if (period.covered) note.append(element('span', copy.covered_at.replace('{time}', period.covered)));
+            if (period.currency) note.append(element('span', period.currency));
+        }
         cell.append(note);
         return cell;
+    }
+
+    function renderPeriodHeader() {
+        if (!periodHead || !periodHeadTime) return;
+        periodHead.firstChild.textContent = copy.periods[activeShortcut] + ' ';
+        if (activeShortcut === 'today' || activeShortcut === 'yesterday') {
+            const card = find('[data-payment-summary="' + activeShortcut + '"]');
+            periodHeadTime.textContent = card?.querySelector('time')?.textContent || '';
+            periodHeadTime.dateTime = periodHeadTime.textContent;
+            return;
+        }
+        const end = root.dataset.paymentRangeEnd;
+        const date = new Date(end + 'T00:00:00');
+        date.setDate(date.getDate() - (activeShortcut === 'week' ? 6 : 29));
+        const start = date.toISOString().slice(0, 10);
+        periodHeadTime.textContent = start + ' 至 ' + end;
+        periodHeadTime.dateTime = start + '/' + end;
     }
 
     function renderSummary() {
@@ -194,7 +221,7 @@
                 failures.onclick = () => showDetail(record, true);
                 actions.append(failures);
             }
-            row.append(mark, name, ...days.map(day => periodCell(record, day)), actions);
+            row.append(mark, name, periodCell(record), actions);
             return row;
         }));
         find('[data-payment-total]').textContent = copy.projects_count.replace('{count}', filtered.length);
@@ -511,6 +538,7 @@
     dialog.addEventListener('close', () => detailRequest?.abort());
     initCompanyBindings();
     renderSummary();
+    renderPeriodHeader();
     const filters = find('.flt-filters');
     if (filters) {
         initFilters(filters);
@@ -522,6 +550,8 @@
         activeShortcut = button.dataset.paymentShortcut;
         root.querySelectorAll('[data-payment-shortcut]').forEach(item => item.classList.toggle('flt-primary', item === button));
         renderSummary();
+        renderPeriodHeader();
+        render();
     });
     } else {
         render();
