@@ -532,8 +532,10 @@ class FashionOperationReportController extends Controller
                     && $history->operation_department_id !== null
                     && $fashionDepartmentIds->contains((int) $history->operation_department_id))
                 ->sortByDesc('effective_from')->first()?->operation_department_id;
-            $department = $departmentRows->firstWhere('id', (int) $historicalDepartmentId)
-                ?: $operator->departments->first(fn ($item) => (int) $item->id !== $fashionRootDepartmentId && $fashionDepartmentIds->contains((int) $item->id))
+            $currentProjectDepartment = $operator->departments->first(fn ($item) => (int) $item->id !== $fashionRootDepartmentId && $fashionDepartmentIds->contains((int) $item->id))
+                ?: $operator->departments->first(fn ($item) => $fashionDepartmentIds->contains((int) $item->id));
+            $department = $currentProjectDepartment
+                ?: $departmentRows->firstWhere('id', (int) $historicalDepartmentId)
                 ?: $operator->departments->first(fn ($item) => $fashionDepartmentIds->contains((int) $item->id))
                 ?: $operator->departments->first(fn ($item) => (bool) ($item->pivot->is_primary ?? false))
                 ?: $operator->departments->first();
@@ -599,7 +601,9 @@ class FashionOperationReportController extends Controller
                 ? 'not_submitted'
                 : ($operatorReports->contains('status', FashionAdvertisingReport::STATUS_PENDING) ? 'pending' : 'submitted');
             $hireDays = $operator->hired_at ? max(1, $operator->hired_at->diffInDays(CarbonImmutable::parse($dateTo)) + 1) : null;
-            $position = (string) ($department?->pivot?->position ?: Department::POSITION_MEMBER);
+            $position = (string) ($currentProjectDepartment?->pivot?->position
+                ?: $operator->departments->first(fn ($item) => in_array((string) ($item->pivot->position ?? ''), [Department::POSITION_MANAGER, Department::POSITION_DEPUTY], true))?->pivot?->position
+                ?: Department::POSITION_MEMBER);
             $personalDays = $isPersonalMode ? $personalDates->map(function (string $date) use ($operatorStores, $operatorId, $personalOrderMetrics, $operatorLegacy, $reportsByOperatorDate, $profitCoefficient, $department, $miscFeesByOperatorDate, $miscExchangeRate, $timezoneDecisions, $isTimezoneRoiMode, $ownerTimelines): array {
                 $dayMetrics = $operatorStores->map(function (AssistantDomainStore $store) use ($personalOrderMetrics, $date, $ownerTimelines, $operatorId) {
                     $metric = $personalOrderMetrics->get((int) $store->getKey().'|'.$date);
@@ -712,17 +716,11 @@ class FashionOperationReportController extends Controller
         });
         $sortBy = (string) ($validated['sort_by'] ?? 'order_count');
         $sortOrder = (string) ($validated['sort_order'] ?? 'desc');
-        $rows = $rows->sort(function (array $left, array $right) use ($sortBy, $sortOrder, $displayMode): int {
-                if ($displayMode === 'team') {
-                    return [$left['department'], $left['team_rank'], $left['operator']]
-                        <=> [$right['department'], $right['team_rank'], $right['operator']];
-                }
-                $comparison = ((float) $left[$sortBy]) <=> ((float) $right[$sortBy]);
-                if ($comparison === 0) {
-                    $comparison = [$left['department'], $left['operator']] <=> [$right['department'], $right['operator']];
-                }
-
-                return $sortOrder === 'desc' ? -$comparison : $comparison;
+        $rows = $rows->sort(function (array $left, array $right): int {
+                // Keep each team together in every list. The team leader is
+                // always the first row, followed by deputy and members.
+                return [$left['department'], $left['team_rank'], $left['operator']]
+                    <=> [$right['department'], $right['team_rank'], $right['operator']];
             })->values();
 
         if ($generalFormula) {
