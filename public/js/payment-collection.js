@@ -37,7 +37,7 @@
     }
 
     function rate(success, denominator, reported) {
-        if (denominator === null || success === null) return reported === null ? '—' : Number(reported).toFixed(2) + '% (' + copy.reported + ')';
+        if (denominator === null || success === null) return reported == null ? '—' : Number(reported).toFixed(2) + '% (' + copy.reported + ')';
         return (Number(denominator) ? (100 * success / denominator).toFixed(2) : '0.00') + '%';
     }
 
@@ -108,11 +108,26 @@
         return badge;
     }
 
+    function periodFor(record, periodKey) {
+        return periodKey === 'week' || periodKey === 'month'
+            ? record.ranges?.[periodKey] || {total: null, success: null, rate_orders: null, reported_rate: null}
+            : record.periods[periodKey];
+    }
+
+    function filterDates() {
+        if (activeShortcut === 'today' || activeShortcut === 'yesterday') {
+            const date = find('[data-payment-summary="' + activeShortcut + '"] time')?.textContent || '';
+            return {start: date, end: date};
+        }
+        const end = root.dataset.paymentRangeEnd;
+        const date = new Date(end + 'T00:00:00');
+        date.setDate(date.getDate() - (activeShortcut === 'week' ? 6 : 29));
+        return {start: date.toISOString().slice(0, 10), end};
+    }
+
     function periodCell(record, periodKey) {
         const isRange = periodKey === 'week' || periodKey === 'month';
-        const period = isRange
-            ? record.ranges?.[periodKey] || { total: null, success: null, rate_orders: null }
-            : record.periods[periodKey];
+        const period = periodFor(record, periodKey);
         const cell = element('td', undefined, 'payment-period-cell');
         cell.append(metrics(periodMetrics(period)));
         if (!isRange) cell.append(metrics(financialMetrics(period), 'payment-financial-metrics'));
@@ -135,14 +150,15 @@
             const card = find('[data-payment-summary="' + activeShortcut + '"]');
             filterHeadTime.textContent = card?.querySelector('time')?.textContent || '';
             filterHeadTime.dateTime = filterHeadTime.textContent;
+            const label = find('[data-payment-filter-period-label]');
+            if (label) label.textContent = copy.periods[activeShortcut] + ' ' + filterHeadTime.textContent;
             return;
         }
-        const end = root.dataset.paymentRangeEnd;
-        const date = new Date(end + 'T00:00:00');
-        date.setDate(date.getDate() - (activeShortcut === 'week' ? 6 : 29));
-        const start = date.toISOString().slice(0, 10);
+        const {start, end} = filterDates();
         filterHeadTime.textContent = start + ' 至 ' + end;
         filterHeadTime.dateTime = start + '/' + end;
+        const label = find('[data-payment-filter-period-label]');
+        if (label) label.textContent = copy.periods[activeShortcut] + ' ' + start + ' 至 ' + end;
     }
 
     function renderSummary() {
@@ -297,24 +313,39 @@
         const request = new AbortController();
         detailRequest = request;
         const panel = find('[data-payment-detail]');
-        const period = record.periods[day];
+        const isFilter = day === 'filter';
+        const periodKey = isFilter ? activeShortcut : day;
+        const isRange = isFilter && (periodKey === 'week' || periodKey === 'month');
+        const period = periodFor(record, periodKey);
         dialog.querySelectorAll('[data-payment-period]').forEach(button => {
             const selected = button.dataset.paymentPeriod === day;
             button.classList.toggle('flt-primary', selected);
             button.setAttribute('aria-pressed', String(selected));
         });
         const metadata = element('div', undefined, 'payment-period-note');
-        metadata.append(stateBadge(period.status));
-        if (period.covered) metadata.append(element('span', copy.covered_at.replace('{time}', period.covered)));
-        if (period.received) metadata.append(element('span', copy.received_at.replace('{time}', period.received)));
+        if (isRange) {
+            const {start, end} = filterDates();
+            metadata.append(element('span', copy.filter_result + ' · ' + start + ' 至 ' + end));
+        } else {
+            metadata.append(stateBadge(period.status));
+            if (period.covered) metadata.append(element('span', copy.covered_at.replace('{time}', period.covered)));
+            if (period.received) metadata.append(element('span', copy.received_at.replace('{time}', period.received)));
+        }
         const empty = failures ? copy.failure_empty : copy.detail_empty;
-        const detailsPanel = element('div', period.id ? copy.loading : empty);
+        const detailsPanel = element('div', period.id || isRange ? copy.loading : empty);
         panel.replaceChildren(metadata, detailsPanel);
         if (!failures) panel.prepend(metrics({...periodMetrics(period), ...financialMetrics(period)}));
-        if (!period.id) return;
+        if (!period.id && !isRange) return;
         try {
             const url = new URL(root.dataset.endpoint);
-            url.searchParams.set('detail', period.id);
+            if (isRange) {
+                const {start, end} = filterDates();
+                url.searchParams.set('detail_project', record.key);
+                url.searchParams.set('detail_start', start);
+                url.searchParams.set('detail_end', end);
+            } else {
+                url.searchParams.set('detail', period.id);
+            }
             const response = await fetch(url, {headers: {Accept: 'application/json'}, signal: request.signal});
             if (!response.ok) throw new Error();
             const details = (await response.json()).filter(detail => (detail.dimension === 'failureReason') === failures);

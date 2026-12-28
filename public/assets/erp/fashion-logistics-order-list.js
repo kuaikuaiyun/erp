@@ -281,6 +281,11 @@
         } else {
             rows.push([labels.transaction, nbcMoney(transaction.amount, transaction.currency_code || currency)]);
         }
+        if (!isShopYY && transaction.payment_method) rows.push([text.payment_method, transaction.payment_method]);
+        if (!isShopYY && transaction.payment_type) rows.push([text.payment_channel, transaction.payment_type]);
+        if (!isShopYY && transaction.note) rows.push([text.payment_result, transaction.note]);
+        if (!isShopYY && transaction.payment_id) rows.push([text.payment_id, transaction.payment_id]);
+        if (!isShopYY && transaction.transaction_no) rows.push([text.transaction, transaction.transaction_no]);
         return rows;
     }
 

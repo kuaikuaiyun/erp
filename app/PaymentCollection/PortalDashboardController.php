@@ -31,7 +31,12 @@ final class PortalDashboardController
             fn (PortalMenu $menu): bool => $menu->code === 'payment_dashboard' && $menu->is_enabled
         ), 403, __('payment_collection.portal.forbidden'));
 
-        $input = $request->validate(['detail' => 'nullable|integer|min:1']);
+        $input = $request->validate([
+            'detail' => 'nullable|integer|min:1',
+            'detail_project' => ['nullable', 'string', 'regex:/^[a-z0-9_-]{8,64}$/D'],
+            'detail_start' => ['nullable', 'date_format:Y-m-d'],
+            'detail_end' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:detail_start'],
+        ]);
         $companyId = $context['user']->company_id;
         $company = DingTalkCompany::query()->assignable()->whereKey($companyId);
         $projectKeys = DB::table('payment_collection_portal_bindings')
@@ -43,6 +48,11 @@ final class PortalDashboardController
             return new JsonResponse($this->data->details($input['detail'], $projectKeys), headers: [
                 'Cache-Control' => 'private, no-store',
             ]);
+        }
+        if (isset($input['detail_project'], $input['detail_start'], $input['detail_end'])) {
+            return new JsonResponse($this->data->rangeDetails(
+                $input['detail_project'], $input['detail_start'], $input['detail_end'], $projectKeys
+            ), headers: ['Cache-Control' => 'private, no-store']);
         }
 
         $dashboard = $this->data->overview($projectKeys);

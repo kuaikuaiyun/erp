@@ -72,6 +72,24 @@ final class DashboardData
             });
     }
 
+    public function rangeDetails(string $projectKey, string $start, string $end, ?Builder $projectKeys = null): Collection
+    {
+        $dailyIds = $this->projectRows('payment_collection_daily', $projectKeys)
+            ->where('project_key', $projectKey)->whereBetween('stat_date', [$start, $end])->select('id');
+
+        return DB::table('payment_collection_details')
+            ->whereIn('daily_id', $dailyIds)
+            ->selectRaw('dimension, site, SUM(total_orders) AS total_orders, SUM(success_orders) AS success_orders, SUM(rate_orders) AS rate_orders')
+            ->groupBy('dimension', 'site')->orderByDesc('total_orders')->orderBy('dimension')->orderBy('site')
+            ->get()->map(function ($detail) {
+                $detail->reported_rate = null;
+                $detail->reported_block_rate = null;
+                $detail->amounts = [];
+
+                return $detail;
+            });
+    }
+
     private function projectRows(string $table, ?Builder $projectKeys): Builder
     {
         return DB::table($table)->when($projectKeys, fn (Builder $query) => $query->whereIn('project_key', $projectKeys));

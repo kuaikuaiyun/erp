@@ -20,9 +20,15 @@ final class DashboardController
     {
         $input = $request->validate([
             'detail' => 'nullable|integer|min:1',
+            'detail_project' => ['nullable', 'string', 'regex:/^[a-z0-9_-]{8,64}$/D'],
+            'detail_start' => ['nullable', 'date_format:Y-m-d'],
+            'detail_end' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:detail_start'],
         ]);
         if (isset($input['detail'])) {
             return response()->json($this->data->details($input['detail']));
+        }
+        if (isset($input['detail_project'], $input['detail_start'], $input['detail_end'])) {
+            return response()->json($this->data->rangeDetails($input['detail_project'], $input['detail_start'], $input['detail_end']));
         }
 
         $bindings = DB::table('payment_collection_portal_bindings')->get()->groupBy('company_id');

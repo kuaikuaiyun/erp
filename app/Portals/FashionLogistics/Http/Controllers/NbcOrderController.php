@@ -64,6 +64,7 @@ class NbcOrderController extends Controller
                 'id', 'assistant_domain_store_id', 'source_platform', 'order_number', 'external_order_id', 'order_created_at',
                 'store_name', 'source_domain', 'status', 'fulfillment_status', 'marketing_source',
                 'customer_name', 'customer_email', 'customer_phone', 'currency', 'total_amount', 'discount_amount',
+                'payment_method', 'payment_method_title', 'transaction_id',
             ])
             ->with([
                 'items' => static fn ($items) => $items
@@ -79,6 +80,20 @@ class NbcOrderController extends Controller
                     ->where('shop_status', AssistantDomainStore::SHOP_STATUS_IN_USE)
                     ->whereRaw("LOWER(TRIM(site_builder)) IN ('nbc', 'shopyy')");
             });
+        $transactionFields = [
+            'payment_method' => 'payment_method',
+            'payment_type' => 'payment_type',
+            'payment_note' => 'note',
+            'payment_id' => 'payment_id',
+            'transaction_no' => 'transaction_no',
+        ];
+        foreach ($transactionFields as $alias => $path) {
+            $expression = "JSON_EXTRACT(source_payload, '$.transaction.{$path}')";
+            if ($query->getModel()->getConnection()->getDriverName() !== 'sqlite') {
+                $expression = "JSON_UNQUOTE({$expression})";
+            }
+            $query->selectRaw("CASE WHEN JSON_VALID(source_payload) THEN {$expression} END AS nbc_{$alias}");
+        }
         $operations = app(FashionOrderOperations::class);
         $operations->selectValues($operations->join($query));
         $canSelectOperator = $user->isAdministrator();
@@ -130,6 +145,9 @@ class NbcOrderController extends Controller
             ->paginate((int) ($validated['per_page'] ?? 20))
             ->withQueryString()
             ->through(function (FashionLogisticsOrder $order): FashionLogisticsOrder {
+                foreach (['payment_method', 'payment_type', 'payment_note', 'payment_id', 'transaction_no'] as $field) {
+                    $order->{'nbc_'.$field} = $order->{'nbc_'.$field} ?? null;
+                }
                 if ($order->source_platform === 'shopyy') {
                     $order->transaction_amount_display = $this->formatShopYYTransactionAmount(
                         $order->shopyy_transaction_amount,
@@ -274,6 +292,14 @@ class NbcOrderController extends Controller
         foreach (['order_modified_at', 'source_synced_at'] as $field) {
             $attributes[$field] = $order->{$field}?->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');
         }
+        $transaction = data_get($order->source_payload, 'transaction', []);
+        $attributes['nbc_payment'] = [
+            'method' => data_get($transaction, 'payment_method') ?: $order->payment_method_title ?: $order->payment_method,
+            'type' => data_get($transaction, 'payment_type'),
+            'status_note' => data_get($transaction, 'note'),
+            'payment_id' => data_get($transaction, 'payment_id'),
+            'transaction_no' => data_get($transaction, 'transaction_no') ?: $order->transaction_id,
+        ];
 
         return response()->json([
             'order' => $attributes,

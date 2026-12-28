@@ -84,6 +84,9 @@ return [
     'contact' => '联系方式',
     'platform' => '建站系统',
     'payment_method' => '支付方式',
+    'payment_channel' => '支付渠道',
+    'payment_result' => '支付结果',
+    'payment_id' => '支付 ID',
     'shopline_payment' => [
         'title' => '支付信息',
         'references' => [

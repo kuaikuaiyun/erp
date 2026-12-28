@@ -86,6 +86,17 @@
                     @else
                         <strong>{{ $order->currency }} {{ number_format((float) $order->total_amount, 2) }}</strong>
                     @endif
+                    @if ($order->source_platform === 'nbc')
+                        @foreach([
+                            'payment_method' => $order->nbc_payment_method ?: $order->payment_method_title ?: $order->payment_method,
+                            'payment_channel' => $order->nbc_payment_type,
+                            'payment_result' => $order->nbc_payment_note,
+                            'payment_id' => $order->nbc_payment_id,
+                            'transaction' => $order->nbc_transaction_no ?: $order->transaction_id,
+                        ] as $label => $value)
+                            @if (filled($value)) <div class="nbc-muted">{{ $listText($label) }}: {{ $value }}</div> @endif
+                        @endforeach
+                    @endif
                     @if ((float) $order->discount_amount > 0)
                         <div class="nbc-muted">{{ $t('discount') }}: {{ $order->discount_amount }}</div>
                     @endif

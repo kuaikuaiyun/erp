@@ -114,6 +114,9 @@
                     @foreach ($days as $period => $date)
                         <button type="button" class="flt-btn" data-payment-period="{{ $period }}" aria-pressed="false">{{ $copy['periods'][$period] }} {{ $date }}</button>
                     @endforeach
+                    <button type="button" class="flt-btn" data-payment-period="filter" aria-pressed="false">
+                        {{ $copy['filter_result'] }} <span data-payment-filter-period-label>{{ $copy['periods']['week'] }} {{ $range['start'] }} 至 {{ $range['end'] }}</span>
+                    </button>
                 </div>
                 <div data-payment-detail></div>
             </div>
@@ -171,5 +174,5 @@
     </dialog>
     @endisset
 </div>
-<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261228-5">
-<script src="{{ asset('js/payment-collection.js') }}?v=20261228-5"></script>
+<link rel="stylesheet" href="{{ asset('css/payment-collection.css') }}?v=20261228-6">
+<script src="{{ asset('js/payment-collection.js') }}?v=20261228-6"></script>

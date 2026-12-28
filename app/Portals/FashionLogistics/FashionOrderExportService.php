@@ -101,6 +101,11 @@ class FashionOrderExportService
         }
         if ($platform === 'nbc') {
             $columns += ['actual_currency' => ['export_transaction_currency', 16], 'actual_amount' => ['nbc_orders.payment_breakdown.transaction', 18]];
+            $columns += [
+                'nbc_payment_method' => ['payment_method', 22], 'nbc_payment_type' => ['payment_channel', 18],
+                'nbc_payment_note' => ['payment_result', 24], 'nbc_payment_id' => ['payment_id', 16],
+                'nbc_transaction_no' => ['transaction', 28],
+            ];
         }
         $columns += [
             'currency' => ['export_currency', 13], 'amount' => ['export_order_amount', 16],
@@ -158,6 +163,11 @@ class FashionOrderExportService
                 'fulfillment_status' => __('nbc_orders.fulfillments')[$order->fulfillment_status] ?? __('nbc_orders.unknown'),
                 'marketing_source' => __('nbc_orders.sources')[$order->marketing_source] ?? __('nbc_orders.unknown'),
                 'actual_currency' => $actual['currency'] ?? null, 'actual_amount' => $actual['amount'] ?? null,
+                'nbc_payment_method' => data_get($source, 'transaction.payment_method'),
+                'nbc_payment_type' => data_get($source, 'transaction.payment_type'),
+                'nbc_payment_note' => data_get($source, 'transaction.note'),
+                'nbc_payment_id' => data_get($source, 'transaction.payment_id'),
+                'nbc_transaction_no' => data_get($source, 'transaction.transaction_no') ?: $order->transaction_id,
                 'goods' => $source['current_subtotal_price'] ?? null, 'insurance' => $source['current_insurance_price'] ?? null,
                 'tip' => $source['current_tip_price'] ?? null, 'offer' => $source['current_offer_price'] ?? null, 'refund' => $source['refund_price'] ?? null,
             ];
