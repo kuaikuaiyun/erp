@@ -358,8 +358,17 @@ class FashionOperationReportController extends Controller
         $legacyMetrics = $legacyRows->whereNotNull('admin_user_id')
             ->groupBy(fn (LegacyOperationPerformance $row): int => (int) $row->admin_user_id);
         $operatorIds = $storesByOperator->keys()->merge($legacyMetrics->keys())->map(fn ($id) => (int) $id)->unique()->values();
+        // Store ownership is the source of truth for the report list. An
+        // operator can remain the historical owner of a project store after
+        // their current department assignment changes, so do not drop that
+        // row solely because the current department no longer matches the
+        // project department list.
+        $storeOperatorIds = $storesByOperator->keys()->map(fn ($id): int => (int) $id)->values();
         $operators = AdminUser::query()->with('departments')->whereIn('id', $operatorIds)
-            ->whereHas('departments', fn ($departments) => $departments->whereIn('admin_roles.id', OperationProjectCatalog::departmentIds($projectCode)))
+            ->where(function ($query) use ($storeOperatorIds, $projectCode): void {
+                $query->whereIn('id', $storeOperatorIds)
+                    ->orWhereHas('departments', fn ($departments) => $departments->whereIn('admin_roles.id', OperationProjectCatalog::departmentIds($projectCode)));
+            })
             ->when($excludeResigned, fn ($query) => $query->where(function ($employment) {
                 $employment->whereNull('employment_status')->orWhere('employment_status', '!=', 'resigned');
             }))
