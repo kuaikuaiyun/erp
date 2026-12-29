@@ -73,15 +73,48 @@ class AiProductOrderStatisticsService
 
     public function itemTotals(Collection $items): array
     {
+        $orderIds = $items->pluck('order_id')->map(static fn (mixed $id): int => (int) $id)->filter()->unique();
+        $refundedOrderCount = $items->filter(static fn (object $item): bool => (bool) ($item->has_refund ?? false))
+            ->pluck('order_id')->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->count();
+
         return [
-            'order_count' => $items->pluck('order_id')->unique()->count(),
+            'order_count' => $orderIds->count(),
             'manual_order_count' => $items->filter(static fn (object $item): bool => ! empty($item->manual_assignment_id))
                 ->pluck('order_id')->unique()->count(),
+            'refunded_order_count' => $refundedOrderCount,
+            'refund_rate' => $orderIds->count() > 0 ? round($refundedOrderCount / $orderIds->count() * 100, 2) : 0.0,
             'item_quantity' => (float) $items->sum('quantity'),
             'revenue' => round((float) $items->sum('line_revenue_usd'), 4),
             'first_order_at' => $items->min('order_created_at'),
             'last_order_at' => $items->max('order_created_at'),
         ];
+    }
+
+    /**
+     * Mark matched order lines that have a real refund in either payment channel.
+     * The payment portal uses the same order-level de-duplicated denominator.
+     */
+    public function markRefundedItems(Collection $items): Collection
+    {
+        $orderIds = $items->pluck('order_id')->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->values();
+        if ($orderIds->isEmpty()) return $items;
+
+        $db = DB::connection(config('admin.database.connection') ?: config('database.default'));
+        $refunded = collect();
+        foreach ($orderIds->chunk(1000) as $chunk) {
+            $ids = $chunk->all();
+            $refunded = $refunded
+                ->merge($db->table('logistics_paypal_refunds')->whereIn('logistics_order_id', $ids)
+                    ->pluck('logistics_order_id'))
+                ->merge($db->table('logistics_credit_card_refunds')->whereIn('logistics_order_id', $ids)
+                    ->where('refund_amount_usd', '>', 0)->pluck('logistics_order_id'));
+        }
+        $refundedIds = $refunded->map(static fn (mixed $id): int => (int) $id)->filter()->unique()->flip();
+
+        return $items->map(static function (object $item) use ($refundedIds): object {
+            $item->has_refund = $refundedIds->has((int) $item->order_id);
+            return $item;
+        });
     }
 
     /**
