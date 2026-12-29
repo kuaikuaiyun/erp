@@ -24,6 +24,10 @@ use Symfony\Component\HttpFoundation\Response;
 class ShopifyStoreController extends Controller
 {
     private const MANUAL_SYNC_DAYS = 10;
+    private const SYNCABLE_SHOP_STATUSES = [
+        AssistantDomainStore::SHOP_STATUS_IN_USE,
+        AssistantDomainStore::SHOP_STATUS_STOPPED,
+    ];
     private const SEARCH_COLUMNS = ['shop_name', 'shop_login_url', 'store_prefix', 'tongtu_prefix', 'user_name', 'team'];
     private const DATE_COLUMNS = ['sync' => 'last_synced_at', 'webhook' => 'webhook_registered_at'];
 
@@ -71,10 +75,15 @@ class ShopifyStoreController extends Controller
         if (!in_array($syncStatus, ['', 'success', 'failed', 'not_synced'], true)) {
             $syncStatus = '';
         }
+        $shopStatus = $request->input('shop_status', '');
+        if (!in_array($shopStatus, ['', 'active', 'inactive'], true)) {
+            $shopStatus = '';
+        }
 
         $stores = AssistantDomainStore::query()
             ->where('site_builder', 'shopify')
-            ->where('shop_status', AssistantDomainStore::SHOP_STATUS_IN_USE)
+            ->when($shopStatus === 'active', fn (Builder $query) => $query->where('shop_status', AssistantDomainStore::SHOP_STATUS_IN_USE))
+            ->when($shopStatus === 'inactive', fn (Builder $query) => $query->whereIn('shop_status', [AssistantDomainStore::SHOP_STATUS_STOPPED, AssistantDomainStore::SHOP_STATUS_ABANDONED]))
             ->tap(fn ($query) => $this->applyStoreSearch($query, $search))
             ->tap(fn ($query) => $this->applyConnectionFilters($query, $search))
             ->when($webhookStatus !== '', function ($query) use ($webhookStatus) {
@@ -115,7 +124,7 @@ class ShopifyStoreController extends Controller
         return view('portals.logistics.shopify-stores.index', [
             ...$this->viewContext($context),
             'stores' => $stores,
-            'filters' => ['per_page' => $perPage, 'webhook_status' => $webhookStatus, 'sync_status' => $syncStatus, ...$search],
+            'filters' => ['per_page' => $perPage, 'shop_status' => $shopStatus, 'webhook_status' => $webhookStatus, 'sync_status' => $syncStatus, ...$search],
             'activeSyncBatch' => $syncBatch,
             'syncIssueDetails' => $syncBatch ? $this->syncIssueDetails($syncBatch) : [],
             'manualSyncDays' => self::MANUAL_SYNC_DAYS,
@@ -216,7 +225,7 @@ class ShopifyStoreController extends Controller
         $stores = AssistantDomainStore::query()
             ->whereIn('id', $data['selected_ids'])
             ->where('site_builder', 'shopify')
-            ->where('shop_status', AssistantDomainStore::SHOP_STATUS_IN_USE)
+            ->whereIn('shop_status', self::SYNCABLE_SHOP_STATUSES)
             ->orderBy('shop_name')
             ->get();
 
@@ -533,6 +542,6 @@ class ShopifyStoreController extends Controller
     private function ensureShopifyStore(AssistantDomainStore $store): void
     {
         abort_unless($store->site_builder === 'shopify'
-            && $store->shop_status === AssistantDomainStore::SHOP_STATUS_IN_USE, 404);
+            && in_array($store->shop_status, self::SYNCABLE_SHOP_STATUSES, true), 404);
     }
 }

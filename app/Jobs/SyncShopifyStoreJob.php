@@ -60,8 +60,11 @@ class SyncShopifyStoreJob implements ShouldQueue
         }
         if (!$store
             || $store->site_builder !== 'shopify'
-            || $store->shop_status !== AssistantDomainStore::SHOP_STATUS_IN_USE) {
-            $this->completeAsFailed($task, '店铺不存在，或已不再是可同步的在用 Shopify 店铺。');
+            || !in_array($store->shop_status, [
+                AssistantDomainStore::SHOP_STATUS_IN_USE,
+                AssistantDomainStore::SHOP_STATUS_STOPPED,
+            ], true)) {
+            $this->completeAsFailed($task, '店铺不存在，或已不再是可同步的 Shopify 店铺。');
 
             return;
         }

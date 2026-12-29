@@ -35,6 +35,15 @@
                         </div>
                     @endforeach
                     <div class="shopify-filter-field">
+                        <label for="shopify-shop-status">{{ __('logistics.shopify_stores.shop_status') }}</label>
+                        <select id="shopify-shop-status" name="shop_status" class="form-control">
+                            <option value="">{{ __('logistics.common.all') }}</option>
+                            @foreach(__('logistics.shopify_stores.shop_status_options') as $value => $label)
+                                <option value="{{ $value }}" @selected($filters['shop_status'] === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="shopify-filter-field">
                         <label for="shopify-webhook-status">{{ __('logistics.shopify_stores.webhook_status') }}</label>
                         <select id="shopify-webhook-status" name="webhook_status" class="form-control">
                             <option value="">{{ __('logistics.common.all') }}</option>
@@ -179,6 +188,7 @@
                         <tr>
                             <th class="flt-check"><input id="shopify-store-check-all" type="checkbox" aria-label="{{ __('logistics.shopify_stores.check_all') }}"></th>
                             <th scope="col">{{ __('logistics.shopify_stores.shop_name') }}</th>
+                            <th scope="col">{{ __('logistics.shopify_stores.shop_status') }}</th>
                             <th scope="col">{{ __('logistics.shopify_stores.login_url') }}</th>
                             <th scope="col">{{ __('logistics.shopify_stores.store_prefix') }}</th>
                             <th scope="col">{{ __('logistics.shopify_stores.tongtu_prefix') }}</th>
@@ -204,10 +214,16 @@
                                 $hasConnectionFailure = $tokenIsAbnormal
                                     || $connection?->webhook_status !== 'active'
                                     || $connection?->last_sync_status === 'failed';
+                                $shopStatusLabels = \App\Models\AssistantDomainStore::shopStatusLabels();
+                                $canSyncStore = in_array($store->shop_status, [
+                                    \App\Models\AssistantDomainStore::SHOP_STATUS_IN_USE,
+                                    \App\Models\AssistantDomainStore::SHOP_STATUS_STOPPED,
+                                ], true);
                             @endphp
                             <tr class="{{ $hasConnectionFailure ? 'logistics-row-failed' : '' }}">
-                                <td class="logistics-sticky-left"><input class="shopify-store-check" type="checkbox" value="{{ $store->id }}" aria-label="{{ __('logistics.shopify_stores.check_store', ['store' => $store->shop_name]) }}"></td>
+                                <td class="logistics-sticky-left"><input class="shopify-store-check" type="checkbox" value="{{ $store->id }}" aria-label="{{ __('logistics.shopify_stores.check_store', ['store' => $store->shop_name]) }}" @disabled(!$canSyncStore)></td>
                                 <td title="{{ $store->shop_name }}">{{ $store->shop_name }}</td>
+                                <td>{{ $shopStatusLabels[$store->shop_status] ?? $store->shop_status }}</td>
                                 <td class="logistics-url-cell" title="{{ $store->shop_login_url }}">{{ $store->shop_login_url ?: '—' }}</td>
                                 <td title="{{ $store->store_prefix }}">{{ $store->store_prefix ?: '—' }}</td>
                                 <td title="{{ $store->tongtu_prefix }}">{{ $store->tongtu_prefix ?: '—' }}</td>
@@ -229,7 +245,7 @@
                                         <form method="post" action="{{ route('logistics.shopify-stores.sync', $store) }}" class="logistics-inline-form">
                                             @csrf
                                             <input type="hidden" name="return_to" value="{{ request()->fullUrl() }}">
-                                            <button class="flt-btn" type="submit" {{ isset($syncRunning) && $syncRunning ? 'disabled' : '' }}>{{ __('logistics.shopify_stores.sync_days', ['days' => $manualSyncDays]) }}</button>
+                                            <button class="flt-btn" type="submit" {{ !$canSyncStore || (isset($syncRunning) && $syncRunning) ? 'disabled' : '' }}>{{ __('logistics.shopify_stores.sync_days', ['days' => $manualSyncDays]) }}</button>
                                         </form>
                                     </div>
                                 </td>
