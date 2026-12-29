@@ -109,7 +109,7 @@
                     <article class="flt-stat" data-stat-tone="{{ $tone }}">
                         <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
                         <div>
-                            <h3>{{ $reportText($key) }}</h3>
+                            <h3>{{ $key === 'renewal_revenue' ? '续费营业额' : $reportText($key) }}</h3>
                             <p>
                                 @if ($key === 'first_total_orders')
                                     <strong>{{ (int) $totals[$key] }}</strong><span>{{ $reportText('order_unit') }}</span>
