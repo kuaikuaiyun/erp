@@ -42,27 +42,13 @@ class Client
 
     public function loginUnionId(string $code): string
     {
-        $this->assertConfigured();
-        $token = $this->post('https://api.dingtalk.com/v1.0/oauth2/userAccessToken', [
-            'clientId' => $this->setting('app_key'), 'clientSecret' => $this->setting('app_secret'),
-            'code' => $code, 'grantType' => 'authorization_code',
-        ]);
-        if (!is_string($token['accessToken'] ?? null) || $token['accessToken'] === '') {
-            $this->fail($body ?? $token ?? $result ?? []);
-        }
-        // The corpid scope is mandatory; do not silently drop the organization check.
-        if (!is_string($token['corpId'] ?? null) || $token['corpId'] === '') {
-            $this->fail($body ?? $token ?? $result ?? []);
-        }
-        if (!hash_equals($this->setting('corp_id'), $token['corpId'])) {
-            throw new HttpException(403, __('dingtalk.errors.not_member'));
-        }
+        $token = $this->exchangeUserAccessToken($code);
         $this->diagnosticEndpoint = '/v1.0/contact/users/me';
         $this->diagnosticStatus = null;
         try {
             $response = Http::acceptJson()->connectTimeout(2)->timeout(config('dingtalk.http_timeout'))
                 ->withOptions(['allow_redirects' => false])
-                ->withHeaders(['x-acs-dingtalk-access-token' => $token['accessToken']])
+                ->withHeaders(['x-acs-dingtalk-access-token' => $token['access_token']])
                 ->get('https://api.dingtalk.com/v1.0/contact/users/me');
         } catch (ConnectionException) {
             $this->fail($body ?? $token ?? $result ?? []);
@@ -73,6 +59,27 @@ class Client
             $this->fail($body ?? $token ?? $result ?? []);
         }
         return $body['unionId'];
+    }
+
+    /** Exchange a one-time DingTalk OAuth code without exposing the app secret. */
+    public function exchangeUserAccessToken(string $code): array
+    {
+        $this->assertConfigured();
+        if (!preg_match('/\A[^\s]{1,2048}\z/', $code)) {
+            throw new HttpException(401, __('dingtalk.errors.expired'));
+        }
+        $token = $this->post('https://api.dingtalk.com/v1.0/oauth2/userAccessToken', [
+            'clientId' => $this->setting('app_key'), 'clientSecret' => $this->setting('app_secret'),
+            'code' => $code, 'grantType' => 'authorization_code',
+        ]);
+        if (!is_string($token['accessToken'] ?? null) || $token['accessToken'] === ''
+            || !is_string($token['corpId'] ?? null) || $token['corpId'] === '') {
+            $this->fail($token);
+        }
+        if (!hash_equals($this->setting('corp_id'), $token['corpId'])) {
+            throw new HttpException(403, __('dingtalk.errors.not_member'));
+        }
+        return ['access_token' => $token['accessToken'], 'expires_in' => (int) ($token['expireIn'] ?? 0), 'corp_id' => $token['corpId']];
     }
 
     /**
