@@ -662,10 +662,10 @@ class ProductOrderStatisticsController extends Controller
         return compact('summary', 'statistics', 'productIds', 'newProductIds', 'conflictProductIds');
     }
 
-    /** @return array{order_count:int,manual_order_count:int,refunded_order_count:int,refund_rate:float,item_quantity:float,revenue:float,first_order_at:?string,last_order_at:?string} */
+    /** @return array{order_count:int,manual_order_count:int,refunded_order_count:int,refund_base_order_count:int,refund_rate:float,item_quantity:float,revenue:float,first_order_at:?string,last_order_at:?string} */
     private function emptyStatistics(): array
     {
-        return ['order_count' => 0, 'manual_order_count' => 0, 'refunded_order_count' => 0, 'refund_rate' => 0.0, 'item_quantity' => 0.0, 'revenue' => 0.0, 'first_order_at' => null, 'last_order_at' => null];
+        return ['order_count' => 0, 'manual_order_count' => 0, 'refunded_order_count' => 0, 'refund_base_order_count' => 0, 'refund_rate' => 0.0, 'item_quantity' => 0.0, 'revenue' => 0.0, 'first_order_at' => null, 'last_order_at' => null];
     }
 
     private function visiblePublications(AdminUser $user, bool $canViewAllStatistics): Builder
