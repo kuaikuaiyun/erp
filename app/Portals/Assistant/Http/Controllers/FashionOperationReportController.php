@@ -266,7 +266,9 @@ class FashionOperationReportController extends Controller
         $timezones = $this->timezoneOptions();
         $timezone = (string) ($validated['timezone'] ?? OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE);
         $excludeResigned = (bool) ($validated['exclude_resigned'] ?? $isDashboard);
-        $selectedDataMode = (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
+        // The performance dashboard opens in performance mode unless the
+        // caller explicitly requested another mode.
+        $selectedDataMode = (string) ($validated['display_mode'] ?? 'performance');
         $isTimezoneRoiMode = ! $isDashboard && $selectedDataMode === 'timezone_roi';
         $isDepartmentMode = $selectedDataMode === 'department';
         // 账户时区 ROI 需要按团队查看，保持同一团队的人员相邻并使用团队分组样式。
