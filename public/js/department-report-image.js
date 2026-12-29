@@ -16,7 +16,17 @@
             const columns = Array.from(table.rows[0].cells)
                 .filter(cell => !cell.hasAttribute('data-image-skip'))
                 .map(cell => cell.cellIndex);
-            const rows = Array.from(table.rows, row => columns.map(index => {
+            const numericCellValue = cell => Number(String(cell?.textContent ?? '').replace(/[^0-9.-]/g, '')) || 0;
+            const visibleRows = Array.from(table.rows).filter(row => {
+                // 保留表头和合计行，只过滤部门明细中销售额、广告费同时为 0 的行。
+                const section = row.parentElement?.tagName;
+                if (section !== 'TBODY') return true;
+                const revenueCell = row.querySelector('td[data-label="销售额"]');
+                const adSpendCell = row.querySelector('td[data-label="广告费"]');
+                return Math.abs(numericCellValue(revenueCell)) > 0.000001
+                    || Math.abs(numericCellValue(adSpendCell)) > 0.000001;
+            });
+            const rows = visibleRows.map(row => columns.map(index => {
                 const cell = row.cells[index];
                 return cell.dataset.imageText ?? cell.textContent.trim();
             }));
