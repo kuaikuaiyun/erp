@@ -105,6 +105,7 @@ return [
             'CANCELED_BY_SELLER' => '卖家撤销纠纷',
             'RESOLVED_WITH_REFUND' => '已退款解决',
             'RESOLVED_WITH_PAYOUT' => '已赔付解决',
+            'RESOLVED_WITH_PAYOUT_PAYPAL' => 'PayPal保障解决',
         ],
         'unknown_type' => '待确认',
         'unknown_reason' => '其他纠纷原因',

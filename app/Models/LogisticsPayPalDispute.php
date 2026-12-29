@@ -129,6 +129,18 @@ class LogisticsPayPalDispute extends Model
         $outcomeCode = strtoupper(trim((string) $this->outcome_code));
 
         if ($outcomeCode !== '' && $outcomeCode !== 'NONE') {
+            if ($outcomeCode === 'RESOLVED_WITH_PAYOUT') {
+                $rawPayload = $this->raw_payload;
+                if (is_string($rawPayload)) {
+                    $rawPayload = json_decode($rawPayload, true);
+                }
+                $outcomeReason = strtoupper(trim((string) data_get($rawPayload, 'dispute_outcome.outcome_reason')));
+                if ($outcomeReason === 'REPRESENTED_BY_PAYPAL'
+                    && $this->sellerSettlementDebitSummary() === null) {
+                    return self::outcomeLabelFor('RESOLVED_WITH_PAYOUT_PAYPAL');
+                }
+            }
+
             return self::outcomeLabelFor($outcomeCode);
         }
 
