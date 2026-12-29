@@ -633,7 +633,7 @@ class ProductOrderStatisticsController extends Controller
         $start = $from->toDateTimeString();
         $end = $to->toDateTimeString();
         $fallback = $skuItems->filter(fn ($item) => $item->order_created_at >= $start && $item->order_created_at < $end);
-        $items = $this->matchedItems($publications, $fallback, $from, $to);
+        $items = $this->statistics->markRefundedItems($this->matchedItems($publications, $fallback, $from, $to));
         $productIds = $publications->pluck('aikaipin_product_id')->concat($items->pluck('product_id'))
             ->map(fn ($id) => (int) $id)->unique()->values();
         $newProductIds = $productIds->filter(function ($id) use ($firstPublishedAt, $products, $from, $to) {
