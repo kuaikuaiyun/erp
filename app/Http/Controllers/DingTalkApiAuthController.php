@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AdminUser;
 use App\Models\DingTalkApiToken;
 use App\Models\DingTalkIdentity;
 use App\Services\DingTalk\AuditService;
@@ -20,16 +19,17 @@ class DingTalkApiAuthController extends Controller
     public function login(Request $request, Client $client, BindingService $bindings, AuditService $audit): JsonResponse
     {
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:1024'],
+            'user_id' => ['required', 'string', 'max:128'],
+            'access_token' => ['required', 'string', 'max:2048'],
             'company_id' => ['nullable', 'integer', 'min:1'],
             'account_id' => ['nullable', 'integer', 'min:1'],
         ]);
         $company = $this->company($data['company_id'] ?? null);
-        $unionId = $client->forCompany($company)->loginUnionId($data['code']);
+        $unionId = $client->forCompany($company)->unionIdByUserAccessToken($data['access_token']);
         $member = $client->forCompany($company)->memberByUnionId($unionId);
-        if (!$member) {
+        if (!$member || !hash_equals((string) $member['user_id'], (string) $data['user_id'])) {
             $audit->record('api_login.denied', null, null, ['reason' => 'not_member']);
-            throw new HttpException(403, '钉钉用户不属于当前企业');
+            throw new HttpException(403, '钉钉 userid 与 access_token 不匹配，或用户不属于当前企业');
         }
         $identity = DingTalkIdentity::query()->where('corp_id', $company->corp_id)
             ->where('user_id', $member['user_id'])->first();

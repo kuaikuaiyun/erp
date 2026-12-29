@@ -38,7 +38,7 @@ Route::get('/v1/order-query/orders', [OrderQueryController::class, 'orders'])
     ->middleware(AuthenticateOrderQuery::class)->name('order-query.orders');
 
 // DingTalk applications exchange an authorization code for an ERP API token.
-Route::post('/v1/auth/dingtalk', [DingTalkApiAuthController::class, 'login'])
+Route::post('/v1/auth/dingtalk/userid', [DingTalkApiAuthController::class, 'login'])
     ->middleware('throttle:10,1')->name('dingtalk-api.login');
 Route::get('/v1/auth/dingtalk/me', [DingTalkApiAuthController::class, 'me'])
     ->middleware(AuthenticateDingTalkApi::class)->name('dingtalk-api.me');

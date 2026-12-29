@@ -75,6 +75,35 @@ class Client
         return $body['unionId'];
     }
 
+    /**
+     * Resolve the DingTalk user represented by a user access token.
+     * The token is supplied by the DingTalk application and is never logged
+     * or persisted by the ERP.
+     */
+    public function unionIdByUserAccessToken(string $accessToken): string
+    {
+        $this->assertConfigured();
+        if (!preg_match('/\A[^\s]{16,2048}\z/', $accessToken)) {
+            throw new HttpException(401, __('dingtalk.errors.not_member'));
+        }
+        $this->diagnosticEndpoint = '/v1.0/contact/users/me';
+        $this->diagnosticStatus = null;
+        try {
+            $response = Http::acceptJson()->connectTimeout(2)->timeout(config('dingtalk.http_timeout'))
+                ->withOptions(['allow_redirects' => false])
+                ->withHeaders(['x-acs-dingtalk-access-token' => $accessToken])
+                ->get('https://api.dingtalk.com/v1.0/contact/users/me');
+        } catch (ConnectionException) {
+            $this->fail([]);
+        }
+        $this->diagnosticStatus = $response->status();
+        $body = $response->json();
+        if (!$response->successful() || !is_array($body) || !is_string($body['unionId'] ?? null) || $body['unionId'] === '') {
+            $this->fail(is_array($body) ? $body : []);
+        }
+        return $body['unionId'];
+    }
+
     public function memberByUnionId(string $unionId): ?array
     {
         $resolved = $this->resolveUnionId($unionId);
