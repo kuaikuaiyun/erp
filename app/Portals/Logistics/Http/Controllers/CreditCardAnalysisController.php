@@ -79,10 +79,12 @@ class CreditCardAnalysisController extends Controller
         if ($context instanceof Response) return $context;
         $data = $request->validate([
             'subscription_cancelled'=>['nullable','in:yes,no'], 'add_on_cancelled'=>['nullable','in:yes,no'],
+            'handling_status'=>['nullable','in:unchanged,handled,unhandled'],
             'note'=>['nullable','string','max:1000'], 'return_to'=>['nullable','string','max:4000'],
         ], [], [
             'subscription_cancelled'=>__('credit_card_analysis.fields.subscription_cancelled'),
             'add_on_cancelled'=>__('credit_card_analysis.fields.add_on_cancelled'),
+            'handling_status'=>__('credit_card_analysis.fields.handling_status'),
             'note'=>__('credit_card_analysis.fields.note'), 'return_to'=>__('credit_card_analysis.fields.return_to'),
         ]);
         DB::connection($refund->getConnectionName())->transaction(function () use ($refund,$data,$context): void {
@@ -90,12 +92,17 @@ class CreditCardAnalysisController extends Controller
                 ->lockForUpdate()->findOrFail($refund->getKey());
             $changes = [];
             foreach (['subscription_cancelled','add_on_cancelled'] as $key) if (($data[$key] ?? '') !== '' && ($data[$key] ?? null) !== null) $changes[$key] = $data[$key] === 'yes';
-            if ($record->first_handled_at === null) $changes += ['first_handled_at'=>now(),'first_handled_by'=>$context['user']->getKey(),'first_handled_by_name'=>$context['user']->name];
+            if (($data['handling_status'] ?? 'unchanged') === 'handled') {
+                if ($record->first_handled_at === null) $changes += ['first_handled_at'=>now(),'first_handled_by'=>$context['user']->getKey(),'first_handled_by_name'=>$context['user']->name];
+            } elseif (($data['handling_status'] ?? 'unchanged') === 'unhandled') {
+                $changes += ['first_handled_at'=>null,'first_handled_by'=>null,'first_handled_by_name'=>null];
+            }
             if ($changes !== []) $record->forceFill($changes)->save();
             LogisticsCreditCardRefundOperation::query()->create([
                 'logistics_credit_card_refund_id'=>$record->getKey(), 'operator_id'=>$context['user']->getKey(), 'operator_name'=>$context['user']->name,
                 'action'=>'manual_handle', 'payload'=>[
                     'subscription_cancelled'=>$data['subscription_cancelled'] ?? null, 'add_on_cancelled'=>$data['add_on_cancelled'] ?? null,
+                    'handling_status'=>$data['handling_status'] ?? 'unchanged',
                     'note'=>trim((string) ($data['note'] ?? '')) ?: null,
                 ],
             ]);

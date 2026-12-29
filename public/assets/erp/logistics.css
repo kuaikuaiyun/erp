@@ -77,6 +77,8 @@
 .logistics-order-identifier-value.logistics-order-procurement-channel { font-family: inherit; }
 .logistics-orders-table th.logistics-store-information-heading { min-width: 235px; width: 260px; padding: 7px 8px !important; text-align: left; font-weight: 800 !important; }
 .logistics-orders-table td.logistics-store-information { min-width: 235px; width: 260px; max-width: 290px; padding: 7px 8px !important; text-align: left; white-space: normal; }
+.logistics-orders-table th.logistics-first-order-store-information-heading { min-width: 235px; width: 260px; padding: 7px 8px !important; text-align: left; font-weight: 800 !important; }
+.logistics-orders-table td.logistics-first-order-store-information { min-width: 235px; width: 260px; max-width: 290px; padding: 7px 8px !important; text-align: left; white-space: normal; }
 .logistics-store-information-line { display: grid; grid-template-columns: 68px minmax(0, 1fr); align-items: baseline; min-width: 0; line-height: 18px; }
 .logistics-store-information-label { color: #45617c; font-size: 11px; font-weight: 800; padding-right: 3px; text-align: left; white-space: nowrap; }
 .logistics-store-information-value { min-width: 0; overflow: hidden; color: #58738d; font-size: 11px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }

@@ -38,7 +38,7 @@
 @endphp
 
 @push('styles')
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics.css?v=20261214-2">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics.css?v=20261229-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics-order-detail.css?v=20261018-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261123-19">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/shopify-orders-list.css?v=8">
@@ -178,7 +178,7 @@
                 <table class="table table-hover logistics-table logistics-orders-table">
                     <thead><tr>
                         <th class="logistics-sticky-left flt-check"><input id="order-check-all" type="checkbox" aria-label="{{ __('logistics.orders.list.check_all') }}"></th>
-                        <th>{{ __('logistics.orders.list.field_id') }}</th><th class="logistics-order-identifiers-heading">{{ __('logistics.orders.identifier_information') }}</th><th class="logistics-store-information-heading">{{ __('logistics.orders.store_information') }}</th><th class="logistics-subscription-information-heading">{{ __('logistics.orders.subscription_information') }}</th><th>{{ __('logistics.orders.list.subscription_origin') }}</th><th class="logistics-sale-product-details-heading">{{ __('logistics.orders.sale_product_details') }}</th><th class="logistics-payment-information-heading">{{ __('logistics.orders.payment_information') }}</th><th class="logistics-amount-information-heading">{{ __('logistics.orders.amount_information') }}</th><th class="logistics-order-time-information-heading">{{ __('logistics.orders.order_time_information') }}</th><th>{{ __('logistics.orders.refunds.paypal_actual') }}</th><th>{{ __('logistics.orders.refunds.credit_card_actual') }}</th><th>{{ __('logistics.orders.list.field_transaction_id') }}</th><th>{{ __('logistics.orders.list.field_bill_number') }}</th><th class="logistics-buyer-information-heading">{{ __('logistics.orders.buyer_information') }}</th><th class="logistics-shipping-information-heading">{{ __('logistics.orders.shipping_information') }}</th><th>{{ __('logistics.orders.list.field_data_status') }}</th><th>{{ __('logistics.orders.list.actions') }}</th>
+                        <th>{{ __('logistics.orders.list.field_id') }}</th><th class="logistics-order-identifiers-heading">{{ __('logistics.orders.identifier_information') }}</th><th class="logistics-store-information-heading">{{ __('logistics.orders.store_information') }}</th><th class="logistics-first-order-store-information-heading">{{ __('logistics.orders.first_order_store_information') }}</th><th class="logistics-subscription-information-heading">{{ __('logistics.orders.subscription_information') }}</th><th>{{ __('logistics.orders.list.subscription_origin') }}</th><th class="logistics-sale-product-details-heading">{{ __('logistics.orders.sale_product_details') }}</th><th class="logistics-payment-information-heading">{{ __('logistics.orders.payment_information') }}</th><th class="logistics-amount-information-heading">{{ __('logistics.orders.amount_information') }}</th><th class="logistics-order-time-information-heading">{{ __('logistics.orders.order_time_information') }}</th><th>{{ __('logistics.orders.refunds.paypal_actual') }}</th><th>{{ __('logistics.orders.refunds.credit_card_actual') }}</th><th>{{ __('logistics.orders.list.field_transaction_id') }}</th><th>{{ __('logistics.orders.list.field_bill_number') }}</th><th class="logistics-buyer-information-heading">{{ __('logistics.orders.buyer_information') }}</th><th class="logistics-shipping-information-heading">{{ __('logistics.orders.shipping_information') }}</th><th>{{ __('logistics.orders.list.field_data_status') }}</th><th>{{ __('logistics.orders.list.actions') }}</th>
                     </tr></thead>
                     <tbody>
                     @forelse($orders as $order)
@@ -328,6 +328,32 @@
                                 @foreach ($storeInformation as $label => $value)
                                     <div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ $label }}</span><span class="logistics-store-information-value">{{ $display($value) }}</span></div>
                                 @endforeach
+                            </td>
+                            <td class="logistics-store-information logistics-first-order-store-information">
+                                @php
+                                    $originOrder = $subscriptionOriginOrders[$order->getKey()] ?? null;
+                                    $originOperation = $originOrder ? ($subscriptionOriginOperatingHistory[$order->getKey()] ?? []) : [];
+                                    $originStoreInformation = $originOrder ? [
+                                        __('logistics.orders.store_identifiers.store_name') => $originOrder->store_name,
+                                        __('logistics.common.store_domain') => $subscriptionOriginHistoricalDomains[$originOrder->getKey()] ?? __('logistics.common.historical_domain_unknown'),
+                                        __('logistics.orders.store_identifiers.login_address') => $originOrder->source_shop_domain,
+                                        __('logistics.orders.operating_history.department').'：' => $originOperation['department'] ?? null,
+                                        __('logistics.orders.list.owner') => ($originOperation['owner'] ?? null) ?: __('logistics.orders.list.owner_unassigned'),
+                                        __('logistics.orders.list.operator') => $originOrder->operator_name,
+                                        __('logistics.orders.store_identifiers.group_names') => $originOperation['team'] ?? null,
+                                        __('logistics.orders.operating_history.region').'：' => $originOperation['region'] ?? null,
+                                        __('logistics.orders.operating_history.project').'：' => $originOperation['project'] ?? null,
+                                    ] : [];
+                                @endphp
+                                @if ($order->subscription_origin_order_id && $originOrder)
+                                    @foreach ($originStoreInformation as $label => $value)
+                                        <div class="logistics-store-information-line"><span class="logistics-store-information-label">{{ $label }}</span><span class="logistics-store-information-value">{{ $display($value) }}</span></div>
+                                    @endforeach
+                                @elseif ($order->subscription_origin_order_id)
+                                    <span class="logistics-store-information-value">{{ __('logistics.orders.first_order_not_found') }}</span>
+                                @else
+                                    <span class="logistics-store-information-value">—</span>
+                                @endif
                             </td>
                             <td class="logistics-subscription-information"><div class="logistics-subscription-information-line"><span class="logistics-subscription-information-label">{{ __('logistics.orders.subscription_identifiers.add_on') }}</span><span class="logistics-subscription-information-value {{ $hasAddOn ? 'is-positive' : 'is-negative' }}">{{ $hasAddOn ? __('logistics.orders.subscription_identifiers.added') : __('logistics.orders.subscription_identifiers.not_added') }}</span></div><div class="logistics-subscription-information-line"><span class="logistics-subscription-information-label">{{ __('logistics.orders.subscription_identifiers.subscription_type') }}</span><span class="logistics-subscription-information-value {{ $hasSubscription ? 'is-subscription' : 'is-negative' }}">{{ $display($order->subscription_type) }}</span></div><div class="logistics-subscription-information-line"><span class="logistics-subscription-information-label">{{ __('logistics.orders.subscription_identifiers.subscription_status') }}</span><span class="logistics-subscription-information-value {{ $subscriptionStatusTone }}">{{ $display($order->subscription_status) }}</span></div></td><td>{{ $display($order->subscription_origin_order_id) }}</td>
                             <td class="logistics-sale-product-details">

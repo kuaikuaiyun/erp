@@ -102,6 +102,7 @@ class LogisticsOrderController extends Controller
             ->orderByDesc('id')
             ->paginate($filters['per_page'])
             ->withQueryString();
+        $subscriptionOriginOrders = $this->subscriptionOriginOrders($orders->getCollection());
         $trackingBatch = $this->currentTrackingBatch($request, (int) $context['user']->getKey());
         $nonRunnableProductKeys = $this->nonRunnableProductKeys();
 
@@ -111,6 +112,10 @@ class LogisticsOrderController extends Controller
             'operatingHistory' => $orders->getCollection()->mapWithKeys(fn (LogisticsOrder $order) =>
                 [$order->getKey() => $this->operations->values($order)]),
             'historicalDomains' => $this->operations->domainsForOrders($orders->getCollection()),
+            'subscriptionOriginOrders' => $subscriptionOriginOrders,
+            'subscriptionOriginOperatingHistory' => $subscriptionOriginOrders->mapWithKeys(fn (LogisticsOrder $order, $currentOrderId) =>
+                [$currentOrderId => $this->operations->values($order)]),
+            'subscriptionOriginHistoricalDomains' => $this->operations->domainsForOrders($subscriptionOriginOrders),
             'filters' => $filters,
             'filterOptions' => $this->filterOptions(),
             'statusOptions' => LogisticsOrder::dataStatusOptions(),
@@ -120,6 +125,31 @@ class LogisticsOrderController extends Controller
             'trackingFailureDetails' => $trackingBatch ? $this->trackingFailureDetails($trackingBatch) : [],
             'nonRunnableProductKeys' => $nonRunnableProductKeys,
         ]);
+    }
+
+    private function subscriptionOriginOrders(Collection $orders): Collection
+    {
+        $references = $orders->filter(static fn (LogisticsOrder $order): bool => filled($order->subscription_origin_order_id))
+            ->mapWithKeys(static fn (LogisticsOrder $order): array => [$order->getKey() => [
+                'store_id' => $order->assistant_domain_store_id,
+                'origin_id' => trim((string) $order->subscription_origin_order_id),
+            ]]);
+        if ($references->isEmpty()) {
+            return collect();
+        }
+
+        $candidates = $this->operations->selectValues(
+            LogisticsOrder::query()->whereIn('shopify_order_id', $references->pluck('origin_id')->unique()->values())
+                ->select('logistics_orders.*')
+        )->get();
+
+        return $references->mapWithKeys(static function (array $reference, $currentOrderId) use ($candidates): array {
+            $origin = $candidates->first(static fn (LogisticsOrder $candidate): bool =>
+                trim((string) $candidate->shopify_order_id) === $reference['origin_id']
+                && ($reference['store_id'] === null || (int) $candidate->assistant_domain_store_id === (int) $reference['store_id']));
+
+            return $origin ? [$currentOrderId => $origin] : [];
+        });
     }
 
     public function create(Request $request): Response|View

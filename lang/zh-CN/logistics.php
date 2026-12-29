@@ -391,6 +391,8 @@ return [
         ],
         'identifier_information' => '订单信息',
         'store_information' => '店铺信息',
+        'first_order_store_information' => '首单店铺信息',
+        'first_order_not_found' => '首单未找到',
         'subscription_information' => '订阅信息',
         'sale_product_details' => '出单产品明细',
         'payment_information' => '支付信息',

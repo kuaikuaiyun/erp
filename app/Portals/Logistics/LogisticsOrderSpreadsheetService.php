@@ -5,6 +5,7 @@ namespace App\Portals\Logistics;
 use App\Models\LogisticsOrder;
 use App\Models\LogisticsPayPalRefund;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
@@ -41,6 +42,7 @@ class LogisticsOrderSpreadsheetService
             ['本订单ID', 'shopify_order_id', self::TYPE_TEXT, 24],
             ['店铺名称', 'store_name', self::TYPE_TEXT, 18],
             ['来源Shopify域名', 'source_shop_domain', self::TYPE_TEXT, 28],
+            [__('logistics.orders.first_order_store_information'), 'first_order_store_information', self::TYPE_MULTILINE, 70],
             [__('logistics.orders.list.owner'), 'assigned_owner_name', self::TYPE_TEXT, 18],
             ['所属组', 'group_names', self::TYPE_TEXT, 22],
             ['是否加购', 'is_add_on', self::TYPE_TEXT, 14],
@@ -97,6 +99,7 @@ class LogisticsOrderSpreadsheetService
                     'credit_card_refund_reasons',
                     'paypal_dispute_ids',
                     'actual_refund_total_usd',
+                    'first_order_store_information',
                     'operating_department',
                     'operating_region',
                     'operating_project',
@@ -117,27 +120,30 @@ class LogisticsOrderSpreadsheetService
                 'width' => $column[3],
             ], $columns),
             function () use ($orders, $columns): iterable {
-                foreach ($orders->lazy(200) as $order) {
-                    $maximumLines = 1;
-                    $cells = array_map(function (array $column) use ($order, &$maximumLines): array {
-                        [, $field, $type] = $column;
-                        $value = $this->exportValue($order, $field);
-                        if ($type === self::TYPE_MULTILINE) {
-                            $maximumLines = max($maximumLines, substr_count((string) $value, "\n") + 1);
-                        }
+                foreach ($orders->lazy(200)->chunk(200) as $chunk) {
+                    $firstOrderStoreInformation = $this->firstOrderStoreInformation($chunk);
+                    foreach ($chunk as $order) {
+                        $maximumLines = 1;
+                        $cells = array_map(function (array $column) use ($order, $firstOrderStoreInformation, &$maximumLines): array {
+                            [, $field, $type] = $column;
+                            $value = $this->exportValue($order, $field, $firstOrderStoreInformation[$order->getKey()] ?? null);
+                            if ($type === self::TYPE_MULTILINE) {
+                                $maximumLines = max($maximumLines, substr_count((string) $value, "\n") + 1);
+                            }
 
-                        return [
-                            'value' => $value,
-                            'type' => $type === self::TYPE_MULTILINE ? self::TYPE_TEXT : $type,
-                            'wrap' => $type === self::TYPE_MULTILINE,
+                            return [
+                                'value' => $value,
+                                'type' => $type === self::TYPE_MULTILINE ? self::TYPE_TEXT : $type,
+                                'wrap' => $type === self::TYPE_MULTILINE,
+                            ];
+                        }, $columns);
+
+                        yield [
+                            'kind' => 'normal',
+                            'height' => min(120, max(18, $maximumLines * 18)),
+                            'cells' => $cells,
                         ];
-                    }, $columns);
-
-                    yield [
-                        'kind' => 'normal',
-                        'height' => min(120, max(18, $maximumLines * 18)),
-                        'cells' => $cells,
-                    ];
+                    }
                 }
             },
         );
@@ -271,7 +277,7 @@ class LogisticsOrderSpreadsheetService
         ]);
     }
 
-    private function exportValue(LogisticsOrder $order, string $field): mixed
+    private function exportValue(LogisticsOrder $order, string $field, ?string $firstOrderStoreInformation = null): mixed
     {
         $paypalRefunds = $order->relationLoaded('paypalRefunds') ? $order->paypalRefunds : collect();
         $creditCardRefunds = $order->relationLoaded('creditCardRefunds') ? $order->creditCardRefunds : collect();
@@ -287,6 +293,7 @@ class LogisticsOrderSpreadsheetService
             'assigned_owner_name' => $this->operations->values($order)['owner'] ?: __('logistics.orders.list.owner_unassigned'),
             'group_names' => $this->operations->values($order)['team'],
             'operating_region' => $this->operations->values($order)['region'],
+            'first_order_store_information' => $firstOrderStoreInformation,
             'tongtu_product_code', 'tongtu_sku', 'tongtu_product_name' => $this->exportTongtuItemField($order, $field),
             'actual_refund_total_usd' => round((float) $paypalRefunds->sum('refund_amount_usd') + (float) $creditCardRefunds->sum('refund_amount_usd'), 2),
             'paypal_actual_refunds' => $paypalRefunds->map(function (LogisticsPayPalRefund $refund): string {
@@ -313,6 +320,49 @@ class LogisticsOrderSpreadsheetService
             'paypal_dispute_ids' => $paypalRefunds->flatMap($this->paypalDisputeIds(...))->unique()->implode("\n"),
             default => $order->getAttribute($field),
         };
+    }
+
+    /** @return array<int, string> */
+    private function firstOrderStoreInformation(Collection $orders): array
+    {
+        $references = $orders->filter(static fn (LogisticsOrder $order): bool => filled($order->subscription_origin_order_id))
+            ->mapWithKeys(static fn (LogisticsOrder $order): array => [$order->getKey() => [
+                'store_id' => $order->assistant_domain_store_id,
+                'origin_id' => trim((string) $order->subscription_origin_order_id),
+            ]]);
+        if ($references->isEmpty()) return [];
+
+        $candidates = $this->operations->selectValues(
+            LogisticsOrder::query()->whereIn('shopify_order_id', $references->pluck('origin_id')->unique()->values())
+                ->select('logistics_orders.*')
+        )->get();
+        $domains = $this->operations->domainsForOrders($candidates);
+        $result = [];
+        foreach ($references as $currentOrderId => $reference) {
+            $origin = $candidates->first(static fn (LogisticsOrder $candidate): bool =>
+                trim((string) $candidate->shopify_order_id) === $reference['origin_id']
+                && ($reference['store_id'] === null || (int) $candidate->assistant_domain_store_id === (int) $reference['store_id']));
+            if (!$origin) {
+                $result[$currentOrderId] = __('logistics.orders.first_order_not_found');
+                continue;
+            }
+
+            $operation = $this->operations->values($origin);
+            $lines = [
+                __('logistics.orders.store_identifiers.store_name').$origin->store_name,
+                __('logistics.common.store_domain').($domains[$origin->getKey()] ?? __('logistics.common.historical_domain_unknown')),
+                __('logistics.orders.store_identifiers.login_address').$origin->source_shop_domain,
+                __('logistics.orders.operating_history.department').'：'.($operation['department'] ?? null),
+                __('logistics.orders.list.owner').'：'.(($operation['owner'] ?? null) ?: __('logistics.orders.list.owner_unassigned')),
+                __('logistics.orders.list.operator').'：'.$origin->operator_name,
+                __('logistics.orders.store_identifiers.group_names').$operation['team'],
+                __('logistics.orders.operating_history.region').'：'.($operation['region'] ?? null),
+                __('logistics.orders.operating_history.project').'：'.($operation['project'] ?? null),
+            ];
+            $result[$currentOrderId] = implode("\n", array_map(static fn ($line): string => (string) $line, $lines));
+        }
+
+        return $result;
     }
 
     private function exportTongtuItemField(LogisticsOrder $order, string $field): ?string
