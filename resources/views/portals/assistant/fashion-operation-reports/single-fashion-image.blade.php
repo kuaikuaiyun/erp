@@ -144,7 +144,7 @@ function drawSingleFashionReport() {
             fillBox(x, top, cellWidth, height, background);
             ctx.strokeStyle = row.total ? '#a8c99a' : '#c9dce7';
             ctx.strokeRect(x + 0.5, top + 0.5, cellWidth - 1, height - 1);
-            if (index === 1 && row.media.length) {
+            if (false) {
                 row.media.forEach(function (item, mediaIndex) {
                     const centerY = top + height / 2 + (mediaIndex - (row.media.length - 1) / 2) * 34;
                     fillBox(x + 10, centerY - 14, cellWidth - 20, 28, '#e9f3fa', 6);

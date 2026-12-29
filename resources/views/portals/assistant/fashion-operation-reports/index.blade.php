@@ -512,7 +512,8 @@ $(function(){
     function money(value){return '$'+Number(value||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
     function valueRows(row){
         var media=(row.media||[]).map(function(item){return item.name||'未设置媒体';});
-        return [row.project||imageTitle,media.length?media.join('、'):'—',row.department||'—',(row.operator||'—')+(row.is_resigned?'（离职）':''),String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),money(row.ad_spend),money(row.service_fee),money(row.store_fee),'¥'+Number(row.misc_fee_rmb||0).toFixed(2),row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2)];
+        var mediaText=media.length>1?'合并媒体':(media[0]||'—');
+        return [row.project||imageTitle,mediaText,row.department||'—',(row.operator||'—')+(row.is_resigned?'（离职）':''),String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),money(row.ad_spend),money(row.service_fee),money(row.store_fee),'¥'+Number(row.misc_fee_rmb||0).toFixed(2),row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2)];
     }
     var imageTotals=rows.reduce(function(total,row){total.orders+=Number(row.order_count||0);total.revenue+=Number(row.revenue||0);total.ad+=Number(row.ad_spend||0);total.service+=Number(row.service_fee||0);total.store+=Number(row.store_fee||0);total.misc+=Number(row.misc_fee_rmb||0);total.profit+=Number(row.profit_rmb||0);return total;},{orders:0,revenue:0,ad:0,service:0,store:0,misc:0,profit:0});
     tableTotal=['汇总','—','—','—',String(imageTotals.orders),money(imageTotals.revenue),imageTotals.orders?money(imageTotals.revenue/imageTotals.orders):'—',money(imageTotals.ad),money(imageTotals.service),money(imageTotals.store),'¥'+imageTotals.misc.toFixed(2),imageTotals.ad?Number(imageTotals.revenue/imageTotals.ad).toFixed(2):'—'];
