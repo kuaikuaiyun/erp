@@ -13,6 +13,8 @@ class ProductRequestAttachment extends Model
     public const STAGE_REVIEW = 'review';
     public const STAGE_WAREHOUSE_REMARK = 'warehouse_remark';
     public const STAGE_PURCHASE_ITEM = 'purchase_item';
+    /** 图片审核不通过理由中引用的图片。 */
+    public const STAGE_INSPECTION_REJECT = 'inspection_reject';
 
     protected $guarded = [];
 
