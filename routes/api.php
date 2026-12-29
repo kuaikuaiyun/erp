@@ -52,3 +52,7 @@ Route::get('/v1/auth/dingtalk/me', [DingTalkApiAuthController::class, 'me'])
 
 Route::get('/v1/assistant/department-summary', [FashionOperationReportController::class, 'apiDepartmentSummary'])
     ->middleware(AuthenticateDingTalkApi::class)->name('assistant-api.department-summary');
+Route::get('/v1/assistant/department-summary/projects', [FashionOperationReportController::class, 'apiDepartmentSummaryProjects'])
+    ->middleware(AuthenticateDingTalkApi::class)->name('assistant-api.department-summary.projects');
+Route::get('/v1/assistant/department-summary/departments', [FashionOperationReportController::class, 'apiDepartmentSummaryDepartments'])
+    ->middleware(AuthenticateDingTalkApi::class)->name('assistant-api.department-summary.departments');
