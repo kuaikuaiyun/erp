@@ -328,6 +328,66 @@ class FashionOperationReportController extends Controller
         ]);
     }
 
+    /** Return project options available to the authenticated DingTalk account. */
+    public function apiDepartmentSummaryProjects(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof AdminUser, 401);
+        $portal = $this->apiAssistantPortal($user);
+        $codes = DepartmentPerformanceSummary::projects($portal->code, $portal->menus, $user->isAdministrator());
+
+        return response()->json([
+            'data' => collect($codes)->map(fn (string $code) => [
+                'code' => $code,
+                'name' => OperationProjectCatalog::shortName($code),
+            ])->values()->all(),
+        ]);
+    }
+
+    /** Return operation departments available to the authenticated account. */
+    public function apiDepartmentSummaryDepartments(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof AdminUser, 401);
+        $portal = $this->apiAssistantPortal($user);
+        $codes = DepartmentPerformanceSummary::projects($portal->code, $portal->menus, $user->isAdministrator());
+        abort_if($codes === [], 403, '当前账号没有可访问的运营报表项目。');
+        $validated = $request->validate(['project_code' => ['nullable', 'string']]);
+        $projectCode = trim((string) ($validated['project_code'] ?? ''));
+        if ($projectCode !== '') {
+            abort_unless(in_array($projectCode, $codes, true), 403, '当前账号没有该项目的访问权限。');
+            $codes = [$projectCode];
+        }
+
+        $visibleDepartmentIds = $user->isAdministrator()
+            ? null : $this->storeOwners->visibleOperationDepartmentIds($user);
+        $departmentRows = Department::business()->get(['id', 'name', 'slug', 'parent_id', 'sort']);
+        $data = collect($codes)->flatMap(function (string $code) use ($departmentRows, $visibleDepartmentIds) {
+            return $this->departmentOptions(
+                $departmentRows,
+                OperationProjectCatalog::departmentIds($code, $departmentRows),
+                $visibleDepartmentIds,
+            )->map(fn (Department $department) => [
+                'id' => (int) $department->id,
+                'name' => $department->name,
+                'project_code' => $code,
+                'project_name' => OperationProjectCatalog::shortName($code),
+            ]);
+        })->values();
+
+        return response()->json(['data' => $data->all()]);
+    }
+
+    private function apiAssistantPortal(AdminUser $user): Portal
+    {
+        $portal = Portal::query()->where('code', AssistantPortalAuthorizationService::PORTAL_CODE)
+            ->with('menus')->firstOrFail();
+        $portal->setRelation('menus', $this->portalMenus->visibleMenus($portal, $user));
+        $this->authorization->assertAssistantPortal($portal);
+
+        return $portal;
+    }
+
     private function departmentOptions(Collection $departments, Collection $projectIds, ?array $visibleIds): Collection
     {
         return $departments->whereIn('id', $projectIds)
