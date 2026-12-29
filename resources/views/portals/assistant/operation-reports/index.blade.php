@@ -100,6 +100,7 @@
                 @foreach ([
                     ['first_total_orders', 'fa-list-alt', 'blue'],
                     ['first_total_revenue', 'fa-usd', 'cyan'],
+                    ['renewal_revenue', 'fa-repeat', 'cyan'],
                     ['first_average_order_value', 'fa-shopping-cart', 'blue'],
                     ['first_total_cost', 'fa-calculator', 'gray'],
                     ['actual_ad_spend', 'fa-bullhorn', 'orange'],
@@ -112,6 +113,8 @@
                             <p>
                                 @if ($key === 'first_total_orders')
                                     <strong>{{ (int) $totals[$key] }}</strong><span>{{ $reportText('order_unit') }}</span>
+                                @elseif ($key === 'renewal_revenue')
+                                    <strong>${{ number_format($totals[$key], 2) }}</strong>
                                 @else
                                     <strong @class(['profit-positive' => $key === 'first_profit' && $totals[$key] >= 0, 'profit-negative' => $key === 'first_profit' && $totals[$key] < 0])>{{ $totals[$key] === null ? '—' : '$'.number_format($totals[$key], 2) }}</strong>
                                 @endif
@@ -125,6 +128,7 @@
     <div class="report-kpis">
         <div class="report-kpi"><span>首单合计</span><strong>{{ (int)$totals['first_total_orders'] }} 单</strong></div>
         <div class="report-kpi"><span>首单营业额</span><strong>${{ number_format($totals['first_total_revenue'],2) }}</strong></div>
+        <div class="report-kpi"><span>续费营业额</span><strong>${{ number_format($totals['renewal_revenue'],2) }}</strong></div>
         <div class="report-kpi"><span>首单客单价</span><strong>{{ $totals['first_average_order_value'] !== null ? '$'.number_format($totals['first_average_order_value'],2) : '—' }}</strong></div>
         <div class="report-kpi"><span>首单总成本</span><strong>${{ number_format($totals['first_total_cost'],2) }}</strong></div>
         <div class="report-kpi"><span>实际广告费</span><strong>${{ number_format($totals['actual_ad_spend'],2) }}</strong></div>
