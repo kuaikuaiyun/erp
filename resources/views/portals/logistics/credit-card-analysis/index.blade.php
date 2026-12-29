@@ -171,7 +171,12 @@
                                 @endif
                             </dd>
                         </dl></td>
-                        <td><button class="btn btn-primary btn-sm" type="button" data-toggle="modal" data-target="#ca-handle-{{ $record->id }}" data-logistics-handling-open><i class="fa fa-pencil"></i> {{ $t('handle') }}</button></td>
+                        <td>
+                            <button class="btn btn-primary btn-sm" type="button" data-toggle="modal" data-target="#ca-handle-{{ $record->id }}" data-logistics-handling-open><i class="fa fa-pencil"></i> {{ $t('handle') }}</button>
+                            @if($showGatewayOrderId)
+                                <form method="post" action="{{ route($routePrefix.'.delete', $record) }}" class="ca-delete-form" style="display:inline-block;margin-left:4px">@csrf @method('DELETE')<button class="btn btn-danger btn-sm" type="submit" onclick="return confirm(@js($t('delete_confirm')))"><i class="fa fa-trash"></i> {{ $t('delete') }}</button></form>
+                            @endif
+                        </td>
                     </tr>
                 @empty<tr><td colspan="10" class="text-center ca-empty">{{ $t('empty') }}</td></tr>@endforelse</tbody>
             </table>

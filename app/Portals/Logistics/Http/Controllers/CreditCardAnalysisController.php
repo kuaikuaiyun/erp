@@ -119,6 +119,21 @@ class CreditCardAnalysisController extends Controller
         return redirect()->to($safe ? $returnTo : $default)->with('success', __(static::TITLE_KEY.'.saved'));
     }
 
+    public function destroy(Request $request, LogisticsCreditCardRefund $refund): Response|RedirectResponse
+    {
+        $context = $this->context($request);
+        if ($context instanceof Response) return $context;
+
+        DB::connection($refund->getConnectionName())->transaction(function () use ($refund): void {
+            $record = LogisticsCreditCardRefund::query()->forAnalysisPaymentType(static::PAYMENT_TYPE)
+                ->lockForUpdate()->findOrFail($refund->getKey());
+            $record->operations()->delete();
+            $record->delete();
+        });
+
+        return redirect()->route(static::ROUTE_PREFIX.'.index')->with('success', __(static::TITLE_KEY.'.deleted'));
+    }
+
     public function export(Request $request): Response
     {
         $context = $this->context($request);

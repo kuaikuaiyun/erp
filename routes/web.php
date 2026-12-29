@@ -755,6 +755,7 @@ Route::post('/credit-card-analysis/{refund}/handle', [\App\Portals\Logistics\Htt
 Route::get('/apple-pay-analysis', [\App\Portals\Logistics\Http\Controllers\ApplePayAnalysisController::class, 'index'])->name('logistics.apple-pay-analysis.index');
 Route::post('/apple-pay-analysis/export', [\App\Portals\Logistics\Http\Controllers\ApplePayAnalysisController::class, 'export'])->name('logistics.apple-pay-analysis.export');
 Route::post('/apple-pay-analysis/{refund}/handle', [\App\Portals\Logistics\Http\Controllers\ApplePayAnalysisController::class, 'handle'])->name('logistics.apple-pay-analysis.handle');
+Route::delete('/apple-pay-analysis/{refund}/delete', [\App\Portals\Logistics\Http\Controllers\ApplePayAnalysisController::class, 'destroy'])->name('logistics.apple-pay-analysis.delete');
 Route::post('/paypal-dispute-analysis/export', [PayPalDisputeAnalysisController::class, 'export'])->name('logistics.paypal-dispute-analysis.export');
 Route::post('/paypal-dispute-analysis/{dispute}/handle', [PayPalDisputeAnalysisController::class, 'handle'])->name('logistics.paypal-dispute-analysis.handle');
 Route::post('/paypal-risk/accounts', [PayPalRiskController::class, 'store'])->name('logistics.paypal-risk.accounts.store');
