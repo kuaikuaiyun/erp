@@ -47,7 +47,7 @@ Schedule::command('operation-tasks:uploads:purge --limit=200')
     ->runInBackground();
 
 Schedule::command('logistics:tracking:process --limit=80')
-    ->everyMinute()
+    ->everyThirtySeconds()
     ->withoutOverlapping(10)
     ->runInBackground();
 
