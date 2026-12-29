@@ -32,11 +32,12 @@
 .product-request-link-sku-template .product-request-link-sku-table tbody tr:nth-child(even) { background: #f8fbfd; }
 .product-request-link-sku-template .product-request-link-sku-table tbody tr:hover { background: #eef7fc; }
 .product-request-link-sku-template .product-request-table-box .table-responsive,
-.product-request-link-sku-template .product-request-table-scroll { min-height: 0; max-height: none; overflow: visible!important; scrollbar-gutter: auto; }
-.product-request-link-sku-template .product-request-link-sku-table { width: 100%; min-width: 0!important; table-layout: fixed; }
+.product-request-link-sku-template .product-request-table-scroll { min-height: 0; max-height: none; overflow-x: auto!important; overflow-y: visible; scrollbar-gutter: auto; }
+/* 列表包含 SKU、销量、提报信息、主链接等多列，保持合理最小宽度，避免主链接表头被压成竖排。 */
+.product-request-link-sku-template .product-request-link-sku-table { width: max(100%, 1800px); min-width: 1800px!important; table-layout: fixed; }
 .product-request-link-sku-template .product-request-link-sku-table th,
 .product-request-link-sku-template .product-request-link-sku-table td { padding: 10px 8px!important; vertical-align: middle; }
-.product-request-link-sku-template .product-request-link-sku-table thead th { position: static; white-space: normal; }
+.product-request-link-sku-template .product-request-link-sku-table thead th { position: static; white-space: nowrap; }
 .product-request-link-sku-template .product-request-link-sku-table td { overflow: hidden; overflow-wrap: anywhere; white-space: normal; }
 .product-request-link-sku-template .product-request-link-sku-table th:nth-child(1) { width: 4%; }
 .product-request-link-sku-template .product-request-link-sku-table th:nth-child(2) { width: 6%; }

@@ -20,7 +20,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/product-requests.css?v=20261125-03">
 <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261125-1">
-<link rel="stylesheet" href="{{ $portalOrigin }}/css/product-request-link-sku-template.css?v=20261125-2">
+<link rel="stylesheet" href="{{ $portalOrigin }}/css/product-request-link-sku-template.css?v=20261229-1">
 @endpush
 @push('scripts')
     @include('portals.product-requests.partials.sku-cost-tooltip')
