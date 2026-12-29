@@ -131,7 +131,6 @@ class LogisticsOrderController extends Controller
     {
         $references = $orders->filter(static fn (LogisticsOrder $order): bool => filled($order->subscription_origin_order_id))
             ->mapWithKeys(static fn (LogisticsOrder $order): array => [$order->getKey() => [
-                'store_id' => $order->assistant_domain_store_id,
                 'origin_id' => trim((string) $order->subscription_origin_order_id),
             ]]);
         if ($references->isEmpty()) {
@@ -150,7 +149,7 @@ class LogisticsOrderController extends Controller
             $origin = $candidates->first(static fn (LogisticsOrder $candidate): bool =>
                 ($reference['origin_id'] === trim((string) $candidate->shopify_order_id)
                     || $reference['origin_id'] === trim((string) $candidate->transaction_id))
-                && ($reference['store_id'] === null || (int) $candidate->assistant_domain_store_id === (int) $reference['store_id']));
+            );
 
             return $origin ? [$currentOrderId => $origin] : [];
         });
