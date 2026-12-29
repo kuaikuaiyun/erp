@@ -91,7 +91,7 @@
                         $reference = $record->refund_reference ?: '#'.$record->id;
                         $latestNote = $analysis->latestNote($record);
                         $items = $order?->items ?? collect();
-                        $shipped = $order ? in_array($order->logistics_status,[\App\Models\LogisticsOrder::LOGISTICS_SHIPPED,\App\Models\LogisticsOrder::LOGISTICS_IN_TRANSIT,\App\Models\LogisticsOrder::LOGISTICS_DELIVERED],true) : null;
+                        $shipped = $order ? in_array($order->logistics_status,[\App\Models\LogisticsOrder::LOGISTICS_IN_TRANSIT,\App\Models\LogisticsOrder::LOGISTICS_DELIVERED],true) : null;
                         $category = $analysis->category($record->refund_reason);
                     @endphp
                     <tr data-logistics-handling-row="{{ $record->id }}" class="{{ $record->first_handled_at ? 'ca-record-handled' : '' }}">

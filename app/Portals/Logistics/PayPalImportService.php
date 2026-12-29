@@ -307,7 +307,7 @@ class PayPalImportService
             'event_logistics_status' => $status !== '' ? $status : null,
             'event_tracking_number' => trim((string) $order->tracking_number) ?: null,
             'event_shipped' => in_array($status, [
-                LogisticsOrder::LOGISTICS_SHIPPED,
+                LogisticsOrder::LOGISTICS_IN_TRANSIT,
                 LogisticsOrder::LOGISTICS_IN_TRANSIT,
                 LogisticsOrder::LOGISTICS_DELIVERED,
             ], true),

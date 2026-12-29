@@ -62,5 +62,8 @@ return [
         'base_url' => env('TRACKING51_BASE_URL', 'https://api.51tracking.com/v4'),
         'timeout' => (int) env('TRACKING51_TIMEOUT', 30),
         'initial_query_delay_minutes' => (int) env('TRACKING51_INITIAL_QUERY_DELAY_MINUTES', 2),
+        'webhook_account' => env('TRACKING51_WEBHOOK_ACCOUNT', ''),
+        'webhook_secret' => env('TRACKING51_WEBHOOK_SECRET', ''),
+        'webhook_tolerance_seconds' => (int) env('TRACKING51_WEBHOOK_TOLERANCE_SECONDS', 900),
     ],
 ];

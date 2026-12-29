@@ -136,7 +136,7 @@ class CreditCardAnalysisService
                 if ($f['post_upsell'] === 'no') $order->where(fn ($x) => $x->whereNull('is_add_on')->orWhere('is_add_on','!=','已加购'));
                 if ($f['repurchase'] === 'yes') $order->whereNotNull('subscription_origin_order_id')->where('subscription_origin_order_id','!=','');
                 if ($f['repurchase'] === 'no') $order->where(fn ($x) => $x->whereNull('subscription_origin_order_id')->orWhere('subscription_origin_order_id',''));
-                $shipped = [LogisticsOrder::LOGISTICS_SHIPPED,LogisticsOrder::LOGISTICS_IN_TRANSIT,LogisticsOrder::LOGISTICS_DELIVERED];
+                $shipped = [LogisticsOrder::LOGISTICS_IN_TRANSIT,LogisticsOrder::LOGISTICS_IN_TRANSIT,LogisticsOrder::LOGISTICS_DELIVERED];
                 if ($f['shipped'] === 'yes') $order->whereIn('logistics_status',$shipped);
                 if ($f['shipped'] === 'no') $order->where(fn ($x) => $x->whereNull('logistics_status')->orWhereNotIn('logistics_status',$shipped));
                 $this->dates($order,'order_created_at',$f['order_from'],$f['order_to']);

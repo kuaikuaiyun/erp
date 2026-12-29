@@ -49,7 +49,6 @@ class PayPalDisputeEventLogisticsSnapshotService
                     'event_logistics_status' => $status,
                     'event_tracking_number' => trim((string) ($payload['tracking_number'] ?? $order->tracking_number)) ?: null,
                     'event_shipped' => in_array($status, [
-                        LogisticsOrder::LOGISTICS_SHIPPED,
                         LogisticsOrder::LOGISTICS_IN_TRANSIT,
                         LogisticsOrder::LOGISTICS_DELIVERED,
                     ], true),
@@ -96,9 +95,8 @@ class PayPalDisputeEventLogisticsSnapshotService
             'delivered' => LogisticsOrder::LOGISTICS_DELIVERED,
             'pickup', 'transit' => LogisticsOrder::LOGISTICS_IN_TRANSIT,
             'undelivered', 'exception' => LogisticsOrder::LOGISTICS_EXCEPTION,
-            'expired' => LogisticsOrder::LOGISTICS_EXPIRED,
-            'inforeceived' => LogisticsOrder::LOGISTICS_INFORMATION_RECEIVED,
-            'notfound' => LogisticsOrder::LOGISTICS_NO_INFORMATION,
+            'expired' => LogisticsOrder::LOGISTICS_EXCEPTION,
+            'inforeceived', 'notfound' => LogisticsOrder::LOGISTICS_WAITING_QUERY,
             default => LogisticsOrder::LOGISTICS_WAITING_QUERY,
         };
     }

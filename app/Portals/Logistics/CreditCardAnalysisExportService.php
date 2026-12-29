@@ -35,7 +35,7 @@ class CreditCardAnalysisExportService
                     foreach ($records as $record) {
                         $order = $record->order;
                         $items = $order?->items ?? collect();
-                        $shipped = $order && in_array($order->logistics_status,[LogisticsOrder::LOGISTICS_SHIPPED,LogisticsOrder::LOGISTICS_IN_TRANSIT,LogisticsOrder::LOGISTICS_DELIVERED],true);
+                        $shipped = $order && in_array($order->logistics_status,[LogisticsOrder::LOGISTICS_IN_TRANSIT,LogisticsOrder::LOGISTICS_IN_TRANSIT,LogisticsOrder::LOGISTICS_DELIVERED],true);
                         $row = [
                             $order?->store_name,$order?->collectionAccountAlias(),$record->refund_reference,$record->bill_number,$order?->buyer_email,$order?->shopify_order_number,
                             $this->date($record->occurred_at),$this->date($order?->order_created_at),$this->money($record->refund_amount_usd),$this->money($order?->paid_amount_usd),

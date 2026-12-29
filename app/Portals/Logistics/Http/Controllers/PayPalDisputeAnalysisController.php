@@ -160,8 +160,8 @@ class PayPalDisputeAnalysisController extends Controller
             if ($filters['post_upsell'] === 'no') $order->where(fn (Builder $item) => $item->whereNull('is_add_on')->orWhere('is_add_on', '!=', '已加购'));
             if ($filters['repurchase'] === 'yes') $order->whereNotNull('subscription_origin_order_id')->where('subscription_origin_order_id', '!=', '');
             if ($filters['repurchase'] === 'no') $order->where(fn (Builder $item) => $item->whereNull('subscription_origin_order_id')->orWhere('subscription_origin_order_id', ''));
-            if ($filters['shipped'] === 'yes') $order->whereIn('logistics_status', [LogisticsOrder::LOGISTICS_SHIPPED, LogisticsOrder::LOGISTICS_IN_TRANSIT, LogisticsOrder::LOGISTICS_DELIVERED]);
-            if ($filters['shipped'] === 'no') $order->where(fn (Builder $item) => $item->whereNull('logistics_status')->orWhereNotIn('logistics_status', [LogisticsOrder::LOGISTICS_SHIPPED, LogisticsOrder::LOGISTICS_IN_TRANSIT, LogisticsOrder::LOGISTICS_DELIVERED]));
+            if ($filters['shipped'] === 'yes') $order->whereIn('logistics_status', [LogisticsOrder::LOGISTICS_IN_TRANSIT, LogisticsOrder::LOGISTICS_DELIVERED]);
+            if ($filters['shipped'] === 'no') $order->where(fn (Builder $item) => $item->whereNull('logistics_status')->orWhereNotIn('logistics_status', [LogisticsOrder::LOGISTICS_IN_TRANSIT, LogisticsOrder::LOGISTICS_DELIVERED]));
             if ($filters['logistics_status'] !== '') $order->where('logistics_status', $filters['logistics_status']);
             if ($filters['tracking_number'] !== '') $order->where('tracking_number', 'like', $this->like($filters['tracking_number']));
             if ($filters['tongtu_order_number'] !== '') $order->where('tongtu_order_number', 'like', $this->like($filters['tongtu_order_number']));

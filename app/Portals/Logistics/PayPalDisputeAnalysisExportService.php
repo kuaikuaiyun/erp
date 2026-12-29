@@ -54,7 +54,7 @@ class PayPalDisputeAnalysisExportService
                     $items = $order?->items ?? collect();
                     $orderAmount = $transaction?->original_amount ?? $order?->paid_amount_usd;
                     $orderCurrency = $transaction?->currency_code ?? ($orderAmount !== null ? 'USD' : '');
-                    $shipped = $order && in_array($order->logistics_status, [LogisticsOrder::LOGISTICS_SHIPPED, LogisticsOrder::LOGISTICS_IN_TRANSIT, LogisticsOrder::LOGISTICS_DELIVERED], true);
+                    $shipped = $order && in_array($order->logistics_status, [LogisticsOrder::LOGISTICS_IN_TRANSIT, LogisticsOrder::LOGISTICS_DELIVERED], true);
 
                     fputcsv($output, [
                         $this->text($dispute->account?->account_name), $this->text($dispute->dispute_id), $this->text($dispute->disputed_transaction_id),

@@ -884,7 +884,7 @@ GRAPHQL;
             });
             $status = $hasException
                 ? LogisticsOrder::LOGISTICS_EXCEPTION
-                : ($allDelivered ? LogisticsOrder::LOGISTICS_DELIVERED : LogisticsOrder::LOGISTICS_SHIPPED);
+                : ($allDelivered ? LogisticsOrder::LOGISTICS_DELIVERED : LogisticsOrder::LOGISTICS_IN_TRANSIT);
         }
 
         return [

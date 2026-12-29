@@ -55,17 +55,12 @@ class LogisticsOrder extends Model
     public const TRACKING_NOT_FOUND = '通途未找到订单';
     public const TRACKING_FAILED = '通途查询失败';
 
-    public const LOGISTICS_PENDING = '待发货';
-    public const LOGISTICS_SHIPPED = '已发货';
+    // 物流业务状态统一为五种。
+    public const LOGISTICS_PENDING = '待登记';
+    public const LOGISTICS_IN_TRANSIT = '运输中';
     public const LOGISTICS_DELIVERED = '已签收';
     public const LOGISTICS_EXCEPTION = '物流异常';
     public const LOGISTICS_WAITING_QUERY = '待查询';
-    public const LOGISTICS_COURIER_UNMATCHED = '物流商待匹配';
-    public const LOGISTICS_COURIER_UNSUPPORTED = '物流商暂不支持';
-    public const LOGISTICS_INFORMATION_RECEIVED = '信息已预录';
-    public const LOGISTICS_IN_TRANSIT = '运输中';
-    public const LOGISTICS_NO_INFORMATION = '暂无物流信息';
-    public const LOGISTICS_EXPIRED = '查询过期';
 
     protected $fillable = [
         'assistant_domain_store_id', 'source_shop_domain', 'shopify_order_id', 'shopify_order_number', 'tongtu_order_number', 'procurement_channel',
@@ -353,26 +348,19 @@ class LogisticsOrder extends Model
     {
         return [
             self::LOGISTICS_PENDING => self::LOGISTICS_PENDING,
-            self::LOGISTICS_SHIPPED => self::LOGISTICS_SHIPPED,
-            self::LOGISTICS_DELIVERED => self::LOGISTICS_DELIVERED,
-            self::LOGISTICS_EXCEPTION => self::LOGISTICS_EXCEPTION,
             self::LOGISTICS_WAITING_QUERY => self::LOGISTICS_WAITING_QUERY,
-            self::LOGISTICS_COURIER_UNMATCHED => self::LOGISTICS_COURIER_UNMATCHED,
-            self::LOGISTICS_COURIER_UNSUPPORTED => self::LOGISTICS_COURIER_UNSUPPORTED,
-            self::LOGISTICS_INFORMATION_RECEIVED => self::LOGISTICS_INFORMATION_RECEIVED,
             self::LOGISTICS_IN_TRANSIT => self::LOGISTICS_IN_TRANSIT,
-            self::LOGISTICS_NO_INFORMATION => self::LOGISTICS_NO_INFORMATION,
-            self::LOGISTICS_EXPIRED => self::LOGISTICS_EXPIRED,
+            self::LOGISTICS_EXCEPTION => self::LOGISTICS_EXCEPTION,
+            self::LOGISTICS_DELIVERED => self::LOGISTICS_DELIVERED,
         ];
     }
 
     public function logisticsStatusClass(): string
     {
         return match ($this->logistics_status) {
-            self::LOGISTICS_SHIPPED, self::LOGISTICS_IN_TRANSIT => 'label-primary',
+            self::LOGISTICS_IN_TRANSIT => 'label-primary',
             self::LOGISTICS_DELIVERED => 'label-success',
             self::LOGISTICS_EXCEPTION => 'label-danger',
-            self::LOGISTICS_COURIER_UNSUPPORTED, self::LOGISTICS_COURIER_UNMATCHED, self::LOGISTICS_EXPIRED => 'label-warning',
             default => 'label-default',
         };
     }

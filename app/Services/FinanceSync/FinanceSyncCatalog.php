@@ -113,10 +113,8 @@ final class FinanceSyncCatalog
             'enabled' => 'in_use', 'closed' => 'abandoned', 'idle' => 'abandoned', 'banned' => 'stopped',
         ],
         'logistics_status' => [
-            '待发货' => 'pending_shipment', '已发货' => 'shipped', '已签收' => 'delivered',
-            '物流异常' => 'exception', '待查询' => 'pending_lookup', '物流商待匹配' => 'courier_unmatched',
-            '物流商暂不支持' => 'courier_unsupported', '信息已预录' => 'information_received',
-            '运输中' => 'in_transit', '暂无物流信息' => 'no_information', '查询过期' => 'lookup_expired',
+            '待登记' => 'pending_registration', '待查询' => 'pending_lookup',
+            '运输中' => 'in_transit', '物流异常' => 'exception', '已签收' => 'delivered',
         ],
         'status' => [
             '成功' => 'success', '失败' => 'failed', '处理中' => 'processing', '已跳过' => 'skipped',

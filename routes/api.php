@@ -1,6 +1,7 @@
 <?php
 
 use App\Portals\Logistics\Http\Controllers\TongtoolSkuReceiverController;
+use App\Portals\Logistics\Http\Controllers\TrackingWebhookController;
 use App\Portals\AliExpress\Http\Controllers\ProcurementWebhookController;
 use App\Portals\Assistant\Http\Controllers\ReceiveStoreOrderAlertController;
 use App\PaymentCollection\ReceiveSnapshotController;
@@ -15,6 +16,9 @@ Route::post('/aliexpress/webhooks/procurement', ProcurementWebhookController::cl
 
 Route::match(['get', 'post'], '/logistics/tongtool-sku', TongtoolSkuReceiverController::class)
     ->name('logistics.tongtool-sku');
+
+Route::post('/logistics/51tracking/webhook', TrackingWebhookController::class)
+    ->name('logistics.51tracking.webhook');
 
 Route::post('/integrations/v1/ticket-events', WorkOrderCallbackController::class)
     ->middleware('throttle:120,1')->name('work-orders.callback');

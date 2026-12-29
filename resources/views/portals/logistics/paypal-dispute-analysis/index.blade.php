@@ -235,7 +235,7 @@
                                     {{ $text($order?->logistics_status ?: $unmatched) }}
                                     @include('portals.logistics.orders.partials.manual-delivery-label', ['order' => $order])
                                 </dd>
-                                <dt>{{ $fields['shipped'] }}</dt><dd>{{ $order ? (in_array($order->logistics_status, [\App\Models\LogisticsOrder::LOGISTICS_SHIPPED, \App\Models\LogisticsOrder::LOGISTICS_DELIVERED, \App\Models\LogisticsOrder::LOGISTICS_IN_TRANSIT], true) ? $yes : $no) : $unmatched }}</dd>
+                                <dt>{{ $fields['shipped'] }}</dt><dd>{{ $order ? (in_array($order->logistics_status, [\App\Models\LogisticsOrder::LOGISTICS_IN_TRANSIT, \App\Models\LogisticsOrder::LOGISTICS_DELIVERED, \App\Models\LogisticsOrder::LOGISTICS_IN_TRANSIT], true) ? $yes : $no) : $unmatched }}</dd>
                                 <dt>{{ $fields['tracking_number'] }}</dt><dd class="pd-mono">{{ $text($order?->tracking_number ?: $unmatched) }}</dd>
                             </dl></td>
                             <td><dl class="pd-block">

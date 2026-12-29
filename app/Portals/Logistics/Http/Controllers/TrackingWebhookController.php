@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Portals\Logistics\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Portals\Logistics\LogisticsTrackingService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class TrackingWebhookController extends Controller
+{
+    public function __invoke(Request $request, LogisticsTrackingService $tracking): JsonResponse
+    {
+        $payload = json_decode($request->getContent(), true);
+        if (!is_array($payload)) {
+            return response()->json(['code' => 400, 'message' => 'Invalid webhook payload.'], 400);
+        }
+
+        $verifyInfo = data_get($payload, 'verifyInfo', []);
+        $timeStr = trim((string) ($verifyInfo['timeStr'] ?? ''));
+        $signature = trim((string) ($verifyInfo['signature'] ?? ''));
+        $account = trim((string) config('logistics.tracking.webhook_account'));
+        $secret = trim((string) config('logistics.tracking.webhook_secret'));
+        $secret = $secret !== '' ? $secret : $account;
+
+        if ($account === '' || $secret === '' || $timeStr === '' || $signature === '') {
+            return response()->json(['code' => 503, 'message' => '51Tracking webhook credentials are not configured.'], 503);
+        }
+        if (ctype_digit($timeStr)
+            && abs(time() - (int) $timeStr) > (int) config('logistics.tracking.webhook_tolerance_seconds', 900)) {
+            return response()->json(['code' => 401, 'message' => 'Webhook timestamp expired.'], 401);
+        }
+
+        $expected = hash_hmac('sha256', $timeStr, $secret);
+        if (!hash_equals($expected, $signature)) {
+            return response()->json(['code' => 401, 'message' => 'Invalid webhook signature.'], 401);
+        }
+
+        $updated = $tracking->applyWebhookPayload($payload);
+
+        return response()->json(['code' => 200, 'message' => 'Success', 'updated' => $updated]);
+    }
+}

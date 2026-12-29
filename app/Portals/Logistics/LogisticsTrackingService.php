@@ -84,14 +84,25 @@ class LogisticsTrackingService
      */
     public function scheduleForOrder(LogisticsOrder $order): void
     {
+        $previousTrackingNumber = $this->normaliseTrackingNumber((string) ($order->getOriginal('tracking_number') ?? ''));
         $trackingNumber = $this->normaliseTrackingNumber((string) $order->tracking_number);
+        $trackingNumberChanged = $previousTrackingNumber !== $trackingNumber;
         if ($trackingNumber === '') {
             $order->forceFill([
                 'logistics_status' => LogisticsOrder::LOGISTICS_PENDING,
                 'tracking_courier_code' => null,
                 'tracking_courier_name' => null,
+                'tracking_api_status' => null,
+                'tracking_api_substatus' => null,
+                'tracking_latest_event' => null,
+                'tracking_latest_checkpoint_at' => null,
+                'tracking_signed_by' => null,
+                'tracking_registered_at' => null,
+                'tracking_last_checked_at' => null,
                 'tracking_next_sync_at' => null,
+                'tracking_attempts' => 0,
                 'tracking_last_error' => null,
+                'tracking_raw_payload' => null,
                 'tracking_status_source' => '51tracking',
             ])->save();
 
@@ -99,16 +110,27 @@ class LogisticsTrackingService
         }
 
         $courier = $this->courierFor($trackingNumber);
-        $state = $courier === null
-            ? LogisticsOrder::LOGISTICS_COURIER_UNMATCHED
-            : ($courier['code'] === null ? LogisticsOrder::LOGISTICS_COURIER_UNSUPPORTED : LogisticsOrder::LOGISTICS_WAITING_QUERY);
+        $unsupportedReason = $courier === null
+            ? '物流单号未匹配已配置的物流商规则。'
+            : ($courier['code'] === null ? '该物流商暂未接入 51Tracking。' : null);
         $order->forceFill([
             'tracking_number' => $trackingNumber,
-            'logistics_status' => $state,
+            'logistics_status' => $unsupportedReason === null
+                ? LogisticsOrder::LOGISTICS_WAITING_QUERY
+                : LogisticsOrder::LOGISTICS_EXCEPTION,
             'tracking_courier_code' => $courier['code'] ?? null,
             'tracking_courier_name' => $courier['name'] ?? null,
-            'tracking_next_sync_at' => $courier !== null && $courier['code'] !== null ? now() : null,
-            'tracking_last_error' => null,
+            'tracking_api_status' => $trackingNumberChanged ? null : $order->tracking_api_status,
+            'tracking_api_substatus' => $trackingNumberChanged ? null : $order->tracking_api_substatus,
+            'tracking_latest_event' => $trackingNumberChanged ? null : $order->tracking_latest_event,
+            'tracking_latest_checkpoint_at' => $trackingNumberChanged ? null : $order->tracking_latest_checkpoint_at,
+            'tracking_signed_by' => $trackingNumberChanged ? null : $order->tracking_signed_by,
+            'tracking_registered_at' => $trackingNumberChanged ? null : $order->tracking_registered_at,
+            'tracking_last_checked_at' => $trackingNumberChanged ? null : $order->tracking_last_checked_at,
+            'tracking_next_sync_at' => $unsupportedReason === null ? now() : null,
+            'tracking_attempts' => $trackingNumberChanged ? 0 : $order->tracking_attempts,
+            'tracking_last_error' => $unsupportedReason,
+            'tracking_raw_payload' => $trackingNumberChanged ? null : $order->tracking_raw_payload,
             'tracking_status_source' => '51tracking',
         ])->save();
     }
@@ -226,7 +248,12 @@ class LogisticsTrackingService
             ->whereNotNull('tracking_courier_code')
             ->whereNotNull('tracking_number')
             ->where('tracking_number', '!=', '')
-            ->where('logistics_status', '!=', LogisticsOrder::LOGISTICS_DELIVERED)
+            ->whereIn('logistics_status', [
+                LogisticsOrder::LOGISTICS_PENDING,
+                LogisticsOrder::LOGISTICS_WAITING_QUERY,
+                LogisticsOrder::LOGISTICS_IN_TRANSIT,
+                LogisticsOrder::LOGISTICS_EXCEPTION,
+            ])
             ->whereNotNull('tracking_next_sync_at')
             ->where('tracking_next_sync_at', '<=', now())
             ->orderBy('tracking_next_sync_at')
@@ -289,7 +316,7 @@ class LogisticsTrackingService
                         // 51Tracking 把该值作为外部订单参考号保存；使用真实 Shopify
                         // 订单号，方便后续在 51Tracking 后台反查，不影响物流状态判断。
                         'order_number' => $orderNumber !== '' ? $orderNumber : $task->tracking_number,
-                        'language' => 'zh',
+                        'lang' => 'cn',
                     ];
                 })->values()->all());
         } catch (ConnectionException $exception) {
@@ -318,11 +345,13 @@ class LogisticsTrackingService
         $tasks->each(function (LogisticsTrackingSyncTask $task) use ($code, $registrationErrors, &$summary): void {
             $trackingKey = strtoupper(trim((string) $task->tracking_number));
             $registrationError = $registrationErrors->get($trackingKey);
-            $errorCode = is_array($registrationError) ? (int) ($registrationError['errorCode'] ?? 0) : 0;
+            $errorCode = is_array($registrationError)
+                ? (int) ($registrationError['errorCode'] ?? $registrationError['code'] ?? 0)
+                : 0;
             if ($errorCode > 0 && $errorCode !== 4101) {
                 $this->failTasks(
                     collect([$task]),
-                    '51Tracking 登记失败：'.((string) ($registrationError['errorMessage'] ?? '未知接口响应')),
+                    '51Tracking 登记失败：'.((string) ($registrationError['errorMessage'] ?? $registrationError['message'] ?? '未知接口响应')),
                     $summary,
                 );
 
@@ -380,7 +409,13 @@ class LogisticsTrackingService
         }
 
         $body = $response->json();
-        if ((int) data_get($body, 'meta.code', 0) !== 200) {
+        $metaCode = (int) data_get($body, 'meta.code', 0);
+        if ($metaCode === 4102) {
+            $this->retryRegistration($tasks, '51Tracking 未找到该单号，已转回登记流程。');
+
+            return;
+        }
+        if ($metaCode !== 200) {
             $this->retryTasks($tasks, '51Tracking 查询失败：'.(string) (data_get($body, 'meta.message') ?: '未知接口响应'), 360);
 
             return;
@@ -411,16 +446,16 @@ class LogisticsTrackingService
                 return;
             }
 
-            $deliveryStatus = strtolower(trim((string) ($item['delivery_status'] ?? 'pending')));
+            $deliveryStatus = strtolower(trim((string) ($item['delivery_status'] ?? $item['status'] ?? 'pending')));
             [$status, $nextMinutes] = $this->statusSchedule($deliveryStatus);
-            $checkpoint = $this->parseCheckpointTime($item['latest_checkpoint_time'] ?? null);
+            $checkpoint = $this->parseCheckpointTime($item['latest_checkpoint_time'] ?? $item['lastUpdateTime'] ?? null);
             $order->forceFill([
                 'logistics_status' => $status,
                 'tracking_api_status' => $deliveryStatus ?: null,
                 'tracking_api_substatus' => $item['substatus'] ?? null,
-                'tracking_latest_event' => $item['latest_event'] ?? null,
+                'tracking_latest_event' => $item['latest_event'] ?? $item['lastEvent'] ?? null,
                 'tracking_latest_checkpoint_at' => $checkpoint,
-                'tracking_signed_by' => $item['signed_by'] ?? null,
+                'tracking_signed_by' => $item['signed_by'] ?? $item['singed_by'] ?? null,
                 'tracking_last_checked_at' => now(),
                 'tracking_next_sync_at' => $nextMinutes === null ? null : now()->addMinutes($nextMinutes),
                 'tracking_attempts' => (int) $order->tracking_attempts + 1,
@@ -441,17 +476,87 @@ class LogisticsTrackingService
     }
 
     /** @return array{0:string,1:?int} */
-    private function statusSchedule(string $deliveryStatus): array
+    public function statusSchedule(string $deliveryStatus): array
     {
         return match ($deliveryStatus) {
             'delivered' => [LogisticsOrder::LOGISTICS_DELIVERED, null],
             'pickup', 'transit' => [LogisticsOrder::LOGISTICS_IN_TRANSIT, 240],
             'undelivered', 'exception' => [LogisticsOrder::LOGISTICS_EXCEPTION, 720],
-            'expired' => [LogisticsOrder::LOGISTICS_EXPIRED, 1440],
-            'inforeceived' => [LogisticsOrder::LOGISTICS_INFORMATION_RECEIVED, 360],
-            'notfound' => [LogisticsOrder::LOGISTICS_NO_INFORMATION, 360],
+            'expired' => [LogisticsOrder::LOGISTICS_EXCEPTION, 1440],
+            'inforeceived', 'notfound' => [LogisticsOrder::LOGISTICS_WAITING_QUERY, 360],
             default => [LogisticsOrder::LOGISTICS_WAITING_QUERY, 360],
         };
+    }
+
+    /** Apply one 51Tracking webhook payload idempotently. */
+    public function applyWebhookPayload(array $payload): int
+    {
+        $data = data_get($payload, 'data', $payload);
+        if (!is_array($data)) {
+            return 0;
+        }
+
+        $trackingNumber = strtoupper(trim((string) ($data['tracking_number'] ?? $payload['tracking_number'] ?? '')));
+        if ($trackingNumber === '') {
+            return 0;
+        }
+
+        $deliveryStatus = strtolower(trim((string) ($data['status'] ?? $data['delivery_status'] ?? 'pending')));
+        [$status, $nextMinutes] = $this->statusSchedule($deliveryStatus);
+        $checkpoint = $this->latestWebhookCheckpoint($data);
+        $latestEvent = $data['lastEvent'] ?? $data['latest_event'] ?? null;
+        if (!is_string($latestEvent) && $latestEvent !== null) {
+            $latestEvent = json_encode($latestEvent, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+
+        $orders = LogisticsOrder::query()
+            ->where('tracking_number', 'like', "%{$trackingNumber}%")
+            ->get()
+            ->filter(static function (LogisticsOrder $order) use ($trackingNumber): bool {
+                $numbers = preg_split('/[\s,;]+/', strtoupper((string) $order->tracking_number), -1, PREG_SPLIT_NO_EMPTY);
+
+                return in_array($trackingNumber, $numbers, true);
+            });
+
+        $updated = 0;
+        foreach ($orders as $order) {
+            if ($checkpoint !== null && $order->tracking_latest_checkpoint_at !== null
+                && $checkpoint->lessThan($order->tracking_latest_checkpoint_at)) {
+                continue;
+            }
+
+            $order->forceFill([
+                'logistics_status' => $status,
+                'tracking_courier_code' => $order->tracking_courier_code ?: ($data['carrier_code'] ?? null),
+                'tracking_api_status' => $deliveryStatus,
+                'tracking_latest_event' => $latestEvent,
+                'tracking_latest_checkpoint_at' => $checkpoint,
+                'tracking_signed_by' => $data['signed_by'] ?? $data['singed_by'] ?? $order->tracking_signed_by,
+                'tracking_registered_at' => $order->tracking_registered_at ?: now(),
+                'tracking_last_checked_at' => now(),
+                'tracking_next_sync_at' => $nextMinutes === null ? null : now()->addMinutes($nextMinutes),
+                'tracking_last_error' => null,
+                'tracking_raw_payload' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                'tracking_status_source' => '51tracking_webhook',
+            ])->save();
+            if ($status === LogisticsOrder::LOGISTICS_DELIVERED) {
+                LogisticsTrackingSyncTask::query()
+                    ->where('logistics_order_id', $order->getKey())
+                    ->whereIn('status', [
+                        LogisticsTrackingSyncTask::STATUS_QUEUED,
+                        LogisticsTrackingSyncTask::STATUS_WAITING,
+                    ])
+                    ->update([
+                        'status' => LogisticsTrackingSyncTask::STATUS_SKIPPED,
+                        'last_error' => 'Webhook 已确认签收，停止后续自动查询。',
+                        'completed_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+            }
+            $updated++;
+        }
+
+        return $updated;
     }
 
     /** @param Collection<int, LogisticsTrackingSyncTask> $tasks */
@@ -479,6 +584,18 @@ class LogisticsTrackingService
     private function handleHttpFailure(Collection $tasks, int $status, string $body, array &$summary): void
     {
         $message = '51Tracking HTTP '.$status.'：'.($body ?: '接口未返回详细错误。');
+        $decoded = json_decode($body, true);
+        $metaCode = is_array($decoded) ? (int) data_get($decoded, 'meta.code', 0) : 0;
+        if ($metaCode === 4101) {
+            $this->markRegistrationAccepted($tasks, 0, $summary);
+
+            return;
+        }
+        if ($metaCode === 4102) {
+            $this->retryRegistration($tasks, '51Tracking 未找到该单号，已转回登记流程。');
+
+            return;
+        }
         if (in_array($status, [400, 401, 403, 422], true)) {
             $this->failTasks($tasks, $message, $summary);
 
@@ -486,6 +603,53 @@ class LogisticsTrackingService
         }
 
         $this->retryTasks($tasks, $message, 360);
+    }
+
+    /** @param Collection<int, LogisticsTrackingSyncTask> $tasks @param array{processed:int,success:int,failed:int} $summary */
+    private function markRegistrationAccepted(Collection $tasks, int $delay, array &$summary): void
+    {
+        foreach ($tasks as $task) {
+            $order = $task->order;
+            if ($order instanceof LogisticsOrder) {
+                $order->forceFill([
+                    'tracking_registered_at' => $order->tracking_registered_at ?: now(),
+                    'tracking_next_sync_at' => now()->addMinutes($delay),
+                    'tracking_last_error' => null,
+                ])->save();
+            }
+            $task->forceFill([
+                'stage' => LogisticsTrackingSyncTask::STAGE_QUERY,
+                'status' => LogisticsTrackingSyncTask::STATUS_WAITING,
+                'attempt_count' => $task->attempt_count + 1,
+                'due_at' => now()->addMinutes($delay),
+                'last_error' => null,
+            ])->save();
+            $summary['processed']++;
+        }
+        $this->refreshBatches($tasks);
+    }
+
+    /** @param Collection<int, LogisticsTrackingSyncTask> $tasks */
+    private function retryRegistration(Collection $tasks, string $message): void
+    {
+        $tasks->each(function (LogisticsTrackingSyncTask $task) use ($message): void {
+            $task->forceFill([
+                'stage' => LogisticsTrackingSyncTask::STAGE_REGISTER,
+                'status' => LogisticsTrackingSyncTask::STATUS_WAITING,
+                'attempt_count' => $task->attempt_count + 1,
+                'due_at' => now()->addMinutes(2),
+                'last_error' => $message,
+            ])->save();
+            $order = $task->order;
+            if ($order instanceof LogisticsOrder) {
+                $order->forceFill([
+                    'tracking_registered_at' => null,
+                    'tracking_next_sync_at' => now()->addMinutes(2),
+                    'tracking_last_error' => $message,
+                ])->save();
+            }
+        });
+        $this->refreshBatches($tasks);
     }
 
     /** @param Collection<int, LogisticsTrackingSyncTask> $tasks @param array{processed:int,success:int,failed:int} $summary */
@@ -548,5 +712,24 @@ class LogisticsTrackingService
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    private function latestWebhookCheckpoint(array $data): ?Carbon
+    {
+        $lastUpdateTime = $this->parseCheckpointTime($data['lastUpdateTime'] ?? null);
+        if ($lastUpdateTime !== null) {
+            return $lastUpdateTime;
+        }
+        foreach ((array) data_get($data, 'origin_info.trackinfo', []) as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $parsed = $this->parseCheckpointTime($row['Date'] ?? $row['date'] ?? null);
+            if ($parsed !== null) {
+                return $parsed;
+            }
+        }
+
+        return $this->parseCheckpointTime($data['updated_at'] ?? null);
     }
 }
