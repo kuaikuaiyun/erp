@@ -28,6 +28,7 @@
         'dedupeNoImages' => $t('procurement.dedupe_no_images'),
         'dedupeNameRequired' => $t('procurement.dedupe_name_required'),
         'pasteHint' => $t('uploads.paste_hint'), 'submitProgress' => $t('common.submit_progress'),
+        'imageUploading' => $t('editor.uploading'), 'imageUploadFailed' => $t('editor.upload_failed'),
         'assignNoneSelected' => $t('procurement.assign_none_selected'),
         'assigneeTodayHint' => $t('procurement.assignee_today_hint', ['name' => ':name', 'count' => ':count']),
     ];

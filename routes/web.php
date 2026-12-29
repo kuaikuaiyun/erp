@@ -604,6 +604,7 @@ Route::post('/procurement-inspections/assign', [ProductRequestController::class,
 Route::post('/procurement-inspections/drafts', [ProductRequestController::class, 'procurementDraftStore'])->name('product-requests.procurement.drafts.store');
 Route::post('/procurement-inspections/{productRequest}/draft/clear', [ProductRequestController::class, 'procurementDraftDestroy'])->name('product-requests.procurement.drafts.destroy');
 Route::get('/procurement-inspections/{productRequest}/edit', [ProductRequestController::class, 'procurementEdit'])->name('product-requests.procurement.edit');
+Route::post('/procurement-inspections/{productRequest}/inspection-reject-images', [ProductRequestController::class, 'inspectionRejectImageStore'])->name('product-requests.procurement.inspection-reject-images.store');
 Route::put('/procurement-inspections/{productRequest}', [ProductRequestController::class, 'procurementUpdate'])->name('product-requests.procurement.update');
 Route::post('/procurement-inspections/{productRequest}/rectify', [ProductRequestController::class, 'procurementRectify'])->name('product-requests.procurement.rectify');
 Route::post('/procurement-inspections/reuse-check', [ProductRequestController::class, 'procurementReuseCheck'])->name('product-requests.procurement.reuse-check');

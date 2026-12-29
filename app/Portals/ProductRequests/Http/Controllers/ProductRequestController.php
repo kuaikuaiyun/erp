@@ -1654,7 +1654,7 @@ class ProductRequestController extends Controller
             'product_request_id' => ['required', 'integer'],
             'pcl_product_no' => ['nullable', 'string', 'max:100'],
             'standard_chinese_name' => ['nullable', 'string', 'max:191'],
-            'inspection_reject_reason' => ['nullable', 'string', 'max:2000'],
+            'inspection_reject_reason' => ['nullable', 'string', 'max:20000'],
             'skus' => ['nullable', 'string', 'max:10000'],
             'selected_skus' => ['nullable', 'array', 'max:100'],
             'selected_skus.*' => ['string', 'max:500'],
@@ -2019,20 +2019,7 @@ class ProductRequestController extends Controller
     private function paginateLinkSkus(Request $request, Builder $query, string $keyword, int $perPage, array $columns, bool $sortByCreatedAt = false): LengthAwarePaginator
     {
         // PCL 与商品名称可能只存在同链接的提报记录中，按链接和 PCL 编号同时匹配。
-        $query
-            ->when($keyword !== '', function (Builder $query) use ($keyword): Builder {
-                return $query->where(function (Builder $q) use ($keyword): void {
-                    $q->where('supplier_url', 'like', '%'.$keyword.'%')
-                        ->orWhere('skus', 'like', '%'.$keyword.'%')
-                        ->orWhere('pcl_product_no', 'like', '%'.$keyword.'%')
-                        ->orWhere('product_name', 'like', '%'.$keyword.'%')
-                        ->orWhereExists(ProductRequest::query()
-                            ->selectRaw('1')
-                            ->whereColumn('product_requests.supplier_url_hash', 'product_request_link_skus.supplier_url_hash')
-                            ->whereColumn('product_requests.pcl_product_no', 'product_request_link_skus.pcl_product_no')
-                            ->where('standard_chinese_name', 'like', '%'.$keyword.'%')->toBase());
-                });
-            })
+        $this->applyLinkSkuKeyword($query, $keyword)
             ->when($sortByCreatedAt, fn (Builder $q) => $q->orderByDesc('created_at'))
             ->orderByDesc('id');
 
@@ -2043,7 +2030,7 @@ class ProductRequestController extends Controller
             $page = LengthAwarePaginator::resolveCurrentPage();
             $pageIds = $ids->forPage($page, $perPage)->all();
             $items = $pageIds === [] ? (new ProductRequestLinkSku)->newCollection()
-                : ProductRequestLinkSku::query()->whereKey($pageIds)
+                : (clone $query)->whereKey($pageIds)
                     ->when($sortByCreatedAt, fn (Builder $q) => $q->orderByDesc('created_at'))
                     ->orderByDesc('id')->get($columns);
             $links = new LengthAwarePaginator($items, $ids->count(), $perPage, $page, ['path' => $request->url()]);
@@ -2051,6 +2038,114 @@ class ProductRequestController extends Controller
             $links = $query->paginate($perPage, $columns);
         }
         return $links->withQueryString();
+    }
+
+    private function applyLinkSkuKeyword(Builder $query, string $keyword): Builder
+    {
+        if ($keyword === '') {
+            return $query;
+        }
+
+        return $query->where(function (Builder $q) use ($keyword): void {
+            $q->where('supplier_url', 'like', '%'.$keyword.'%')
+                ->orWhere('skus', 'like', '%'.$keyword.'%')
+                ->orWhere('pcl_product_no', 'like', '%'.$keyword.'%')
+                ->orWhere('product_name', 'like', '%'.$keyword.'%')
+                ->orWhereExists(ProductRequest::query()
+                    ->selectRaw('1')
+                    ->whereColumn('product_requests.supplier_url_hash', 'product_request_link_skus.supplier_url_hash')
+                    ->whereColumn('product_requests.pcl_product_no', 'product_request_link_skus.pcl_product_no')
+                    ->where('standard_chinese_name', 'like', '%'.$keyword.'%')->toBase());
+        });
+    }
+
+    /**
+     * PCL SKU 对应的已付款销量。一个 PCL 记录可能包含多个 SKU，因此在
+     * 订单明细中同时匹配 shopify_sku 和 tongtu_sku，并按明细数量汇总。
+     */
+    private function attachLinkSkuSales(Collection $links): Collection
+    {
+        $skuSet = $links->flatMap(fn (ProductRequestLinkSku $link): array => $this->splitSkus((string) $link->skus))
+            ->map(fn (string $sku): string => strtolower(trim($sku)))
+            ->filter()->unique()->values();
+        $salesBySku = [];
+        foreach ($skuSet->chunk(500) as $skuChunk) {
+            $rows = DB::table('logistics_order_items AS sales_items')
+                ->join('logistics_orders AS sales_orders', 'sales_orders.id', '=', 'sales_items.logistics_order_id')
+                ->whereNotNull('sales_orders.paid_at')
+                ->where(function ($query) use ($skuChunk): void {
+                    $query->whereIn(DB::raw('LOWER(TRIM(sales_items.shopify_sku))'), $skuChunk->all())
+                        ->orWhereIn(DB::raw('LOWER(TRIM(sales_items.tongtu_sku))'), $skuChunk->all());
+                })
+                ->select(['sales_items.shopify_sku', 'sales_items.tongtu_sku', 'sales_items.quantity'])
+                ->get();
+            foreach ($rows as $row) {
+                $quantity = (float) ($row->quantity ?? 0);
+                $shopifySku = strtolower(trim((string) $row->shopify_sku));
+                $tongtuSku = strtolower(trim((string) $row->tongtu_sku));
+                // 同一订单明细可能同时有两个 SKU 字段，只计入优先匹配到的一个，避免重复累计。
+                $matchedSku = $shopifySku !== '' && $skuSet->contains($shopifySku)
+                    ? $shopifySku
+                    : ($tongtuSku !== '' && $skuSet->contains($tongtuSku) ? $tongtuSku : null);
+                if ($matchedSku !== null) {
+                    $salesBySku[$matchedSku] = ($salesBySku[$matchedSku] ?? 0) + $quantity;
+                }
+            }
+        }
+
+        return $links->each(function (ProductRequestLinkSku $link) use ($salesBySku): void {
+            $link->sales_volume = collect($this->splitSkus((string) $link->skus))
+                ->map(fn (string $sku): float => (float) ($salesBySku[strtolower(trim($sku))] ?? 0))
+                ->sum();
+        });
+    }
+
+    /** 将同一链接和 PCL 编号对应的提报信息带到 PCL SKU 列表。 */
+    private function attachLinkSkuRequestMetadata(Collection $links): Collection
+    {
+        $pairs = $links->map(fn (ProductRequestLinkSku $link): array => [
+            'supplier_url_hash' => (string) $link->supplier_url_hash,
+            'pcl_product_no' => (string) $link->pcl_product_no,
+        ])->filter(fn (array $pair): bool => $pair['supplier_url_hash'] !== '' || $pair['pcl_product_no'] !== '')->values();
+        if ($pairs->isEmpty()) {
+            return $links;
+        }
+
+        $requests = ProductRequest::query()
+            ->select(['id', 'supplier_url_hash', 'pcl_product_no', 'operation_user_name', 'reported_at', 'erp_operator_display_name', 'erp_operator_name'])
+            ->where(function (Builder $query) use ($pairs): void {
+                foreach ($pairs as $pair) {
+                    $query->orWhere(function (Builder $nested) use ($pair): void {
+                        $nested->where('supplier_url_hash', $pair['supplier_url_hash'])
+                            ->where('pcl_product_no', $pair['pcl_product_no']);
+                    });
+                }
+            })
+            ->orderByDesc('id')
+            ->get();
+        $requestMap = $requests->groupBy(fn (ProductRequest $request): string => (string) $request->supplier_url_hash.'|'.(string) $request->pcl_product_no);
+        // 部分历史系统记录的供应商链接哈希与提报记录生成规则不同，
+        // 精确关联不到时按同一 PCL 编号兜底，优先级仍然低于精确关联。
+        $fallbackRequests = ProductRequest::query()
+            ->select(['id', 'supplier_url_hash', 'pcl_product_no', 'operation_user_name', 'reported_at', 'erp_operator_display_name', 'erp_operator_name'])
+            ->whereIn('pcl_product_no', $pairs->pluck('pcl_product_no')->filter()->unique()->values())
+            ->orderByDesc('id')
+            ->get();
+        $allRequests = $requests->concat($fallbackRequests)->unique('id')->values();
+        $fallbackMap = $allRequests->groupBy(fn (ProductRequest $request): string => (string) $request->pcl_product_no);
+        return $links->each(function (ProductRequestLinkSku $link) use ($requestMap, $fallbackMap): void {
+            $matchedRequests = $requestMap->get((string) $link->supplier_url_hash.'|'.(string) $link->pcl_product_no);
+            if ($matchedRequests === null || $matchedRequests->isEmpty()) {
+                $matchedRequests = $fallbackMap->get((string) $link->pcl_product_no, collect());
+            }
+            $link->reporter_names = $matchedRequests->map(fn (ProductRequest $request): string => trim((string) $request->operation_user_name))->values()->all();
+            $link->reported_at_displays = $matchedRequests->map(fn (ProductRequest $request): string => $request->reported_at?->format('Y-m-d') ?? '')->values()->all();
+            $link->reviewer_names = $matchedRequests->map(fn (ProductRequest $request): string => trim((string) $request->erp_operator_name))->values()->all();
+            // 保留单值属性供其他复用视图使用，列表页使用上面的逐条数组。
+            $link->reporter_name = collect($link->reporter_names)->filter()->implode('、');
+            $link->reported_at_display = collect($link->reported_at_displays)->filter()->implode('、');
+            $link->reviewer_name_display = collect($link->reviewer_names)->filter()->implode('、');
+        });
     }
 
     /** PCL 与 SKU 管理列表（按 1688 链接与 PCL 编号区分） */
@@ -2067,6 +2162,8 @@ class ProductRequestController extends Controller
         $reviewStatusFilter = (string) $request->query('review_status', '');
         $runnableFilter = (string) $request->query('is_runnable', '');
         $reasonFilter = (string) $request->query('not_runnable_reason', '');
+        $sort = (string) $request->query('sort', '');
+        $direction = strtolower((string) $request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
         // 每页条数仅支持 20 / 50，非法值回落到默认 20
         $perPage = (int) $request->query('per_page', 20);
         if (!in_array($perPage, [20, 50], true)) {
@@ -2083,7 +2180,21 @@ class ProductRequestController extends Controller
             ->when($reasonFilter !== '' && isset(ProductRequestLinkSku::NOT_RUNNABLE_REASONS[$reasonFilter]), function (Builder $query) use ($reasonFilter): Builder {
                 return $query->where('not_runnable_reason', $reasonFilter);
             });
-        $links = $this->paginateLinkSkus($request, $query, $keyword, $perPage, $columns);
+        if ($sort === 'sales') {
+            $allLinks = $this->applyLinkSkuKeyword(clone $query, $keyword)->orderByDesc('id')->get($columns);
+            $this->attachLinkSkuSales($allLinks);
+            $allLinks = $direction === 'asc'
+                ? $allLinks->sortBy(fn (ProductRequestLinkSku $link): float => (float) $link->sales_volume)->values()
+                : $allLinks->sortByDesc(fn (ProductRequestLinkSku $link): float => (float) $link->sales_volume)->values();
+            $page = LengthAwarePaginator::resolveCurrentPage();
+            $links = new LengthAwarePaginator($allLinks->forPage($page, $perPage)->values(), $allLinks->count(), $perPage, $page, ['path' => $request->url()]);
+            $links->withQueryString();
+            $this->attachLinkSkuRequestMetadata($links->getCollection());
+        } else {
+            $links = $this->paginateLinkSkus($request, $query, $keyword, $perPage, $columns);
+            $this->attachLinkSkuSales($links->getCollection());
+            $this->attachLinkSkuRequestMetadata($links->getCollection());
+        }
 
         return view('portals.product-requests.link-skus.index', [
             ...$this->viewContext($context),
@@ -2095,6 +2206,8 @@ class ProductRequestController extends Controller
                 'is_runnable' => $runnableFilter,
                 'not_runnable_reason' => $reasonFilter,
                 'per_page' => $perPage,
+                'sort' => $sort,
+                'direction' => $direction,
             ],
             'canImport' => $this->canImportProductRequests($context['user']),
         ]);
@@ -2495,6 +2608,10 @@ class ProductRequestController extends Controller
             'warehouse_remark',
             $this->normalizeRichRemarkAttachmentUrls($productRequest->warehouse_remark),
         );
+        $productRequest->setAttribute(
+            'inspection_reject_reason',
+            $this->normalizeRichRemarkAttachmentUrls($productRequest->inspection_reject_reason),
+        );
     }
 
     /** 判断富文本备注是否为空内容（忽略空标签、换行与空白，含图片视为非空） */
@@ -2662,6 +2779,30 @@ class ProductRequestController extends Controller
         $attachment = $this->workflow->storeStageAttachment(
             $productRequest,
             ProductRequestAttachment::STAGE_WAREHOUSE_REMARK,
+            $data['image'],
+            $context['user'],
+        );
+
+        return response()->json([
+            'url' => route('product-requests.attachments.show', [$productRequest, $attachment], false),
+        ]);
+    }
+
+    /** 上传审核不通过理由中的图片，图片通过统一附件权限由运营端查看。 */
+    public function inspectionRejectImageStore(Request $request, ProductRequest $productRequest): JsonResponse|Response
+    {
+        $context = $this->portalContext($request, ProductRequestAccessService::PROCUREMENT_PORTAL_CODE);
+        if ($context instanceof Response) {
+            return $context;
+        }
+        abort_unless($this->access->canViewInspectionRequest($productRequest, $context['user']), 403);
+
+        $data = $request->validate([
+            'image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+        $attachment = $this->workflow->storeStageAttachment(
+            $productRequest,
+            ProductRequestAttachment::STAGE_INSPECTION_REJECT,
             $data['image'],
             $context['user'],
         );
@@ -3045,10 +3186,17 @@ class ProductRequestController extends Controller
             : false;
 
         if ($rejected) {
-            return $request->validate([
+            $data = $request->validate([
                 'result' => ['required', Rule::in(['passed', 'rejected'])],
-                'inspection_reject_reason' => ['required', 'string', 'max:2000'],
+                'inspection_reject_reason' => ['required', 'string', 'max:20000'],
             ]);
+            $data['inspection_reject_reason'] = $this->sanitizeRichRemark($data['inspection_reject_reason'] ?? null);
+            if ($this->remarkIsEmpty($data['inspection_reject_reason'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'inspection_reject_reason' => '请填写审核不通过理由或插入一张图片。',
+                ]);
+            }
+            return $data;
         }
 
         $data = $request->validate([
@@ -3074,8 +3222,9 @@ class ProductRequestController extends Controller
             'seller_images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'reuse_source_id' => ['nullable', 'integer'],
             'removed_seller_images' => ['nullable', 'string', 'max:100'],
-            'inspection_reject_reason' => ['nullable', 'string', 'max:2000'],
+            'inspection_reject_reason' => ['nullable', 'string', 'max:20000'],
         ]);
+        $data['inspection_reject_reason'] = $this->sanitizeRichRemark($data['inspection_reject_reason'] ?? null);
 
         // 运营填写且勾选的 SKU 必须填写采购价与重量（未勾选的 SKU 不要求）
         $validator = Validator::make($request->all(), []);

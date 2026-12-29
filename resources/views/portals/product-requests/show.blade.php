@@ -98,7 +98,7 @@
                 <div class="product-request-detail-item product-request-detail-item-wide"><span class="product-request-detail-label">{{ __('product_requests.fields.procurement_skus') }}</span><span class="product-request-detail-value"><span class="product-request-sku-tags">@forelse(collect(explode(',', (string) $productRequest->procurement_skus))->map(fn ($s) => trim($s))->filter() as $sku)@include('portals.product-requests.partials.sku-value-tag', ['sku' => $sku, 'values' => $procurementSkuValues[$sku] ?? [], 'showSkuCost' => ($portal->code ?? '') === 'yunying'])@empty{{ $notFilled }}@endforelse</span></span></div>
                 <div class="product-request-detail-item"><span class="product-request-detail-label">{{ __('product_requests.fields.erp_operator') }}</span><span class="product-request-detail-value">{{ $productRequest->erp_operator_display_name ?: $notFilled }}</span></div>
                 @if(trim((string) $productRequest->inspection_reject_reason) !== '')
-                <div class="product-request-detail-item product-request-detail-item-wide"><span class="product-request-detail-label">{{ __('product_requests.fields.inspection_reject_reason') }}</span><span class="product-request-detail-value product-request-remark-text">{{ $productRequest->inspection_reject_reason }}</span></div>
+                <div class="product-request-detail-item product-request-detail-item-wide"><span class="product-request-detail-label">{{ __('product_requests.fields.inspection_reject_reason') }}</span><div class="product-request-remark-html">{!! $productRequest->inspection_reject_reason !!}</div></div>
                 @endif
             </div>
             <div class="product-request-detail-media">
