@@ -138,10 +138,10 @@ class LogisticsOrderController extends Controller
             return collect();
         }
 
-        $candidates = $this->operations->selectValues(
-            LogisticsOrder::query()->whereIn('shopify_order_id', $references->pluck('origin_id')->unique()->values())
-                ->select('logistics_orders.*')
-        )->get();
+        $query = LogisticsOrder::query()
+            ->whereIn('shopify_order_id', $references->pluck('origin_id')->unique()->values())
+            ->select('logistics_orders.*');
+        $candidates = $this->operations->selectValues($this->operations->join($query))->get();
 
         return $references->mapWithKeys(static function (array $reference, $currentOrderId) use ($candidates): array {
             $origin = $candidates->first(static fn (LogisticsOrder $candidate): bool =>

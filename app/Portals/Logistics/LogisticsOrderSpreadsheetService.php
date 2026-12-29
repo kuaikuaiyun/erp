@@ -332,10 +332,10 @@ class LogisticsOrderSpreadsheetService
             ]]);
         if ($references->isEmpty()) return [];
 
-        $candidates = $this->operations->selectValues(
-            LogisticsOrder::query()->whereIn('shopify_order_id', $references->pluck('origin_id')->unique()->values())
-                ->select('logistics_orders.*')
-        )->get();
+        $query = LogisticsOrder::query()
+            ->whereIn('shopify_order_id', $references->pluck('origin_id')->unique()->values())
+            ->select('logistics_orders.*');
+        $candidates = $this->operations->selectValues($this->operations->join($query))->get();
         $domains = $this->operations->domainsForOrders($candidates);
         $result = [];
         foreach ($references as $currentOrderId => $reference) {
