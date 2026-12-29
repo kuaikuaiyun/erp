@@ -740,10 +740,10 @@ class OperationReportDashboardController extends Controller
         $departmentSummaryRows = collect($rows)
             ->groupBy(fn (array $row): string => trim((string) ($row['operation_department_name'] ?? '')) ?: '未分配部门')
             ->map(function (Collection $members, string $department): array {
-                $orders = (int) $members->sum('daily_first_total_orders');
-                $revenue = round((float) $members->sum('daily_first_total_revenue'), 2);
+                $orders = (int) $members->sum('first_total_orders');
+                $revenue = round((float) $members->sum('first_total_revenue'), 2);
                 $adSpend = round((float) $members->unique('_report_id')->sum('report_actual_ad_spend'), 2);
-                $cost = round((float) $members->sum('daily_first_total_cost'), 2);
+                $cost = round((float) $members->sum('first_total_cost'), 2);
 
                 return [
                     'department' => $department,
