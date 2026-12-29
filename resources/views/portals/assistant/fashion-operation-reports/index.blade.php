@@ -508,7 +508,7 @@ $(function(){
     var departmentMode=@json($isDepartmentMode);
     var headers=['项目名','媒体','团队','负责人','订单量','销售额','客单价','广告费','服务费','店铺手续费 USD','杂费 RMB','ROI'];
     var widths=[190,170,190,130,110,150,130,140,130,150,140,110],padding=34,lineHeight=24;
-    var roiIndex=10;
+    var roiIndex=11;
     function money(value){return '$'+Number(value||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
     function valueRows(row){
         var media=(row.media||[]).map(function(item){return item.name||'未设置媒体';});

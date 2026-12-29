@@ -10,7 +10,7 @@ function drawSingleFashionReport() {
     const headerHeight = 48;
     const lineHeight = 24;
     const pagePadding = 34;
-    const roiColumn = 10;
+    const roiColumn = 11;
 
     function fillBox(x, y, width, height, color, radius) {
         ctx.fillStyle = color;
