@@ -742,6 +742,7 @@ class OperationReportDashboardController extends Controller
             ->map(function (Collection $members, string $department): array {
                 $orders = (int) $members->sum('first_total_orders');
                 $revenue = round((float) $members->sum('first_total_revenue'), 2);
+                $renewalRevenue = round((float) $members->sum('renewal_revenue'), 2);
                 $adSpend = round((float) $members->unique('_report_id')->sum('report_actual_ad_spend'), 2);
                 $cost = round((float) $members->sum('first_total_cost'), 2);
 
@@ -757,7 +758,7 @@ class OperationReportDashboardController extends Controller
                     'store_fee' => 0.0,
                     'misc_fee_rmb' => 0.0,
                     'roi' => $adSpend > 0 ? $revenue / $adSpend : null,
-                    'profit' => round($revenue - $adSpend - $cost, 2),
+                    'profit' => round($revenue + $renewalRevenue - $adSpend - $cost, 2),
                 ];
             })->sortByDesc('order_count')->values();
         if ($isExport) {
