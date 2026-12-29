@@ -18,6 +18,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'dingtalk.api' => \App\Http\Middleware\AuthenticateDingTalkApi::class,
+        ]);
         $middleware->web(
             prepend: [\App\Http\Middleware\UseEnterpriseSessionDomain::class],
             append: [
