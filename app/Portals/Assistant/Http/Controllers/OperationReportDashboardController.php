@@ -95,7 +95,7 @@ class OperationReportDashboardController extends Controller
 
         $selectedDataMode = $isOperationPortal
             ? 'performance'
-            : (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
+            : (string) ($validated['display_mode'] ?? 'performance');
         // Timezone ROI is presented as a data mode in the filter. Internally it
         // still uses the normal performance layout and only changes how the
         // reporting timezone and ROI are calculated. Keep calculation_mode as
