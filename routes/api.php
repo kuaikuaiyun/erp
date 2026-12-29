@@ -11,6 +11,7 @@ use App\Http\Controllers\OrderQueryController;
 use App\Http\Middleware\AuthenticateOrderQuery;
 use App\Http\Middleware\AuthenticateDingTalkApi;
 use App\Http\Controllers\DingTalkApiAuthController;
+use App\Portals\Assistant\Http\Controllers\FashionOperationReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/aliexpress/webhooks/procurement', ProcurementWebhookController::class)
@@ -48,3 +49,6 @@ Route::post('/v1/auth/dingtalk/oauth/exchange', [DingTalkApiAuthController::clas
     ->middleware('throttle:10,1')->name('dingtalk-api.oauth.exchange');
 Route::get('/v1/auth/dingtalk/me', [DingTalkApiAuthController::class, 'me'])
     ->middleware(AuthenticateDingTalkApi::class)->name('dingtalk-api.me');
+
+Route::get('/v1/assistant/department-summary', [FashionOperationReportController::class, 'apiDepartmentSummary'])
+    ->middleware(AuthenticateDingTalkApi::class)->name('assistant-api.department-summary');

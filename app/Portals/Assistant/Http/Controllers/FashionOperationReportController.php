@@ -10,7 +10,9 @@ use App\Models\Department;
 use App\Models\FashionAdvertisingReport;
 use App\Models\FashionLogisticsOrder;
 use App\Models\LegacyOperationPerformance;
+use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
+use App\Portal\Services\PortalMenuAuthorizationService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantStoreOwnerAttributionService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
@@ -21,6 +23,7 @@ use App\Portals\Fashion\ReportRevenueRates;
 use App\Portals\Fashion\ReportStoreProjects;
 use App\Services\SystemSettingService;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
@@ -45,6 +48,7 @@ class FashionOperationReportController extends Controller
         private readonly AssistantStoreOwnerService $storeOwners,
         private readonly ReportStoreProjects $storeProjects,
         private readonly OperationDashboardDepartmentScopeService $dashboardScopes,
+        private readonly PortalMenuAuthorizationService $portalMenus,
         private readonly \App\Portals\Assistant\LegacyPerformanceExcelImporter $legacyImporter,
         private readonly \App\Portals\Assistant\LegacyPerformanceExcelTemplate $legacyTemplate,
     ) {}
@@ -247,6 +251,80 @@ class FashionOperationReportController extends Controller
             'projectOptions' => $projectOptions, 'selectedProject' => $projectCode,
             'filters' => [...$data['filters'], 'exchange_rate' => $rate], 'timezoneOptions' => $timezones,
             'reportRoute' => $request->route()->getName(),
+        ]);
+    }
+
+    /** Return the assistant portal's full-project department summary as JSON. */
+    public function apiDepartmentSummary(Request $request): JsonResponse
+    {
+        /** @var AdminUser $user */
+        $user = $request->user();
+        abort_unless($user instanceof AdminUser, 401);
+
+        $portal = Portal::query()->where('code', AssistantPortalAuthorizationService::PORTAL_CODE)
+            ->with('menus')->firstOrFail();
+        $portal->setRelation('menus', $this->portalMenus->visibleMenus($portal, $user));
+        $this->authorization->assertAssistantPortal($portal);
+
+        $codes = DepartmentPerformanceSummary::projects($portal->code, $portal->menus, $user->isAdministrator());
+        abort_if($codes === [], 403, '当前账号没有可访问的运营报表项目。');
+        $timezones = $this->timezoneOptions();
+        $validated = $request->validate([
+            'date_range' => ['nullable', Rule::in(['today', 'yesterday', 'last_7_days', 'last_15_days', 'last_30_days', 'this_month', 'last_month', 'custom'])],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+            'timezone' => ['nullable', Rule::in(array_keys($timezones))],
+            'project_code' => ['nullable', 'string'],
+            'department_ids' => ['nullable', 'array'],
+            'department_ids.*' => ['integer', 'distinct'],
+            'exclude_resigned' => ['nullable', 'boolean'],
+        ]);
+
+        $projectCode = trim((string) ($validated['project_code'] ?? ''));
+        if ($projectCode !== '') {
+            abort_unless(in_array($projectCode, $codes, true), 403, '当前账号没有该项目的访问权限。');
+            $codes = [$projectCode];
+        }
+        $validated['display_mode'] = 'department';
+        $validated['date_range'] = $request->filled('date_from') || $request->filled('date_to')
+            ? 'custom' : ($validated['date_range'] ?? 'yesterday');
+        $visibleDepartmentIds = $user->isAdministrator()
+            ? null : $this->storeOwners->visibleOperationDepartmentIds($user);
+        $departmentRows = Department::business()->get(['id', 'name', 'slug', 'parent_id', 'sort']);
+        $projects = collect();
+        $lastData = null;
+        foreach ($codes as $code) {
+            $lastData = $this->projectData($request, $validated, $code, $visibleDepartmentIds, false, $departmentRows);
+            if ($lastData['rows']->isNotEmpty()) {
+                $projects->put($code, $lastData['rows']);
+            }
+        }
+
+        $managers = DepartmentPerformanceSummary::managers($projects->flatMap(fn ($rows) => $rows->pluck('department_id')));
+        $rate = app(SystemSettingService::class)->summaryExchangeRate();
+        $rates = app(ReportRevenueRates::class);
+        $sections = $projects->map(function ($rows, $code) use ($managers, $rate, $rates) {
+            $section = DepartmentPerformanceSummary::project($code, $rows, $managers, $rate, $rates->formula($code));
+            return [
+                'project_code' => $code,
+                'project_name' => $section['name'],
+                'rows' => $section['rows']->values()->all(),
+                'total' => $section['total'],
+            ];
+        })->values()->all();
+
+        return response()->json([
+            'filters' => [
+                'date_range' => $validated['date_range'],
+                'date_from' => $lastData['filters']['date_from'] ?? null,
+                'date_to' => $lastData['filters']['date_to'] ?? null,
+                'timezone' => $lastData['filters']['timezone'] ?? OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE,
+                'project_code' => $projectCode !== '' ? $projectCode : null,
+                'department_ids' => array_values(array_map('intval', $validated['department_ids'] ?? [])),
+                'exclude_resigned' => (bool) ($validated['exclude_resigned'] ?? false),
+            ],
+            'exchange_rate' => $rate,
+            'sections' => $sections,
         ]);
     }
 
