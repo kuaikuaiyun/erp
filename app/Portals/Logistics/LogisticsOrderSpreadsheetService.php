@@ -5,7 +5,7 @@ namespace App\Portals\Logistics;
 use App\Models\LogisticsOrder;
 use App\Models\LogisticsPayPalRefund;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
+use Illuminate\Support\Enumerable;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
@@ -323,7 +323,7 @@ class LogisticsOrderSpreadsheetService
     }
 
     /** @return array<int, string> */
-    private function firstOrderStoreInformation(Collection $orders): array
+    private function firstOrderStoreInformation(Enumerable $orders): array
     {
         $references = $orders->filter(static fn (LogisticsOrder $order): bool => filled($order->subscription_origin_order_id))
             ->mapWithKeys(static fn (LogisticsOrder $order): array => [$order->getKey() => [
