@@ -129,18 +129,9 @@ class LogisticsPayPalDispute extends Model
         $outcomeCode = strtoupper(trim((string) $this->outcome_code));
 
         if ($outcomeCode !== '' && $outcomeCode !== 'NONE') {
-            if ($outcomeCode === 'RESOLVED_WITH_PAYOUT') {
-                $rawPayload = $this->raw_payload;
-                if (is_string($rawPayload)) {
-                    $rawPayload = json_decode($rawPayload, true);
-                }
-                $outcomeReason = strtoupper(trim((string) data_get($rawPayload, 'dispute_outcome.outcome_reason')));
-                if ($outcomeReason === 'REPRESENTED_BY_PAYPAL'
-                    && $this->sellerSettlementDebitSummary() === null) {
-                    return self::outcomeLabelFor('RESOLVED_WITH_PAYOUT_PAYPAL');
-                }
+            if ($outcomeCode === 'RESOLVED_WITH_PAYOUT' && $this->isPaypalRepresentedResolution()) {
+                return self::outcomeLabelFor('RESOLVED_SELLER_FAVOUR');
             }
-
             return self::outcomeLabelFor($outcomeCode);
         }
 
@@ -149,6 +140,19 @@ class LogisticsPayPalDispute extends Model
             'RESOLVED' => 'logistics.paypal_dispute.unknown_outcome',
             default => 'logistics.paypal_dispute.pending_outcome',
         });
+    }
+
+    private function isPaypalRepresentedResolution(): bool
+    {
+        if (strtoupper(trim((string) $this->outcome_code)) !== 'RESOLVED_WITH_PAYOUT') {
+            return false;
+        }
+
+        $rawPayload = $this->raw_payload;
+        if (is_string($rawPayload)) {
+            $rawPayload = json_decode($rawPayload, true);
+        }
+        return strtoupper(trim((string) data_get($rawPayload, 'dispute_outcome.outcome_reason'))) === 'REPRESENTED_BY_PAYPAL';
     }
 
     public function sellerSettlementDebitSummary(): ?string
