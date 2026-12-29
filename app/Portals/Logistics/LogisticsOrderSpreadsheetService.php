@@ -332,15 +332,19 @@ class LogisticsOrderSpreadsheetService
             ]]);
         if ($references->isEmpty()) return [];
 
+        $originIds = $references->pluck('origin_id')->unique()->values();
         $query = LogisticsOrder::query()
-            ->whereIn('shopify_order_id', $references->pluck('origin_id')->unique()->values())
+            ->where(fn ($ids) => $ids
+                ->whereIn('shopify_order_id', $originIds)
+                ->orWhereIn('transaction_id', $originIds))
             ->select('logistics_orders.*');
         $candidates = $this->operations->selectValues($this->operations->join($query))->get();
         $domains = $this->operations->domainsForOrders($candidates);
         $result = [];
         foreach ($references as $currentOrderId => $reference) {
             $origin = $candidates->first(static fn (LogisticsOrder $candidate): bool =>
-                trim((string) $candidate->shopify_order_id) === $reference['origin_id']
+                ($reference['origin_id'] === trim((string) $candidate->shopify_order_id)
+                    || $reference['origin_id'] === trim((string) $candidate->transaction_id))
                 && ($reference['store_id'] === null || (int) $candidate->assistant_domain_store_id === (int) $reference['store_id']));
             if (!$origin) {
                 $result[$currentOrderId] = __('logistics.orders.first_order_not_found');
