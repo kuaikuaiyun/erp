@@ -7,4 +7,5 @@ return [
     'login_rate' => max(1, (int) env('DINGTALK_LOGIN_RATE', 120)),
     'callback_rate' => max(1, (int) env('DINGTALK_CALLBACK_RATE', 120)),
     'selection_rate' => max(1, (int) env('DINGTALK_SELECTION_RATE', 60)),
+    'api_token_minutes' => max(5, (int) env('DINGTALK_API_TOKEN_MINUTES', 480)),
 ];

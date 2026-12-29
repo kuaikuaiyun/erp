@@ -506,37 +506,17 @@ $(function(){
     var imageFilename={{ Illuminate\Support\Js::from($imageFilename) }};
     var tableTotal={{ Illuminate\Support\Js::from($imageTableTotal) }};
     var departmentMode=@json($isDepartmentMode);
-    var headers=['运营部门','人名','订单量','总业绩($)','客单价($)','各媒体 / 广告费','广告费($)'];
-    var widths=[180,145,110,150,130,420,140],padding=34,lineHeight=24;
-    if(supportsMiscFee){headers.push('杂费(RMB / USD)','总成本($)');widths.push(190,140);}headers.push('总 ROI');widths.push(110);
-    @if($showImageFees)
-    headers.splice(6, 1, '实际广告费($)', '服务费($)', '店铺手续费($)');
-    widths.splice(6, 1, 165, 140, 150);
-    @endif
-    var roiIndex=headers.length-1;
-    @if($showImageFees)
-    headers.push('毛利(¥)');
-    widths.push(165);
-    @endif
-    @if($isDepartmentMode)
-    headers=['项目名','媒体','部门','订单量','销售额($)','客单价($)','广告费($)','服务费($)','店铺手续费($)','杂费（RMB）','ROI','毛利（RMB）'];
-    widths=[190,170,190,110,150,130,140,130,150,140,110,165];
-    roiIndex=10;
-    @endif
+    var headers=['项目名','媒体','团队','负责人','订单量','销售额','客单价','广告费','服务费','店铺手续费 USD','杂费 RMB','ROI'];
+    var widths=[190,170,190,130,110,150,130,140,130,150,140,110],padding=34,lineHeight=24;
+    var roiIndex=11;
     function money(value){return '$'+Number(value||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
     function valueRows(row){
-        if(departmentMode){return [row.project||'—',row.media&&row.media.length?row.media[0].name:'—',row.department||'—',String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),money(row.ad_spend),money(row.service_fee),money(row.store_fee),'¥'+Number(row.misc_fee_rmb||0).toFixed(2),row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2),'¥'+Number(row.profit_rmb||0).toFixed(2)];}
-        var media=(row.media||[]).map(function(item){return (item.name||'未设置媒体')+'  '+money(item.spend);});
-        var values=[row.department||'—',(row.operator||'—')+(row.is_resigned?'（离职）':''),String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),media.length?media.join('\n'):'暂无已审核的广告费',money(row.ad_spend)];
-    @if($showImageFees)
-        values.push(money(row.service_fee), money(row.store_fee));
-    @endif
-        if(supportsMiscFee){values.push('¥'+Number(row.misc_fee_rmb||0).toFixed(2)+' / '+money(row.misc_fee_usd),money(row.total_cost_usd));}values.push(row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2));
-        @if($showImageFees)
-        values.push('¥'+Number(row.profit_rmb).toLocaleString('en-US',{minimumFractionDigits:2, maximumFractionDigits:2}));
-        @endif
-        return values;
+        var media=(row.media||[]).map(function(item){return item.name||'未设置媒体';});
+        var mediaText=media.length>1?'合并媒体':(media[0]||'—');
+        return [row.project||imageTitle,mediaText,row.department||'—',(row.operator||'—')+(row.is_resigned?'（离职）':''),String(row.order_count||0),money(row.revenue),row.aov===null||row.aov===undefined?'—':money(row.aov),money(row.ad_spend),money(row.service_fee),money(row.store_fee),'¥'+Number(row.misc_fee_rmb||0).toFixed(2),row.roi===null||row.roi===undefined?'—':Number(row.roi).toFixed(2)];
     }
+    var imageTotals=rows.reduce(function(total,row){total.orders+=Number(row.order_count||0);total.revenue+=Number(row.revenue||0);total.ad+=Number(row.ad_spend||0);total.service+=Number(row.service_fee||0);total.store+=Number(row.store_fee||0);total.misc+=Number(row.misc_fee_rmb||0);total.profit+=Number(row.profit_rmb||0);return total;},{orders:0,revenue:0,ad:0,service:0,store:0,misc:0,profit:0});
+    tableTotal=['汇总','—','—','—',String(imageTotals.orders),money(imageTotals.revenue),imageTotals.orders?money(imageTotals.revenue/imageTotals.orders):'—',money(imageTotals.ad),money(imageTotals.service),money(imageTotals.store),'¥'+imageTotals.misc.toFixed(2),imageTotals.ad?Number(imageTotals.revenue/imageTotals.ad).toFixed(2):'—'];
     function roiColors(value){var roi=Number(value);if(!Number.isFinite(roi))return null;if(roi>1.8)return {bg:'#d8eee2',fg:'#14532d'};if(roi>=1.6)return {bg:'#fff0b8',fg:'#8a6500'};if(roi>=1.4)return {bg:'#ffe0ad',fg:'#b45309'};if(roi>=1.2)return {bg:'#ffd2bd',fg:'#c2410c'};return {bg:'#f8c9c9',fg:'#8b1a1a'};}
     function wrap(ctx,text,maxWidth){
         var output=[];String(text==null?'':text).split('\n').forEach(function(paragraph){if(paragraph===''){output.push('');return;}var line='';Array.from(paragraph).forEach(function(char){var next=line+char;if(line&&ctx.measureText(next).width>maxWidth){output.push(line);line=char;}else line=next;});if(line)output.push(line);});return output.length?output:[''];
@@ -561,7 +541,6 @@ $(function(){
                 var ctx=canvas.getContext('2d');ctx.scale(ratio,ratio);ctx.fillStyle='#f4f8fb';ctx.fillRect(0,0,tableWidth+padding*2,totalHeight);
                 ctx.textBaseline='top';ctx.fillStyle='#173d5f';ctx.font='700 30px "Microsoft YaHei","PingFang SC",Arial,sans-serif';ctx.fillText(imageTitle,padding,22);
                 ctx.fillStyle='#526f84';ctx.font='500 17px "Microsoft YaHei","PingFang SC",Arial,sans-serif';ctx.fillText(filterSummary,padding,67);
-                ctx.fillText(totalSummary,padding,98,tableWidth);
                 ctx.fillStyle='#acd4e9';ctx.fillRect(padding,130,tableWidth,4);
                 var x=padding;ctx.font='700 16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';headers.forEach(function(header,index){ctx.fillStyle='#dcecf6';ctx.fillRect(x,headerTop,widths[index],tableHeaderHeight);ctx.strokeStyle='#b7ccd9';ctx.strokeRect(x+.5,headerTop+.5,widths[index]-1,tableHeaderHeight-1);ctx.fillStyle='#244f6d';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(header,x+widths[index]/2,headerTop+tableHeaderHeight/2);x+=widths[index];});
                 var y=headerTop+tableHeaderHeight;prepared.forEach(function(row){x=padding;row.cells.forEach(function(lines,index){ctx.fillStyle=row.total?'#d9e9f3':(row.band===0?'#f1f7fb':'#fff6eb');ctx.fillRect(x,y,widths[index],row.height);ctx.strokeStyle=row.total?'#9fbccc':'#c4d5df';ctx.strokeRect(x+.5,y+.5,widths[index]-1,row.height-1);var tier=index===roiIndex?roiColors(row.roi):null;if(tier){ctx.fillStyle=tier.bg;ctx.fillRect(x+18,y+(row.height-30)/2,widths[index]-36,30);}ctx.fillStyle=tier?tier.fg:'#294b61';ctx.font=(row.total||index===1||index===2||index===3||index===roiIndex?'700 ':'500 ')+'16px "Microsoft YaHei","PingFang SC",Arial,sans-serif';ctx.textAlign=(index!==5)?'center':'left';ctx.textBaseline='top';var start=y+(row.height-lines.length*lineHeight)/2,tx=ctx.textAlign==='center'?x+widths[index]/2:x+9;lines.forEach(function(line,lineIndex){ctx.fillText(line,tx,start+lineIndex*lineHeight);});x+=widths[index];});y+=row.height;});

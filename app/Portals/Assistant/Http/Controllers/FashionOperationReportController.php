@@ -266,7 +266,9 @@ class FashionOperationReportController extends Controller
         $timezones = $this->timezoneOptions();
         $timezone = (string) ($validated['timezone'] ?? OperationProjectCatalog::DEFAULT_REPORT_TIMEZONE);
         $excludeResigned = (bool) ($validated['exclude_resigned'] ?? $isDashboard);
-        $selectedDataMode = (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
+        // The performance dashboard opens in performance mode unless the
+        // caller explicitly requested another mode.
+        $selectedDataMode = (string) ($validated['display_mode'] ?? 'performance');
         $isTimezoneRoiMode = ! $isDashboard && $selectedDataMode === 'timezone_roi';
         $isDepartmentMode = $selectedDataMode === 'department';
         // 账户时区 ROI 需要按团队查看，保持同一团队的人员相邻并使用团队分组样式。
@@ -716,12 +718,33 @@ class FashionOperationReportController extends Controller
         });
         $sortBy = (string) ($validated['sort_by'] ?? 'order_count');
         $sortOrder = (string) ($validated['sort_order'] ?? 'desc');
-        $rows = $rows->sort(function (array $left, array $right): int {
-                // Keep each team together in every list. The team leader is
-                // always the first row, followed by deputy and members.
-                return [$left['department'], $left['team_rank'], $left['operator']]
-                    <=> [$right['department'], $right['team_rank'], $right['operator']];
-            })->values();
+        // The list is sorted by the selected metric first. Previously this
+        // comparator only used department/team position, so clicking the
+        // order or revenue header changed the URL but never changed the rows.
+        // Team mode keeps its grouped layout, while the normal performance
+        // list uses the requested metric as its primary ordering.
+        $rows = $rows->sort(function (array $left, array $right) use ($sortBy, $sortOrder, $displayMode): int {
+            $teamCompare = [$left['department'], $left['team_rank'], $left['operator']]
+                <=> [$right['department'], $right['team_rank'], $right['operator']];
+
+            if ($displayMode === 'team' && $teamCompare !== 0) {
+                return $teamCompare;
+            }
+
+            $leftValue = $sortBy === 'revenue'
+                ? (float) $left['revenue']
+                : (int) $left['order_count'];
+            $rightValue = $sortBy === 'revenue'
+                ? (float) $right['revenue']
+                : (int) $right['order_count'];
+            $metricCompare = $leftValue <=> $rightValue;
+
+            if ($metricCompare !== 0) {
+                return $sortOrder === 'asc' ? $metricCompare : -$metricCompare;
+            }
+
+            return $teamCompare;
+        })->values();
 
         if ($generalFormula) {
             $rows = $rows->map(fn (array $row) => $row + OperationProjectCatalog::generalReportFees(

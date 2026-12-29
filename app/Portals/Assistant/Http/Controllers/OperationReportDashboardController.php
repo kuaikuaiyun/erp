@@ -95,7 +95,7 @@ class OperationReportDashboardController extends Controller
 
         $selectedDataMode = $isOperationPortal
             ? 'performance'
-            : (string) ($validated['display_mode'] ?? ($isDashboard ? 'personal' : 'performance'));
+            : (string) ($validated['display_mode'] ?? 'performance');
         // Timezone ROI is presented as a data mode in the filter. Internally it
         // still uses the normal performance layout and only changes how the
         // reporting timezone and ROI are calculated. Keep calculation_mode as
@@ -740,10 +740,11 @@ class OperationReportDashboardController extends Controller
         $departmentSummaryRows = collect($rows)
             ->groupBy(fn (array $row): string => trim((string) ($row['operation_department_name'] ?? '')) ?: '未分配部门')
             ->map(function (Collection $members, string $department): array {
-                $orders = (int) $members->sum('daily_first_total_orders');
-                $revenue = round((float) $members->sum('daily_first_total_revenue'), 2);
+                $orders = (int) $members->sum('first_total_orders');
+                $revenue = round((float) $members->sum('first_total_revenue'), 2);
+                $renewalRevenue = round((float) $members->sum('renewal_revenue'), 2);
                 $adSpend = round((float) $members->unique('_report_id')->sum('report_actual_ad_spend'), 2);
-                $cost = round((float) $members->sum('daily_first_total_cost'), 2);
+                $cost = round((float) $members->sum('first_total_cost'), 2);
 
                 return [
                     'department' => $department,
@@ -757,7 +758,7 @@ class OperationReportDashboardController extends Controller
                     'store_fee' => 0.0,
                     'misc_fee_rmb' => 0.0,
                     'roi' => $adSpend > 0 ? $revenue / $adSpend : null,
-                    'profit' => round($revenue - $adSpend - $cost, 2),
+                    'profit' => round($revenue + $renewalRevenue - $adSpend - $cost, 2),
                 ];
             })->sortByDesc('order_count')->values();
         if ($isExport) {

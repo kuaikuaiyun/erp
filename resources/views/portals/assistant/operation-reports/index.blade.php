@@ -100,6 +100,7 @@
                 @foreach ([
                     ['first_total_orders', 'fa-list-alt', 'blue'],
                     ['first_total_revenue', 'fa-usd', 'cyan'],
+                    ['renewal_revenue', 'fa-repeat', 'cyan'],
                     ['first_average_order_value', 'fa-shopping-cart', 'blue'],
                     ['first_total_cost', 'fa-calculator', 'gray'],
                     ['actual_ad_spend', 'fa-bullhorn', 'orange'],
@@ -108,10 +109,12 @@
                     <article class="flt-stat" data-stat-tone="{{ $tone }}">
                         <span class="flt-stat-icon"><i class="fa {{ $icon }}" aria-hidden="true"></i></span>
                         <div>
-                            <h3>{{ $reportText($key) }}</h3>
+                            <h3>{{ $key === 'renewal_revenue' ? '续费营业额' : $reportText($key) }}</h3>
                             <p>
                                 @if ($key === 'first_total_orders')
                                     <strong>{{ (int) $totals[$key] }}</strong><span>{{ $reportText('order_unit') }}</span>
+                                @elseif ($key === 'renewal_revenue')
+                                    <strong>${{ number_format($totals[$key], 2) }}</strong>
                                 @else
                                     <strong @class(['profit-positive' => $key === 'first_profit' && $totals[$key] >= 0, 'profit-negative' => $key === 'first_profit' && $totals[$key] < 0])>{{ $totals[$key] === null ? '—' : '$'.number_format($totals[$key], 2) }}</strong>
                                 @endif
@@ -125,6 +128,7 @@
     <div class="report-kpis">
         <div class="report-kpi"><span>首单合计</span><strong>{{ (int)$totals['first_total_orders'] }} 单</strong></div>
         <div class="report-kpi"><span>首单营业额</span><strong>${{ number_format($totals['first_total_revenue'],2) }}</strong></div>
+        <div class="report-kpi"><span>续费营业额</span><strong>${{ number_format($totals['renewal_revenue'],2) }}</strong></div>
         <div class="report-kpi"><span>首单客单价</span><strong>{{ $totals['first_average_order_value'] !== null ? '$'.number_format($totals['first_average_order_value'],2) : '—' }}</strong></div>
         <div class="report-kpi"><span>首单总成本</span><strong>${{ number_format($totals['first_total_cost'],2) }}</strong></div>
         <div class="report-kpi"><span>实际广告费</span><strong>${{ number_format($totals['actual_ad_spend'],2) }}</strong></div>
@@ -624,36 +628,20 @@
     }
     function drawReportHeader(ctx, width, padding, isList) {
         var font=' "Microsoft YaHei","PingFang SC",Arial,sans-serif';
-        ctx.fillStyle='#143955';
+        ctx.fillStyle='#b9d8ea';
         ctx.fillRect(0,0,width,112);
-        ctx.fillStyle='#49d1bd';
+        ctx.fillStyle='#2f789e';
         ctx.fillRect(padding,23,6,33);
         ctx.textBaseline='middle';
-        ctx.fillStyle='#fff';
+        ctx.fillStyle='#173d5f';
         ctx.font='700 32px'+font;
         ctx.fillText('Shopify 订阅报表',padding+21,40);
         ctx.font='600 19px'+font;
-        ctx.fillStyle='#a0e8dd';
+        ctx.fillStyle='#245d7d';
         ctx.fillText(isList?'运营汇总':'店铺明细',padding+310,42);
-        ctx.fillStyle='#d8e8f2';
+        ctx.fillStyle='#315d78';
         ctx.font='500 18px'+font;
         ctx.fillText(filterSummary,padding,82,width-2*padding);
-        var gap=14, box=(width-2*padding-gap*(imageStats.length-1))/imageStats.length;
-        imageStats.forEach(function(stat,i){
-            var x=padding+i*(box+gap);
-            ctx.fillStyle='#fff';
-            cardPath(ctx,x,130,box,86,10);
-            ctx.fill();
-            ctx.fillStyle='#536e82';
-            ctx.font='500 16px'+font;
-            ctx.fillText(stat[0],x+19,154);
-            ctx.fillStyle=['#164469','#164469','#b15a16','#164469','#116d78','#126c65','#126c65'][i];
-            ctx.font='700 26px'+font;
-            ctx.fillText(stat[1],x+19,189,box-38);
-        });
-        ctx.fillStyle='#46647a';
-        ctx.font='500 16px'+font;
-        ctx.fillText(roiSummary,padding,244,width-2*padding);
     }
     function cellText(cell){var collapsed=cell.querySelector('.collapsed-summary'),expanded=cell.querySelector('.expanded-detail');if(collapsed&&expanded)return (getComputedStyle(collapsed).display==='none'?expanded:collapsed).textContent.replace(/\s+/g,' ').trim();var mediaItems=cell.querySelectorAll('.daily-media-item');if(mediaItems.length)return Array.prototype.map.call(mediaItems,function(item){var name=item.querySelector('.daily-media-name'),metrics=item.querySelectorAll('.daily-media-metric');return [name?name.textContent.trim():'',metrics[0]?metrics[0].textContent.replace(/\s+/g,' ').trim():'',metrics[1]?metrics[1].textContent.replace(/\s+/g,' ').trim():'',metrics[2]?metrics[2].textContent.replace(/\s+/g,' ').trim():''].filter(Boolean).join(' ｜ ');}).join('\n');return cell.textContent.replace(/\s+/g,' ').trim();}
     function cardPath(ctx,x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();}
@@ -746,7 +734,7 @@
         var holder=document.createElement('div'),table=source.cloneNode(true);holder.className='report-image-render-source '+(isList?'report-image-list':'report-image-detail');table.removeAttribute('id');table.classList.toggle('details-collapsed',isList);table.querySelectorAll('.roi-statistics-timezone').forEach(function(node){node.remove();});removeZeroValueRows(table);if(!@json($isDepartmentMode)){window.reorderOperationReportColumns(table,!isList);window.syncOperationReportRowspans(table,isList);}holder.appendChild(table);document.body.appendChild(holder);
         window.requestAnimationFrame(function(){
             try {
-                var rect=table.getBoundingClientRect(), padding=28, headerHeight=270;
+                var rect=table.getBoundingClientRect(), padding=28, headerHeight=120;
                 var width=Math.ceil(rect.width+padding*2), height=Math.ceil(rect.height+headerHeight+padding);
                 var pixelRatio=Math.min(2,30000/Math.max(width,height),Math.sqrt(100000000/(width*height)));
                 var canvas=document.createElement('canvas');
