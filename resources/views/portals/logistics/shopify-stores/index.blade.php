@@ -174,12 +174,14 @@
                     <button type="button" id="shopify-clear-selection" disabled>{{ __('logistics.shopify_stores.clear_selection') }}</button>
                 </div>
                 <div class="flt-toolbar-actions">
-                <label for="shopify-sync-days" class="shopify-sync-days-label">同步天数</label>
-                <select id="shopify-sync-days" name="sync_days" form="shopify-batch-sync-form" class="form-control shopify-sync-days-select" aria-label="同步天数">
-                    @foreach($syncDayOptions as $days)
-                        <option value="{{ $days }}" @selected($days === ($selectedSyncDays ?? $manualSyncDays))>{{ $days }} 天</option>
-                    @endforeach
-                </select>
+                <div class="shopify-sync-days-control">
+                    <label for="shopify-sync-days" class="shopify-sync-days-label">同步天数</label>
+                    <select id="shopify-sync-days" name="sync_days" form="shopify-batch-sync-form" class="form-control shopify-sync-days-select" aria-label="同步天数">
+                        @foreach($syncDayOptions as $days)
+                            <option value="{{ $days }}" @selected($days === ($selectedSyncDays ?? $manualSyncDays))>{{ $days }} 天</option>
+                        @endforeach
+                    </select>
+                </div>
                 <button class="flt-btn" type="submit" form="shopify-batch-webhook-form" id="batch-webhook-button" disabled>
                     <i class="fa fa-rss"></i> {{ __('logistics.shopify_stores.batch_webhook') }}
                 </button>
