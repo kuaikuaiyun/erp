@@ -44,6 +44,7 @@ final class OrderQueryController extends Controller
                 'payment_status', 'currency', 'total_amount', 'shipping_amount', 'discount_amount', 'tax_amount',
                 'payment_method', 'payment_method_title', 'transaction_id', 'order_created_at', 'order_modified_at',
                 'paid_at', 'completed_at', 'fulfillment_status', 'shipping_country', 'shipping_state', 'shipping_city',
+                'source_payload',
             ]);
 
         $rows = collect($logistics->map(fn (LogisticsOrder $order): array => $this->logistics($order))->all())
@@ -92,10 +93,24 @@ final class OrderQueryController extends Controller
 
     private function fashion(FashionLogisticsOrder $order): array
     {
+        $amount = $order->total_amount;
+        $currency = $order->currency;
+        if (in_array(strtolower(trim((string) $order->source_platform)), ['nbc', 'shopyy'], true)) {
+            $transactionAmount = data_get($order->source_payload, 'transaction.amount');
+            $amount = is_scalar($transactionAmount)
+                && preg_match('/^-?[0-9]+(?:\.[0-9]+)?$/D', trim((string) $transactionAmount))
+                ? $transactionAmount
+                : null;
+            $transactionCurrency = data_get($order->source_payload, 'transaction.currency_code');
+            if (is_string($transactionCurrency) && preg_match('/^[A-Za-z]{3}$/D', trim($transactionCurrency))) {
+                $currency = strtoupper(trim($transactionCurrency));
+            }
+        }
+
         return [
             'source' => 'fashion', 'source_label' => '时尚物流订单',
             'order_info' => ['id' => (string) $order->id, 'external_order_id' => $order->external_order_id, 'order_number' => $order->order_number, 'source_platform' => $order->source_platform, 'source_domain' => $order->source_domain, 'store_name' => $order->store_name, 'order_status' => $order->status, 'order_created_at' => $this->date($order->order_created_at), 'order_modified_at' => $this->date($order->order_modified_at), 'completed_at' => $this->date($order->completed_at)],
-            'payment_info' => ['payment_status' => $order->payment_status, 'currency' => $order->currency, 'total_amount' => $this->decimal($order->total_amount), 'shipping_amount' => $this->decimal($order->shipping_amount), 'discount_amount' => $this->decimal($order->discount_amount), 'tax_amount' => $this->decimal($order->tax_amount), 'payment_method' => $order->payment_method, 'payment_method_title' => $order->payment_method_title, 'transaction_id' => $order->transaction_id, 'paid_at' => $this->date($order->paid_at)],
+            'payment_info' => ['payment_status' => $order->payment_status, 'currency' => $currency, 'total_amount' => $this->decimal($amount), 'shipping_amount' => $this->decimal($order->shipping_amount), 'discount_amount' => $this->decimal($order->discount_amount), 'tax_amount' => $this->decimal($order->tax_amount), 'payment_method' => $order->payment_method, 'payment_method_title' => $order->payment_method_title, 'transaction_id' => $order->transaction_id, 'paid_at' => $this->date($order->paid_at)],
             'logistics_info' => ['fulfillment_status' => $order->fulfillment_status, 'shipping_country' => $order->shipping_country, 'shipping_state' => $order->shipping_state, 'shipping_city' => $order->shipping_city],
         ];
     }
