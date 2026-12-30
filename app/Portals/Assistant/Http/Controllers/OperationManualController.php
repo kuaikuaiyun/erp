@@ -404,7 +404,11 @@ class OperationManualController extends Controller
     {
         return preg_replace_callback("/\\s+(src|data-src)\\s*=\\s*(\"[^\"]*\"|\'[^\']*\'|[^\\s>]+)/iu", function (array $match): string {
             $value = html_entity_decode(trim($match[2], "\\\"'"), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $resolved = $this->resolveNestedReference($value);
+            // Manuals are rendered inside an iframe srcdoc. Root-relative
+            // assets otherwise resolve against about:srcdoc and appear broken.
+            $resolved = str_starts_with($value, '/')
+                ? url($value)
+                : $this->resolveNestedReference($value);
             return ' '.$match[1].'="'.e($resolved).'"';
         }, $html) ?: $html;
     }
