@@ -433,10 +433,8 @@ $(function(){
     $imageRows = $rows->map(function (array $row, int $index) use ($imageTeamMode, $teamBands): array {
         $row['_team_band'] = $imageTeamMode ? (int) ($teamBands[$index] ?? 0) : null;
         return $row;
-    })->reject(fn (array $row): bool => (! $usesTransactionAmount || (int) $row['order_count'] === 0)
-        && abs((float) $row['revenue']) < 0.000001
-        && abs((float) $row['ad_spend']) < 0.000001
-        && (! $generalFormula || (abs((float) $row['misc_fee_rmb']) < 0.000001 && abs((float) $row['service_fee']) < 0.000001)))->values();
+    })->reject(static fn (array $row): bool => abs((float) ($row['revenue'] ?? 0)) < 0.000001
+        && abs((float) ($row['ad_spend'] ?? 0)) < 0.000001)->values();
     $imageRevenue = (float) $imageRows->sum('revenue');
     $imageAdSpend = (float) $imageRows->sum('ad_spend');
     $imageMiscRmb = (float) $imageRows->sum('misc_fee_rmb');
@@ -486,7 +484,8 @@ $(function(){
             'misc_fee_rmb' => $row['misc_fee_rmb'], 'misc_fee_usd' => 0, 'total_cost_usd' => 0,
             'roi' => $row['roi'], 'profit_rmb' => $row['profit_rmb'],
             'media' => [['name' => $row['media'], 'spend' => $row['ad_spend']]],
-        ])->values();
+        ])->reject(static fn (array $row): bool => abs((float) ($row['revenue'] ?? 0)) < 0.000001
+            && abs((float) ($row['ad_spend'] ?? 0)) < 0.000001)->values();
         $imageTitle = ($reportProject['name'] ?? $reportProjectLabel).'部门汇总';
         $imageFilename = $imageTitle.'_'.$filters['date_from'].'_'.$filters['date_to'].'.png';
         $imageTotalSummary = '部门数：'.$imageRows->count().'　订单量：'.$imageRows->sum('order_count').'　销售额：$'.number_format($imageRows->sum('revenue'), 2).'　广告费：$'.number_format($imageRows->sum('ad_spend'), 2).'　ROI：'.($imageRoi !== null ? number_format($imageRoi, 2) : '—');
