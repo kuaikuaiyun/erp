@@ -24,6 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
 class ShopifyStoreController extends Controller
 {
     private const MANUAL_SYNC_DAYS = 10;
+    private const MANUAL_SYNC_DAY_OPTIONS = [10, 30, 60, 180];
     private const SYNCABLE_SHOP_STATUSES = [
         AssistantDomainStore::SHOP_STATUS_IN_USE,
         AssistantDomainStore::SHOP_STATUS_STOPPED,
@@ -128,6 +129,8 @@ class ShopifyStoreController extends Controller
             'activeSyncBatch' => $syncBatch,
             'syncIssueDetails' => $syncBatch ? $this->syncIssueDetails($syncBatch) : [],
             'manualSyncDays' => self::MANUAL_SYNC_DAYS,
+            'syncDayOptions' => self::MANUAL_SYNC_DAY_OPTIONS,
+            'selectedSyncDays' => $this->requestedSyncDays($request),
         ]);
     }
 
@@ -208,7 +211,7 @@ class ShopifyStoreController extends Controller
 
         $this->ensureShopifyStore($domainStore);
 
-        return $this->queueSyncBatch($request, collect([$domainStore]), $context);
+        return $this->queueSyncBatch($request, collect([$domainStore]), $context, $this->requestedSyncDays($request));
     }
 
     public function batchSync(Request $request): RedirectResponse
@@ -221,6 +224,7 @@ class ShopifyStoreController extends Controller
         $data = $request->validate([
             'selected_ids' => ['required', 'array', 'min:1', 'max:100'],
             'selected_ids.*' => ['integer', 'distinct'],
+            'sync_days' => ['nullable', 'integer', Rule::in(self::MANUAL_SYNC_DAY_OPTIONS)],
         ]);
         $stores = AssistantDomainStore::query()
             ->whereIn('id', $data['selected_ids'])
@@ -233,7 +237,12 @@ class ShopifyStoreController extends Controller
             return $this->indexRedirect($request)->with('error', '未找到可同步的 Shopify 店铺。');
         }
 
-        return $this->queueSyncBatch($request, $stores, $context);
+        return $this->queueSyncBatch(
+            $request,
+            $stores,
+            $context,
+            (int) ($data['sync_days'] ?? self::MANUAL_SYNC_DAYS),
+        );
     }
 
     public function syncProgress(Request $request, LogisticsShopifySyncBatch $batch): JsonResponse
@@ -355,7 +364,7 @@ class ShopifyStoreController extends Controller
      * @param Collection<int, AssistantDomainStore> $stores
      * @param array{portal: \App\Models\Portal, user: \App\Models\AdminUser} $context
      */
-    private function queueSyncBatch(Request $request, Collection $stores, array $context): RedirectResponse
+    private function queueSyncBatch(Request $request, Collection $stores, array $context, int $syncDays): RedirectResponse
     {
         $activeBatch = $this->activeSyncBatch((int) $context['user']->getKey());
         if ($activeBatch) {
@@ -388,7 +397,7 @@ class ShopifyStoreController extends Controller
                 'actor_id' => $context['user']->getKey(),
                 'actor_name' => $context['user']->name,
                 'status' => LogisticsShopifySyncBatch::STATUS_QUEUED,
-                'sync_days' => self::MANUAL_SYNC_DAYS,
+                'sync_days' => $syncDays,
                 'total_count' => $queueableStores->count(),
             ]);
 
@@ -411,12 +420,21 @@ class ShopifyStoreController extends Controller
         });
         $request->session()->put('logistics.shopify_sync_batch_id', $batch->getKey());
 
-        $message = '已创建近 '.self::MANUAL_SYNC_DAYS.' 天 Shopify 后台同步任务：'.$queueableStores->count().' 家店铺正在排队处理。可关闭本页，返回后仍会显示进度。';
+        $message = '已创建近 '.$syncDays.' 天 Shopify 后台同步任务：'.$queueableStores->count().' 家店铺正在排队处理。可关闭本页，返回后仍会显示进度。';
         if ($busyStoreIds !== []) {
             $message .= ' 已跳过 '.($stores->count() - $queueableStores->count()).' 家正在处理的店铺。';
         }
 
         return $this->indexRedirect($request)->with('success', $message);
+    }
+
+    private function requestedSyncDays(Request $request): int
+    {
+        $days = (int) $request->input('sync_days', self::MANUAL_SYNC_DAYS);
+
+        return in_array($days, self::MANUAL_SYNC_DAY_OPTIONS, true)
+            ? $days
+            : self::MANUAL_SYNC_DAYS;
     }
 
     private function currentSyncBatch(Request $request, int $actorId): ?LogisticsShopifySyncBatch

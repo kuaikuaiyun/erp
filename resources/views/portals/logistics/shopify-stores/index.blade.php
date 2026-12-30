@@ -174,11 +174,17 @@
                     <button type="button" id="shopify-clear-selection" disabled>{{ __('logistics.shopify_stores.clear_selection') }}</button>
                 </div>
                 <div class="flt-toolbar-actions">
+                <label for="shopify-sync-days" class="shopify-sync-days-label">同步天数</label>
+                <select id="shopify-sync-days" name="sync_days" form="shopify-batch-sync-form" class="form-control shopify-sync-days-select" aria-label="同步天数">
+                    @foreach($syncDayOptions as $days)
+                        <option value="{{ $days }}" @selected($days === ($selectedSyncDays ?? $manualSyncDays))>{{ $days }} 天</option>
+                    @endforeach
+                </select>
                 <button class="flt-btn" type="submit" form="shopify-batch-webhook-form" id="batch-webhook-button" disabled>
                     <i class="fa fa-rss"></i> {{ __('logistics.shopify_stores.batch_webhook') }}
                 </button>
                 <button class="flt-btn flt-primary" type="submit" form="shopify-batch-sync-form" id="batch-sync-button" disabled>
-                    <i class="fa fa-refresh"></i> {{ __('logistics.shopify_stores.batch_sync', ['days' => $manualSyncDays]) }}
+                    <i class="fa fa-refresh"></i> <span data-shopify-sync-label>{{ __('logistics.shopify_stores.batch_sync', ['days' => ($selectedSyncDays ?? $manualSyncDays)]) }}</span>
                 </button>
                 </div>
             </div>
@@ -292,11 +298,18 @@
             var webhookButton = document.getElementById('batch-webhook-button');
             var syncForm = document.getElementById('shopify-batch-sync-form');
             var webhookForm = document.getElementById('shopify-batch-webhook-form');
+            var syncDays = document.getElementById('shopify-sync-days');
+            var syncLabel = document.querySelector('[data-shopify-sync-label]');
+            var syncLabelTemplate = @json(__('logistics.shopify_stores.batch_sync', ['days' => '__days__']));
             var clearSelection = document.getElementById('shopify-clear-selection');
             var counts = document.querySelectorAll('[data-shopify-selected-count]');
             var syncLocked = {{ isset($syncRunning) && $syncRunning ? 'true' : 'false' }};
             var items = function () { return Array.prototype.slice.call(document.querySelectorAll('.shopify-store-check')); };
             var selected = function () { return items().filter(function (item) { return item.checked; }); };
+            var updateSyncLabel = function () {
+                if (!syncDays || !syncLabel) return;
+                syncLabel.textContent = syncLabelTemplate.replace('__days__', syncDays.value);
+            };
             var populate = function (form) {
                 form.querySelectorAll('input[data-shopify-selection]').forEach(function (input) { input.remove(); });
                 selected().forEach(function (item) {
@@ -320,8 +333,10 @@
             clearSelection.addEventListener('click', function () { items().forEach(function (item) { item.checked = false; }); refresh(); });
             all.addEventListener('change', function () { items().forEach(function (item) { item.checked = all.checked; }); refresh(); });
             items().forEach(function (item) { item.addEventListener('change', refresh); });
+            if (syncDays) syncDays.addEventListener('change', updateSyncLabel);
             syncForm.addEventListener('submit', function () { populate(syncForm); });
             webhookForm.addEventListener('submit', function () { populate(webhookForm); });
+            updateSyncLabel();
             refresh();
         }());
 

@@ -18,7 +18,10 @@ class CreditCardAnalysisExportService
             'date','order_date','refund_amount','order_amount','category','reason','subscription_type','post_upsell','repurchase',
             'subscription_cancelled','add_on_cancelled','logistics_status','manual_delivery','shipped','tracking_number','tongtu_order_number',
             'sku','product_name','handled','first_handled_at','first_handled_by','latest_note','imported_at','imported_by','handling_progress'];
-        return response()->streamDownload(function () use ($query,$fields): void {
+        if ($paymentType === LogisticsCreditCardRefund::APPLE_PAY) {
+            array_splice($fields, 4, 0, ['payment_gateway_order_id']);
+        }
+        return response()->streamDownload(function () use ($query,$fields,$paymentType): void {
             set_time_limit(0);
             $output = fopen('php://output','wb');
             try {
@@ -29,8 +32,15 @@ class CreditCardAnalysisExportService
                     default => 'credit_card_analysis.fields.'.$key,
                 }), $fields), escape: '');
                 $query->with(CreditCardAnalysisService::RELATIONS)
-                    ->with('order', fn ($order) => $order->select(explode(',', CreditCardAnalysisService::ORDER_COLUMNS))
-                        ->addSelect('manual_delivery_marked_at')->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled'))
+                    ->with('order', function ($order) use ($paymentType): void {
+                        $order->select(explode(',', CreditCardAnalysisService::ORDER_COLUMNS))
+                            ->addSelect('manual_delivery_marked_at')
+                            ->withExists('manualDeliveryCancellations as manual_delivery_was_cancelled');
+                        if ($paymentType === LogisticsCreditCardRefund::APPLE_PAY) {
+                            $order->addSelect('bill_number', 'payment_gateway_order_id')
+                                ->with('paymentReferences:id,logistics_order_id,reference_number,reference_type,gateway_order_id');
+                        }
+                    })
                     ->reorder()->chunkById(300, function ($records) use ($output): void {
                     foreach ($records as $record) {
                         $order = $record->order;
@@ -50,6 +60,9 @@ class CreditCardAnalysisExportService
                             $this->date($record->last_imported_at),$record->imported_by_name,
                             $record->operations->pluck('payload.note')->filter(fn ($note) => filled($note))->implode("\n"),
                         ];
+                        if ($paymentType === LogisticsCreditCardRefund::APPLE_PAY) {
+                            array_splice($row, 4, 0, [$this->analysis->gatewayOrderId($record)]);
+                        }
                         fputcsv($output, array_map([$this,'safeText'],$row), escape: '');
                     }
                 });
