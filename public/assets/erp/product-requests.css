@@ -419,7 +419,8 @@ body.product-request-lightbox-open { overflow: hidden; }
 .product-request-image-cell-multi .product-request-thumbnail { margin: 0 2px; }
 .product-request-table td.product-request-nowrap-cell, .product-request-table th.product-request-nowrap-cell { white-space: nowrap; }
 .product-request-link-wrap { max-width: 280px; }
-.product-request-link-wrap > a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.product-request-link-wrap > a,
+.product-request-link-wrap > div > a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .product-request-name-cell { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .product-request-rich-editor { border: 1px solid #cfdbe6; border-radius: 4px; background: #fff; overflow: hidden; }
 .product-request-rich-editor:focus-within { border-color: #73a6ca; box-shadow: 0 0 0 2px rgba(60, 141, 188, .10); }
