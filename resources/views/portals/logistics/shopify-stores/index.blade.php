@@ -175,8 +175,7 @@
                 </div>
                 <div class="flt-toolbar-actions">
                 <div class="shopify-sync-days-control">
-                    <label for="shopify-sync-days" class="shopify-sync-days-label">同步天数</label>
-                    <select id="shopify-sync-days" name="sync_days" form="shopify-batch-sync-form" class="form-control shopify-sync-days-select" aria-label="同步天数">
+                    <select id="shopify-sync-days" name="sync_days" form="shopify-batch-sync-form" class="form-control shopify-sync-days-select" aria-label="同步范围">
                         @foreach($syncDayOptions as $days)
                             <option value="{{ $days }}" @selected($days === ($selectedSyncDays ?? $manualSyncDays))>{{ $days }} 天</option>
                         @endforeach

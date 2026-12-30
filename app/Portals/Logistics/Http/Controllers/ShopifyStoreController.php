@@ -392,7 +392,7 @@ class ShopifyStoreController extends Controller
         }
 
         $connection = config('admin.database.connection') ?: config('database.default');
-        $batch = DB::connection($connection)->transaction(function () use ($queueableStores, $context): LogisticsShopifySyncBatch {
+        $batch = DB::connection($connection)->transaction(function () use ($queueableStores, $context, $syncDays): LogisticsShopifySyncBatch {
             $batch = LogisticsShopifySyncBatch::query()->create([
                 'actor_id' => $context['user']->getKey(),
                 'actor_name' => $context['user']->name,

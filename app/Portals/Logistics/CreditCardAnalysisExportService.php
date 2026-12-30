@@ -41,7 +41,7 @@ class CreditCardAnalysisExportService
                                 ->with('paymentReferences:id,logistics_order_id,reference_number,reference_type,gateway_order_id');
                         }
                     })
-                    ->reorder()->chunkById(300, function ($records) use ($output): void {
+                    ->reorder()->chunkById(300, function ($records) use ($output, $paymentType): void {
                     foreach ($records as $record) {
                         $order = $record->order;
                         $items = $order?->items ?? collect();
