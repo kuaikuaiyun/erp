@@ -3,7 +3,7 @@
     $profitKey = $accountTimezoneMode ? 'profit_usd' : 'profit_rmb';
     $profitTitle = $accountTimezoneMode ? '毛利 (USD)' : '毛利 (RMB)';
     $rate = $filters['exchange_rate'];
-    $currency = ($filters['currency'] ?? 'rmb') === 'usd' ? 'usd' : 'rmb';
+    $currency = ($filters['currency'] ?? 'usd') === 'usd' ? 'usd' : 'rmb';
     $currencyLabel = $currency === 'usd' ? 'USD' : 'RMB';
     $displayAmount = static function (string $key, mixed $value) use ($currency, $rate): mixed {
         if ($value === null || !is_numeric($value)) return $value;
@@ -27,7 +27,7 @@
 @endphp
 <div id="ds-content">
     <h4 id="ds-period" data-title="{{ ($selectedProject ?? '') === '' ? '全项目汇总' : $projectOptions[$selectedProject].'汇总' }}">{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ $timezoneOptions[$filters['timezone']] }}</h4>
-    <p class="ds-note" data-image-text="{{ $accountTimezoneMode ? '账号时区 ROI 模式，订单和金额按广告账号时区统计。毛利按美元显示，不进行人民币换算。' : '本次汇率 1 USD = '.$rate.' RMB。未标注金额均为美元。实际广告费已含服务费，杂费从毛利中扣除，不计入 ROI。' }}">{{ $accountTimezoneMode ? '账号时区 ROI 模式，订单和金额按广告账号时区统计。毛利按美元显示，不进行人民币换算。' : '本次汇率 1 USD = '.$rate.' RMB。未标注金额均为美元。广告费不含服务费，杂费从毛利中扣除，不计入 ROI。' }}</p>
+    <p class="ds-note" data-image-text="{{ $accountTimezoneMode ? '账号时区 ROI 模式，订单和金额按广告账号时区统计。毛利单位：'.$currencyLabel.'。' : '毛利单位：'.$currencyLabel.'。本次汇率 1 USD = '.$rate.' RMB。未标注金额均为美元。广告费不含服务费，杂费从毛利中扣除，不计入 ROI。' }}">{{ $accountTimezoneMode ? '账号时区 ROI 模式，订单和金额按广告账号时区统计。毛利单位：'.$currencyLabel.'。' : '毛利单位：'.$currencyLabel.'。本次汇率 1 USD = '.$rate.' RMB。广告费不含服务费，杂费从毛利中扣除，不计入 ROI。' }}</p>
     @forelse($sections as $code => $section)
         @php
             $formula = $section['formula'];

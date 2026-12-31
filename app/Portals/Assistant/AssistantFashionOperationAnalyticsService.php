@@ -56,7 +56,9 @@ final class AssistantFashionOperationAnalyticsService
         // Keep transferred-out stores in scope for historical payments, including CSV batches.
         return $authorized->where(fn (Builder $q) => $q
             ->whereIn(DB::raw('TRIM(assistant_domain_stores.project)'), $filters['projects'])
-            ->orWhereIn('assistant_domain_stores.id', $this->periods($filters)->select('assistant_domain_store_id')));
+            ->orWhereIn('assistant_domain_stores.id', $this->periods($filters)->select('assistant_domain_store_id')))
+            ->when(($filters['platform'] ?? '') !== '', fn (Builder $q) =>
+                $q->whereRaw('LOWER(TRIM(assistant_domain_stores.site_builder)) = ?', [$filters['platform']]));
     }
 
     public function teams(Builder $stores, array $filters): array
