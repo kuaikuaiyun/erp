@@ -3,7 +3,7 @@
     $profitKey = $accountTimezoneMode ? 'profit_usd' : 'profit_rmb';
     $profitTitle = $accountTimezoneMode ? '毛利 (USD)' : '毛利 (RMB)';
     $rate = $filters['exchange_rate'];
-    $currency = ($filters['currency'] ?? 'rmb') === 'usd' ? 'usd' : 'rmb';
+    $currency = ($filters['currency'] ?? 'usd') === 'usd' ? 'usd' : 'rmb';
     $currencyLabel = $currency === 'usd' ? 'USD' : 'RMB';
     $displayAmount = static function (string $key, mixed $value) use ($currency, $rate): mixed {
         if ($value === null || !is_numeric($value)) return $value;
