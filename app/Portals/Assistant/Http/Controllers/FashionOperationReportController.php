@@ -535,7 +535,7 @@ class FashionOperationReportController extends Controller
                 'operator_user_id' => (int) $operator->getKey(),
                 'operation_department_id' => (int) $department->getKey(),
                 'operation_department_name' => (string) $department->name,
-                'advertising_rows' => [], 'actual_ad_spend' => 0, 'status' => OperationReport::STATUS_APPROVED,
+                'advertising_rows' => json_encode([], JSON_UNESCAPED_UNICODE), 'actual_ad_spend' => 0, 'status' => OperationReport::STATUS_APPROVED,
                 'id' => 0,
             ], true);
             $daily->push($synthetic);
