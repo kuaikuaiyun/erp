@@ -293,6 +293,24 @@ class FashionOperationReportController extends Controller
         // be displayed in the shared full-project summary.
         $includeShopify = $selectedProjectCodes->isEmpty() || $selectedProjectCodes->contains('shopify');
         $referenceFilters = $data['filters'] ?? $this->projectData($request, $validated, (string) ($codes[0] ?? DepartmentPerformanceSummary::projects($context['portal']->code, $context['portal']->menus, $context['user']->isAdministrator())[0]), $visibleDepartmentIds, $isDashboard, $departmentRows)['filters'];
+        // Shopify departments are sourced from the submitted subscription
+        // reports. They are not necessarily part of the legacy project
+        // department catalogue, so add them to the shared filter options.
+        $shopifyDepartmentOptions = OperationReport::query()
+            ->whereBetween('report_date', [$referenceFilters['date_from'], $referenceFilters['date_to']])
+            ->whereNotNull('operation_department_id')
+            ->when($visibleDepartmentIds !== null, fn ($query) => $query->whereIn('operation_department_id', $visibleDepartmentIds))
+            ->get(['operation_department_id', 'operation_department_name'])
+            ->map(fn (OperationReport $report): array => [
+                'id' => (int) $report->operation_department_id,
+                'name' => (string) ($report->operation_department_name ?: '未分配部门'),
+            ])
+            ->filter(fn (array $department): bool => $department['id'] > 0)
+            ->unique('id')->sortBy('name')->values();
+        if ($shopifyDepartmentOptions->isNotEmpty()) {
+            $departments = $departments->merge($shopifyDepartmentOptions)->unique('id')->values();
+            $departmentsByProject->put('shopify', $shopifyDepartmentOptions);
+        }
         $shopifyRows = $includeShopify ? $this->shopifySummaryRows($referenceFilters['date_from'], $referenceFilters['date_to'], $referenceFilters['timezone'], $visibleDepartmentIds, $validated['department_ids'] ?? [], $validated['operator_names'] ?? []) : collect();
         if ($includeShopify && $shopifyRows->isNotEmpty()) {
             $projects->prepend($shopifyRows, 'shopify');
