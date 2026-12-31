@@ -184,10 +184,11 @@ return [
         'current_store_progress' => '第 :page 页，已处理 :orders 单',
         'cancel_sync' => '停止剩余任务',
         'cancel_confirm' => '确认停止尚未开始的店铺吗？当前正在同步的店铺会正常完成。',
-        'issues' => '查看异常与警告',
+        'issues' => '查看异常与警告汇总',
+        'issues_hint' => '这里列出本批次已经发现异常的店铺，可能与当前正在处理的店铺不同。',
         'poll_failed' => '进度读取暂时失败，系统仍在后台同步',
         'progress_note' => '上方进度按店铺统计；当前店铺的分页订单进度显示在下一行。每家店铺固定同步近 :sync_days 天，关闭本页后任务仍会继续。',
-        'progress_summary' => '店铺进度：已完成 :processed / :total 家；成功 :success 家，失败 :failed 家，已停止 :cancelled 家；新增订单 :created_orders 条，更新订单 :updated_orders 条，Shopify SKU 缺失 :sku_exceptions 单（:sku_missing_items / :sku_items 个商品明细），未付款跳过 :skipped_unpaid 条，Webhook 警告 :webhook_warnings 家。',
+        'progress_summary' => '店铺进度：已完成 :processed / :total 家，处理中 :processing 家；成功 :success 家，失败 :failed 家，已停止 :cancelled 家；新增订单 :created_orders 条，更新订单 :updated_orders 条，Shopify SKU 缺失 :sku_exceptions 单（:sku_missing_items / :sku_items 个商品明细），未付款跳过 :skipped_unpaid 条，Webhook 警告 :webhook_warnings 家。',
         'progress_status' => [
             'queued' => 'Shopify 同步任务排队中',
             'processing' => 'Shopify 店铺后台同步中',

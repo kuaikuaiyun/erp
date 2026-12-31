@@ -9,7 +9,11 @@
         'full_refund' => ['icon' => 'fa-exchange', 'tone' => 'red'],
         'risk_cases' => ['icon' => 'fa-gavel', 'tone' => 'red'],
     ];
-    $isCreditCardModule = ($dashboard['module'] ?? 'paypal') === 'credit_card';
+    $accountRiskModule = (string) ($dashboard['module'] ?? 'paypal');
+    $isCreditCardModule = $accountRiskModule === 'credit_card';
+    $isApplePayModule = $accountRiskModule === 'apple_pay';
+    $isPaymentSummaryModule = $isCreditCardModule || $isApplePayModule;
+    $riskTranslationPrefix = $translationPrefix.'.'.$accountRiskModule;
 @endphp
 
 @section('page_title', __($translationPrefix.'.page_title'))
@@ -17,7 +21,7 @@
 @push('styles')
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/payment-portal.css?v=20261026-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/payment-shared.css?v=20261026-1">
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/payment-account-risk.css?v=20261127-1">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/payment-account-risk.css?v=20261231-apple-pay-1">
 @endpush
 
 @section('content')
@@ -26,40 +30,45 @@
     </section>
     <section class="content payment-portal-page payment-account-risk-page">
         <nav class="payment-account-module-tabs" aria-label="{{ __($translationPrefix.'.title') }}">
-            <a href="{{ route('payment.account-risk.index', ['module' => 'paypal']) }}" class="{{ $isCreditCardModule ? '' : 'active' }}">
+            <a href="{{ route('payment.account-risk.index', ['module' => 'paypal']) }}" class="{{ $isPaymentSummaryModule ? '' : 'active' }}">
                 <span class="payment-account-module-icon payment-account-module-icon-paypal"><i class="fa fa-paypal"></i></span>
                 <span>{{ __($translationPrefix.'.modules.paypal') }}</span>
-                <small>账户维度风险概览</small>
+                <small>{{ __($translationPrefix.'.module_notes.paypal') }}</small>
             </a>
             <a href="{{ route('payment.account-risk.index', ['module' => 'credit_card']) }}" class="{{ $isCreditCardModule ? 'active' : '' }}">
                 <span class="payment-account-module-icon payment-account-module-icon-card"><i class="fa fa-credit-card"></i></span>
                 <span>{{ __($translationPrefix.'.modules.credit_card') }}</span>
-                <small>ERP 已关联订单的风险明细</small>
+                <small>{{ __($translationPrefix.'.module_notes.credit_card') }}</small>
+            </a>
+            <a href="{{ route('payment.account-risk.index', ['module' => 'apple_pay']) }}" class="{{ $isApplePayModule ? 'active' : '' }}">
+                <span class="payment-account-module-icon payment-account-module-icon-apple-pay"><i class="fa fa-apple"></i></span>
+                <span>{{ __($translationPrefix.'.modules.apple_pay') }}</span>
+                <small>{{ __($translationPrefix.'.module_notes.apple_pay') }}</small>
             </a>
         </nav>
-        @if ($isCreditCardModule)
+        @if ($isPaymentSummaryModule)
             <div class="box box-solid payment-account-filter-box">
                 <div class="box-body">
-                    <form class="payment-account-filter-form payment-credit-card-filter" method="get" action="{{ route('payment.account-risk.index') }}" data-payment-filter-form data-payment-server-filter-form>
-                        <input type="hidden" name="module" value="credit_card">
+                    <form class="payment-account-filter-form payment-credit-card-filter payment-risk-summary-filter" method="get" action="{{ route('payment.account-risk.index') }}" data-payment-filter-form data-payment-server-filter-form>
+                        <input type="hidden" name="module" value="{{ $accountRiskModule }}">
                         <input type="hidden" name="per_page" value="{{ $dashboard['pagination']['per_page'] }}">
-                        <div class="payment-account-filter-field payment-account-date-mode-field"><span>{{ __($translationPrefix.'.filters.date_mode') }}</span><input type="hidden" name="date_mode" value="{{ $dashboard['filters']['date_mode'] ?? 'order' }}" data-payment-account-date-mode-input><div class="payment-account-date-mode" role="group" aria-label="{{ __($translationPrefix.'.filters.date_mode') }}"><button type="button" class="{{ ($dashboard['filters']['date_mode'] ?? 'order') === 'order' ? 'active' : '' }}" data-payment-account-date-mode="order">付款时间</button><button type="button" class="{{ ($dashboard['filters']['date_mode'] ?? 'order') === 'event' ? 'active' : '' }}" data-payment-account-date-mode="event">真实退款/纠纷时间</button></div></div>
+                        <div class="payment-account-filter-field payment-account-date-mode-field"><span>{{ __($translationPrefix.'.filters.date_mode') }}</span><input type="hidden" name="date_mode" value="{{ $dashboard['filters']['date_mode'] ?? 'order' }}" data-payment-account-date-mode-input><div class="payment-account-date-mode" role="group" aria-label="{{ __($translationPrefix.'.filters.date_mode') }}"><button type="button" class="{{ ($dashboard['filters']['date_mode'] ?? 'order') === 'order' ? 'active' : '' }}" data-payment-account-date-mode="order">{{ __($translationPrefix.'.filters.payment_date') }}</button><button type="button" class="{{ ($dashboard['filters']['date_mode'] ?? 'order') === 'event' ? 'active' : '' }}" data-payment-account-date-mode="event">{{ __($translationPrefix.'.filters.event_date') }}</button></div></div>
                         <label class="payment-account-filter-field payment-account-period-field">
                             <span>{{ __('payment.common.period') }}</span>
                             <span class="payment-account-date-range"><input class="form-control" type="date" name="period_start" value="{{ $dashboard['period_start'] }}"><b>{{ __($translationPrefix.'.filters.range_to') }}</b><input class="form-control" type="date" name="period_end" value="{{ $dashboard['period_end'] }}"></span>
                         </label>
                         <div class="payment-account-filter-field payment-credit-card-reason-filter">
-                            <span>退款 / 争议原因</span>
+                            <span>{{ __($translationPrefix.'.filters.risk_reason') }}</span>
                             <select class="form-control payment-reason-legacy-select" name="reason" disabled aria-hidden="true">
-                                <option value="">全部原因</option>
+                                <option value="">{{ __($translationPrefix.'.filters.all_reasons') }}</option>
                                 @foreach ($dashboard['reason_options'] as $reason)
                                     <option value="{{ $reason }}" @selected(in_array($reason, $dashboard['filters']['reasons'] ?? [], true))>{{ $reason }}</option>
                                 @endforeach
                             </select>
                             <details class="payment-reason-multiselect">
-                                <summary><span>{{ count($dashboard['filters']['reasons'] ?? []) ? '已选 '.count($dashboard['filters']['reasons']).' 个原因' : '全部原因' }}</span><i class="fa fa-angle-down" aria-hidden="true"></i></summary>
+                                <summary><span>{{ count($dashboard['filters']['reasons'] ?? []) ? __($translationPrefix.'.filters.selected_reasons', ['count' => count($dashboard['filters']['reasons'])]) : __($translationPrefix.'.filters.all_reasons') }}</span><i class="fa fa-angle-down" aria-hidden="true"></i></summary>
                                 <div class="payment-reason-multiselect-menu">
-                                    <div class="payment-reason-multiselect-head"><strong>筛选原因</strong><button type="button" data-payment-reason-clear>清空</button></div>
+                                    <div class="payment-reason-multiselect-head"><strong>{{ __($translationPrefix.'.filters.risk_reason') }}</strong><button type="button" data-payment-reason-clear>{{ __($translationPrefix.'.filters.clear_reasons') }}</button></div>
                                     <div class="payment-reason-multiselect-options">
                                         @foreach ($dashboard['reason_options'] as $reason)
                                             <label><input type="checkbox" name="reason[]" value="{{ $reason }}" @checked(in_array($reason, $dashboard['filters']['reasons'] ?? [], true))><span>{{ $reason }}</span></label>
@@ -70,13 +79,13 @@
                         </div>
                         <div class="payment-account-filter-actions">
                             <button class="btn btn-primary" type="submit"><i class="fa fa-search"></i> {{ __($translationPrefix.'.filters.query') }}</button>
-                            <a class="btn btn-default" href="{{ route('payment.account-risk.index', ['module' => 'credit_card']) }}">{{ __($translationPrefix.'.filters.reset') }}</a>
+                            <a class="btn btn-default" href="{{ route('payment.account-risk.index', ['module' => $accountRiskModule]) }}">{{ __($translationPrefix.'.filters.reset') }}</a>
                         </div>
                     </form>
                 </div>
             </div>
-            <div class="payment-kpi-grid payment-kpi-grid-four">@foreach ($dashboard['kpis'] as $kpi)<article class="payment-kpi-card payment-tone-{{ $kpi['tone'] ?? 'primary' }}"><span class="payment-kpi-icon payment-kpi-icon-{{ $kpi['key'] === 'paid_orders' ? 'indigo' : ($kpi['key'] === 'refund' ? 'orange' : 'red') }}"><i class="fa {{ $kpi['key'] === 'paid_orders' ? 'fa-credit-card' : ($kpi['key'] === 'refund' ? 'fa-reply' : 'fa-gavel') }}"></i></span><div><p>{{ __($translationPrefix.'.credit_card.kpis.'.$kpi['key']) }}</p><strong>{{ $kpi['value'] }}</strong><small>{{ __($translationPrefix.'.credit_card.notes.'.$kpi['key']) }}</small></div></article>@endforeach</div>
-            <article class="payment-panel payment-credit-card-panel"><h2>{{ __($translationPrefix.'.credit_card.risk_orders') }}</h2><p>{{ __($translationPrefix.'.credit_card.risk_orders_note') }}</p><div class="table-responsive"><table class="table payment-data-table"><thead><tr>@foreach(['order','erp_order','store','gateway','paid_at','amount','risk_type','risk_amount','reason'] as $column)<th>{{ __($translationPrefix.'.credit_card.'.$column) }}</th>@endforeach</tr></thead><tbody>@forelse($dashboard['rows'] as $row)<tr><td>{{ $row['order_number'] }}</td><td>{{ $row['erp_order'] }}</td><td>{{ $row['store'] }}</td><td>{{ $row['gateway'] }}</td><td>{{ $row['paid_at'] }}</td><td>${{ number_format($row['paid_amount'], 2) }}</td><td><div class="payment-credit-card-risk-tags">@if($row['refund_amount'] > 0)<span class="refund">{{ __($translationPrefix.'.credit_card.refund') }}</span>@endif @if($row['dispute_amount'] > 0)<span class="dispute">{{ __($translationPrefix.'.credit_card.dispute') }}</span>@endif</div></td><td><div class="payment-credit-card-risk-money">@if($row['refund_amount'] > 0)<span>{{ __($translationPrefix.'.credit_card.refund') }} ${{ number_format($row['refund_amount'], 2) }}</span>@endif @if($row['dispute_amount'] > 0)<span>{{ __($translationPrefix.'.credit_card.dispute') }} ${{ number_format($row['dispute_amount'], 2) }}</span>@endif</div></td><td class="payment-credit-card-reasons">@foreach($row['refund_reasons'] as $reason)<span>{{ __($translationPrefix.'.credit_card.refund') }}：{{ $reason }}</span>@endforeach @foreach($row['dispute_reasons'] as $reason)<span>{{ __($translationPrefix.'.credit_card.dispute') }}：{{ $reason }}</span>@endforeach</td></tr>@empty<tr><td colspan="9" class="payment-product-empty">{{ __($translationPrefix.'.credit_card.empty') }}</td></tr>@endforelse</tbody></table></div></article>
+            <div class="payment-kpi-grid payment-kpi-grid-four">@foreach ($dashboard['kpis'] as $kpi)<article class="payment-kpi-card payment-tone-{{ $kpi['tone'] ?? 'primary' }}"><span class="payment-kpi-icon payment-kpi-icon-{{ $kpi['key'] === 'paid_orders' ? 'indigo' : ($kpi['key'] === 'refund' ? 'orange' : 'red') }}"><i class="fa {{ $kpi['key'] === 'paid_orders' ? 'fa-credit-card' : ($kpi['key'] === 'refund' ? 'fa-reply' : 'fa-gavel') }}"></i></span><div><p>{{ __($riskTranslationPrefix.'.kpis.'.$kpi['key']) }}</p><strong>{{ $kpi['value'] }}</strong><small>{{ __($riskTranslationPrefix.'.notes.'.$kpi['key']) }}</small></div></article>@endforeach</div>
+            <article class="payment-panel payment-credit-card-panel payment-risk-summary-panel payment-{{ $accountRiskModule }}-panel"><h2>{{ __($riskTranslationPrefix.'.risk_orders') }}</h2><p>{{ __($riskTranslationPrefix.'.risk_orders_note') }}</p><div class="table-responsive"><table class="table payment-data-table"><thead><tr>@foreach(['order','erp_order','store','gateway','paid_at','amount','risk_type','risk_amount','reason'] as $column)<th>{{ __($riskTranslationPrefix.'.'.$column) }}</th>@endforeach</tr></thead><tbody>@forelse($dashboard['rows'] as $row)<tr><td>{{ $row['order_number'] }}</td><td>{{ $row['erp_order'] }}</td><td>{{ $row['store'] }}</td><td>{{ $row['gateway'] }}</td><td>{{ $row['paid_at'] }}</td><td>${{ number_format($row['paid_amount'], 2) }}</td><td><div class="payment-credit-card-risk-tags">@if($row['refund_amount'] > 0)<span class="refund">{{ __($riskTranslationPrefix.'.refund') }}</span>@endif @if($row['dispute_amount'] > 0)<span class="dispute">{{ __($riskTranslationPrefix.'.dispute') }}</span>@endif</div></td><td><div class="payment-credit-card-risk-money">@if($row['refund_amount'] > 0)<span>{{ __($riskTranslationPrefix.'.refund') }} ${{ number_format($row['refund_amount'], 2) }}</span>@endif @if($row['dispute_amount'] > 0)<span>{{ __($riskTranslationPrefix.'.dispute') }} ${{ number_format($row['dispute_amount'], 2) }}</span>@endif</div></td><td class="payment-credit-card-reasons">@foreach($row['refund_reasons'] as $reason)<span>{{ __($riskTranslationPrefix.'.refund') }}：{{ $reason }}</span>@endforeach @foreach($row['dispute_reasons'] as $reason)<span>{{ __($riskTranslationPrefix.'.dispute') }}：{{ $reason }}</span>@endforeach</td></tr>@empty<tr><td colspan="9" class="payment-product-empty">{{ __($riskTranslationPrefix.'.empty') }}</td></tr>@endforelse</tbody></table></div></article>
             @include('portals.payment.partials.pagination', ['pagination' => $dashboard['pagination'], 'routeName' => 'payment.account-risk.index'])
         @else
         <div class="box box-solid payment-account-filter-box">

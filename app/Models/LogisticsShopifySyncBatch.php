@@ -135,6 +135,7 @@ class LogisticsShopifySyncBatch extends Model
             'success' => (int) $this->success_count,
             'failed' => (int) $this->failed_count,
             'cancelled' => (int) $this->cancelled_count,
+            'processing' => (int) ($this->tasks()->where('status', LogisticsShopifySyncTask::STATUS_PROCESSING)->count()),
             'created_orders' => (int) $this->created_order_count,
             'updated_orders' => (int) $this->updated_order_count,
             'sku_exceptions' => (int) $this->sku_exception_count,

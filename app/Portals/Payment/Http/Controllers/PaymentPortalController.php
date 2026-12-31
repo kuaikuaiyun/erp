@@ -67,8 +67,8 @@ class PaymentPortalController extends Controller
 
         return response()->view('portals.payment.account-risk', [
             ...$this->viewContext($context),
-            'dashboard' => $filters['module'] === 'credit_card'
-                ? $this->creditCardRisk->dashboard($filters)
+            'dashboard' => in_array($filters['module'], ['credit_card', 'apple_pay'], true)
+                ? $this->creditCardRisk->dashboard($filters, $filters['module'])
                 : $this->accountRisk->dashboard($filters),
         ]);
     }
@@ -613,7 +613,7 @@ class PaymentPortalController extends Controller
         }
 
         $validated = $request->validate([
-            'module' => ['nullable', Rule::in(['paypal', 'credit_card'])],
+            'module' => ['nullable', Rule::in(['paypal', 'credit_card', 'apple_pay'])],
             'account' => ['nullable', 'string', 'max:191'],
             'reason' => ['nullable', 'array', 'max:50'],
             'reason.*' => ['string', 'max:191'],

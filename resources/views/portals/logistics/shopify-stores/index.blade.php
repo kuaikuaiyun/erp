@@ -137,6 +137,7 @@
                 <div class="logistics-shopify-sync-issues {{ $syncIssueDetails === [] ? 'hide' : '' }}" data-shopify-sync-issues>
                     <details {{ $syncProgress['completed'] && $syncIssueDetails !== [] ? 'open' : '' }}>
                         <summary>{{ __('logistics.shopify_stores.issues') }}（<span data-shopify-sync-issue-count>{{ count($syncIssueDetails) }}</span>）</summary>
+                        <div class="logistics-shopify-sync-issues-hint">{{ __('logistics.shopify_stores.issues_hint') }}</div>
                         <div data-shopify-sync-issue-list>
                             @foreach($syncIssueDetails as $issue)
                                 <div><strong>{{ $issue['store_name'] }}</strong>：{{ $issue['reason'] }}</div>

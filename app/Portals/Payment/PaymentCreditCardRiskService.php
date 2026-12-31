@@ -2,6 +2,7 @@
 
 namespace App\Portals\Payment;
 
+use App\Models\LogisticsCreditCardRefund;
 use App\Portals\Logistics\LogisticsCreditCardRefundReason;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -9,20 +10,27 @@ use Illuminate\Support\Facades\DB;
 
 class PaymentCreditCardRiskService
 {
-    /** @return array<string,mixed> */
-    public function dashboard(array $filters): array
-    {
-        $cacheKey = 'payment:credit-card-risk:v3:'.sha1(json_encode($filters));
+    public const PAYMENT_TYPE_CREDIT_CARD = LogisticsCreditCardRefund::CREDIT_CARD;
+    public const PAYMENT_TYPE_APPLE_PAY = LogisticsCreditCardRefund::APPLE_PAY;
 
-        return Cache::flexible($cacheKey, [60, 300], fn (): array => $this->buildDashboard($filters));
+    /** @return array<string,mixed> */
+    public function dashboard(array $filters, string $paymentType = self::PAYMENT_TYPE_CREDIT_CARD): array
+    {
+        if (! in_array($paymentType, [self::PAYMENT_TYPE_CREDIT_CARD, self::PAYMENT_TYPE_APPLE_PAY], true)) {
+            $paymentType = self::PAYMENT_TYPE_CREDIT_CARD;
+        }
+
+        $cacheKey = 'payment:card-risk-summary:v1:'.sha1(json_encode([$paymentType, $filters]));
+
+        return Cache::flexible($cacheKey, [60, 300], fn () use ($filters, $paymentType): array => $this->buildDashboard($filters, $paymentType));
     }
 
     /** @return array<string,mixed> */
-    private function buildDashboard(array $filters): array
+    private function buildDashboard(array $filters, string $paymentType): array
     {
         $connection = DB::connection(config('admin.database.connection') ?: config('database.default'));
         $eligibleOrders = $connection->table('logistics_orders as orders')
-            ->where('orders.payment_type', 'credit_card')
+            ->where('orders.payment_type', $paymentType)
             ->whereNotNull('orders.paid_at');
         $orders = clone $eligibleOrders;
         $this->applyRange($orders, 'orders.paid_at', $filters);
@@ -33,6 +41,12 @@ class PaymentCreditCardRiskService
         $riskOrders = $usesEventDates ? $eligibleOrders : $orders;
         $allRefunds = $connection->table('logistics_credit_card_refunds as refunds')
             ->joinSub((clone $riskOrders)->select('orders.id'), 'selected_orders', fn ($join) => $join->on('selected_orders.id', '=', 'refunds.logistics_order_id'));
+        if ($paymentType === self::PAYMENT_TYPE_APPLE_PAY) {
+            $applePayRefundIds = LogisticsCreditCardRefund::query()
+                ->forAnalysisPaymentType(LogisticsCreditCardRefund::APPLE_PAY)
+                ->select('logistics_credit_card_refunds.id');
+            $allRefunds->whereIn('refunds.id', $applePayRefundIds);
+        }
         if ($usesEventDates) {
             $this->applyRange($allRefunds, 'refunds.occurred_at', $filters);
         }
@@ -74,6 +88,9 @@ class PaymentCreditCardRiskService
             ->select(['risk_orders.id', 'risk_orders.shopify_order_number', 'risk_orders.tongtu_order_number', 'risk_orders.store_name', 'risk_orders.payment_gateway', 'risk_orders.paid_at', 'risk_orders.paid_amount_usd'])
             ->groupBy('risk_orders.id', 'risk_orders.shopify_order_number', 'risk_orders.tongtu_order_number', 'risk_orders.store_name', 'risk_orders.payment_gateway', 'risk_orders.paid_at', 'risk_orders.paid_amount_usd')
             ->orderByDesc('risk_orders.paid_at')->orderByDesc('risk_orders.id');
+        if ($paymentType === self::PAYMENT_TYPE_APPLE_PAY) {
+            $riskPageQuery->whereIn('refunds.id', $applePayRefundIds);
+        }
         if ($usesEventDates) {
             $this->applyRange($riskPageQuery, 'refunds.occurred_at', $filters);
         }
@@ -103,7 +120,7 @@ class PaymentCreditCardRiskService
             })->values();
 
         return [
-            'module' => 'credit_card', 'period_start' => $filters['period_start'], 'period_end' => $filters['period_end'], 'filters' => $filters,
+            'module' => $paymentType, 'period_start' => $filters['period_start'], 'period_end' => $filters['period_end'], 'filters' => $filters,
             'reason_options' => $reasonOptions,
             'kpis' => [
                 ['key' => 'paid_orders', 'value' => number_format($orderCount).' / $'.number_format($paidAmount, 2), 'note_key' => 'paid_orders_note'],
