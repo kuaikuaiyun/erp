@@ -542,6 +542,20 @@ class FashionOperationReportController extends Controller
             $daily->push($synthetic);
         }
 
+        // A person can have reports saved under more than one department in
+        // the selected period. Assign all of that person's rows to the latest
+        // report department so the person's live metrics are counted once.
+        $operatorDepartmentKeys = $daily->groupBy(fn (OperationReport $report): int => (int) $report->operator_user_id)
+            ->map(fn (Collection $items): string => (string) $items->sortByDesc(fn (OperationReport $report): array => [
+                $report->report_date?->format('Y-m-d') ?? '', (int) $report->getKey(),
+            ])->first()->operation_department_id.'|'.(string) $items->sortByDesc(fn (OperationReport $report): array => [
+                $report->report_date?->format('Y-m-d') ?? '', (int) $report->getKey(),
+            ])->first()->operation_department_name);
+        $daily = $daily->groupBy(function (OperationReport $report) use ($operatorDepartmentKeys): string {
+            return $operatorDepartmentKeys->get((int) $report->operator_user_id)
+                ?: ((int) $report->operation_department_id.'|'.(string) $report->operation_department_name);
+        })->flatten(1);
+
         $operatorIds = $daily->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->filter()->unique()->values()->all();
         // Keep the full-project summary on the same order source and owner
         // attribution as the Shopify subscription report. The Shopify-source
