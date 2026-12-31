@@ -507,6 +507,40 @@ class FashionOperationReportController extends Controller
                 $report->status === OperationReport::STATUS_APPROVED ? 1 : 0, (int) $report->getKey(),
             ])->first());
 
+        // The subscription report also includes active operators who have
+        // bound stores but did not submit a daily advertising report. Add a
+        // lightweight in-memory report row for those operators so their
+        // orders are not dropped from the full-project summary.
+        $reportedOperatorIds = $daily->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->filter()->unique();
+        $assignedOperatorIds = AssistantDomainStore::query()
+            ->whereNotNull('owner_user_id')->distinct()->pluck('owner_user_id')->map(fn ($id): int => (int) $id);
+        $operationDepartmentIds = $this->storeOwners->operationDepartments()->pluck('id')->map(fn ($id): int => (int) $id);
+        $missingOperators = AdminUser::query()->with('departments')
+            ->whereIn('id', $assignedOperatorIds->diff($reportedOperatorIds)->values())
+            ->where('status', AdminUser::STATUS_ACTIVE)
+            ->when($selectedOperatorNames !== [], fn ($query) => $query->whereIn('name', $selectedOperatorNames))
+            ->get();
+        foreach ($missingOperators as $operator) {
+            $department = $operator->departments->first(fn ($item): bool =>
+                $operationDepartmentIds->contains((int) $item->getKey())
+                && ($visibleDepartmentIds === null || in_array((int) $item->getKey(), $visibleDepartmentIds, true))
+                && ($selectedDepartmentIds === [] || in_array((int) $item->getKey(), array_map('intval', $selectedDepartmentIds), true))
+            );
+            if (! $department) {
+                continue;
+            }
+            $synthetic = new OperationReport();
+            $synthetic->setRawAttributes([
+                'report_date' => $dateFrom,
+                'operator_user_id' => (int) $operator->getKey(),
+                'operation_department_id' => (int) $department->getKey(),
+                'operation_department_name' => (string) $department->name,
+                'advertising_rows' => [], 'actual_ad_spend' => 0, 'status' => OperationReport::STATUS_APPROVED,
+                'id' => 0,
+            ], true);
+            $daily->push($synthetic);
+        }
+
         $operatorIds = $daily->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->filter()->unique()->values()->all();
         // Keep the full-project summary on the same order source and owner
         // attribution as the Shopify subscription report. The Shopify-source
