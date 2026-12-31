@@ -254,7 +254,7 @@ class FashionOperationReportController extends Controller
         // be displayed in the shared full-project summary.
         $shopifyRows = $this->shopifySummaryRows($data['filters']['date_from'], $data['filters']['date_to'], $visibleDepartmentIds, $validated['department_ids'] ?? []);
         if ($shopifyRows->isNotEmpty()) {
-            $projects->put('shopify', $shopifyRows);
+            $projects->prepend($shopifyRows, 'shopify');
         }
         $managers = DepartmentPerformanceSummary::managers($projects->flatMap(fn ($rows) => $rows->pluck('department_id')));
         $rate = app(SystemSettingService::class)->summaryExchangeRate();
@@ -431,8 +431,9 @@ class FashionOperationReportController extends Controller
 
         return $daily->groupBy(fn (OperationReport $report): string => (int) $report->operation_department_id.'|'.(string) $report->operation_department_name)
             ->map(function (Collection $items): array {
-                $rows = $items->flatMap(fn (OperationReport $report): array => is_array($report->advertising_rows) ? $report->advertising_rows : []);
-                $media = $rows->map(fn (array $row): string => trim((string) ($row['media_source'] ?? '')) ?: '其他')
+                $rows = $items->flatMap(fn (OperationReport $report): array => is_array($report->metric_rows) ? $report->metric_rows : []);
+                $advertisingRows = $items->flatMap(fn (OperationReport $report): array => is_array($report->advertising_rows) ? $report->advertising_rows : []);
+                $media = $advertisingRows->map(fn (array $row): string => trim((string) ($row['media_source'] ?? '')) ?: '其他')
                     ->unique()->map(fn (string $name): array => ['name' => $name, 'spend' => 0.0, 'roi' => null])->values();
                 return [
                     'department' => (string) ($items->first()->operation_department_name ?: '未分配部门'),
