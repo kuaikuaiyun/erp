@@ -531,7 +531,7 @@ GRAPHQL);
         $paymentGateway = $attributes['yx_payment_gateway'] ?? ($paidTransaction['gateway'] ?? null);
         $skuFingerprint = $this->skuFingerprint($lineItems);
         $skuChanged = filled($current->sku_fingerprint) && !hash_equals((string) $current->sku_fingerprint, $skuFingerprint);
-        $subscription = $this->subscriptionData($payload, $store, $current, $connection, $attributes, $lineItems);
+        $subscription = $this->subscriptionData($payload, $store, $current, $attributes, $lineItems);
         $fulfillment = $this->fulfillmentData($payload);
 
         $current->fill([
@@ -920,7 +920,6 @@ GRAPHQL;
         array $payload,
         ?AssistantDomainStore $store,
         LogisticsOrder $current,
-        ?LogisticsShopifyConnection $connection,
         array $attributes,
         array $lineItems,
     ): array {
@@ -967,12 +966,11 @@ GRAPHQL;
             ];
         }
 
+        // Keep the import bounded. Explicit origin attributes and ERP-local history
+        // are enough for the sync path. Shopify customer-history lookup belongs to
+        // a separate repair action because it adds one remote request per order.
         $candidates = $this->localSubscriptionCandidates($payload, $store, $current);
         $source = '本地订单推断';
-        if ($candidates === [] && $connection) {
-            $candidates = $this->remoteSubscriptionCandidates($payload, $connection);
-            $source = 'Shopify客户历史推断';
-        }
         $sameProduct = $this->subscriptionProductKey($lineItems);
         $matching = array_values(array_filter($candidates, fn (array $candidate): bool => $this->subscriptionProductKey($candidate['line_items'] ?? []) === $sameProduct));
         $origin = collect($matching)->first(static fn (array $candidate): bool => in_array('subscription first order', $candidate['tags'] ?? [], true));
@@ -1032,42 +1030,6 @@ GRAPHQL;
                 'line_items' => is_array($payload) ? (Arr::get($payload, 'lineItems.nodes', [])) : [],
             ];
         })->all();
-    }
-
-    /** @return list<array<string,mixed>> */
-    private function remoteSubscriptionCandidates(array $payload, LogisticsShopifyConnection $connection): array
-    {
-        $customerId = $this->legacyId(Arr::get($payload, 'customer.id'));
-        if ($customerId === null) {
-            return [];
-        }
-        $createdAfter = now()->subDays(60)->utc()->format('Y-m-d\\TH:i:s\\Z');
-        $createdBefore = $this->dateTime($payload['createdAt'] ?? null)?->utc()->format('Y-m-d\\TH:i:s\\Z');
-        try {
-            $body = $this->graphql($connection, $this->subscriptionHistoryQuery(), [
-                'query' => 'customer_id:'.$customerId.' created_at:>='.$createdAfter
-                    .($createdBefore ? ' created_at:<='.$createdBefore : ''),
-            ]);
-        } catch (\Throwable) {
-            return [];
-        }
-
-        $currentId = (string) ($payload['legacyResourceId'] ?? '');
-
-        return collect(Arr::get($body, 'data.orders.nodes', []))
-            ->filter(static fn ($item): bool => is_array($item))
-            ->reject(static fn (array $order): bool => (string) ($order['legacyResourceId'] ?? '') === $currentId)
-            ->map(function (array $order): array {
-            $attributes = $this->attributes($order['customAttributes'] ?? []);
-
-            return [
-                'legacy_id' => (string) ($order['legacyResourceId'] ?? ''),
-                'order_number' => preg_replace('/^#/', '', (string) ($order['name'] ?? '')),
-                'yx_order_id' => $attributes['yx_order_id'] ?? null,
-                'tags' => $this->normalisedTags($order['tags'] ?? []),
-                'line_items' => Arr::get($order, 'lineItems.nodes', []),
-            ];
-            })->all();
     }
 
     /** @param list<array<string,mixed>> $items */
@@ -1434,18 +1396,4 @@ GRAPHQL;
         return $query."\n".self::ORDER_LINE_FRAGMENT;
     }
 
-    private function subscriptionHistoryQuery(): string
-    {
-        return <<<'GRAPHQL'
-query SubscriptionHistory($query: String!) {
-  orders(first: 100, query: $query, sortKey: CREATED_AT) {
-    nodes {
-      id legacyResourceId name createdAt tags
-      customAttributes { key value }
-      lineItems(first: 250) { nodes { id sku quantity variant { id } } }
-    }
-  }
-}
-GRAPHQL;
-    }
 }
