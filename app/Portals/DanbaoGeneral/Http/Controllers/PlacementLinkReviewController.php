@@ -56,6 +56,7 @@ class PlacementLinkReviewController extends Controller
         $teamShortName = trim((string) ($department?->short_name ?: $department?->name ?: $context['user']->name ?: 'SKU'));
         $skuPrefix = $teamShortName.'-'.now('Asia/Shanghai')->format('Ymd').'-';
         $submissions = DanbaoGeneralPlacementLinkSubmission::query()
+            ->where('submission_type', 'new')
             ->when(! $context['user']->isAdministrator(), fn (Builder $q): Builder => $q->where('submitter_id', $context['user']->getKey()))
             ->when($filters['status'] !== '', fn (Builder $q): Builder => $q->where('status', $filters['status']))
             ->when($filters['keyword'] !== '', fn (Builder $q): Builder => $q->where(function (Builder $inner) use ($filters): void {
