@@ -312,6 +312,20 @@ class FashionOperationReportController extends Controller
             $departmentsByProject->put('shopify', $shopifyDepartmentOptions);
         }
         $shopifyRows = $includeShopify ? $this->shopifySummaryRows($referenceFilters['date_from'], $referenceFilters['date_to'], $referenceFilters['timezone'], $visibleDepartmentIds, $validated['department_ids'] ?? [], $validated['operator_names'] ?? []) : collect();
+        // Use the rows that will actually be rendered as the final source of
+        // Shopify department options. This also covers older report records
+        // where the department catalogue was renamed after submission.
+        if ($shopifyRows->isNotEmpty()) {
+            $renderedShopifyDepartments = $shopifyRows->map(fn (array $row): array => [
+                'id' => (int) ($row['department_id'] ?? 0),
+                'name' => (string) ($row['department'] ?? '未分配部门'),
+            ])->filter(fn (array $department): bool => $department['id'] > 0)
+                ->unique('id')->sortBy('name')->values();
+            if ($renderedShopifyDepartments->isNotEmpty()) {
+                $departments = $departments->merge($renderedShopifyDepartments)->unique('id')->values();
+                $departmentsByProject->put('shopify', $renderedShopifyDepartments);
+            }
+        }
         if ($includeShopify && $shopifyRows->isNotEmpty()) {
             $projects->prepend($shopifyRows, 'shopify');
         }
