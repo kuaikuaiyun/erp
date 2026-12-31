@@ -2,16 +2,12 @@
     $accountTimezoneMode = $accountTimezoneMode ?? false;
     $profitKey = $accountTimezoneMode ? 'profit_usd' : 'profit_rmb';
     $profitTitle = $accountTimezoneMode ? '毛利 (USD)' : '毛利 (RMB)';
-    $showProductCost = $sections->has('shopify');
     $columns = [
         'project' => '项目名', 'media' => '媒体', 'department' => '团队', 'manager' => '负责人',
         'order_count' => '订单量', 'revenue' => '销售额', 'aov' => '客单价', 'ad_spend' => '广告费',
         'service_fee' => '服务费', 'store_fee' => '店铺手续费 (USD)', 'misc_fee_rmb' => '杂费 (RMB)',
         'roi' => 'ROI', $profitKey => $profitTitle,
     ];
-    if ($showProductCost) {
-        $columns = array_slice($columns, 0, 6, true) + ['product_cost_usd' => '商品总成本 (USD)'] + array_slice($columns, 6, null, true);
-    }
     $rate = $filters['exchange_rate'];
     $imageTitles = ['department'=>'运营部门', 'ad_spend'=>'实际广告费', 'store_fee'=>'店铺手续费'];
     $grandLabel = '毛利合计';
@@ -24,6 +20,9 @@
         @php
             $formula = $section['formula'];
             $headers = $columns;
+            if ($code === 'shopify') {
+                $headers = array_slice($columns, 0, 6, true) + ['product_cost_usd' => '商品总成本 (USD)'] + array_slice($columns, 6, null, true);
+            }
             $hints = [
                 'order_count'=>'所选期间内各运营人员的订单量相加。',
                 'revenue'=>'按项目运营报表统计各运营人员的销售额，再相加，单位为美元。',
