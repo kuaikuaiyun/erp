@@ -198,9 +198,9 @@ class FashionOperationReportController extends Controller
                 $validated['department_ids'] = [(int) $scope['department_id']];
             }
             unset($validated['operator']);
-            // The full-project summary defaults to account-timezone ROI mode,
-            // while retaining department grouping as an explicit option.
-            $validated['display_mode'] = (string) ($validated['display_mode'] ?? 'timezone_roi');
+            // The full-project summary defaults to department grouping while
+            // retaining account-timezone ROI mode as an explicit option.
+            $validated['display_mode'] = (string) ($validated['display_mode'] ?? 'department');
             $validated['date_range'] = $request->filled('date_from') || $request->filled('date_to') ? 'custom' : 'yesterday';
         }
         if (! $request->boolean('_report_async')) {
