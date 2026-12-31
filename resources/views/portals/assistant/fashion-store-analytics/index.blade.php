@@ -37,7 +37,7 @@
             'project_code' => $reportProject['code'], 'sort' => $field, 'direction' => $direction,
         ] + request()->except(['page', 'statistics']));
     };
-    $showRegionFilter = $reportProject['code'] !== 'fuzhuang';
+    $showRegionFilter = true;
     $regions = \App\Models\AssistantDomainStore::regionLabels();
     $unsetValue = \App\Portals\Assistant\AssistantFashionOperationAnalyticsService::UNSET;
 @endphp
@@ -46,7 +46,7 @@
 @if ($unmatchedPayments)
     <div class="alert alert-warning" role="status">{{ __('assistant.fashion_store_analytics.unmatched_payments', ['count' => number_format($unmatchedPayments)]) }}</div>
 @endif
-@if (!$showRegionFilter && $filters['region'] !== '')
+@if ($filters['region'] !== '')
     <div class="alert alert-info" role="status">
         {{ __('assistant.fashion_store_analytics.active_region', ['region' => $regions[$filters['region']] ?? __('assistant.fashion_store_analytics.unset')]) }}
     </div>
