@@ -30,6 +30,9 @@ class PlacementLinkReviewController extends Controller
         $context = $this->context($request, 'danbao-general');
         if ($context instanceof Response) return $context;
         $filters = $this->filters($request);
+        $department = app(AiProductAccessService::class)->primaryDepartment($context['user']);
+        $teamShortName = trim((string) ($department?->short_name ?: $department?->name ?: $context['user']->name ?: 'SKU'));
+        $skuPrefix = $teamShortName.'-'.now('Asia/Shanghai')->format('Ymd').'-';
         $submissions = DanbaoGeneralPlacementLinkSubmission::query()
             ->when(! $context['user']->isAdministrator(), fn (Builder $q): Builder => $q->where('submitter_id', $context['user']->getKey()))
             ->when($filters['status'] !== '', fn (Builder $q): Builder => $q->where('status', $filters['status']))
@@ -43,7 +46,7 @@ class PlacementLinkReviewController extends Controller
             ->latest('id')->paginate($filters['per_page'])->withQueryString();
 
         return view('portals.danbao-general.placement-link-submissions.index', [
-            ...$context, 'submissions' => $submissions, 'filters' => $filters,
+            ...$context, 'submissions' => $submissions, 'filters' => $filters, 'skuPrefix' => $skuPrefix,
             'statusLabels' => DanbaoGeneralPlacementLinkSubmission::statusLabels(),
         ]);
     }
@@ -171,7 +174,7 @@ class PlacementLinkReviewController extends Controller
             'competitor_link' => ['nullable', 'url', 'max:2048'],
             'sku' => ['required', 'string', 'max:191', function (string $attribute, mixed $value, \Closure $fail): void {
                 $parts = explode('-', trim((string) $value));
-                if (count($parts) < 5 || ! preg_match('/^[A-Za-z0-9]+$/', $parts[0]) || ! preg_match('/^\d{8}$/', $parts[1]) || collect($parts)->contains(fn (string $part): bool => trim($part) === '')) {
+                if (count($parts) < 5 || trim($parts[0]) === '' || ! preg_match('/^\d{8}$/', $parts[1]) || collect($parts)->contains(fn (string $part): bool => trim($part) === '')) {
                     $fail('SKU 必须符合“团队简称-YYYYMMDD-拼音-属性-包装规格”的命名规则。');
                 }
             }],
