@@ -1609,6 +1609,7 @@ return [
         'store' => '店铺',
         'owner' => '归属人',
         'platform' => '平台',
+        'all_platforms' => '全部平台',
         'order_value' => '客单价',
         'last_paid' => '最近付款',
         'last_sync' => '最近同步',

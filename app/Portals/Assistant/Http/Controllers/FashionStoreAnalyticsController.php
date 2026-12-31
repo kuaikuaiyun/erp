@@ -40,6 +40,7 @@ class FashionStoreAnalyticsController extends Controller
         $projectCode = $project['code'];
         $filters = $this->reportFilters($request, $projectCode);
         $candidates = $this->stores($context['user'], $filters);
+        $platformOptions = $this->platformOptions($context['user'], $filters);
         $query = $this->analytics->rows($candidates, $filters);
 
         // Email purchase reminders belong to the current store, independently of the reporting period.
@@ -79,6 +80,7 @@ class FashionStoreAnalyticsController extends Controller
         return view('portals.assistant.fashion-store-analytics.index', [
             'portal' => $context['portal']->loadMissing('menus'), 'user' => $context['user'],
             'stores' => $stores, 'filters' => $filters,
+            'platformOptions' => $platformOptions,
             'emailReminderStores' => $emailReminderStores,
             'reportProject' => $project,
             'reportProjectLabel' => OperationProjectCatalog::shortName($projectCode),
@@ -146,12 +148,45 @@ class FashionStoreAnalyticsController extends Controller
         return $this->operations->candidates($authorized, $filters);
     }
 
+    /** @return array<string,string> */
+    private function platformOptions(AdminUser $user, array $filters): array
+    {
+        $allFilters = [...$filters, 'platform' => ''];
+        $values = $this->stores($user, $allFilters)
+            ->reorder()
+            ->whereNotNull('assistant_domain_stores.site_builder')
+            ->whereRaw("TRIM(assistant_domain_stores.site_builder) <> ''")
+            ->distinct()
+            ->pluck('assistant_domain_stores.site_builder')
+            ->map(static fn (mixed $value): string => mb_strtolower(trim((string) $value)))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        return $values->mapWithKeys(static function (string $value): array {
+            $label = match ($value) {
+                'xshoppy', 'xshopy' => 'XShoppy',
+                'shopline' => 'Shopline',
+                'shopify' => 'Shopify',
+                'shopyy' => 'ShopYY',
+                'nbc' => 'NBC',
+                default => $value,
+            };
+
+            return [$value => $label];
+        })->all();
+    }
+
     private function emailPurchaseReminderStores(AdminUser $user, array $filters)
     {
         $current = $this->authorization->scopeDomainStores(AssistantDomainStore::query(), $user)
             ->whereIn(DB::raw('TRIM(assistant_domain_stores.project)'), $filters['projects'])
             ->where('assistant_domain_stores.email_purchased', false)
             ->where('assistant_domain_stores.email_purchase_reminder_exempt', false);
+        if ($filters['platform'] !== '') {
+            $current->whereRaw('LOWER(TRIM(assistant_domain_stores.site_builder)) = ?', [$filters['platform']]);
+        }
         $metrics = $this->operations->reminderMetrics($this->analytics->paidOrders(), $current, $filters);
 
         return $current
@@ -184,7 +219,7 @@ class FashionStoreAnalyticsController extends Controller
         $perPage = (int) $request->input('per_page', 20);
 
         return ['shop_name' => trim((string) $request->input('shop_name')), 'domain' => trim((string) $request->input('domain')),
-            'platform' => '',
+            'platform' => mb_strtolower(trim((string) $request->input('platform'))),
             'team' => $this->stringList($request->input('team', [])), 'owner_assignment' => in_array($request->input('owner_assignment'), ['assigned','unassigned'], true) ? $request->input('owner_assignment') : '',
             'email_purchased' => in_array((string) $request->input('email_purchased'), ['0','1'], true) ? (string) $request->input('email_purchased') : '',
             'timezone' => $timezone, 'from_date' => $from, 'to_date' => $to,

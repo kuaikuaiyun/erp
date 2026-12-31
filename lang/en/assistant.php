@@ -1535,6 +1535,7 @@ return [
         'store' => 'Store',
         'owner' => 'Owner',
         'platform' => 'Platform',
+        'all_platforms' => 'All platforms',
         'order_value' => 'Order value',
         'last_paid' => 'Last payment',
         'last_sync' => 'Last sync',
