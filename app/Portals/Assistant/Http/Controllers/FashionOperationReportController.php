@@ -293,7 +293,39 @@ class FashionOperationReportController extends Controller
         // be displayed in the shared full-project summary.
         $includeShopify = $selectedProjectCodes->isEmpty() || $selectedProjectCodes->contains('shopify');
         $referenceFilters = $data['filters'] ?? $this->projectData($request, $validated, (string) ($codes[0] ?? DepartmentPerformanceSummary::projects($context['portal']->code, $context['portal']->menus, $context['user']->isAdministrator())[0]), $visibleDepartmentIds, $isDashboard, $departmentRows)['filters'];
+        // Shopify departments are sourced from the submitted subscription
+        // reports. They are not necessarily part of the legacy project
+        // department catalogue, so add them to the shared filter options.
+        $shopifyDepartmentOptions = OperationReport::query()
+            ->whereBetween('report_date', [$referenceFilters['date_from'], $referenceFilters['date_to']])
+            ->whereNotNull('operation_department_id')
+            ->when($visibleDepartmentIds !== null, fn ($query) => $query->whereIn('operation_department_id', $visibleDepartmentIds))
+            ->get(['operation_department_id', 'operation_department_name'])
+            ->map(fn (OperationReport $report): array => [
+                'id' => (int) $report->operation_department_id,
+                'name' => (string) ($report->operation_department_name ?: '未分配部门'),
+            ])
+            ->filter(fn (array $department): bool => $department['id'] > 0)
+            ->unique('id')->sortBy('name')->values();
+        if ($shopifyDepartmentOptions->isNotEmpty()) {
+            $departments = $departments->merge($shopifyDepartmentOptions)->unique('id')->values();
+            $departmentsByProject->put('shopify', $shopifyDepartmentOptions);
+        }
         $shopifyRows = $includeShopify ? $this->shopifySummaryRows($referenceFilters['date_from'], $referenceFilters['date_to'], $referenceFilters['timezone'], $visibleDepartmentIds, $validated['department_ids'] ?? [], $validated['operator_names'] ?? []) : collect();
+        // Use the rows that will actually be rendered as the final source of
+        // Shopify department options. This also covers older report records
+        // where the department catalogue was renamed after submission.
+        if ($shopifyRows->isNotEmpty()) {
+            $renderedShopifyDepartments = $shopifyRows->map(fn (array $row): array => [
+                'id' => (int) ($row['department_id'] ?? 0),
+                'name' => (string) ($row['department'] ?? '未分配部门'),
+            ])->filter(fn (array $department): bool => $department['id'] > 0)
+                ->unique('id')->sortBy('name')->values();
+            if ($renderedShopifyDepartments->isNotEmpty()) {
+                $departments = $departments->merge($renderedShopifyDepartments)->unique('id')->values();
+                $departmentsByProject->put('shopify', $renderedShopifyDepartments);
+            }
+        }
         if ($includeShopify && $shopifyRows->isNotEmpty()) {
             $projects->prepend($shopifyRows, 'shopify');
         }
@@ -475,8 +507,60 @@ class FashionOperationReportController extends Controller
                 $report->status === OperationReport::STATUS_APPROVED ? 1 : 0, (int) $report->getKey(),
             ])->first());
 
+        // Include bound-store operators even when they did not submit a daily
+        // report. The subscription report calculates their orders, so leaving
+        // them out here makes the full-project amount lower than the report.
+        $reportedOperatorIds = $daily->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->filter()->unique();
+        $assignedOperatorIds = AssistantDomainStore::query()
+            ->whereNotNull('owner_user_id')->distinct()->pluck('owner_user_id')->map(fn ($id): int => (int) $id);
+        $missingOperators = AdminUser::query()->with('departments')
+            ->whereIn('id', $assignedOperatorIds->diff($reportedOperatorIds)->values())
+            ->where('status', AdminUser::STATUS_ACTIVE)
+            ->when($selectedOperatorNames !== [], fn ($query) => $query->whereIn('name', $selectedOperatorNames))
+            ->get();
+        foreach ($missingOperators as $operator) {
+            $department = $operator->departments->first(fn ($item): bool =>
+                ($visibleDepartmentIds === null || in_array((int) $item->getKey(), $visibleDepartmentIds, true))
+                && ($selectedDepartmentIds === [] || in_array((int) $item->getKey(), array_map('intval', $selectedDepartmentIds), true))
+            );
+            if (! $department) {
+                continue;
+            }
+            $synthetic = new OperationReport();
+            $synthetic->setRawAttributes([
+                'report_date' => $dateFrom,
+                'operator_user_id' => (int) $operator->getKey(),
+                'operation_department_id' => (int) $department->getKey(),
+                'operation_department_name' => (string) $department->name,
+                'advertising_rows' => json_encode([], JSON_UNESCAPED_UNICODE),
+                'actual_ad_spend' => 0,
+                'status' => OperationReport::STATUS_APPROVED,
+                'id' => 0,
+            ], true);
+            $daily->push($synthetic);
+        }
+
+        // A person can have reports saved under more than one department in
+        // the selected period. Assign all of that person's rows to the latest
+        // report department so the person's live metrics are counted once.
+        $operatorDepartmentKeys = $daily->groupBy(fn (OperationReport $report): int => (int) $report->operator_user_id)
+            ->map(fn (Collection $items): string => (string) $items->sortByDesc(fn (OperationReport $report): array => [
+                $report->report_date?->format('Y-m-d') ?? '', (int) $report->getKey(),
+            ])->first()->operation_department_id.'|'.(string) $items->sortByDesc(fn (OperationReport $report): array => [
+                $report->report_date?->format('Y-m-d') ?? '', (int) $report->getKey(),
+            ])->first()->operation_department_name);
+        $daily = $daily->groupBy(function (OperationReport $report) use ($operatorDepartmentKeys): string {
+            return $operatorDepartmentKeys->get((int) $report->operator_user_id)
+                ?: ((int) $report->operation_department_id.'|'.(string) $report->operation_department_name);
+        })->flatten(1);
+
         $operatorIds = $daily->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->filter()->unique()->values()->all();
-        $liveMetrics = $this->operationReportMetrics->buildRangeForOperators($dateFrom, $dateTo, $operatorIds, $timezone, attributeByStoreOwnerHistory: true, useShopifySourceMetrics: true);
+        // Keep the full-project summary on the same order source and owner
+        // attribution as the Shopify subscription report. The Shopify-source
+        // merge and historical-owner mode are intentionally not used here,
+        // otherwise the two screens can produce different order totals for
+        // the same date range.
+        $liveMetrics = $this->operationReportMetrics->buildRangeForOperators($dateFrom, $dateTo, $operatorIds, $timezone);
 
         return $daily->groupBy(fn (OperationReport $report): string => (int) $report->operation_department_id.'|'.(string) $report->operation_department_name)
             ->map(function (Collection $items) use ($liveMetrics): array {
@@ -491,11 +575,17 @@ class FashionOperationReportController extends Controller
                 $firstOrders = (int) $rows->sum('first_total_orders');
                 $renewalOrders = (int) $rows->sum('renewal_orders');
                 $firstRevenue = (float) $rows->sum('first_total_revenue');
+                $firstSubscriptionOrders = (int) $rows->sum('first_subscription_orders');
+                $renewalRevenue = (float) $rows->sum('renewal_revenue');
+                $firstCost = (float) $rows->sum('first_purchase_cost')
+                    + (float) $rows->sum('first_shipping_cost')
+                    + (float) $rows->sum('first_return_fee');
+                $actualAdSpend = (float) $items->sum('actual_ad_spend');
                 if ($totalOrders === 0) {
                     $totalOrders = (int) $rows->sum('first_total_orders') + (int) $rows->sum('renewal_orders');
                 }
                 if (abs($totalRevenue) < 0.00001) {
-                    $totalRevenue = (float) $rows->sum('first_total_revenue') + (float) $rows->sum('renewal_revenue');
+                    $totalRevenue = $firstRevenue + $renewalRevenue;
                 }
                 return [
                     'department' => (string) ($items->first()->operation_department_name ?: '未分配部门'),
@@ -505,8 +595,19 @@ class FashionOperationReportController extends Controller
                     'renewal_order_count' => $renewalOrders,
                     'revenue' => round($totalRevenue, 2),
                     'first_revenue' => round($firstRevenue, 2),
-                    'first_ad_spend' => round((float) $items->sum('actual_ad_spend'), 2),
-                    'ad_spend' => round((float) $items->sum('actual_ad_spend'), 2),
+                    'first_subscription_orders' => $firstSubscriptionOrders,
+                    'first_total_orders' => $firstOrders,
+                    'first_subscription_rate' => $firstOrders > 0 ? $firstSubscriptionOrders / $firstOrders : null,
+                    'first_total_revenue' => round($firstRevenue, 2),
+                    'first_average_order_value' => $firstOrders > 0 ? $firstRevenue / $firstOrders : null,
+                    'first_total_cost' => round($firstCost, 2),
+                    'first_loss_rate' => $firstCost > 0 ? ($firstRevenue - $actualAdSpend - $firstCost) / $firstCost : null,
+                    'actual_ad_spend' => round($actualAdSpend, 2),
+                    'first_ad_spend' => round($actualAdSpend, 2),
+                    'ad_spend' => round($actualAdSpend, 2),
+                    'renewal_orders' => $renewalOrders,
+                    'renewal_revenue' => round($renewalRevenue, 2),
+                    'first_roi' => $actualAdSpend > 0 ? $firstRevenue / $actualAdSpend : null,
                     'service_fee' => 0.0, 'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0,
                     'other_cost_usd' => round((float) $rows->sum('first_purchase_cost') + (float) $rows->sum('first_shipping_cost') + (float) $rows->sum('first_return_fee') + (float) $rows->sum('renewal_cost'), 2),
                     'product_cost_usd' => round((float) $rows->sum('first_purchase_cost') + (float) $rows->sum('first_shipping_cost') + (float) $rows->sum('first_return_fee') + (float) $rows->sum('renewal_cost'), 2),
