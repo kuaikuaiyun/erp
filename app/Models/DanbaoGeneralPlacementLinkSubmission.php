@@ -39,7 +39,7 @@ class DanbaoGeneralPlacementLinkSubmission extends Model
     {
         return [
             self::STATUS_PENDING => '待审核',
-            self::STATUS_APPROVED => '已通过，可投放',
+            self::STATUS_APPROVED => '已通过',
             self::STATUS_REJECTED => '已驳回',
         ];
     }
