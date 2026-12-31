@@ -458,6 +458,7 @@ class FashionOperationReportController extends Controller
                     'ad_spend' => round((float) $items->sum('actual_ad_spend'), 2),
                     'service_fee' => 0.0, 'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0,
                     'other_cost_usd' => round((float) $rows->sum('first_purchase_cost') + (float) $rows->sum('first_shipping_cost') + (float) $rows->sum('first_return_fee') + (float) $rows->sum('renewal_cost'), 2),
+                    'product_cost_usd' => round((float) $rows->sum('first_purchase_cost') + (float) $rows->sum('first_shipping_cost') + (float) $rows->sum('first_return_fee') + (float) $rows->sum('renewal_cost'), 2),
                     'media' => $media, 'store_fee' => 0.0,
                 ];
             })->values();

@@ -105,6 +105,7 @@ final class DepartmentPerformanceSummary
             'service_fee' => round($rows->sum('service_fee'), 2),
             'store_fee' => round($rows->sum('store_fee'), 2),
             'misc_fee_rmb' => round($rows->sum('misc_fee_rmb'), 2),
+            'product_cost_usd' => round($rows->sum('product_cost_usd'), 2),
             'roi' => $actualSpend > 0 ? $sales / $actualSpend : null,
             $accountTimezoneMode ? 'profit_usd' : 'profit_rmb' => round($rows->sum($accountTimezoneMode ? 'profit_usd' : 'profit_rmb'), 2),
         ];
