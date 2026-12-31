@@ -1,10 +1,10 @@
 @extends('portal.layout')
 
-@section('page_title', '投放链接审核')
+@section('page_title', '新增产品投放链接审核')
 
 @section('content')
 <section class="content flt dg-review-page">
-    <header class="content-header"><h1>投放链接审核</h1><p>审核运营提交的单包百货投放链接，通过后运营才可以投放。</p></header>
+    <header class="content-header"><h1>新增产品投放链接审核</h1><p>审核新产品投放链接，通过后进入已有产品库。</p></header>
     @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 
@@ -86,6 +86,3 @@
 .dg-review-detail-modal[hidden]{display:none}.dg-review-detail-modal{position:fixed;z-index:1055;inset:0;display:flex;align-items:flex-start;justify-content:center;padding:22px;background:rgba(22,45,60,.5);overflow:auto}.dg-review-detail-dialog{width:min(1120px,100%);margin:10px 0;background:#f4f8fb;border:1px solid #d2e2ec;border-radius:10px;box-shadow:0 14px 40px rgba(22,45,60,.28);overflow:hidden}.dg-review-detail-head{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;background:#f6faff;border-bottom:1px solid #dbe8f0}.dg-review-detail-head h3{margin:0;color:#294f67;font-size:20px}.dg-review-detail-head p{margin:6px 0 0;color:#7a91a1;font-size:12px}.dg-detail-close{border:0;background:transparent;color:#8ba0ad;font-size:25px;cursor:pointer}.dg-review-detail-body{padding:20px}.dg-detail-section{margin-top:16px;padding:0 14px 16px;background:#fff;border:1px solid #dce8ef;border-radius:8px}.dg-detail-section h4{margin:0 -14px 16px;padding:11px 14px;border-bottom:1px solid #e2edf3;color:#294f67;font-size:15px}.dg-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 22px}.dg-detail-grid label{display:block;margin:0;color:#537086;font-size:13px;font-weight:600}.dg-detail-grid input,.dg-detail-grid textarea{display:block;width:100%;margin-top:7px;padding:9px 10px;border:1px solid #d5e2ea;border-radius:5px;background:#f7fafc;color:#456276;font-weight:400}.dg-detail-grid textarea{min-height:72px;resize:vertical}.dg-detail-full{grid-column:1/-1}.dg-review-images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.dg-review-image-box{min-height:190px;padding:12px;border:1px dashed #9fc3dc;border-radius:6px;background:#fbfdff;text-align:center;color:#688196}.dg-review-image-box span{display:block;margin-bottom:9px;font-weight:600;color:#527086}.dg-review-image-box img{display:block;width:100%;height:160px;object-fit:contain;border-radius:4px;background:#fff}.dg-review-image-box em{display:flex;height:160px;align-items:center;justify-content:center;color:#9baab4;font-style:normal}.dg-review-detail-foot{display:flex;align-items:center;justify-content:flex-end;gap:9px;padding:14px 20px;background:#fbfdff;border-top:1px solid #e2edf3}.dg-detail-trigger{color:#2588b8!important}@media(max-width:700px){.dg-detail-grid,.dg-review-images{grid-template-columns:1fr}.dg-detail-full{grid-column:auto}.dg-review-detail-body{padding:12px}.dg-review-detail-head{padding:14px 16px}}
 </style>@endpush
 @endsection
-
-
-

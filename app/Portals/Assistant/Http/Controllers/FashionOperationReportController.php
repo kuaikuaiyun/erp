@@ -15,6 +15,7 @@ use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portal\Services\PortalMenuAuthorizationService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
+use App\Portals\Assistant\AssistantFashionStoreAnalyticsService;
 use App\Portals\Assistant\AssistantStoreOwnerAttributionService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\DepartmentPerformanceSummary;
@@ -55,6 +56,7 @@ class FashionOperationReportController extends Controller
         private readonly \App\Portals\Assistant\LegacyPerformanceExcelImporter $legacyImporter,
         private readonly \App\Portals\Assistant\LegacyPerformanceExcelTemplate $legacyTemplate,
         private readonly OperationReportMetricsService $operationReportMetrics,
+        private readonly AssistantFashionStoreAnalyticsService $fashionStoreAnalytics,
     ) {}
 
     public function importLegacyPerformance(Request $request): RedirectResponse
@@ -794,11 +796,6 @@ class FashionOperationReportController extends Controller
             $fashionDepartmentIds = $fashionDepartmentIds->merge($childIds)->unique()->values();
         } while ($fashionDepartmentIds->count() > $before);
         */
-        $storeIdsByPlatform = $stores->groupBy(function (AssistantDomainStore $store): string {
-            $platform = mb_strtolower(trim((string) $store->site_builder));
-
-            return $platform === 'xshopy' ? 'xshoppy' : $platform;
-        })->filter(fn ($platformStores, string $platform): bool => $platform !== '');
         $reports = FashionAdvertisingReport::query()
             ->where('project_code', $projectCode)
             ->whereBetween('report_date', [$dateFrom, $dateTo])
@@ -833,18 +830,13 @@ class FashionOperationReportController extends Controller
                 $timezoneDecisions[$operatorId.'|'.$dateString] = $decision;
             }
         }
-        $ordersQuery = FashionLogisticsOrder::query()
-            ->whereIn('assistant_domain_store_id', $stores->pluck('id'))
-            ->where(function ($platformQuery) use ($storeIdsByPlatform): void {
-                foreach ($storeIdsByPlatform as $platform => $platformStores) {
-                    $platformQuery->orWhere(function ($matchingPlatform) use ($platform, $platformStores): void {
-                        $matchingPlatform->whereRaw('LOWER(TRIM(source_platform)) = ?', [$platform])
-                            ->whereIn('assistant_domain_store_id', $platformStores->pluck('id'))
-                            ->when(in_array($platform, ['nbc', 'shopyy'], true), fn ($paid) => $paid->where('payment_status', '230'));
-                    });
-                }
-            })
-            ->whereNotNull('paid_at_utc');
+        // Keep this source identical to 店铺分析.  Previously this query also
+        // required source_platform to equal the store's site_builder, which
+        // dropped valid orders when either field used a legacy label or was
+        // blank.  paidOrders contains the shared paid-order and NBC/ShopYY
+        // payment-status rules used by the store analytics page.
+        $ordersQuery = $this->fashionStoreAnalytics->paidOrders()
+            ->whereIn('assistant_domain_store_id', $stores->pluck('id'));
         $revenueSql = FashionLogisticsOrder::reportRevenueSql($projectCode);
         $metricsByTimezone = collect($timezoneDecisions)->pluck('calculation_timezone')->unique()->mapWithKeys(function (string $metricTimezone) use ($ordersQuery, $dateFrom, $dateTo, $revenueSql, $project): array {
             $metricFrom = CarbonImmutable::parse($dateFrom.' 00:00:00', $metricTimezone)->setTimezone('Asia/Shanghai')->format('Y-m-d H:i:s');

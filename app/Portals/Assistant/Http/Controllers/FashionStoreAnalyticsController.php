@@ -210,7 +210,10 @@ class FashionStoreAnalyticsController extends Controller
         $timezone = array_key_exists($requestedTimezone, $this->timezoneOptions())
             ? $requestedTimezone
             : 'Asia/Shanghai';
-        $today = now($timezone)->toDateString();
+        // The operation report defaults to the previous China business day.
+        // Use the same default here so the two pages compare the same orders
+        // when opened without an explicit date filter.
+        $today = now($timezone)->subDay()->toDateString();
         $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->input('from_date')) ? (string) $request->input('from_date') : $today;
         $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->input('to_date')) ? (string) $request->input('to_date') : $from;
         if ($from > $to) [$from, $to] = [$to, $from];
