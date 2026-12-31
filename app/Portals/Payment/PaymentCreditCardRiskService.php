@@ -80,16 +80,7 @@ class PaymentCreditCardRiskService
             $query->whereNull('refunds.refund_reason')->orWhereNotIn('refunds.refund_reason', LogisticsCreditCardRefundReason::DISPUTE);
         };
         $refundOrders = (clone $refunds)->where($isNonDispute)->distinct()->count('refunds.logistics_order_id');
-        $disputeOrderReasons = LogisticsCreditCardRefundReason::DISPUTE;
-        if ($paymentType === self::PAYMENT_TYPE_APPLE_PAY) {
-            $disputeOrderReasons = array_values(array_unique([
-                ...$disputeOrderReasons,
-                '取消加购',
-                '取消订单',
-                '取消部分商品',
-            ]));
-        }
-        $disputeOrders = (clone $refunds)->whereIn('refunds.refund_reason', $disputeOrderReasons)->distinct()->count('refunds.logistics_order_id');
+        $disputeOrders = (clone $refunds)->whereIn('refunds.refund_reason', LogisticsCreditCardRefundReason::DISPUTE)->distinct()->count('refunds.logistics_order_id');
         $orderCount = (int) ($summary->orders ?? 0);
         $paidAmount = round((float) ($summary->paid_amount ?? 0), 2);
         $riskPageQuery = $connection->table('logistics_credit_card_refunds as refunds')
