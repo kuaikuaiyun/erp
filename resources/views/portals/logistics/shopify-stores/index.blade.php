@@ -7,7 +7,7 @@
 @endphp
 
 @push('styles')
-    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics.css?v=20261014-1">
+    <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/logistics.css?v=20261231-1">
     <link rel="stylesheet" href="{{ $portalOrigin }}/css/frontend-list-template.css?v=20261123-19">
     <link rel="stylesheet" href="{{ $portalOrigin }}/assets/erp/shopify-stores-list.css?v=6">
 @endpush
@@ -120,7 +120,7 @@
                     {{ __('logistics.shopify_stores.progress_summary', $syncProgress) }}
                 </div>
                 <div class="logistics-shopify-sync-current {{ $syncProgress['current_store'] ? '' : 'hide' }}" data-shopify-sync-current>
-                    <i class="fa fa-building-o"></i> {{ __('logistics.shopify_stores.current_store') }}：<strong>{{ $syncProgress['current_store'] }}</strong><span data-shopify-sync-current-detail>{{ $syncProgress['current_store_page'] > 0 ? '，第 '.$syncProgress['current_store_page'].' 页，已处理 '.$syncProgress['current_store_orders'].' 单' : '' }}</span>
+                    <i class="fa fa-building-o"></i> {{ __('logistics.shopify_stores.current_store') }}：<strong>{{ $syncProgress['current_store'] }}</strong><span data-shopify-sync-current-detail>{{ $syncProgress['current_store_page'] > 0 ? '，'.__('logistics.shopify_stores.current_store_progress', ['page' => $syncProgress['current_store_page'], 'orders' => $syncProgress['current_store_orders']]) : '' }}</span>
                 </div>
                 <div class="logistics-match-progress-note">
                     <i class="fa fa-clock-o"></i> {{ __('logistics.shopify_stores.progress_note', $syncProgress) }}
@@ -362,6 +362,7 @@
             var labels = @json(__('logistics.shopify_stores.progress_status'));
             var summaryText = @json(__('logistics.shopify_stores.progress_summary'));
             var currentText = @json(__('logistics.shopify_stores.current_store'));
+            var currentProgressText = @json(__('logistics.shopify_stores.current_store_progress', ['page' => '__page__', 'orders' => '__orders__']));
             var escapeHtml = function (value) {
                 var node = document.createElement('div');
                 node.textContent = value == null ? '' : String(value);
@@ -386,7 +387,7 @@
                     currentDetail.setAttribute('data-shopify-sync-current-detail', '');
                     current.appendChild(currentDetail);
                     currentDetail.textContent = data.current_store_page > 0
-                        ? '，第 ' + data.current_store_page + ' 页，已处理 ' + data.current_store_orders + ' 单'
+                        ? '，' + currentProgressText.replace('__page__', data.current_store_page).replace('__orders__', data.current_store_orders)
                         : '';
                     current.classList.remove('hide');
                 } else {
