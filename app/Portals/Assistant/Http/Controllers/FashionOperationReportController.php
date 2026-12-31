@@ -513,7 +513,6 @@ class FashionOperationReportController extends Controller
         $reportedOperatorIds = $daily->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->filter()->unique();
         $assignedOperatorIds = AssistantDomainStore::query()
             ->whereNotNull('owner_user_id')->distinct()->pluck('owner_user_id')->map(fn ($id): int => (int) $id);
-        $operationDepartmentIds = $this->storeOwners->operationDepartments()->pluck('id')->map(fn ($id): int => (int) $id);
         $missingOperators = AdminUser::query()->with('departments')
             ->whereIn('id', $assignedOperatorIds->diff($reportedOperatorIds)->values())
             ->where('status', AdminUser::STATUS_ACTIVE)
@@ -521,8 +520,7 @@ class FashionOperationReportController extends Controller
             ->get();
         foreach ($missingOperators as $operator) {
             $department = $operator->departments->first(fn ($item): bool =>
-                $operationDepartmentIds->contains((int) $item->getKey())
-                && ($visibleDepartmentIds === null || in_array((int) $item->getKey(), $visibleDepartmentIds, true))
+                ($visibleDepartmentIds === null || in_array((int) $item->getKey(), $visibleDepartmentIds, true))
                 && ($selectedDepartmentIds === [] || in_array((int) $item->getKey(), array_map('intval', $selectedDepartmentIds), true))
             );
             if (! $department) {
