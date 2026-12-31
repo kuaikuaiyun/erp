@@ -120,7 +120,7 @@
                     {{ __('logistics.shopify_stores.progress_summary', $syncProgress) }}
                 </div>
                 <div class="logistics-shopify-sync-current {{ $syncProgress['current_store'] ? '' : 'hide' }}" data-shopify-sync-current>
-                    <i class="fa fa-building-o"></i> {{ __('logistics.shopify_stores.current_store') }}：<strong>{{ $syncProgress['current_store'] }}</strong>
+                    <i class="fa fa-building-o"></i> {{ __('logistics.shopify_stores.current_store') }}：<strong>{{ $syncProgress['current_store'] }}</strong><span data-shopify-sync-current-detail>{{ $syncProgress['current_store_page'] > 0 ? '，第 '.$syncProgress['current_store_page'].' 页，已处理 '.$syncProgress['current_store_orders'].' 单' : '' }}</span>
                 </div>
                 <div class="logistics-match-progress-note">
                     <i class="fa fa-clock-o"></i> {{ __('logistics.shopify_stores.progress_note', $syncProgress) }}
@@ -353,6 +353,7 @@
             var bar = panel.querySelector('[data-shopify-sync-bar]');
             var summary = panel.querySelector('[data-shopify-sync-summary]');
             var current = panel.querySelector('[data-shopify-sync-current]');
+            var currentDetail = panel.querySelector('[data-shopify-sync-current-detail]');
             var cancelForm = panel.querySelector('[data-shopify-sync-cancel-form]');
             var issues = panel.querySelector('[data-shopify-sync-issues]');
             var issueCount = panel.querySelector('[data-shopify-sync-issue-count]');
@@ -381,6 +382,12 @@
                 summary.textContent = summaryText.replace(/:([a-z_]+)/g, function (key, name) { return data[name] ?? key; });
                 if (data.current_store) {
                     current.innerHTML = '<i class="fa fa-building-o"></i> ' + escapeHtml(currentText) + '：<strong>' + escapeHtml(data.current_store) + '</strong>';
+                    currentDetail = document.createElement('span');
+                    currentDetail.setAttribute('data-shopify-sync-current-detail', '');
+                    current.appendChild(currentDetail);
+                    currentDetail.textContent = data.current_store_page > 0
+                        ? '，第 ' + data.current_store_page + ' 页，已处理 ' + data.current_store_orders + ' 单'
+                        : '';
                     current.classList.remove('hide');
                 } else {
                     current.classList.add('hide');

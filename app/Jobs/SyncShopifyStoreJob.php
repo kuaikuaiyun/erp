@@ -21,7 +21,7 @@ class SyncShopifyStoreJob implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $timeout = 600;
+    public int $timeout = 300;
     public int $tries = 1;
 
     public function __construct(public readonly int $taskId)
@@ -69,37 +69,61 @@ class SyncShopifyStoreJob implements ShouldQueue
             return;
         }
 
+        $startedAt = $task->started_at ?: now();
         $task->forceFill([
             'status' => LogisticsShopifySyncTask::STATUS_PROCESSING,
-            'attempt_count' => (int) $task->attempt_count + 1,
+            'attempt_count' => max(1, (int) $task->attempt_count),
             'last_error' => null,
-            'started_at' => $task->started_at ?: now(),
+            'started_at' => $startedAt,
         ])->save();
         $batch->refreshProgress();
 
         try {
-            $summary = $shopify->syncStore($store, $actor, (int) $batch->sync_days);
+            $summary = $shopify->syncStorePage(
+                $store,
+                $actor,
+                (int) $batch->sync_days,
+                filled($task->shopify_cursor) ? (string) $task->shopify_cursor : null,
+                $startedAt,
+            );
         } catch (Throwable $exception) {
             $this->completeAsFailed($task, Str::limit($exception->getMessage(), 1000));
 
             return;
         }
 
+        $details = array_values(array_merge(
+            is_array($task->sku_missing_details) ? $task->sku_missing_details : [],
+            is_array($summary['sku_missing_details'] ?? null) ? $summary['sku_missing_details'] : [],
+        ));
+        $complete = (bool) ($summary['complete'] ?? false);
         $task->forceFill([
-            'status' => LogisticsShopifySyncTask::STATUS_SUCCESS,
-            'created_order_count' => (int) ($summary['created'] ?? 0),
-            'updated_order_count' => (int) ($summary['updated'] ?? 0),
-            'sku_exception_count' => (int) ($summary['sku_exception'] ?? 0),
-            'sku_item_count' => (int) ($summary['sku_item_count'] ?? 0),
-            'sku_missing_item_count' => (int) ($summary['sku_missing_item_count'] ?? 0),
-            'sku_missing_details' => $summary['sku_missing_details'] ?? [],
-            'skipped_unpaid_count' => (int) ($summary['skipped_unpaid'] ?? 0),
-            'webhook_active' => (bool) ($summary['webhook_active'] ?? false),
-            'webhook_error' => filled($summary['webhook_error'] ?? null)
+            'status' => LogisticsShopifySyncTask::STATUS_PROCESSING,
+            'created_order_count' => (int) $task->created_order_count + (int) ($summary['created'] ?? 0),
+            'updated_order_count' => (int) $task->updated_order_count + (int) ($summary['updated'] ?? 0),
+            'sku_exception_count' => (int) $task->sku_exception_count + (int) ($summary['sku_exception'] ?? 0),
+            'sku_item_count' => (int) $task->sku_item_count + (int) ($summary['sku_item_count'] ?? 0),
+            'sku_missing_item_count' => (int) $task->sku_missing_item_count + (int) ($summary['sku_missing_item_count'] ?? 0),
+            'sku_missing_details' => $details,
+            'skipped_unpaid_count' => (int) $task->skipped_unpaid_count + (int) ($summary['skipped_unpaid'] ?? 0),
+            'page_count' => (int) $task->page_count + 1,
+            'processed_order_count' => (int) $task->processed_order_count + (int) ($summary['processed_orders'] ?? 0),
+            'shopify_cursor' => $summary['next_cursor'] ?? null,
+            'webhook_active' => null,
+            'webhook_error' => !$complete && filled($summary['webhook_error'] ?? null)
                 ? Str::limit((string) $summary['webhook_error'], 1000)
                 : null,
-            'completed_at' => now(),
+            'completed_at' => null,
         ])->save();
+        if ($complete) {
+            RegisterShopifyStoreWebhooksJob::dispatch($task->getKey())
+                ->onConnection('database')
+                ->onQueue('logistics-shopify');
+        } else {
+            self::dispatch($task->getKey())
+                ->onConnection('database')
+                ->onQueue('logistics-shopify-high');
+        }
         $batch->refreshProgress();
     }
 

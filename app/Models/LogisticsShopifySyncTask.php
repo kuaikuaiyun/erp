@@ -18,6 +18,7 @@ class LogisticsShopifySyncTask extends Model
         'attempt_count', 'created_order_count', 'updated_order_count', 'sku_exception_count',
         'sku_item_count', 'sku_missing_item_count', 'sku_missing_details',
         'skipped_unpaid_count', 'webhook_active', 'webhook_error', 'last_error',
+        'shopify_cursor', 'page_count', 'processed_order_count',
         'started_at', 'completed_at',
     ];
 
@@ -33,6 +34,8 @@ class LogisticsShopifySyncTask extends Model
         return [
             'webhook_active' => 'boolean',
             'sku_missing_details' => 'array',
+            'page_count' => 'integer',
+            'processed_order_count' => 'integer',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
             'created_at' => 'datetime',

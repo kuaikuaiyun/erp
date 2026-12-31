@@ -16,11 +16,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Throwable;
 
 class ShopifyOrderSyncService
 {
     public const RETIRED_ORDER_TRANSACTION_TOPIC = 'order_transactions/create';
-
     private const ORDER_LINE_FRAGMENT = <<<'GRAPHQL'
 fragment OrderSyncLine on LineItem {
   id sku quantity currentQuantity title
@@ -48,19 +48,97 @@ GRAPHQL;
     /** @return array{created:int, updated:int, sku_exception:int, sku_item_count:int, sku_missing_item_count:int, sku_missing_details:list<array{order_number:string,item_count:int,missing_count:int}>, skipped_unpaid:int, webhook_active:bool, webhook_error:?string} */
     public function syncStore(AssistantDomainStore $store, AdminUser $actor, ?int $syncDays = null): array
     {
+        $days = max(1, $syncDays ?? (int) config('logistics.shopify.sync_days', 60));
+        $cursor = null;
+        $startedAt = now();
+        $summary = $this->emptySyncSummary();
+        do {
+            $page = $this->syncStorePage($store, $actor, $days, $cursor, $startedAt);
+            foreach (['created', 'updated', 'sku_exception', 'sku_item_count', 'sku_missing_item_count', 'skipped_unpaid', 'processed_orders'] as $key) {
+                $summary[$key] += (int) ($page[$key] ?? 0);
+            }
+            $summary['sku_missing_details'] = array_merge($summary['sku_missing_details'], $page['sku_missing_details'] ?? []);
+            $cursor = $page['next_cursor'] ?? null;
+        } while (!($page['complete'] ?? false));
+
+        return [...$summary, ...$this->registerStoreWebhooks($store, $actor)];
+    }
+
+    /** @return array<string, mixed> */
+    public function syncStorePage(
+        AssistantDomainStore $store,
+        AdminUser $actor,
+        int $syncDays,
+        ?string $cursor = null,
+        ?Carbon $startedAt = null,
+    ): array {
         $connection = LogisticsShopifyConnection::query()->firstOrNew([
             'assistant_domain_store_id' => $store->getKey(),
         ]);
         $connection = $this->ensureAccessToken($connection, $store, $actor);
-        $summary = $this->sync(
-            $connection,
-            $store,
-            $actor,
-            max(1, $syncDays ?? (int) config('logistics.shopify.sync_days', 60)),
-        );
-        $webhook = $this->registerWebhooks($connection, $actor);
+        $createdAfter = ($startedAt ?: now())->copy()->subDays(max(1, $syncDays))->utc()->format('Y-m-d\\TH:i:s\\Z');
+        $summary = $this->emptySyncSummary();
+        try {
+            $body = $this->graphql($connection, $this->ordersQuery(), [
+                'after' => $cursor,
+                'query' => 'created_at:>='.$createdAfter,
+            ]);
+            $orders = Arr::get($body, 'data.orders.nodes', []);
+            foreach ($orders as $orderPayload) {
+                if (!is_array($orderPayload)) {
+                    continue;
+                }
+                $summary['processed_orders']++;
+                $result = $this->persistOrder($store, $orderPayload, (string) $connection->shop_domain, $connection);
+                if ($result === null) {
+                    $summary['skipped_unpaid']++;
+                    continue;
+                }
+                $summary[$result['state']]++;
+                if ($result['shopify_sku_missing']) {
+                    $summary['sku_exception']++;
+                    $summary['sku_item_count'] += $result['item_count'];
+                    $summary['sku_missing_item_count'] += $result['missing_sku_count'];
+                    $summary['sku_missing_details'][] = [
+                        'order_number' => (string) ($result['order']->shopify_order_number ?: $result['order']->shopify_order_id),
+                        'item_count' => $result['item_count'],
+                        'missing_count' => $result['missing_sku_count'],
+                    ];
+                }
+            }
+            $pageInfo = Arr::get($body, 'data.orders.pageInfo', []);
+            if (!is_array($pageInfo) || !is_bool($pageInfo['hasNextPage'] ?? null)) {
+                throw new RuntimeException('Shopify 分页响应缺少有效的分页信息。');
+            }
+            $complete = !(bool) ($pageInfo['hasNextPage'] ?? false);
+            $nextCursor = $complete ? null : ($pageInfo['endCursor'] ?? null);
+            if (!$complete && (!is_string($nextCursor) || $nextCursor === '')) {
+                throw new RuntimeException('Shopify 分页响应缺少下一页游标。');
+            }
+            $connection->fill([
+                'last_synced_at' => $complete ? now() : $connection->last_synced_at,
+                'last_sync_status' => $complete ? 'success' : 'processing',
+                'last_sync_message' => $complete
+                    ? '近 '.$syncDays.' 天 Shopify 订单分页同步完成。'
+                    : '正在分页同步近 '.$syncDays.' 天 Shopify 订单。',
+            ])->save();
+            if ($complete) {
+                $this->log($connection, null, 'shopify', 'sync', 'success', $connection->last_sync_message, $actor, $summary);
+            }
 
-        return [...$summary, ...$webhook];
+            return [...$summary, 'complete' => $complete, 'next_cursor' => $nextCursor, 'webhook_active' => null, 'webhook_error' => null];
+        } catch (Throwable $exception) {
+            $message = Str::limit($exception->getMessage(), 1000);
+            $connection->fill([
+                'last_sync_status' => 'failed',
+                'last_sync_message' => $message,
+            ])->save();
+            $this->log($connection, null, 'shopify', 'sync', 'failed', $message, $actor, [
+                'cursor' => $cursor,
+                'processed_orders' => $summary['processed_orders'],
+            ]);
+            throw $exception;
+        }
     }
 
     /** @return array{webhook_active:bool, webhook_error:?string} */
@@ -268,18 +346,10 @@ GRAPHQL;
         return $connection;
     }
 
-    /** @return array{created:int, updated:int, sku_exception:int, sku_item_count:int, sku_missing_item_count:int, sku_missing_details:list<array{order_number:string,item_count:int,missing_count:int}>, skipped_unpaid:int} */
-    private function sync(
-        LogisticsShopifyConnection $connection,
-        AssistantDomainStore $store,
-        AdminUser $actor,
-        int $syncDays,
-    ): array {
-        if (!$connection->hasReusableAccessToken()) {
-            throw new RuntimeException('Shopify Token 无效或已过期，请重新同步。');
-        }
-
-        $summary = [
+    /** @return array<string, int|array<int, array<string, int|string>>> */
+    private function emptySyncSummary(): array
+    {
+        return [
             'created' => 0,
             'updated' => 0,
             'sku_exception' => 0,
@@ -287,62 +357,8 @@ GRAPHQL;
             'sku_missing_item_count' => 0,
             'sku_missing_details' => [],
             'skipped_unpaid' => 0,
+            'processed_orders' => 0,
         ];
-        $cursor = null;
-        $hasNextPage = true;
-        $createdAfter = now()->subDays($syncDays)->utc()->format('Y-m-d\\TH:i:s\\Z');
-
-        try {
-            while ($hasNextPage) {
-                $body = $this->graphql($connection, $this->ordersQuery(), [
-                    'after' => $cursor,
-                    'query' => 'created_at:>='.$createdAfter,
-                ]);
-
-                $orders = Arr::get($body, 'data.orders.nodes', []);
-                foreach ($orders as $orderPayload) {
-                    if (!is_array($orderPayload)) {
-                        continue;
-                    }
-                    $result = $this->persistOrder($store, $orderPayload, (string) $connection->shop_domain, $connection);
-                    if ($result === null) {
-                        $summary['skipped_unpaid']++;
-                        continue;
-                    }
-                    $summary[$result['state']]++;
-                    if ($result['shopify_sku_missing']) {
-                        $summary['sku_exception']++;
-                        $summary['sku_item_count'] += $result['item_count'];
-                        $summary['sku_missing_item_count'] += $result['missing_sku_count'];
-                        $summary['sku_missing_details'][] = [
-                            'order_number' => (string) ($result['order']->shopify_order_number ?: $result['order']->shopify_order_id),
-                            'item_count' => $result['item_count'],
-                            'missing_count' => $result['missing_sku_count'],
-                        ];
-                    }
-                }
-
-                $pageInfo = Arr::get($body, 'data.orders.pageInfo', []);
-                $hasNextPage = (bool) ($pageInfo['hasNextPage'] ?? false);
-                $cursor = $pageInfo['endCursor'] ?? null;
-            }
-        } catch (\Throwable $exception) {
-            $connection->fill([
-                'last_sync_status' => 'failed',
-                'last_sync_message' => Str::limit($exception->getMessage(), 1000),
-            ])->save();
-            $this->log($connection, null, 'shopify', 'sync', 'failed', $exception->getMessage(), $actor);
-            throw $exception;
-        }
-
-        $connection->fill([
-            'last_synced_at' => now(),
-            'last_sync_status' => 'success',
-            'last_sync_message' => '近 '.$syncDays.' 天：新增 '.$summary['created'].' 条，更新 '.$summary['updated'].' 条。',
-        ])->save();
-        $this->log($connection, null, 'shopify', 'sync', 'success', $connection->last_sync_message, $actor, $summary);
-
-        return $summary;
     }
 
     /** @return array{webhook_active:bool, webhook_error:?string} */
@@ -1357,7 +1373,7 @@ GRAPHQL;
     {
         $query = <<<'GRAPHQL'
 query Orders($after: String, $query: String!) {
-  orders(first: 50, after: $after, query: $query, sortKey: UPDATED_AT) {
+  orders(first: 25, after: $after, query: $query, sortKey: CREATED_AT) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id legacyResourceId name createdAt processedAt cancelledAt displayFinancialStatus displayFulfillmentStatus tags email phone

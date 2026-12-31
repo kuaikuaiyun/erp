@@ -116,6 +116,10 @@ class LogisticsShopifySyncBatch extends Model
     /** @return array<string, int|string|bool|null> */
     public function progressPayload(): array
     {
+        $processingTask = $this->tasks()
+            ->where('status', LogisticsShopifySyncTask::STATUS_PROCESSING)
+            ->oldest('started_at')
+            ->first(['page_count', 'processed_order_count']);
         $pending = max(0, (int) $this->total_count - (int) $this->processed_count);
         $percent = $this->total_count > 0
             ? min(100, (int) round($this->processed_count / $this->total_count * 100))
@@ -139,6 +143,8 @@ class LogisticsShopifySyncBatch extends Model
             'skipped_unpaid' => (int) $this->skipped_unpaid_count,
             'webhook_warnings' => (int) $this->webhook_warning_count,
             'current_store' => $this->current_store_name,
+            'current_store_page' => $processingTask ? (int) $processingTask->page_count : 0,
+            'current_store_orders' => $processingTask ? (int) $processingTask->processed_order_count : 0,
             'percent' => $percent,
             'completed' => $this->isTerminal(),
             'can_cancel' => !$this->isTerminal() && $this->cancel_requested_at === null,

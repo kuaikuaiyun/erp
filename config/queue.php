@@ -48,7 +48,10 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            // Keep the database job invisible longer than the longest worker timeout.
+            // Shopify synchronization is paged, but a page can still spend several minutes
+            // processing line items and SKU mappings before it saves its cursor.
+            'retry_after' => max(720, (int) env('DB_QUEUE_RETRY_AFTER', 720)),
             'after_commit' => false,
         ],
 
