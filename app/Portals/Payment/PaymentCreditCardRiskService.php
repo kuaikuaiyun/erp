@@ -22,7 +22,7 @@ class PaymentCreditCardRiskService
 
         $cacheKey = 'payment:card-risk-summary:v1:'.sha1(json_encode([$paymentType, $filters]));
 
-        return Cache::flexible($cacheKey, [60, 300], fn () use ($filters, $paymentType): array => $this->buildDashboard($filters, $paymentType));
+        return Cache::flexible($cacheKey, [60, 300], fn (): array => $this->buildDashboard($filters, $paymentType));
     }
 
     /** @return array<string,mixed> */
