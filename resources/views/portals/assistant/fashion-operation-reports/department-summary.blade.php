@@ -67,7 +67,7 @@
 @endpush
 @include('portals.partials.report-responsive')
 @section('content')
-<section class="content-header"><h1>全项目汇总 <small>按运营部门统计 · 不含 Shopify 订阅</small></h1></section>
+<section class="content-header"><h1>全项目汇总 <small>按运营部门统计 · 含 Shopify 订阅项目</small></h1></section>
 <section class="content dept-report">
     <form class="ds-box" method="get" action="{{ route($reportRoute) }}">
         <label>开始日期<input class="form-control" type="date" name="date_from" value="{{ $filters['date_from'] }}" required></label>
@@ -76,6 +76,14 @@
             @foreach($timezoneOptions as $key => $label)
                 <option value="{{ $key }}" @selected($filters['timezone']===$key)>{{ $label }}</option>
             @endforeach
+        </select></label>
+        <label>毛利单位<select class="form-control" name="currency">
+            <option value="rmb" @selected(($filters['currency'] ?? 'rmb') === 'rmb')>人民币（RMB）</option>
+            <option value="usd" @selected(($filters['currency'] ?? 'rmb') === 'usd')>美元（USD）</option>
+        </select></label>
+        <label>数据模式<select class="form-control" name="display_mode">
+            <option value="department" @selected(($filters['display_mode'] ?? 'department') === 'department')>部门汇总</option>
+            <option value="timezone_roi" @selected(($filters['display_mode'] ?? 'department') === 'timezone_roi')>账号时区 ROI 模式</option>
         </select></label>
         <label>项目<select class="form-control" name="project_code">
             <option value="">全部项目</option>

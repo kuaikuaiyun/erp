@@ -2112,7 +2112,7 @@ class ProductRequestController extends Controller
         }
 
         $requests = ProductRequest::query()
-            ->select(['id', 'supplier_url_hash', 'pcl_product_no', 'operation_user_name', 'reported_at', 'erp_operator_display_name', 'erp_operator_name'])
+            ->select(['id', 'supplier_url_hash', 'pcl_product_no', 'placement_link', 'operation_user_name', 'reported_at', 'erp_operator_display_name', 'erp_operator_name'])
             ->where(function (Builder $query) use ($pairs): void {
                 foreach ($pairs as $pair) {
                     $query->orWhere(function (Builder $nested) use ($pair): void {
@@ -2127,7 +2127,7 @@ class ProductRequestController extends Controller
         // 部分历史系统记录的供应商链接哈希与提报记录生成规则不同，
         // 精确关联不到时按同一 PCL 编号兜底，优先级仍然低于精确关联。
         $fallbackRequests = ProductRequest::query()
-            ->select(['id', 'supplier_url_hash', 'pcl_product_no', 'operation_user_name', 'reported_at', 'erp_operator_display_name', 'erp_operator_name'])
+            ->select(['id', 'supplier_url_hash', 'pcl_product_no', 'placement_link', 'operation_user_name', 'reported_at', 'erp_operator_display_name', 'erp_operator_name'])
             ->whereIn('pcl_product_no', $pairs->pluck('pcl_product_no')->filter()->unique()->values())
             ->orderByDesc('id')
             ->get();
@@ -2141,10 +2141,13 @@ class ProductRequestController extends Controller
             $link->reporter_names = $matchedRequests->map(fn (ProductRequest $request): string => trim((string) $request->operation_user_name))->values()->all();
             $link->reported_at_displays = $matchedRequests->map(fn (ProductRequest $request): string => $request->reported_at?->format('Y-m-d') ?? '')->values()->all();
             $link->reviewer_names = $matchedRequests->map(fn (ProductRequest $request): string => trim((string) $request->erp_operator_name))->values()->all();
+            $link->placement_links = $matchedRequests->map(fn (ProductRequest $request): string => trim((string) $request->placement_link))
+                ->filter()->unique()->values()->all();
             // 保留单值属性供其他复用视图使用，列表页使用上面的逐条数组。
             $link->reporter_name = collect($link->reporter_names)->filter()->implode('、');
             $link->reported_at_display = collect($link->reported_at_displays)->filter()->implode('、');
             $link->reviewer_name_display = collect($link->reviewer_names)->filter()->implode('、');
+            $link->placement_link_display = collect($link->placement_links)->implode('、');
         });
     }
 

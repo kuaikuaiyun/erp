@@ -10,6 +10,7 @@ use App\Models\Department;
 use App\Models\FashionAdvertisingReport;
 use App\Models\FashionLogisticsOrder;
 use App\Models\LegacyOperationPerformance;
+use App\Models\OperationReport;
 use App\Models\Portal;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portal\Services\PortalMenuAuthorizationService;
@@ -21,6 +22,7 @@ use App\Portals\Assistant\OperationDashboardDepartmentScopeService;
 use App\Portals\Fashion\OperationProjectCatalog;
 use App\Portals\Fashion\ReportRevenueRates;
 use App\Portals\Fashion\ReportStoreProjects;
+use App\Portals\Operation\OperationReportMetricsService;
 use App\Services\SystemSettingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -29,6 +31,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 class FashionOperationReportController extends Controller
@@ -51,6 +54,7 @@ class FashionOperationReportController extends Controller
         private readonly PortalMenuAuthorizationService $portalMenus,
         private readonly \App\Portals\Assistant\LegacyPerformanceExcelImporter $legacyImporter,
         private readonly \App\Portals\Assistant\LegacyPerformanceExcelTemplate $legacyTemplate,
+        private readonly OperationReportMetricsService $operationReportMetrics,
     ) {}
 
     public function importLegacyPerformance(Request $request): RedirectResponse
@@ -170,6 +174,7 @@ class FashionOperationReportController extends Controller
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
             'timezone' => ['nullable', Rule::in(array_keys($timezones))],
+            'currency' => ['nullable', Rule::in(['usd', 'rmb'])],
             'department_ids' => ['nullable', 'array'],
             'department_ids.*' => ['integer', 'distinct'],
             'operator' => ['nullable', 'string', 'max:100'],
@@ -194,7 +199,9 @@ class FashionOperationReportController extends Controller
                 $validated['department_ids'] = [(int) $scope['department_id']];
             }
             unset($validated['operator']);
-            $validated['display_mode'] = 'department';
+            // The full-project summary defaults to department grouping while
+            // retaining account-timezone ROI mode as an explicit option.
+            $validated['display_mode'] = (string) ($validated['display_mode'] ?? 'department');
             $validated['date_range'] = $request->filled('date_from') || $request->filled('date_to') ? 'custom' : 'yesterday';
         }
         if (! $request->boolean('_report_async')) {
@@ -233,16 +240,31 @@ class FashionOperationReportController extends Controller
         });
         $departments = $departmentsByProject->flatten(1)->unique('id')->values();
         foreach ($codes as $code) {
-            $data = $this->projectData($request, $validated, $code, $visibleDepartmentIds, $isDashboard, $departmentRows);
+            $cacheKey = 'assistant:full-summary:'.sha1(json_encode([
+                'portal' => $context['portal']->code, 'user' => $context['user']->getKey(), 'project' => $code,
+                'filters' => $validated, 'visible_departments' => $visibleDepartmentIds,
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            $data = Cache::remember($cacheKey, now()->addSeconds(45), fn () =>
+                $this->projectData($request, $validated, $code, $visibleDepartmentIds, $isDashboard, $departmentRows)
+            );
             if ($data['rows']->isNotEmpty()) {
                 $projects->put($code, $data['rows']);
             }
         }
+        // Shopify subscription reports use OperationReport snapshots instead
+        // of the store-order tables used by the other projects. Convert the
+        // selected daily snapshots into the same summary row shape so they can
+        // be displayed in the shared full-project summary.
+        $shopifyRows = $this->shopifySummaryRows($data['filters']['date_from'], $data['filters']['date_to'], $data['filters']['timezone'], $visibleDepartmentIds, $validated['department_ids'] ?? []);
+        if ($shopifyRows->isNotEmpty()) {
+            $projects->prepend($shopifyRows, 'shopify');
+        }
         $managers = DepartmentPerformanceSummary::managers($projects->flatMap(fn ($rows) => $rows->pluck('department_id')));
         $rate = app(SystemSettingService::class)->summaryExchangeRate();
         $rates = app(ReportRevenueRates::class);
+        $accountTimezoneMode = ($validated['display_mode'] ?? 'department') === 'timezone_roi';
         $sections = $projects->map(fn ($rows, $code) => DepartmentPerformanceSummary::project(
-            $code, $rows, $managers, $rate, $rates->formula($code)
+            $code, $rows, $managers, $rate, $rates->formula($code), $accountTimezoneMode
         ));
 
         return view('portals.assistant.fashion-operation-reports.department-summary', [
@@ -250,7 +272,7 @@ class FashionOperationReportController extends Controller
             'departmentsByProject' => $departmentsByProject,
             'projectOptions' => $projectOptions, 'selectedProject' => $projectCode,
             'filters' => [...$data['filters'], 'exchange_rate' => $rate], 'timezoneOptions' => $timezones,
-            'reportRoute' => $request->route()->getName(),
+            'reportRoute' => $request->route()->getName(), 'accountTimezoneMode' => $accountTimezoneMode,
         ]);
     }
 
@@ -395,6 +417,52 @@ class FashionOperationReportController extends Controller
             ->sortBy(fn (Department $department): string => str_pad((string) ((int) $department->sort), 8, '0', STR_PAD_LEFT)
                 .mb_strtolower((string) $department->name))
             ->values();
+    }
+
+    private function shopifySummaryRows(string $dateFrom, string $dateTo, string $timezone, ?array $visibleDepartmentIds, array $selectedDepartmentIds): Collection
+    {
+        $reports = OperationReport::query()
+            ->select(['id', 'report_date', 'operator_user_id', 'operation_department_id', 'operation_department_name', 'advertising_rows', 'actual_ad_spend', 'status'])
+            ->whereBetween('report_date', [$dateFrom, $dateTo])
+            ->when($visibleDepartmentIds !== null, fn ($query) => $query->whereIn('operation_department_id', $visibleDepartmentIds))
+            ->when($selectedDepartmentIds !== [], fn ($query) => $query->whereIn('operation_department_id', array_map('intval', $selectedDepartmentIds)))
+            ->orderBy('report_date')->orderBy('id')->get();
+        $daily = $reports->groupBy(fn (OperationReport $report): string => (int) $report->operator_user_id.'|'.$report->report_date->format('Y-m-d'))
+            ->map(fn (Collection $items): OperationReport => $items->sortByDesc(fn (OperationReport $report): array => [
+                $report->status === OperationReport::STATUS_APPROVED ? 1 : 0, (int) $report->getKey(),
+            ])->first());
+
+        $operatorIds = $daily->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->filter()->unique()->values()->all();
+        $liveMetrics = $this->operationReportMetrics->buildRangeForOperators($dateFrom, $dateTo, $operatorIds, $timezone, attributeByStoreOwnerHistory: true, useShopifySourceMetrics: true);
+
+        return $daily->groupBy(fn (OperationReport $report): string => (int) $report->operation_department_id.'|'.(string) $report->operation_department_name)
+            ->map(function (Collection $items) use ($liveMetrics): array {
+                $rows = $items->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->unique()->flatMap(
+                    fn (int $operatorId): Collection => collect($liveMetrics[$operatorId]['rows'] ?? [])
+                );
+                $advertisingRows = $items->flatMap(fn (OperationReport $report): array => is_array($report->advertising_rows) ? $report->advertising_rows : []);
+                $media = $advertisingRows->map(fn (array $row): string => trim((string) ($row['media_source'] ?? '')) ?: '其他')
+                    ->unique()->map(fn (string $name): array => ['name' => $name, 'spend' => 0.0, 'roi' => null])->values();
+                $totalOrders = (int) $rows->sum('total_orders');
+                $totalRevenue = (float) $rows->sum('total_revenue');
+                if ($totalOrders === 0) {
+                    $totalOrders = (int) $rows->sum('first_total_orders') + (int) $rows->sum('renewal_orders');
+                }
+                if (abs($totalRevenue) < 0.00001) {
+                    $totalRevenue = (float) $rows->sum('first_total_revenue') + (float) $rows->sum('renewal_revenue');
+                }
+                return [
+                    'department' => (string) ($items->first()->operation_department_name ?: '未分配部门'),
+                    'department_id' => (int) $items->first()->operation_department_id,
+                    'order_count' => $totalOrders,
+                    'revenue' => round($totalRevenue, 2),
+                    'ad_spend' => round((float) $items->sum('actual_ad_spend'), 2),
+                    'service_fee' => 0.0, 'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0,
+                    'other_cost_usd' => round((float) $rows->sum('first_purchase_cost') + (float) $rows->sum('first_shipping_cost') + (float) $rows->sum('first_return_fee') + (float) $rows->sum('renewal_cost'), 2),
+                    'product_cost_usd' => round((float) $rows->sum('first_purchase_cost') + (float) $rows->sum('first_shipping_cost') + (float) $rows->sum('first_return_fee') + (float) $rows->sum('renewal_cost'), 2),
+                    'media' => $media, 'store_fee' => 0.0,
+                ];
+            })->values();
     }
 
     private function projectData(Request $request, array $validated, string $projectCode, ?array $visibleDepartmentIds, bool $isDashboard, ?Collection $departmentRows = null): array
