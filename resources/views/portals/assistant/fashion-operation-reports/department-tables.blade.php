@@ -2,16 +2,27 @@
     $accountTimezoneMode = $accountTimezoneMode ?? false;
     $profitKey = $accountTimezoneMode ? 'profit_usd' : 'profit_rmb';
     $profitTitle = $accountTimezoneMode ? '毛利 (USD)' : '毛利 (RMB)';
+    $rate = $filters['exchange_rate'];
+    $currency = ($filters['currency'] ?? 'rmb') === 'usd' ? 'usd' : 'rmb';
+    $currencyLabel = $currency === 'usd' ? 'USD' : 'RMB';
+    $displayAmount = static function (string $key, mixed $value) use ($currency, $rate): mixed {
+        if ($value === null || !is_numeric($value)) return $value;
+        $value = (float) $value;
+        $sourceRmb = $key === 'misc_fee_rmb' || $key === 'profit_rmb';
+        if ($currency === 'rmb' && !$sourceRmb) return $value * $rate;
+        if ($currency === 'usd' && $sourceRmb) return $rate > 0 ? $value / $rate : 0.0;
+        return $value;
+    };
     $columns = [
         'project' => '项目名', 'media' => '媒体', 'department' => '团队', 'manager' => '负责人',
-        'order_count' => '订单量', 'revenue' => '销售额', 'aov' => '客单价', 'ad_spend' => '广告费',
-        'service_fee' => '服务费', 'store_fee' => '店铺手续费 (USD)', 'misc_fee_rmb' => '杂费 (RMB)',
-        'roi' => 'ROI', $profitKey => $profitTitle,
+        'order_count' => '订单量', 'revenue' => '销售额 ('.$currencyLabel.')', 'aov' => '客单价 ('.$currencyLabel.')', 'ad_spend' => '广告费 ('.$currencyLabel.')',
+        'service_fee' => '服务费 ('.$currencyLabel.')', 'store_fee' => '店铺手续费 ('.$currencyLabel.')', 'misc_fee_rmb' => '杂费 ('.$currencyLabel.')',
+        'roi' => 'ROI', $profitKey => '毛利 ('.$currencyLabel.')',
     ];
-    $rate = $filters['exchange_rate'];
     $imageTitles = ['department'=>'运营部门', 'ad_spend'=>'实际广告费', 'store_fee'=>'店铺手续费'];
     $grandLabel = '毛利合计';
-    $grandAmount = ($accountTimezoneMode ? '$' : '¥').number_format($sections->sum(fn ($section) => $section['total'][$profitKey] ?? 0), 2);
+    $grandValue = $displayAmount($profitKey, $sections->sum(fn ($section) => $section['total'][$profitKey] ?? 0));
+    $grandAmount = ($currency === 'usd' ? '$' : '¥').number_format($grandValue, 2);
 @endphp
 <div id="ds-content">
     <h4 id="ds-period" data-title="{{ ($selectedProject ?? '') === '' ? '全项目汇总' : $projectOptions[$selectedProject].'汇总' }}">{{ $filters['date_from'] }} 至 {{ $filters['date_to'] }} · {{ $timezoneOptions[$filters['timezone']] }}</h4>
@@ -21,7 +32,7 @@
             $formula = $section['formula'];
             $headers = $columns;
             if ($code === 'shopify') {
-                $headers = array_slice($columns, 0, 6, true) + ['product_cost_usd' => '商品总成本 (USD)'] + array_slice($columns, 6, null, true);
+                $headers = array_slice($columns, 0, 6, true) + ['product_cost_usd' => '商品总成本 ('.$currencyLabel.')'] + array_slice($columns, 6, null, true);
             }
             $hints = [
                 'order_count'=>'所选期间内各运营人员的订单量相加。',
@@ -58,6 +69,7 @@
                                 if ($key === 'product_cost_usd' && $code !== 'shopify') {
                                     $value = null;
                                 }
+                                $value = $displayAmount($key, $value);
                                 $text = match ($key) {
                                     'project' => $tag === 'tfoot' ? '汇总' : $section['name'],
                                     'media', 'department', 'manager' => $value ?? '—',
@@ -66,7 +78,7 @@
                                 };
                             @endphp
                             <td data-label="{{ $title }}" @class(['ds-loss'=>$key===$profitKey && $value<0])
-                                @if($key === 'ad_spend') data-image-text="{{ number_format($value + $line['service_fee'], 2) }}" @endif>{{ $text }}</td>
+                                @if($key === 'ad_spend') data-image-text="{{ number_format($value + (float) $displayAmount('service_fee', $line['service_fee'] ?? 0), 2) }}" @endif>{{ $text }}</td>
                         @endforeach
                         </tr>
                     @endforeach

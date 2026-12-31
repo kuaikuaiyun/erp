@@ -174,6 +174,7 @@ class FashionOperationReportController extends Controller
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
             'timezone' => ['nullable', Rule::in(array_keys($timezones))],
+            'currency' => ['nullable', Rule::in(['usd', 'rmb'])],
             'department_ids' => ['nullable', 'array'],
             'department_ids.*' => ['integer', 'distinct'],
             'operator' => ['nullable', 'string', 'max:100'],

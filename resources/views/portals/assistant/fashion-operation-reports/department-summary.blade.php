@@ -77,6 +77,10 @@
                 <option value="{{ $key }}" @selected($filters['timezone']===$key)>{{ $label }}</option>
             @endforeach
         </select></label>
+        <label>金额单位<select class="form-control" name="currency">
+            <option value="rmb" @selected(($filters['currency'] ?? 'rmb') === 'rmb')>人民币（RMB）</option>
+            <option value="usd" @selected(($filters['currency'] ?? 'rmb') === 'usd')>美元（USD）</option>
+        </select></label>
         <label>数据模式<select class="form-control" name="display_mode">
             <option value="department" @selected(($filters['display_mode'] ?? 'department') === 'department')>部门汇总</option>
             <option value="timezone_roi" @selected(($filters['display_mode'] ?? 'department') === 'timezone_roi')>账号时区 ROI 模式</option>
