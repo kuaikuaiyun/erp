@@ -435,11 +435,19 @@ class FashionOperationReportController extends Controller
                 $advertisingRows = $items->flatMap(fn (OperationReport $report): array => is_array($report->advertising_rows) ? $report->advertising_rows : []);
                 $media = $advertisingRows->map(fn (array $row): string => trim((string) ($row['media_source'] ?? '')) ?: '其他')
                     ->unique()->map(fn (string $name): array => ['name' => $name, 'spend' => 0.0, 'roi' => null])->values();
+                $totalOrders = (int) $rows->sum('total_orders');
+                $totalRevenue = (float) $rows->sum('total_revenue');
+                if ($totalOrders === 0) {
+                    $totalOrders = (int) $rows->sum('first_total_orders') + (int) $rows->sum('renewal_orders');
+                }
+                if (abs($totalRevenue) < 0.00001) {
+                    $totalRevenue = (float) $rows->sum('first_total_revenue') + (float) $rows->sum('renewal_revenue');
+                }
                 return [
                     'department' => (string) ($items->first()->operation_department_name ?: '未分配部门'),
                     'department_id' => (int) $items->first()->operation_department_id,
-                    'order_count' => (int) $rows->sum('first_total_orders') + (int) $rows->sum('renewal_orders'),
-                    'revenue' => round((float) $rows->sum('first_total_revenue') + (float) $rows->sum('renewal_revenue'), 2),
+                    'order_count' => $totalOrders,
+                    'revenue' => round($totalRevenue, 2),
                     'ad_spend' => round((float) $items->sum('actual_ad_spend'), 2),
                     'service_fee' => 0.0, 'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0,
                     'other_cost_usd' => round((float) $rows->sum('first_purchase_cost') + (float) $rows->sum('first_shipping_cost') + (float) $rows->sum('first_return_fee') + (float) $rows->sum('renewal_cost'), 2),
