@@ -45,39 +45,53 @@ final class DepartmentPerformanceSummary
                 ->map(fn ($user) => $user->name ?: $user->username)->implode('、')]);
     }
 
-    public static function project(string $code, Collection $rows, Collection $managers, float $rate, ?array $formula = null): array
+    public static function project(string $code, Collection $rows, Collection $managers, float $rate, ?array $formula = null, bool $accountTimezoneMode = false): array
     {
-        $formula ??= OperationProjectCatalog::performanceFormula($code);
+        $formula ??= $code === 'shopify'
+            ? ['profit_roi' => 1.0, 'store_fee_rate' => 0.0]
+            : OperationProjectCatalog::performanceFormula($code);
         $formula['usd_to_rmb_rate'] = $rate;
-        $rows = $rows->map(function (array $row) use ($formula) {
+        $rows = $rows->map(function (array $row) use ($formula, $accountTimezoneMode) {
             $formula = OperationProjectCatalog::departmentFormula($formula, $row['department'], $row['department_id']);
             // 实际广告费含服务费，计算毛利时只扣一次。
             $actual = $row['ad_spend'];
-            $fees = OperationProjectCatalog::generalReportFees($formula, $row['revenue'], $actual, $row['misc_fee_rmb']);
+            $fees = $accountTimezoneMode
+                ? self::usdFees($formula, $row['revenue'], $actual, (float) ($row['misc_fee_usd'] ?? 0), (float) ($row['other_cost_usd'] ?? 0))
+                : OperationProjectCatalog::generalReportFees($formula, $row['revenue'], $actual, $row['misc_fee_rmb'], 0.0, -((float) ($row['other_cost_usd'] ?? 0)));
             $row['ad_spend'] = round($actual - $row['service_fee'], 2);
 
             return array_replace($row, $fees);
         });
         $groups = $rows->groupBy(fn ($row) => $row['department_id'] ?: 'legacy:'.$row['department'])
-            ->map(function (Collection $members) use ($managers) {
+            ->map(function (Collection $members) use ($managers, $accountTimezoneMode) {
                 $first = $members->first();
                 $media = $members->flatMap(fn ($row) => $row['media'])->pluck('name')->unique();
                 return [
                     'department' => $first['department'],
                     'manager' => $managers->get($first['department_id']) ?: '—',
                     'media' => $media->count() > 1 ? '合并媒体' : ($media->first() ?: '—'),
-                ] + self::metrics($members);
+                ] + self::metrics($members, $accountTimezoneMode);
             })->sortByDesc('order_count')->values();
 
         return [
-            'name' => OperationProjectCatalog::shortName($code),
+            'name' => $code === 'shopify' ? 'Shopify订阅项目' : OperationProjectCatalog::shortName($code),
             'formula' => $formula,
             'rows' => $groups,
-            'total' => self::metrics($rows),
+            'total' => self::metrics($rows, $accountTimezoneMode),
         ];
     }
 
-    private static function metrics(Collection $rows): array
+    /** @return array{store_fee:float,profit_usd:float} */
+    private static function usdFees(array $formula, float $revenue, float $actualSpend, float $miscUsd, float $otherCostUsd = 0.0): array
+    {
+        $storeFee = $revenue * (float) ($formula['store_fee_rate'] ?? 0);
+        $profit = $revenue / max((float) ($formula['profit_roi'] ?? 1), 0.0001)
+            - $actualSpend - $storeFee - $miscUsd - $otherCostUsd;
+
+        return ['store_fee' => round($storeFee, 2), 'profit_usd' => round($profit, 2)];
+    }
+
+    private static function metrics(Collection $rows, bool $accountTimezoneMode = false): array
     {
         $orders = (int) $rows->sum('order_count');
         $sales = round($rows->sum('revenue'), 2);
@@ -92,7 +106,7 @@ final class DepartmentPerformanceSummary
             'store_fee' => round($rows->sum('store_fee'), 2),
             'misc_fee_rmb' => round($rows->sum('misc_fee_rmb'), 2),
             'roi' => $actualSpend > 0 ? $sales / $actualSpend : null,
-            'profit_rmb' => round($rows->sum('profit_rmb'), 2),
+            $accountTimezoneMode ? 'profit_usd' : 'profit_rmb' => round($rows->sum($accountTimezoneMode ? 'profit_usd' : 'profit_rmb'), 2),
         ];
     }
 }
