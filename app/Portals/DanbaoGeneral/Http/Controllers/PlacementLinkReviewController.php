@@ -5,10 +5,12 @@ namespace App\Portals\DanbaoGeneral\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\DanbaoGeneralPlacementLinkSubmission;
+use App\Models\DanbaoGeneralProduct;
 use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portals\AiProducts\AiProductAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -34,6 +36,7 @@ class PlacementLinkReviewController extends Controller
             ->when($filters['keyword'] !== '', fn (Builder $q): Builder => $q->where(function (Builder $inner) use ($filters): void {
                 $inner->where('report_no', 'like', '%'.$filters['keyword'].'%')
                     ->orWhere('product_name', 'like', '%'.$filters['keyword'].'%')
+                    ->orWhere('sku', 'like', '%'.$filters['keyword'].'%')
                     ->orWhere('own_placement_link', 'like', '%'.$filters['keyword'].'%')
                     ->orWhere('competitor_link', 'like', '%'.$filters['keyword'].'%');
             }))
@@ -49,13 +52,16 @@ class PlacementLinkReviewController extends Controller
     {
         $context = $this->context($request, 'danbao-general');
         if ($context instanceof Response) return $context;
-        $data = $this->linkFields($request);
+        $data = $this->linkFields($request, true);
+        $imagePaths = $this->storeProductImages($data);
         /** @var AdminUser $user */
         $user = $context['user'];
         $department = app(AiProductAccessService::class)->primaryDepartment($user);
-        $submission = DB::connection(config('admin.database.connection') ?: config('database.default'))->transaction(function () use ($data, $user, $department): DanbaoGeneralPlacementLinkSubmission {
+        $submission = DB::connection(config('admin.database.connection') ?: config('database.default'))->transaction(function () use ($data, $imagePaths, $user, $department): DanbaoGeneralPlacementLinkSubmission {
+            $product = $this->resolveProduct($data, $imagePaths, $user);
             $row = DanbaoGeneralPlacementLinkSubmission::query()->create([
-                'report_no' => 'DB-TMP-'.uniqid(), 'product_name' => trim((string) $data['product_name']),
+                'report_no' => 'DB-TMP-'.uniqid(), 'product_id' => $product->getKey(), 'product_name' => trim((string) $data['product_name']), 'sku' => trim((string) $data['sku']), 'sku_rule' => self::SKU_RULE,
+                'product_image_1_path' => $imagePaths[0], 'product_image_2_path' => $imagePaths[1],
                 'own_placement_link' => trim((string) $data['own_placement_link']), 'competitor_link' => trim((string) ($data['competitor_link'] ?? '')) ?: null,
                 'placement_link' => trim((string) $data['own_placement_link']),
                 'submitter_id' => $user->getKey(), 'submitter_name' => (string) $user->name,
@@ -76,10 +82,14 @@ class PlacementLinkReviewController extends Controller
         if ($context instanceof Response) return $context;
         abort_unless($context['user']->isAdministrator() || (int) $submission->submitter_id === (int) $context['user']->getKey(), 403);
         abort_unless($submission->status === DanbaoGeneralPlacementLinkSubmission::STATUS_REJECTED, 403);
-        $data = $this->linkFields($request);
+        $data = $this->linkFields($request, true);
+        $imagePaths = $this->storeProductImages($data);
+        $product = $this->resolveProduct($data, $imagePaths, $context['user']);
         $oldReviewImage = (string) ($submission->review_image_path ?? '');
-        $submission->forceFill(['product_name' => trim((string) $data['product_name']), 'own_placement_link' => trim((string) $data['own_placement_link']), 'competitor_link' => trim((string) ($data['competitor_link'] ?? '')) ?: null, 'placement_link' => trim((string) $data['own_placement_link']), 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING, 'review_remark' => null, 'reject_reason' => null, 'review_image_path' => null, 'reviewer_id' => null, 'reviewer_name' => null, 'reviewed_at' => null])->save();
+        $oldImages = [(string) $submission->product_image_1_path, (string) $submission->product_image_2_path];
+        $submission->forceFill(['product_id' => $product->getKey(), 'product_name' => trim((string) $data['product_name']), 'sku' => trim((string) $data['sku']), 'sku_rule' => self::SKU_RULE, 'product_image_1_path' => $imagePaths[0], 'product_image_2_path' => $imagePaths[1], 'own_placement_link' => trim((string) $data['own_placement_link']), 'competitor_link' => trim((string) ($data['competitor_link'] ?? '')) ?: null, 'placement_link' => trim((string) $data['own_placement_link']), 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING, 'review_remark' => null, 'reject_reason' => null, 'review_image_path' => null, 'reviewer_id' => null, 'reviewer_name' => null, 'reviewed_at' => null])->save();
         if ($oldReviewImage !== '') Storage::disk('public')->delete($oldReviewImage);
+        foreach ($oldImages as $oldImage) if ($oldImage !== '' && ! in_array($oldImage, $imagePaths, true)) Storage::disk('public')->delete($oldImage);
 
         return redirect()->route('danbao-general.placement-link-submissions.index')->with('success', '链接已重新提交审核。');
     }
@@ -104,7 +114,7 @@ class PlacementLinkReviewController extends Controller
         $submissions = DanbaoGeneralPlacementLinkSubmission::query()
             ->when($filters['status'] !== '', fn (Builder $q): Builder => $q->where('status', $filters['status']))
             ->when($filters['keyword'] !== '', fn (Builder $q): Builder => $q->where(function (Builder $inner) use ($filters): void {
-                $inner->where('report_no', 'like', '%'.$filters['keyword'].'%')->orWhere('product_name', 'like', '%'.$filters['keyword'].'%')->orWhere('own_placement_link', 'like', '%'.$filters['keyword'].'%')->orWhere('competitor_link', 'like', '%'.$filters['keyword'].'%')->orWhere('submitter_name', 'like', '%'.$filters['keyword'].'%');
+                $inner->where('report_no', 'like', '%'.$filters['keyword'].'%')->orWhere('product_name', 'like', '%'.$filters['keyword'].'%')->orWhere('sku', 'like', '%'.$filters['keyword'].'%')->orWhere('own_placement_link', 'like', '%'.$filters['keyword'].'%')->orWhere('competitor_link', 'like', '%'.$filters['keyword'].'%')->orWhere('submitter_name', 'like', '%'.$filters['keyword'].'%');
             }))
             ->latest('id')->paginate($filters['per_page'])->withQueryString();
 
@@ -151,18 +161,55 @@ class PlacementLinkReviewController extends Controller
         return redirect()->route('danbao-review.placement-link-reviews.index')->with('success', $approved ? '链接审核通过，运营可以投放。' : '链接已驳回。');
     }
 
-    private function linkFields(Request $request): array
+    private const SKU_RULE = '团队简称-YYYYMMDD-拼音-属性-包装规格，例如：yunying-20261231-jiadian-black-1pc';
+
+    private function linkFields(Request $request, bool $imagesRequired = false): array
     {
         return Validator::make($request->all(), [
             'product_name' => ['required', 'string', 'max:191'],
             'own_placement_link' => ['required', 'url', 'max:2048'],
             'competitor_link' => ['nullable', 'url', 'max:2048'],
+            'sku' => ['required', 'string', 'max:191', function (string $attribute, mixed $value, \Closure $fail): void {
+                $parts = explode('-', trim((string) $value));
+                if (count($parts) < 5 || ! preg_match('/^[A-Za-z0-9]+$/', $parts[0]) || ! preg_match('/^\d{8}$/', $parts[1]) || collect($parts)->contains(fn (string $part): bool => trim($part) === '')) {
+                    $fail('SKU 必须符合“团队简称-YYYYMMDD-拼音-属性-包装规格”的命名规则。');
+                }
+            }],
+            'product_image_1' => [$imagesRequired ? 'required' : 'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+            'product_image_2' => [$imagesRequired ? 'required' : 'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
         ], [
             'product_name.required' => '请填写品名（中文名）。',
             'own_placement_link.required' => '请填写自己的投放链接。',
             'own_placement_link.url' => '自己的投放链接格式不正确。',
             'competitor_link.url' => '同行链接格式不正确。',
+            'sku.required' => '请填写产品 SKU。',
+            'product_image_1.required' => '请上传产品主图 1。',
+            'product_image_2.required' => '请上传产品主图 2。',
+            'product_image_1.image' => '产品主图 1 格式不正确。',
+            'product_image_2.image' => '产品主图 2 格式不正确。',
         ])->validate();
+    }
+
+    /** @return array{0:string,1:string} */
+    private function storeProductImages(array $data): array
+    {
+        return [
+            $data['product_image_1']->store('danbao-general/products', 'public'),
+            $data['product_image_2']->store('danbao-general/products', 'public'),
+        ];
+    }
+
+    private function resolveProduct(array $data, array $imagePaths, AdminUser $user): DanbaoGeneralProduct
+    {
+        $sku = trim((string) $data['sku']);
+        $existing = DanbaoGeneralProduct::query()->whereRaw('LOWER(TRIM(sku)) = ?', [mb_strtolower($sku)])->first();
+        if ($existing) return $existing;
+
+        return DanbaoGeneralProduct::query()->create([
+            'product_name' => trim((string) $data['product_name']), 'placement_link' => trim((string) $data['own_placement_link']),
+            'sku' => $sku, 'sku_rule' => self::SKU_RULE, 'product_images' => $imagePaths,
+            'first_submitter_id' => $user->getKey(), 'first_submitter_name' => (string) $user->name,
+        ]);
     }
 
     public function reviewImage(Request $request, DanbaoGeneralPlacementLinkSubmission $submission): Response
@@ -179,6 +226,48 @@ class PlacementLinkReviewController extends Controller
         abort_unless($path !== '' && Storage::disk('public')->exists($path), 404);
 
         return Storage::disk('public')->response($path, basename($path));
+    }
+
+    public function productImage(Request $request, DanbaoGeneralPlacementLinkSubmission $submission, int $slot): Response
+    {
+        $portalCode = $request->routeIs('danbao-review.*') ? 'danbao-review' : 'danbao-general';
+        $context = $this->context($request, $portalCode);
+        if ($context instanceof Response) return $context;
+        if ($portalCode === 'danbao-review') {
+            abort_unless($this->reviewAccess->canReview($context['user']), 403);
+        } else {
+            abort_unless($context['user']->isAdministrator() || (int) $submission->submitter_id === (int) $context['user']->getKey(), 403);
+        }
+        abort_unless(in_array($slot, [1, 2], true), 404);
+        $path = (string) $submission->{'product_image_'.$slot.'_path'};
+        abort_unless($path !== '' && Storage::disk('public')->exists($path), 404);
+
+        return Storage::disk('public')->response($path, basename($path));
+    }
+
+    public function duplicateSku(Request $request): JsonResponse
+    {
+        $context = $this->context($request, 'danbao-general');
+        if ($context instanceof Response) return response()->json(['message' => '无权访问。'], 403);
+        $sku = trim((string) $request->query('sku'));
+        if ($sku === '') return response()->json(['exists' => false, 'message' => '请输入 SKU。']);
+        $product = DanbaoGeneralProduct::query()->whereRaw('LOWER(TRIM(sku)) = ?', [mb_strtolower($sku)])->first(['id', 'product_name', 'sku', 'placement_link']);
+
+        return response()->json(['exists' => (bool) $product, 'product' => $product]);
+    }
+
+    public function productSkuIndex(Request $request): Response|View
+    {
+        $portalCode = $request->routeIs('danbao-review.*') ? 'danbao-review' : 'danbao-general';
+        $context = $this->context($request, $portalCode);
+        if ($context instanceof Response) return $context;
+        if ($portalCode === 'danbao-review') abort_unless($this->reviewAccess->canReview($context['user']), 403);
+        $keyword = trim((string) $request->query('keyword', ''));
+        $products = DanbaoGeneralProduct::query()->withCount('submissions')
+            ->when($keyword !== '', fn (Builder $q): Builder => $q->where(fn (Builder $inner): Builder => $inner->where('product_name', 'like', '%'.$keyword.'%')->orWhere('sku', 'like', '%'.$keyword.'%')->orWhere('placement_link', 'like', '%'.$keyword.'%')))
+            ->latest('id')->paginate(20)->withQueryString();
+
+        return view('portals.danbao-general.product-skus.index', [...$context, 'products' => $products, 'keyword' => $keyword, 'reviewPortal' => $portalCode === 'danbao-review']);
     }
 
     private function context(Request $request, string $portalCode): array|Response

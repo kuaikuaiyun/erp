@@ -179,18 +179,23 @@ Route::prefix('danbao-general/placement-link-submissions')
     ->group(function (): void {
         Route::get('/', [PlacementLinkReviewController::class, 'operationIndex'])->name('index');
         Route::post('/', [PlacementLinkReviewController::class, 'operationStore'])->name('store');
+        Route::get('/product-skus', [PlacementLinkReviewController::class, 'productSkuIndex'])->name('product-skus.index');
+        Route::get('/duplicate-sku', [PlacementLinkReviewController::class, 'duplicateSku'])->name('duplicate-sku');
         Route::put('/{submission}', [PlacementLinkReviewController::class, 'operationUpdate'])->whereNumber('submission')->name('update');
         Route::delete('/{submission}', [PlacementLinkReviewController::class, 'operationDestroy'])->whereNumber('submission')->name('destroy');
         Route::get('/{submission}/review-image', [PlacementLinkReviewController::class, 'reviewImage'])->whereNumber('submission')->name('review-image');
+        Route::get('/{submission}/product-image/{slot}', [PlacementLinkReviewController::class, 'productImage'])->whereNumber('submission')->whereNumber('slot')->name('product-image');
     });
 
 Route::prefix('danbao-review/placement-link-reviews')
     ->name('danbao-review.placement-link-reviews.')
     ->group(function (): void {
         Route::get('/', [PlacementLinkReviewController::class, 'reviewIndex'])->name('index');
+        Route::get('/product-skus', [PlacementLinkReviewController::class, 'productSkuIndex'])->name('product-skus.index');
         Route::post('/{submission}/approve', [PlacementLinkReviewController::class, 'approve'])->whereNumber('submission')->name('approve');
         Route::post('/{submission}/reject', [PlacementLinkReviewController::class, 'reject'])->whereNumber('submission')->name('reject');
         Route::get('/{submission}/review-image', [PlacementLinkReviewController::class, 'reviewImage'])->whereNumber('submission')->name('review-image');
+        Route::get('/{submission}/product-image/{slot}', [PlacementLinkReviewController::class, 'productImage'])->whereNumber('submission')->whereNumber('slot')->name('product-image');
     });
 
 Route::get('/', [PortalEntryController::class, 'root'])->middleware([MonitorPaymentPerformance::class])->name('portal.root');

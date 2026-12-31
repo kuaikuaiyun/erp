@@ -30,6 +30,11 @@ class DanbaoGeneralPlacementLinkSubmission extends Model
         ];
     }
 
+    public function product()
+    {
+        return $this->belongsTo(DanbaoGeneralProduct::class, 'product_id');
+    }
+
     public static function statusLabels(): array
     {
         return [
