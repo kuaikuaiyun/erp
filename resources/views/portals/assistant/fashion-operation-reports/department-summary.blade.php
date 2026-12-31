@@ -77,7 +77,7 @@
                 <option value="{{ $key }}" @selected($filters['timezone']===$key)>{{ $label }}</option>
             @endforeach
         </select></label>
-        <label>金额单位<select class="form-control" name="currency">
+        <label>毛利单位<select class="form-control" name="currency">
             <option value="rmb" @selected(($filters['currency'] ?? 'rmb') === 'rmb')>人民币（RMB）</option>
             <option value="usd" @selected(($filters['currency'] ?? 'rmb') === 'usd')>美元（USD）</option>
         </select></label>

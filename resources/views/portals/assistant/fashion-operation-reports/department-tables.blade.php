@@ -7,16 +7,17 @@
     $currencyLabel = $currency === 'usd' ? 'USD' : 'RMB';
     $displayAmount = static function (string $key, mixed $value) use ($currency, $rate): mixed {
         if ($value === null || !is_numeric($value)) return $value;
+        if (!in_array($key, ['profit_rmb', 'profit_usd'], true)) return $value;
         $value = (float) $value;
-        $sourceRmb = $key === 'misc_fee_rmb' || $key === 'profit_rmb';
+        $sourceRmb = $key === 'profit_rmb';
         if ($currency === 'rmb' && !$sourceRmb) return $value * $rate;
         if ($currency === 'usd' && $sourceRmb) return $rate > 0 ? $value / $rate : 0.0;
         return $value;
     };
     $columns = [
         'project' => '项目名', 'media' => '媒体', 'department' => '团队', 'manager' => '负责人',
-        'order_count' => '订单量', 'revenue' => '销售额 ('.$currencyLabel.')', 'aov' => '客单价 ('.$currencyLabel.')', 'ad_spend' => '广告费 ('.$currencyLabel.')',
-        'service_fee' => '服务费 ('.$currencyLabel.')', 'store_fee' => '店铺手续费 ('.$currencyLabel.')', 'misc_fee_rmb' => '杂费 ('.$currencyLabel.')',
+        'order_count' => '订单量', 'revenue' => '销售额', 'aov' => '客单价', 'ad_spend' => '广告费',
+        'service_fee' => '服务费', 'store_fee' => '店铺手续费 (USD)', 'misc_fee_rmb' => '杂费 (RMB)',
         'roi' => 'ROI', $profitKey => '毛利 ('.$currencyLabel.')',
     ];
     $imageTitles = ['department'=>'运营部门', 'ad_spend'=>'实际广告费', 'store_fee'=>'店铺手续费'];
@@ -32,7 +33,7 @@
             $formula = $section['formula'];
             $headers = $columns;
             if ($code === 'shopify') {
-                $headers = array_slice($columns, 0, 6, true) + ['product_cost_usd' => '商品总成本 ('.$currencyLabel.')'] + array_slice($columns, 6, null, true);
+                $headers = array_slice($columns, 0, 6, true) + ['product_cost_usd' => '商品总成本 (USD)'] + array_slice($columns, 6, null, true);
             }
             $hints = [
                 'order_count'=>'所选期间内各运营人员的订单量相加。',
@@ -78,7 +79,7 @@
                                 };
                             @endphp
                             <td data-label="{{ $title }}" @class(['ds-loss'=>$key===$profitKey && $value<0])
-                                @if($key === 'ad_spend') data-image-text="{{ number_format($value + (float) $displayAmount('service_fee', $line['service_fee'] ?? 0), 2) }}" @endif>{{ $text }}</td>
+                                @if($key === 'ad_spend') data-image-text="{{ number_format($value + (float) ($line['service_fee'] ?? 0), 2) }}" @endif>{{ $text }}</td>
                         @endforeach
                         </tr>
                     @endforeach
