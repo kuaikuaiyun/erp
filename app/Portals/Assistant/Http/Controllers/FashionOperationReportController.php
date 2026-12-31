@@ -491,11 +491,17 @@ class FashionOperationReportController extends Controller
                 $firstOrders = (int) $rows->sum('first_total_orders');
                 $renewalOrders = (int) $rows->sum('renewal_orders');
                 $firstRevenue = (float) $rows->sum('first_total_revenue');
+                $firstSubscriptionOrders = (int) $rows->sum('first_subscription_orders');
+                $renewalRevenue = (float) $rows->sum('renewal_revenue');
+                $firstCost = (float) $rows->sum('first_purchase_cost')
+                    + (float) $rows->sum('first_shipping_cost')
+                    + (float) $rows->sum('first_return_fee');
+                $actualAdSpend = (float) $items->sum('actual_ad_spend');
                 if ($totalOrders === 0) {
                     $totalOrders = (int) $rows->sum('first_total_orders') + (int) $rows->sum('renewal_orders');
                 }
                 if (abs($totalRevenue) < 0.00001) {
-                    $totalRevenue = (float) $rows->sum('first_total_revenue') + (float) $rows->sum('renewal_revenue');
+                    $totalRevenue = $firstRevenue + $renewalRevenue;
                 }
                 return [
                     'department' => (string) ($items->first()->operation_department_name ?: '未分配部门'),
@@ -505,8 +511,19 @@ class FashionOperationReportController extends Controller
                     'renewal_order_count' => $renewalOrders,
                     'revenue' => round($totalRevenue, 2),
                     'first_revenue' => round($firstRevenue, 2),
-                    'first_ad_spend' => round((float) $items->sum('actual_ad_spend'), 2),
-                    'ad_spend' => round((float) $items->sum('actual_ad_spend'), 2),
+                    'first_subscription_orders' => $firstSubscriptionOrders,
+                    'first_total_orders' => $firstOrders,
+                    'first_subscription_rate' => $firstOrders > 0 ? $firstSubscriptionOrders / $firstOrders : null,
+                    'first_total_revenue' => round($firstRevenue, 2),
+                    'first_average_order_value' => $firstOrders > 0 ? $firstRevenue / $firstOrders : null,
+                    'first_total_cost' => round($firstCost, 2),
+                    'first_loss_rate' => $firstCost > 0 ? ($firstRevenue - $actualAdSpend - $firstCost) / $firstCost : null,
+                    'actual_ad_spend' => round($actualAdSpend, 2),
+                    'first_ad_spend' => round($actualAdSpend, 2),
+                    'ad_spend' => round($actualAdSpend, 2),
+                    'renewal_orders' => $renewalOrders,
+                    'renewal_revenue' => round($renewalRevenue, 2),
+                    'first_roi' => $actualAdSpend > 0 ? $firstRevenue / $actualAdSpend : null,
                     'service_fee' => 0.0, 'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0,
                     'other_cost_usd' => round((float) $rows->sum('first_purchase_cost') + (float) $rows->sum('first_shipping_cost') + (float) $rows->sum('first_return_fee') + (float) $rows->sum('renewal_cost'), 2),
                     'product_cost_usd' => round((float) $rows->sum('first_purchase_cost') + (float) $rows->sum('first_shipping_cost') + (float) $rows->sum('first_return_fee') + (float) $rows->sum('renewal_cost'), 2),

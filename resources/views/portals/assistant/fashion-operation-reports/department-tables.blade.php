@@ -35,8 +35,12 @@
             if ($code === 'shopify') {
                 $headers = [
                     'project' => '项目名', 'media' => '媒体', 'department' => '团队', 'manager' => '负责人',
-                    'first_order_count' => '首单订单量', 'renewal_order_count' => '续费订单量',
-                    'ad_spend' => '广告费', 'first_roi' => '首单 ROI',
+                    'first_subscription_orders' => '首单订阅单量', 'first_total_orders' => '首单总量',
+                    'first_subscription_rate' => '首单订阅率', 'ad_spend' => '广告费($)',
+                    'first_total_revenue' => '首单总营业额($)', 'first_average_order_value' => '首单客单价($)',
+                    'first_total_cost' => '首单总成本($)', 'first_loss_rate' => '首单总亏损率',
+                    'first_roi' => '首单总 ROI', 'renewal_orders' => '续费单总量',
+                    'renewal_revenue' => '续费总营业额($)',
                 ];
             }
             $hints = [
@@ -48,6 +52,8 @@
                 'misc_fee_rmb'=>'各运营人员的人民币杂费相加。按人民币从毛利中扣除。',
                 'roi'=>'销售额合计 ÷（广告费合计 + 服务费合计）。实际广告费不大于 0 时显示「—」。',
                 'first_roi'=>'首单营业额 ÷ 实际广告费，广告费不大于 0 时显示「—」。',
+                'first_subscription_rate'=>'首单订阅单量 ÷ 首单总量。首单总量为 0 时显示「—」。',
+                'first_loss_rate'=>'（首单总营业额 − 广告费 − 首单总成本）÷ 首单总成本。首单总成本为 0 时显示「—」。',
                 'store_fee'=>'营业额 × 配置手续费百分比，按人员计算后相加。',
                 $profitKey=> $code === 'shopify'
                     ? '订阅项目毛利 = 销售额 − 实际广告费 − 商品总成本，单位为美元。'
@@ -79,7 +85,8 @@
                                 $text = match ($key) {
                                     'project' => $tag === 'tfoot' ? '汇总' : $section['name'],
                                     'media', 'department', 'manager' => $value ?? '—',
-                                    'order_count', 'first_order_count', 'renewal_order_count' => number_format($value),
+                                    'order_count', 'first_order_count', 'renewal_order_count', 'first_subscription_orders', 'first_total_orders', 'renewal_orders' => number_format($value),
+                                    'first_subscription_rate', 'first_loss_rate' => $value === null ? '—' : number_format($value * 100, 2).'%',
                                     default => $value === null ? '—' : number_format($value, 2),
                                 };
                             @endphp

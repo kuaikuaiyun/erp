@@ -96,11 +96,25 @@ final class DepartmentPerformanceSummary
         $orders = (int) $rows->sum('order_count');
         $sales = round($rows->sum('revenue'), 2);
         $actualSpend = round($rows->sum('ad_spend') + $rows->sum('service_fee'), 2);
+        $firstOrders = (int) $rows->sum('first_total_orders');
+        $firstRevenue = round((float) $rows->sum('first_total_revenue'), 2);
+        $firstCost = round((float) $rows->sum('first_total_cost'), 2);
+        $firstAdSpend = round((float) $rows->sum('first_ad_spend'), 2);
 
         return [
             'order_count' => $orders,
             'first_order_count' => (int) $rows->sum('first_order_count'),
             'renewal_order_count' => (int) $rows->sum('renewal_order_count'),
+            'first_subscription_orders' => (int) $rows->sum('first_subscription_orders'),
+            'first_total_orders' => $firstOrders,
+            'first_subscription_rate' => $firstOrders > 0 ? (float) $rows->sum('first_subscription_orders') / $firstOrders : null,
+            'first_total_revenue' => $firstRevenue,
+            'first_average_order_value' => $firstOrders > 0 ? $firstRevenue / $firstOrders : null,
+            'first_total_cost' => $firstCost,
+            'first_loss_rate' => $firstCost > 0 ? ($firstRevenue - $firstAdSpend - $firstCost) / $firstCost : null,
+            'actual_ad_spend' => round((float) $rows->sum('actual_ad_spend'), 2),
+            'renewal_orders' => (int) $rows->sum('renewal_orders'),
+            'renewal_revenue' => round((float) $rows->sum('renewal_revenue'), 2),
             'revenue' => $sales,
             'aov' => $orders > 0 ? $sales / $orders : null,
             'ad_spend' => round($rows->sum('ad_spend'), 2),
