@@ -87,7 +87,6 @@ class PaymentCreditCardRiskService
                 '取消加购',
                 '取消订单',
                 '取消部分商品',
-                LogisticsCreditCardRefundReason::APPLE_PAY_FRAUD_NOTIFICATION,
             ]));
         }
         $disputeOrders = (clone $refunds)->whereIn('refunds.refund_reason', $disputeOrderReasons)->distinct()->count('refunds.logistics_order_id');

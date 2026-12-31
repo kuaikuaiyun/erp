@@ -85,7 +85,7 @@ class PerformanceReportController extends Controller
         // orders with the operator who owned the store when the order was paid,
         // while preserving the current-owner fallback for stores without a
         // recorded timeline.
-        $usesOperationHistory = $this->project['code'] === 'danbao-general';
+        $usesOperationHistory = in_array($this->project['code'], ['fuzhuang', 'danbao-general'], true);
         $resolvedOwnerSql = $usesOperationHistory
             ? 'operation_history.operation_owner_id'
             : $this->historicalOwnerSql();
@@ -602,7 +602,7 @@ class PerformanceReportController extends Controller
             ->leftJoin($historyTable.' as first_owner_history', 'first_owner_history.id', '=', 'first_owner_history_ids.first_id');
     }
 
-    private function joinOperationHistory($query, string $connection, string $timestampSql): void
+    private function joinOperationHistory($query, string $connection, string $timestampSql, string $orderAlias = 'orders'): void
     {
         $historyTable = (new AssistantDomainStoreOperationHistory)->getTable();
         $instantSql = "DATE_SUB({$timestampSql}, INTERVAL 8 HOUR)";
@@ -611,7 +611,7 @@ class PerformanceReportController extends Controller
             : $instantSql;
         $period = DB::connection($connection)->table($historyTable.' as periods')
             ->selectRaw('MAX(periods.id)')
-            ->whereColumn('periods.assistant_domain_store_id', 'orders.assistant_domain_store_id')
+            ->whereColumn('periods.assistant_domain_store_id', $orderAlias.'.assistant_domain_store_id')
             ->whereRaw('periods.effective_from <= '.$matchingPeriod)
             ->where(fn ($end) => $end->whereNull('periods.effective_to')
                 ->orWhereRaw('periods.effective_to > '.$matchingPeriod))
@@ -774,10 +774,11 @@ class PerformanceReportController extends Controller
         $visibleOperatorIds = $visibleOperators->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
         $visibleOperatorNames = $visibleOperators->flatMap(fn (AdminUser $operator) => [$operator->name, $operator->username])
             ->filter()->map(fn ($name): string => trim((string) $name))->unique()->values()->all();
+        $usesOperationHistory = in_array($this->project['code'], ['fuzhuang', 'danbao-general'], true);
         $store = DB::connection(config('admin.database.connection') ?: config('database.default'))
             ->table('assistant_domain_stores')
             ->where('id', (int) $validated['store_id'])
-            ->tap(fn ($query) => $this->storeProjects->stores($query, $this->project, from: $storageFrom, to: $storageTo))
+            ->when(! $usesOperationHistory, fn ($query) => $this->storeProjects->stores($query, $this->project, from: $storageFrom, to: $storageTo))
             ->when(! $user->isAdministrator(), function ($query) use ($visibleOperatorIds, $visibleOperatorNames): void {
                 $query->where(function ($binding) use ($visibleOperatorIds, $visibleOperatorNames): void {
                     if ($visibleOperatorIds !== []) {
@@ -797,12 +798,19 @@ class PerformanceReportController extends Controller
         // Both platforms use China-normalized payment time in this legacy column.
         $orderTimestampSql = 'paid_at_utc';
         $ordersQuery = FashionLogisticsOrder::query()
+            ->from('fashion_logistics_orders as orders')
             ->where('assistant_domain_store_id', (int) $validated['store_id'])
             ->where('source_platform', $sourcePlatform)
             ->whereNotNull('paid_at_utc')
             ->whereBetween(DB::raw($orderTimestampSql), [$storageFrom, $storageTo])
             ->when(in_array($sourcePlatform, ['nbc', 'shopyy'], true), fn ($query) => $query->where('payment_status', '230'));
-        $this->storeProjects->payments($ordersQuery, $this->project, $storageFrom, $storageTo);
+        if ($usesOperationHistory) {
+            $this->joinOperationHistory($ordersQuery, config('admin.database.connection') ?: config('database.default'), 'orders.paid_at_utc', 'orders');
+            $ordersQuery->whereNotNull('operation_history.operation_history_id')
+                ->whereIn(DB::raw('TRIM(operation_history.operation_project)'), OperationProjectCatalog::storeProjectNames($this->project));
+        } else {
+            $this->storeProjects->payments($ordersQuery, $this->project, $storageFrom, $storageTo);
+        }
         $revenueSql = FashionLogisticsOrder::reportRevenueSql($this->project['code']);
         $amount = (float) (clone $ordersQuery)->sum(DB::raw($revenueSql));
         $orders = $ordersQuery
