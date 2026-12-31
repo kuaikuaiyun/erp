@@ -173,7 +173,7 @@
         const previous = selectedValues(operator);
         const selectedDepartments = selectedValues(department);
         const visible = selectedDepartments.size
-            ? operators.filter(item => selectedDepartments.has(String(item.department_id)))
+            ? operators.filter(item => (item.department_ids || [item.department_id]).some(id => selectedDepartments.has(String(id))))
             : operators;
         operator.replaceChildren(...visible.map(item => new Option(item.name, item.name, false, previous.has(item.name))));
         operator.dispatchEvent(new Event('change', {bubbles: true}));

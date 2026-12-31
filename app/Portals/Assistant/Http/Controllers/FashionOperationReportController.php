@@ -282,6 +282,11 @@ class FashionOperationReportController extends Controller
             }
             $operatorFilterOptions = $operatorFilterOptions->merge($data['operatorOptionsDetailed'] ?? [])->unique(fn ($item) => (string) ($item['id'] ?? '').'|'.($item['department_id'] ?? '').'|'.($item['name'] ?? ''))->sortBy('name')->values();
         }
+        $operatorFilterOptions = $operatorFilterOptions->groupBy('name')->map(function (Collection $items): array {
+            $first = $items->first();
+            $first['department_ids'] = $items->pluck('department_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values()->all();
+            return $first;
+        })->sortBy('name')->values();
         // Shopify subscription reports use OperationReport snapshots instead
         // of the store-order tables used by the other projects. Convert the
         // selected daily snapshots into the same summary row shape so they can
