@@ -33,7 +33,11 @@
             $formula = $section['formula'];
             $headers = $columns;
             if ($code === 'shopify') {
-                $headers = array_slice($columns, 0, 6, true) + ['product_cost_usd' => '商品总成本 (USD)'] + array_slice($columns, 6, null, true);
+                $headers = [
+                    'project' => '项目名', 'media' => '媒体', 'department' => '团队', 'manager' => '负责人',
+                    'first_order_count' => '首单订单量', 'renewal_order_count' => '续费订单量',
+                    'ad_spend' => '广告费', 'first_roi' => '首单 ROI',
+                ];
             }
             $hints = [
                 'order_count'=>'所选期间内各运营人员的订单量相加。',
@@ -43,6 +47,7 @@
                 'service_fee'=>'各条广告费明细的手续费相加。每条手续费取实际广告费减去账面广告费，最低为 0。',
                 'misc_fee_rmb'=>'各运营人员的人民币杂费相加。按人民币从毛利中扣除。',
                 'roi'=>'销售额合计 ÷（广告费合计 + 服务费合计）。实际广告费不大于 0 时显示「—」。',
+                'first_roi'=>'首单营业额 ÷ 实际广告费，广告费不大于 0 时显示「—」。',
                 'store_fee'=>'营业额 × 配置手续费百分比，按人员计算后相加。',
                 $profitKey=> $code === 'shopify'
                     ? '订阅项目毛利 = 销售额 − 实际广告费 − 商品总成本，单位为美元。'
@@ -74,7 +79,7 @@
                                 $text = match ($key) {
                                     'project' => $tag === 'tfoot' ? '汇总' : $section['name'],
                                     'media', 'department', 'manager' => $value ?? '—',
-                                    'order_count' => number_format($value),
+                                    'order_count', 'first_order_count', 'renewal_order_count' => number_format($value),
                                     default => $value === null ? '—' : number_format($value, 2),
                                 };
                             @endphp

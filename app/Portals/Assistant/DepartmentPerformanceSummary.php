@@ -99,6 +99,8 @@ final class DepartmentPerformanceSummary
 
         return [
             'order_count' => $orders,
+            'first_order_count' => (int) $rows->sum('first_order_count'),
+            'renewal_order_count' => (int) $rows->sum('renewal_order_count'),
             'revenue' => $sales,
             'aov' => $orders > 0 ? $sales / $orders : null,
             'ad_spend' => round($rows->sum('ad_spend'), 2),
@@ -107,6 +109,7 @@ final class DepartmentPerformanceSummary
             'misc_fee_rmb' => round($rows->sum('misc_fee_rmb'), 2),
             'product_cost_usd' => round($rows->sum('product_cost_usd'), 2),
             'roi' => $actualSpend > 0 ? $sales / $actualSpend : null,
+            'first_roi' => $rows->sum('first_ad_spend') > 0 ? round((float) $rows->sum('first_revenue') / (float) $rows->sum('first_ad_spend'), 4) : null,
             $accountTimezoneMode ? 'profit_usd' : 'profit_rmb' => round($rows->sum($accountTimezoneMode ? 'profit_usd' : 'profit_rmb'), 2),
         ];
     }

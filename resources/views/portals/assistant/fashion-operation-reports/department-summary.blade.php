@@ -8,8 +8,8 @@
 .dept-report form{display:flex;gap:14px;align-items:end;flex-wrap:wrap;padding:16px}
 .dept-report label{display:block;font-size:13px;margin:0}
 .dept-report .form-control{margin-top:6px;font-weight:400;border-radius:5px}
-.ds-departments{width:220px;max-width:100%;min-width:0;margin:0}
-.ds-departments select[hidden]{display:none}
+.ds-departments,.ds-operators,.ds-projects{width:220px;max-width:100%;min-width:0;margin:0}
+.ds-departments select[hidden],.ds-projects select[hidden],.ds-operators select[hidden]{display:none}
 .ds-departments details{position:relative;margin-top:6px;font-weight:400}
 .ds-departments summary{cursor:pointer;list-style:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid #ccdbe8;border-radius:5px;padding:6px 28px 6px 12px;line-height:20px}
 .ds-departments summary:after{content:'⌄';position:absolute;right:10px;color:#6082a0}
@@ -85,12 +85,12 @@
             <option value="department" @selected(($filters['display_mode'] ?? 'department') === 'department')>部门汇总</option>
             <option value="timezone_roi" @selected(($filters['display_mode'] ?? 'department') === 'timezone_roi')>账号时区 ROI 模式</option>
         </select></label>
-        <label>项目<select class="form-control" name="project_code">
-            <option value="">全部项目</option>
+        <div class="form-group ds-projects"><label for="ds-project">项目（多选）</label><select class="form-control" id="ds-project" name="project_codes[]" multiple data-filter-multiselect
+                data-placeholder="全部项目" data-search-placeholder="搜索项目" data-selected-text="已选 :count 个项目">
             @foreach($projectOptions as $code => $name)
-                <option value="{{ $code }}" @selected($selectedProject === $code)>{{ $name }}</option>
+                <option value="{{ $code }}" @selected(in_array($code, $selectedProjects ?? [], true))>{{ $name }}</option>
             @endforeach
-        </select></label>
+        </select></div>
         <div class="form-group ds-departments">
             <label for="ds-department">运营部门（多选）</label>
             <select class="form-control" id="ds-department" name="department_ids[]" multiple data-filter-multiselect
@@ -103,9 +103,12 @@
             @endforeach
             </select>
         </div>
-        <label>运营人员<select name="exclude_resigned" class="form-control">
-            <option value="0">全部人员</option><option value="1" @selected($filters['exclude_resigned'])>仅在职</option>
-        </select></label>
+        <div class="form-group ds-operators"><label for="ds-operator">运营人员（多选）</label><select class="form-control" id="ds-operator" name="operator_names[]" multiple data-filter-multiselect
+                data-placeholder="全部运营人员" data-search-placeholder="搜索运营人员" data-selected-text="已选 :count 个人员">
+            @foreach($operatorFilterOptions ?? [] as $operator)
+                <option value="{{ $operator['name'] }}" data-department-id="{{ $operator['department_id'] }}" @selected(in_array($operator['name'], $filters['operator_names'] ?? [], true))>{{ $operator['name'] }}</option>
+            @endforeach
+        </select></div>
         <button class="btn btn-primary">查询</button>
         <a class="btn btn-default" href="{{ route($reportRoute) }}">重置</a>
         @if($sections->isNotEmpty())
@@ -142,8 +145,9 @@
 <script>
 (() => {
     const form = document.querySelector('.dept-report form[method="get"]');
-    const project = form.elements.project_code;
+    const project = form.querySelector('#ds-project');
     const department = form.querySelector('#ds-department');
+    const operator = form.querySelector('#ds-operator');
     window.ErpAssistantFilterMultiselect.initialize(form, {
         dynamic: true,
         renderOption(select, option, label) {
@@ -153,14 +157,29 @@
     });
     const groups = @json($departmentsByProject);
     const all = [...new Map(Object.values(groups).flat().map(item => [item.id, item])).values()];
+    const operators = @json(($operatorFilterOptions ?? collect())->values());
+    const selectedValues = select => new Set(Array.from(select.selectedOptions, option => option.value));
     function updateDepartments() {
-        const previous = new Set(Array.from(department.selectedOptions, option => option.value));
-        const items = project.value ? (groups[project.value] || []) : all;
+        const previous = selectedValues(department);
+        const selectedProjects = Array.from(project.selectedOptions, option => option.value);
+        const items = selectedProjects.length ? [...new Map(selectedProjects.flatMap(code => groups[code] || []).map(item => [item.id, item])).values()] : all;
         department.replaceChildren(...items.map(item => new Option(item.name, item.id, false, previous.has(String(item.id)))));
         form.querySelector('.assistant-filter-multiselect-search').value = '';
         department.dispatchEvent(new Event('change', {bubbles: true}));
+        updateOperators();
+    }
+    function updateOperators() {
+        if (!operator) return;
+        const previous = selectedValues(operator);
+        const selectedDepartments = selectedValues(department);
+        const visible = selectedDepartments.size
+            ? operators.filter(item => (item.department_ids || [item.department_id]).some(id => selectedDepartments.has(String(id))))
+            : operators;
+        operator.replaceChildren(...visible.map(item => new Option(item.name, item.name, false, previous.has(item.name))));
+        operator.dispatchEvent(new Event('change', {bubbles: true}));
     }
     project.addEventListener('change', updateDepartments);
+    department.addEventListener('change', updateOperators);
     window.addEventListener('pageshow', event => {
         if (event.persisted) updateDepartments();
     });
