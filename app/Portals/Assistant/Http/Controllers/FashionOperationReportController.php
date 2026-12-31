@@ -494,7 +494,12 @@ class FashionOperationReportController extends Controller
             ])->first());
 
         $operatorIds = $daily->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->filter()->unique()->values()->all();
-        $liveMetrics = $this->operationReportMetrics->buildRangeForOperators($dateFrom, $dateTo, $operatorIds, $timezone, attributeByStoreOwnerHistory: true, useShopifySourceMetrics: true);
+        // Keep the full-project summary on the same order source and owner
+        // attribution as the Shopify subscription report. The Shopify-source
+        // merge and historical-owner mode are intentionally not used here,
+        // otherwise the two screens can produce different order totals for
+        // the same date range.
+        $liveMetrics = $this->operationReportMetrics->buildRangeForOperators($dateFrom, $dateTo, $operatorIds, $timezone);
 
         return $daily->groupBy(fn (OperationReport $report): string => (int) $report->operation_department_id.'|'.(string) $report->operation_department_name)
             ->map(function (Collection $items) use ($liveMetrics): array {
