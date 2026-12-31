@@ -272,7 +272,7 @@ class OperationReportMetricsService
                 $row['renewal_revenue'] += $amount;
             }
 
-            if ($isSubscriptionFirst || $isNormalFirst) {
+            if ($isSubscriptionFirst || $isNormalFirst || $isRenewal) {
                 $orderWeight = 0.0;
                 foreach ($order->items as $item) {
                     $quantity = max(0.0, (float) $item->quantity);
@@ -292,7 +292,12 @@ class OperationReportMetricsService
                         $missingGuide++;
                         $missingGuideSkus[] = $this->itemSku($item);
                     } else {
-                        $row['first_purchase_cost'] += (float) $guide * $quantity / self::CNY_PER_USD;
+                        $itemCost = (float) $guide * $quantity / self::CNY_PER_USD;
+                        if ($isRenewal) {
+                            $row['renewal_cost'] += $itemCost;
+                        } else {
+                            $row['first_purchase_cost'] += $itemCost;
+                        }
                     }
                     if ($weight === null || (float) $weight <= 0) {
                         $missingWeight++;
@@ -300,7 +305,12 @@ class OperationReportMetricsService
                         $orderWeight += (float) $weight * $quantity;
                     }
                 }
-                $row['first_shipping_cost'] += ($orderWeight / 1000 * 80 + 20) / self::CNY_PER_USD;
+                $shippingCost = ($orderWeight / 1000 * 80 + 20) / self::CNY_PER_USD;
+                if ($isRenewal) {
+                    $row['renewal_cost'] += $shippingCost;
+                } else {
+                    $row['first_shipping_cost'] += $shippingCost;
+                }
             }
             unset($row);
         }
@@ -309,7 +319,6 @@ class OperationReportMetricsService
             $row['first_total_orders'] = $row['first_subscription_orders'] + $row['first_normal_orders'];
             $row['first_total_revenue'] = $row['first_subscription_revenue'] + $row['first_normal_revenue'];
             $row['first_return_fee'] = $row['first_total_revenue'] * 0.12;
-            $row['renewal_cost'] = 0.0;
             $row['total_orders'] = $row['first_total_orders'] + $row['renewal_orders'];
             $row['total_revenue'] = $row['first_total_revenue'] + $row['renewal_revenue'];
             foreach ($row as $field => $value) {
@@ -477,7 +486,7 @@ class OperationReportMetricsService
             }
             $orderPurchaseCost = 0.0;
             $orderShippingCost = 0.0;
-            if ($isSubscriptionFirst || $isNormalFirst) {
+            if ($isSubscriptionFirst || $isNormalFirst || $isRenewal) {
                 $orderWeight = 0.0;
                 foreach ($order->items as $item) {
                     $quantity = max(0.0, (float) $item->quantity);
@@ -499,7 +508,11 @@ class OperationReportMetricsService
                         $missingGuideSkus[$operatorId][] = $this->itemSku($item);
                     } else {
                         $itemPurchaseCost = (float) $guide * $quantity / self::CNY_PER_USD;
-                        $row['first_purchase_cost'] += $itemPurchaseCost;
+                        if ($isRenewal) {
+                            $row['renewal_cost'] += $itemPurchaseCost;
+                        } else {
+                            $row['first_purchase_cost'] += $itemPurchaseCost;
+                        }
                         $orderPurchaseCost += $itemPurchaseCost;
                     }
                     if ($weight === null || (float) $weight <= 0) {
@@ -509,7 +522,11 @@ class OperationReportMetricsService
                     }
                 }
                 $orderShippingCost = ($orderWeight / 1000 * 80 + 20) / self::CNY_PER_USD;
-                $row['first_shipping_cost'] += $orderShippingCost;
+                if ($isRenewal) {
+                    $row['renewal_cost'] += $orderShippingCost;
+                } else {
+                    $row['first_shipping_cost'] += $orderShippingCost;
+                }
             }
             if ($useShopifySourceMetrics && ($isSubscriptionFirst || $isNormalFirst || $isRenewal)) {
                 $logisticsOrderMetrics[] = [
@@ -557,7 +574,6 @@ class OperationReportMetricsService
                 $row['first_total_orders'] = $row['first_subscription_orders'] + $row['first_normal_orders'];
                 $row['first_total_revenue'] = $row['first_subscription_revenue'] + $row['first_normal_revenue'];
                 $row['first_return_fee'] = $row['first_total_revenue'] * 0.12;
-                $row['renewal_cost'] = 0.0;
                 $row['total_orders'] = $row['first_total_orders'] + $row['renewal_orders'];
                 $row['total_revenue'] = $row['first_total_revenue'] + $row['renewal_revenue'];
                 foreach ($row as $field => $value) {
@@ -664,7 +680,7 @@ class OperationReportMetricsService
                     'first_subscription_orders', 'first_subscription_revenue',
                     'first_normal_orders', 'first_normal_revenue',
                     'first_purchase_cost', 'first_shipping_cost',
-                    'renewal_orders', 'renewal_revenue',
+                    'renewal_orders', 'renewal_revenue', 'renewal_cost',
                 ] as $field) {
                     $row[$field] = 0;
                 }
@@ -770,8 +786,14 @@ class OperationReportMetricsService
             $logisticsMetricIndex = $orderKey === null ? null : ($logisticsMetricIndexesByOrder[$orderKey] ?? null);
             if ($logisticsMetricIndex !== null) {
                 $matchedMetric = $logisticsOrderMetrics[$logisticsMetricIndex];
-                $row['first_purchase_cost'] += (float) ($matchedMetric['first_purchase_cost'] ?? 0);
-                $row['first_shipping_cost'] += (float) ($matchedMetric['first_shipping_cost'] ?? 0);
+                $matchedCost = (float) ($matchedMetric['first_purchase_cost'] ?? 0)
+                    + (float) ($matchedMetric['first_shipping_cost'] ?? 0);
+                if ($sourceOrder->subscription_category === AssistantShopifyStoreOrder::SUBSCRIPTION_CATEGORY_RECURRING) {
+                    $row['renewal_cost'] += $matchedCost;
+                } else {
+                    $row['first_purchase_cost'] += (float) ($matchedMetric['first_purchase_cost'] ?? 0);
+                    $row['first_shipping_cost'] += (float) ($matchedMetric['first_shipping_cost'] ?? 0);
+                }
                 $consumedLogisticsMetricIndexes[$logisticsMetricIndex] = true;
             }
             unset($row);
@@ -811,8 +833,14 @@ class OperationReportMetricsService
                 $row['renewal_orders']++;
                 $row['renewal_revenue'] += $amount;
             }
-            $row['first_purchase_cost'] += (float) ($metric['first_purchase_cost'] ?? 0);
-            $row['first_shipping_cost'] += (float) ($metric['first_shipping_cost'] ?? 0);
+            $metricCost = (float) ($metric['first_purchase_cost'] ?? 0)
+                + (float) ($metric['first_shipping_cost'] ?? 0);
+            if ($category === AssistantShopifyStoreOrder::SUBSCRIPTION_CATEGORY_RECURRING) {
+                $row['renewal_cost'] += $metricCost;
+            } else {
+                $row['first_purchase_cost'] += (float) ($metric['first_purchase_cost'] ?? 0);
+                $row['first_shipping_cost'] += (float) ($metric['first_shipping_cost'] ?? 0);
+            }
             unset($row);
         }
 
@@ -1231,7 +1259,7 @@ class OperationReportMetricsService
             'first_subscription_orders' => 0, 'first_subscription_revenue' => 0.0,
             'first_normal_orders' => 0, 'first_normal_revenue' => 0.0,
             'first_purchase_cost' => 0.0, 'first_shipping_cost' => 0.0,
-            'renewal_orders' => 0, 'renewal_revenue' => 0.0,
+            'renewal_orders' => 0, 'renewal_revenue' => 0.0, 'renewal_cost' => 0.0,
         ];
     }
 }
