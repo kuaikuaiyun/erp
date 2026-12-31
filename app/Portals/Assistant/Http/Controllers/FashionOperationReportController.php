@@ -22,6 +22,7 @@ use App\Portals\Assistant\OperationDashboardDepartmentScopeService;
 use App\Portals\Fashion\OperationProjectCatalog;
 use App\Portals\Fashion\ReportRevenueRates;
 use App\Portals\Fashion\ReportStoreProjects;
+use App\Portals\Operation\OperationReportMetricsService;
 use App\Services\SystemSettingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -53,6 +54,7 @@ class FashionOperationReportController extends Controller
         private readonly PortalMenuAuthorizationService $portalMenus,
         private readonly \App\Portals\Assistant\LegacyPerformanceExcelImporter $legacyImporter,
         private readonly \App\Portals\Assistant\LegacyPerformanceExcelTemplate $legacyTemplate,
+        private readonly OperationReportMetricsService $operationReportMetrics,
     ) {}
 
     public function importLegacyPerformance(Request $request): RedirectResponse
@@ -252,7 +254,7 @@ class FashionOperationReportController extends Controller
         // of the store-order tables used by the other projects. Convert the
         // selected daily snapshots into the same summary row shape so they can
         // be displayed in the shared full-project summary.
-        $shopifyRows = $this->shopifySummaryRows($data['filters']['date_from'], $data['filters']['date_to'], $visibleDepartmentIds, $validated['department_ids'] ?? []);
+        $shopifyRows = $this->shopifySummaryRows($data['filters']['date_from'], $data['filters']['date_to'], $data['filters']['timezone'], $visibleDepartmentIds, $validated['department_ids'] ?? []);
         if ($shopifyRows->isNotEmpty()) {
             $projects->prepend($shopifyRows, 'shopify');
         }
@@ -416,7 +418,7 @@ class FashionOperationReportController extends Controller
             ->values();
     }
 
-    private function shopifySummaryRows(string $dateFrom, string $dateTo, ?array $visibleDepartmentIds, array $selectedDepartmentIds): Collection
+    private function shopifySummaryRows(string $dateFrom, string $dateTo, string $timezone, ?array $visibleDepartmentIds, array $selectedDepartmentIds): Collection
     {
         $reports = OperationReport::query()
             ->select(['id', 'report_date', 'operator_user_id', 'operation_department_id', 'operation_department_name', 'advertising_rows', 'actual_ad_spend', 'status'])
@@ -429,9 +431,14 @@ class FashionOperationReportController extends Controller
                 $report->status === OperationReport::STATUS_APPROVED ? 1 : 0, (int) $report->getKey(),
             ])->first());
 
+        $operatorIds = $daily->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->filter()->unique()->values()->all();
+        $liveMetrics = $this->operationReportMetrics->buildRangeForOperators($dateFrom, $dateTo, $operatorIds, $timezone, attributeByStoreOwnerHistory: true, useShopifySourceMetrics: true);
+
         return $daily->groupBy(fn (OperationReport $report): string => (int) $report->operation_department_id.'|'.(string) $report->operation_department_name)
-            ->map(function (Collection $items): array {
-                $rows = $items->flatMap(fn (OperationReport $report): array => is_array($report->metric_rows) ? $report->metric_rows : []);
+            ->map(function (Collection $items) use ($liveMetrics): array {
+                $rows = $items->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->unique()->flatMap(
+                    fn (int $operatorId): Collection => collect($liveMetrics[$operatorId]['rows'] ?? [])
+                );
                 $advertisingRows = $items->flatMap(fn (OperationReport $report): array => is_array($report->advertising_rows) ? $report->advertising_rows : []);
                 $media = $advertisingRows->map(fn (array $row): string => trim((string) ($row['media_source'] ?? '')) ?: '其他')
                     ->unique()->map(fn (string $name): array => ['name' => $name, 'spend' => 0.0, 'roi' => null])->values();
