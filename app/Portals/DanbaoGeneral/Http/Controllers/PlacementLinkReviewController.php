@@ -191,7 +191,7 @@ class PlacementLinkReviewController extends Controller
         return redirect()->route('danbao-review.placement-link-reviews.index')->with('success', $approved ? '链接审核通过，运营可以投放。' : '链接已驳回。');
     }
 
-    private const SKU_RULE = '团队简称-YYYYMMDD-拼音-属性-包装规格，例如：yunying-20261231-jiadian-black-1pc';
+    private const SKU_RULE = '不限制格式';
 
     private function linkFields(Request $request, bool $imagesRequired = false): array
     {
@@ -199,16 +199,7 @@ class PlacementLinkReviewController extends Controller
             'product_name' => ['required', 'string', 'max:191'],
             'own_placement_link' => ['required', 'url', 'max:2048'],
             'competitor_link' => ['nullable', 'url', 'max:2048'],
-            'sku' => ['required', 'string', 'max:191', function (string $attribute, mixed $value, \Closure $fail): void {
-                $skus = preg_split('/[,，;；\\n]+/u', trim((string) $value), -1, PREG_SPLIT_NO_EMPTY);
-                foreach ($skus as $sku) {
-                    $parts = explode('-', trim((string) $sku));
-                    if (count($parts) < 5 || trim($parts[0]) === '' || ! preg_match('/^\d{8}$/', $parts[1]) || collect($parts)->contains(fn (string $part): bool => trim($part) === '')) {
-                        $fail('SKU 必须符合“团队简称-YYYYMMDD-拼音-属性-包装规格”的命名规则。');
-                        return;
-                    }
-                }
-            }],
+            'sku' => ['required', 'string', 'max:191'],
             'product_image_1' => [$imagesRequired ? 'required' : 'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
             'product_image_2' => [$imagesRequired ? 'required' : 'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
         ], [
