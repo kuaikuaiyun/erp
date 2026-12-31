@@ -111,6 +111,36 @@ final class AssistantFashionOperationAnalyticsService
             ->leftJoin($table.' as matched', fn (JoinClause $join) => $join->where('matched.id', '=', $match));
     }
 
+    /**
+     * Restrict an order query to the single, unambiguous operation snapshot
+     * that was active when the order was paid. This is the same project
+     * attribution used by store analytics and keeps the operation report from
+     * falling back to the store's current project or change-log approximation.
+     */
+    public function scopeProjectPayments(Builder $paid, array $filters): Builder
+    {
+        $db = $paid->getModel()->getConnection();
+        $ordersTable = $paid->getModel()->getTable();
+        $historyTable = (new AssistantDomainStoreOperationHistory())->getTable();
+        $instant = $db->getDriverName() === 'sqlite'
+            ? "datetime({$ordersTable}.paid_at_utc, '-8 hours')"
+            : "DATE_SUB({$ordersTable}.paid_at_utc, INTERVAL 8 HOUR)";
+        $match = $db->table($historyTable.' as periods')
+            ->selectRaw('MAX(periods.id)')
+            ->whereColumn('periods.assistant_domain_store_id', $ordersTable.'.assistant_domain_store_id')
+            ->whereRaw('periods.effective_from <= '.$instant)
+            ->where(fn (Query $q) => $q->whereNull('periods.effective_to')
+                ->orWhereRaw('periods.effective_to > '.$instant))
+            ->havingRaw('COUNT(*) = 1');
+
+        return $paid->whereExists(function (Query $snapshot) use ($historyTable, $match, $filters): void {
+            $snapshot->from($historyTable.' as matched')
+                ->whereRaw('matched.id = ('.$match->toSql().')')
+                ->whereIn(DB::raw('TRIM(matched.project)'), $filters['projects']);
+            $snapshot->addBinding($match->getBindings(), 'where');
+        });
+    }
+
     /** Reminder eligibility stays with the current store, independent of the report date range. */
     public function reminderMetrics(Builder $paid, Builder $current, array $filters): Query
     {

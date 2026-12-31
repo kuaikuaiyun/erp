@@ -16,6 +16,7 @@ use App\Portal\Http\Controllers\PortalEntryController;
 use App\Portal\Services\PortalMenuAuthorizationService;
 use App\Portals\Assistant\AssistantPortalAuthorizationService;
 use App\Portals\Assistant\AssistantFashionStoreAnalyticsService;
+use App\Portals\Assistant\AssistantFashionOperationAnalyticsService;
 use App\Portals\Assistant\AssistantStoreOwnerAttributionService;
 use App\Portals\Assistant\AssistantStoreOwnerService;
 use App\Portals\Assistant\DepartmentPerformanceSummary;
@@ -57,6 +58,7 @@ class FashionOperationReportController extends Controller
         private readonly \App\Portals\Assistant\LegacyPerformanceExcelTemplate $legacyTemplate,
         private readonly OperationReportMetricsService $operationReportMetrics,
         private readonly AssistantFashionStoreAnalyticsService $fashionStoreAnalytics,
+        private readonly AssistantFashionOperationAnalyticsService $fashionOperations,
     ) {}
 
     public function importLegacyPerformance(Request $request): RedirectResponse
@@ -844,7 +846,9 @@ class FashionOperationReportController extends Controller
             $timezoneMinutes = $this->timezoneOffsetMinutes($metricTimezone);
             $dateExpression = sprintf('DATE(DATE_ADD(paid_at_utc, INTERVAL %d MINUTE))', $timezoneMinutes - 480);
             $metrics = (clone $ordersQuery)->whereBetween('paid_at_utc', [$metricFrom, $metricTo])
-                ->tap(fn ($query) => $this->storeProjects->payments($query, $project, $metricFrom, $metricTo))
+                ->tap(fn ($query) => $this->fashionOperations->scopeProjectPayments($query, [
+                    'projects' => $this->fashionOperations->projectNames($project['code']),
+                ]))
                 ->selectRaw("assistant_domain_store_id, {$dateExpression} report_date, MIN(paid_at_utc) first_paid_at, COUNT(*) order_count, COALESCE(SUM({$revenueSql}),0) revenue")
                 ->groupBy('assistant_domain_store_id')->groupByRaw($dateExpression)->get()
                 ->keyBy(fn (FashionLogisticsOrder $order): string => (int) $order->assistant_domain_store_id.'|'.$order->report_date);

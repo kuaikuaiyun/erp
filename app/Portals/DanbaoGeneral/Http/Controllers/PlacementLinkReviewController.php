@@ -30,20 +30,19 @@ class PlacementLinkReviewController extends Controller
     {
         $context = $this->context($request, 'danbao-general');
         if ($context instanceof Response) return $context;
-        $products = DanbaoGeneralProduct::query()->orderBy('product_name')->get(['id', 'product_name', 'sku', 'placement_link']);
-        return view('portals.danbao-general.placement-link-submissions.existing', [...$context, 'products' => $products]);
+        $submissions = DanbaoGeneralPlacementLinkSubmission::query()->where('submission_type', 'existing')->when(! $context['user']->isAdministrator(), fn (Builder $q): Builder => $q->where('submitter_id', $context['user']->getKey()))->latest('id')->paginate(20)->withQueryString();
+        return view('portals.danbao-general.placement-link-submissions.existing', [...$context, 'submissions' => $submissions, 'statusLabels' => DanbaoGeneralPlacementLinkSubmission::statusLabels()]);
     }
 
     public function existingOperationStore(Request $request): Response
     {
         $context = $this->context($request, 'danbao-general');
         if ($context instanceof Response) return $context;
-        $data = $request->validate(['product_id' => ['required', 'integer', 'exists:danbao_general_products,id'], 'own_placement_link' => ['required', 'url', 'max:2048']]);
+        $data = $request->validate(['own_placement_link' => ['required', 'url', 'max:2048']]);
         /** @var AdminUser $user */
         $user = $context['user'];
         $department = app(AiProductAccessService::class)->primaryDepartment($user);
-        $product = DanbaoGeneralProduct::findOrFail($data['product_id']);
-        $row = DanbaoGeneralPlacementLinkSubmission::query()->create(['report_no' => 'DB-TMP-'.uniqid(), 'submission_type' => 'existing', 'product_id' => $product->getKey(), 'product_name' => $product->product_name, 'sku' => $product->sku, 'sku_rule' => $product->sku_rule, 'own_placement_link' => $data['own_placement_link'], 'placement_link' => $data['own_placement_link'], 'submitter_id' => $user->getKey(), 'submitter_name' => (string) $user->name, 'submitter_department_id' => $department?->getKey(), 'submitter_department_name' => $department?->name, 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING]);
+        $row = DanbaoGeneralPlacementLinkSubmission::query()->create(['report_no' => 'DB-TMP-'.uniqid(), 'submission_type' => 'existing', 'own_placement_link' => $data['own_placement_link'], 'placement_link' => $data['own_placement_link'], 'submitter_id' => $user->getKey(), 'submitter_name' => (string) $user->name, 'submitter_department_id' => $department?->getKey(), 'submitter_department_name' => $department?->name, 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING]);
         $row->update(['report_no' => now('Asia/Shanghai')->format('Ymd').'-DB-'.str_pad((string) $row->getKey(), 6, '0', STR_PAD_LEFT)]);
         return redirect()->route('danbao-general.existing-product-link-submissions.index')->with('success', '已有产品投放链接已提交，等待审核。');
     }
@@ -147,6 +146,7 @@ class PlacementLinkReviewController extends Controller
         return view('portals.danbao-general.placement-link-reviews.index', [
             ...$context, 'submissions' => $submissions, 'filters' => $filters,
             'statusLabels' => DanbaoGeneralPlacementLinkSubmission::statusLabels(),
+            'submissionType' => $submissionType,
         ]);
     }
 
@@ -191,7 +191,7 @@ class PlacementLinkReviewController extends Controller
         return redirect()->route('danbao-review.placement-link-reviews.index')->with('success', $approved ? '链接审核通过，运营可以投放。' : '链接已驳回。');
     }
 
-    private const SKU_RULE = '团队简称-YYYYMMDD-拼音-属性-包装规格，例如：yunying-20261231-jiadian-black-1pc';
+    private const SKU_RULE = '不限制格式';
 
     private function linkFields(Request $request, bool $imagesRequired = false): array
     {
@@ -199,16 +199,7 @@ class PlacementLinkReviewController extends Controller
             'product_name' => ['required', 'string', 'max:191'],
             'own_placement_link' => ['required', 'url', 'max:2048'],
             'competitor_link' => ['nullable', 'url', 'max:2048'],
-            'sku' => ['required', 'string', 'max:191', function (string $attribute, mixed $value, \Closure $fail): void {
-                $skus = preg_split('/[,，;；\\n]+/u', trim((string) $value), -1, PREG_SPLIT_NO_EMPTY);
-                foreach ($skus as $sku) {
-                    $parts = explode('-', trim((string) $sku));
-                    if (count($parts) < 5 || trim($parts[0]) === '' || ! preg_match('/^\d{8}$/', $parts[1]) || collect($parts)->contains(fn (string $part): bool => trim($part) === '')) {
-                        $fail('SKU 必须符合“团队简称-YYYYMMDD-拼音-属性-包装规格”的命名规则。');
-                        return;
-                    }
-                }
-            }],
+            'sku' => ['required', 'string', 'max:191'],
             'product_image_1' => [$imagesRequired ? 'required' : 'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
             'product_image_2' => [$imagesRequired ? 'required' : 'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
         ], [
