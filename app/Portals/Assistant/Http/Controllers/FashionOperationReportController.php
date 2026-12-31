@@ -492,9 +492,12 @@ class FashionOperationReportController extends Controller
 
     private function shopifySummaryRows(string $dateFrom, string $dateTo, string $timezone, ?array $visibleDepartmentIds, array $selectedDepartmentIds, array $selectedOperatorNames = []): Collection
     {
+        $subscriptionDepartmentIds = $this->storeOwners->operationDepartments()
+            ->pluck('id')->map(fn ($id): int => (int) $id)->values();
         $reports = OperationReport::query()
             ->select(['id', 'report_date', 'operator_user_id', 'operation_department_id', 'operation_department_name', 'advertising_rows', 'actual_ad_spend', 'status'])
             ->whereBetween('report_date', [$dateFrom, $dateTo])
+            ->whereIn('operation_department_id', $subscriptionDepartmentIds->all())
             ->when($visibleDepartmentIds !== null, fn ($query) => $query->whereIn('operation_department_id', $visibleDepartmentIds))
             ->when($selectedDepartmentIds !== [], fn ($query) => $query->whereIn('operation_department_id', array_map('intval', $selectedDepartmentIds)))
             ->when($selectedOperatorNames !== [], function ($query) use ($selectedOperatorNames): void {
@@ -507,20 +510,35 @@ class FashionOperationReportController extends Controller
                 $report->status === OperationReport::STATUS_APPROVED ? 1 : 0, (int) $report->getKey(),
             ])->first());
 
-        // Include bound-store operators even when they did not submit a daily
-        // report. The subscription report calculates their orders, so leaving
-        // them out here makes the full-project amount lower than the report.
+        // Include every operator in the visible subscription departments even
+        // when they did not submit a daily report. The subscription report
+        // calculates historical-owner orders for this same operator scope, so
+        // limiting this list to currently bound stores makes the project total
+        // lower than the operation report after a store-owner change.
         $reportedOperatorIds = $daily->pluck('operator_user_id')->map(fn ($id): int => (int) $id)->filter()->unique();
-        $assignedOperatorIds = AssistantDomainStore::query()
-            ->whereNotNull('owner_user_id')->distinct()->pluck('owner_user_id')->map(fn ($id): int => (int) $id);
+        $departmentOperatorQuery = AdminUser::query()
+            ->with('departments')
+            ->where(function ($accounts): void {
+                $accounts->where('status', AdminUser::STATUS_ACTIVE)
+                    ->orWhere('employment_status', 'resigned');
+            })
+            ->whereHas('departments', function ($departments) use ($visibleDepartmentIds, $selectedDepartmentIds, $subscriptionDepartmentIds): void {
+                $departments->whereIn('admin_roles.id', $subscriptionDepartmentIds->all())
+                    ->when($visibleDepartmentIds !== null, fn ($query) => $query->whereIn('admin_roles.id', $visibleDepartmentIds))
+                    ->when($selectedDepartmentIds !== [], fn ($query) => $query->whereIn('admin_roles.id', array_map('intval', $selectedDepartmentIds)));
+            });
+        if ($selectedOperatorNames !== []) {
+            $departmentOperatorQuery->whereIn('name', $selectedOperatorNames);
+        }
+        $departmentOperators = $departmentOperatorQuery->get();
+        $assignedOperatorIds = $departmentOperators->pluck('id')->map(fn ($id): int => (int) $id)->unique();
         $missingOperators = AdminUser::query()->with('departments')
             ->whereIn('id', $assignedOperatorIds->diff($reportedOperatorIds)->values())
-            ->where('status', AdminUser::STATUS_ACTIVE)
-            ->when($selectedOperatorNames !== [], fn ($query) => $query->whereIn('name', $selectedOperatorNames))
             ->get();
         foreach ($missingOperators as $operator) {
             $department = $operator->departments->first(fn ($item): bool =>
-                ($visibleDepartmentIds === null || in_array((int) $item->getKey(), $visibleDepartmentIds, true))
+                $subscriptionDepartmentIds->contains((int) $item->getKey())
+                && ($visibleDepartmentIds === null || in_array((int) $item->getKey(), $visibleDepartmentIds, true))
                 && ($selectedDepartmentIds === [] || in_array((int) $item->getKey(), array_map('intval', $selectedDepartmentIds), true))
             );
             if (! $department) {
