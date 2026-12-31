@@ -30,20 +30,19 @@ class PlacementLinkReviewController extends Controller
     {
         $context = $this->context($request, 'danbao-general');
         if ($context instanceof Response) return $context;
-        $products = DanbaoGeneralProduct::query()->orderBy('product_name')->get(['id', 'product_name', 'sku', 'placement_link']);
-        return view('portals.danbao-general.placement-link-submissions.existing', [...$context, 'products' => $products]);
+        $submissions = DanbaoGeneralPlacementLinkSubmission::query()->where('submission_type', 'existing')->when(! $context['user']->isAdministrator(), fn (Builder $q): Builder => $q->where('submitter_id', $context['user']->getKey()))->latest('id')->paginate(20)->withQueryString();
+        return view('portals.danbao-general.placement-link-submissions.existing', [...$context, 'submissions' => $submissions, 'statusLabels' => DanbaoGeneralPlacementLinkSubmission::statusLabels()]);
     }
 
     public function existingOperationStore(Request $request): Response
     {
         $context = $this->context($request, 'danbao-general');
         if ($context instanceof Response) return $context;
-        $data = $request->validate(['product_id' => ['required', 'integer', 'exists:danbao_general_products,id'], 'own_placement_link' => ['required', 'url', 'max:2048']]);
+        $data = $request->validate(['own_placement_link' => ['required', 'url', 'max:2048']]);
         /** @var AdminUser $user */
         $user = $context['user'];
         $department = app(AiProductAccessService::class)->primaryDepartment($user);
-        $product = DanbaoGeneralProduct::findOrFail($data['product_id']);
-        $row = DanbaoGeneralPlacementLinkSubmission::query()->create(['report_no' => 'DB-TMP-'.uniqid(), 'submission_type' => 'existing', 'product_id' => $product->getKey(), 'product_name' => $product->product_name, 'sku' => $product->sku, 'sku_rule' => $product->sku_rule, 'own_placement_link' => $data['own_placement_link'], 'placement_link' => $data['own_placement_link'], 'submitter_id' => $user->getKey(), 'submitter_name' => (string) $user->name, 'submitter_department_id' => $department?->getKey(), 'submitter_department_name' => $department?->name, 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING]);
+        $row = DanbaoGeneralPlacementLinkSubmission::query()->create(['report_no' => 'DB-TMP-'.uniqid(), 'submission_type' => 'existing', 'own_placement_link' => $data['own_placement_link'], 'placement_link' => $data['own_placement_link'], 'submitter_id' => $user->getKey(), 'submitter_name' => (string) $user->name, 'submitter_department_id' => $department?->getKey(), 'submitter_department_name' => $department?->name, 'status' => DanbaoGeneralPlacementLinkSubmission::STATUS_PENDING]);
         $row->update(['report_no' => now('Asia/Shanghai')->format('Ymd').'-DB-'.str_pad((string) $row->getKey(), 6, '0', STR_PAD_LEFT)]);
         return redirect()->route('danbao-general.existing-product-link-submissions.index')->with('success', '已有产品投放链接已提交，等待审核。');
     }
@@ -147,6 +146,7 @@ class PlacementLinkReviewController extends Controller
         return view('portals.danbao-general.placement-link-reviews.index', [
             ...$context, 'submissions' => $submissions, 'filters' => $filters,
             'statusLabels' => DanbaoGeneralPlacementLinkSubmission::statusLabels(),
+            'submissionType' => $submissionType,
         ]);
     }
 
