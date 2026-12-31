@@ -162,7 +162,8 @@ class FashionOperationReportController extends Controller
         } else {
             $this->authorization->assertAssistantPortal($context['portal']);
         }
-        $projectCode = $request->query('project_code') ?? ($departmentMode ? '' : 'fuzhuang');
+        $requestedProjectCode = $request->query('project_code');
+        $projectCode = is_string($requestedProjectCode) ? $requestedProjectCode : ($departmentMode ? '' : 'fuzhuang');
         abort_unless(is_string($projectCode) && (($departmentMode && $projectCode === '') || array_key_exists($projectCode, OperationProjectCatalog::all())), 404);
         $visibleDepartmentIds = $isDashboard
             ? $this->dashboardScopes->visibleDepartmentIds($context['user'])
@@ -177,7 +178,11 @@ class FashionOperationReportController extends Controller
             'currency' => ['nullable', Rule::in(['usd', 'rmb'])],
             'department_ids' => ['nullable', 'array'],
             'department_ids.*' => ['integer', 'distinct'],
+            'project_codes' => ['nullable', 'array'],
+            'project_codes.*' => ['string', 'distinct'],
             'operator' => ['nullable', 'string', 'max:100'],
+            'operator_names' => ['nullable', 'array'],
+            'operator_names.*' => ['string', 'max:100'],
             'exclude_resigned' => ['nullable', 'boolean'],
             'sort_by' => ['nullable', Rule::in(['order_count', 'revenue'])],
             'sort_order' => ['nullable', Rule::in(['asc', 'desc'])],
@@ -188,17 +193,20 @@ class FashionOperationReportController extends Controller
         if ($departmentMode) {
             $codes = DepartmentPerformanceSummary::projects($context['portal']->code, $context['portal']->menus, $context['user']->isAdministrator());
             abort_if(!$codes, 403);
-            $projectOptions = collect($codes)->mapWithKeys(fn ($code) => [$code => OperationProjectCatalog::shortName($code)]);
-            if ($projectCode !== '') {
-                abort_unless($projectOptions->has($projectCode), 403);
-                $codes = [$projectCode];
+            $projectOptions = collect($codes)->mapWithKeys(fn ($code) => [$code => OperationProjectCatalog::shortName($code)])
+                ->put('shopify', 'Shopify订阅项目');
+            $selectedProjectCodes = collect($validated['project_codes'] ?? [])->filter()->values();
+            if ($selectedProjectCodes->isEmpty() && $projectCode !== '') $selectedProjectCodes = collect([$projectCode]);
+            if ($selectedProjectCodes->isNotEmpty()) {
+                $selectedProjectCodes->each(fn ($code) => abort_unless($projectOptions->has($code), 403));
+                $codes = $selectedProjectCodes->reject(fn ($code): bool => $code === 'shopify')->values()->all();
+                $projectCode = $selectedProjectCodes->count() === 1 ? (string) $selectedProjectCodes->first() : '';
             }
             // Preserve links created before the summary supported multiple departments.
             if (!isset($validated['department_ids']) && $request->filled('department_id')) {
                 $scope = $request->validate(['department_id' => ['integer', 'min:1']]);
                 $validated['department_ids'] = [(int) $scope['department_id']];
             }
-            unset($validated['operator']);
             // The full-project summary defaults to department grouping while
             // retaining account-timezone ROI mode as an explicit option.
             $validated['display_mode'] = (string) ($validated['display_mode'] ?? 'department');
@@ -232,13 +240,35 @@ class FashionOperationReportController extends Controller
         }
 
         $projects = collect();
+        $operatorFilterOptions = collect();
+        $data = null;
         $departmentRows = Department::business()->get(['id', 'name', 'slug', 'parent_id', 'sort']);
-        $departmentsByProject = $projectOptions->keys()->mapWithKeys(function ($code) use ($departmentRows, $visibleDepartmentIds) {
+        $departmentsByProject = $projectOptions->except('shopify')->keys()->mapWithKeys(function ($code) use ($departmentRows, $visibleDepartmentIds) {
             $ids = OperationProjectCatalog::departmentIds($code, $departmentRows);
             return [$code => $this->departmentOptions($departmentRows, $ids, $visibleDepartmentIds)
                 ->map(fn ($dept) => ['id' => (int) $dept->id, 'name' => $dept->name])];
         });
         $departments = $departmentsByProject->flatten(1)->unique('id')->values();
+        $departmentsByProject->put('shopify', $departments->map(fn ($dept): array => [
+            'id' => (int) $dept['id'], 'name' => (string) $dept['name'],
+        ])->values());
+        $departmentTable = config('admin.database.roles_table');
+        $operatorFilterOptions = AdminUser::query()
+            ->with(['departments' => fn ($query) => $query->select(["{$departmentTable}.id", "{$departmentTable}.name"])])
+            ->whereHas('departments', fn ($query) => $query->whereIn("{$departmentTable}.id", $departments->pluck('id')->all()))
+            ->get(['id', 'name', 'username'])
+            ->flatMap(function (AdminUser $operator) use ($departments): Collection {
+                return $operator->departments
+                    ->whereIn('id', $departments->pluck('id')->all())
+                    ->map(fn ($department): array => [
+                        'id' => (int) $operator->getKey(),
+                        'name' => (string) ($operator->name ?: $operator->username),
+                        'department_id' => (int) $department->getKey(),
+                    ]);
+            })
+            ->filter(fn (array $item): bool => $item['name'] !== '')
+            ->unique(fn (array $item): string => $item['id'].'|'.$item['department_id'])
+            ->sortBy('name')->values();
         foreach ($codes as $code) {
             $cacheKey = 'assistant:full-summary:'.sha1(json_encode([
                 'portal' => $context['portal']->code, 'user' => $context['user']->getKey(), 'project' => $code,
@@ -250,13 +280,16 @@ class FashionOperationReportController extends Controller
             if ($data['rows']->isNotEmpty()) {
                 $projects->put($code, $data['rows']);
             }
+            $operatorFilterOptions = $operatorFilterOptions->merge($data['operatorOptionsDetailed'] ?? [])->unique(fn ($item) => (string) ($item['id'] ?? '').'|'.($item['department_id'] ?? '').'|'.($item['name'] ?? ''))->sortBy('name')->values();
         }
         // Shopify subscription reports use OperationReport snapshots instead
         // of the store-order tables used by the other projects. Convert the
         // selected daily snapshots into the same summary row shape so they can
         // be displayed in the shared full-project summary.
-        $shopifyRows = $this->shopifySummaryRows($data['filters']['date_from'], $data['filters']['date_to'], $data['filters']['timezone'], $visibleDepartmentIds, $validated['department_ids'] ?? []);
-        if ($shopifyRows->isNotEmpty()) {
+        $includeShopify = $selectedProjectCodes->isEmpty() || $selectedProjectCodes->contains('shopify');
+        $referenceFilters = $data['filters'] ?? $this->projectData($request, $validated, (string) ($codes[0] ?? DepartmentPerformanceSummary::projects($context['portal']->code, $context['portal']->menus, $context['user']->isAdministrator())[0]), $visibleDepartmentIds, $isDashboard, $departmentRows)['filters'];
+        $shopifyRows = $includeShopify ? $this->shopifySummaryRows($referenceFilters['date_from'], $referenceFilters['date_to'], $referenceFilters['timezone'], $visibleDepartmentIds, $validated['department_ids'] ?? [], $validated['operator_names'] ?? []) : collect();
+        if ($includeShopify && $shopifyRows->isNotEmpty()) {
             $projects->prepend($shopifyRows, 'shopify');
         }
         $managers = DepartmentPerformanceSummary::managers($projects->flatMap(fn ($rows) => $rows->pluck('department_id')));
@@ -271,7 +304,8 @@ class FashionOperationReportController extends Controller
             ...$context, 'sections' => $sections, 'departments' => $departmentsByProject->get($projectCode, $departments),
             'departmentsByProject' => $departmentsByProject,
             'projectOptions' => $projectOptions, 'selectedProject' => $projectCode,
-            'filters' => [...$data['filters'], 'exchange_rate' => $rate], 'timezoneOptions' => $timezones,
+            'selectedProjects' => $selectedProjectCodes->all() ?? [], 'operatorFilterOptions' => $operatorFilterOptions,
+            'filters' => [...$referenceFilters, 'exchange_rate' => $rate], 'timezoneOptions' => $timezones,
             'reportRoute' => $request->route()->getName(), 'accountTimezoneMode' => $accountTimezoneMode,
         ]);
     }
@@ -419,13 +453,17 @@ class FashionOperationReportController extends Controller
             ->values();
     }
 
-    private function shopifySummaryRows(string $dateFrom, string $dateTo, string $timezone, ?array $visibleDepartmentIds, array $selectedDepartmentIds): Collection
+    private function shopifySummaryRows(string $dateFrom, string $dateTo, string $timezone, ?array $visibleDepartmentIds, array $selectedDepartmentIds, array $selectedOperatorNames = []): Collection
     {
         $reports = OperationReport::query()
             ->select(['id', 'report_date', 'operator_user_id', 'operation_department_id', 'operation_department_name', 'advertising_rows', 'actual_ad_spend', 'status'])
             ->whereBetween('report_date', [$dateFrom, $dateTo])
             ->when($visibleDepartmentIds !== null, fn ($query) => $query->whereIn('operation_department_id', $visibleDepartmentIds))
             ->when($selectedDepartmentIds !== [], fn ($query) => $query->whereIn('operation_department_id', array_map('intval', $selectedDepartmentIds)))
+            ->when($selectedOperatorNames !== [], function ($query) use ($selectedOperatorNames): void {
+                $operatorIds = AdminUser::query()->whereIn('name', $selectedOperatorNames)->pluck('id');
+                $query->whereIn('operator_user_id', $operatorIds);
+            })
             ->orderBy('report_date')->orderBy('id')->get();
         $daily = $reports->groupBy(fn (OperationReport $report): string => (int) $report->operator_user_id.'|'.$report->report_date->format('Y-m-d'))
             ->map(fn (Collection $items): OperationReport => $items->sortByDesc(fn (OperationReport $report): array => [
@@ -910,17 +948,26 @@ class FashionOperationReportController extends Controller
             $selectedDepartmentIds = array_map('intval', $validated['department_ids']);
         }
         $operatorOptions = $allRows->pluck('operator')->filter()->unique()->sort()->values();
+        $operatorOptionsDetailed = $allRows->map(fn (array $row): array => [
+            'id' => (int) ($row['operator_id'] ?? 0),
+            'name' => (string) ($row['operator'] ?? ''),
+            'department_id' => (int) ($row['department_id'] ?? 0),
+        ])->filter(fn (array $item): bool => $item['name'] !== '')
+            ->unique(fn (array $item): string => $item['id'].'|'.$item['name'])
+            ->sortBy('name')->values();
 
         $departmentOptions = $departmentMode ? collect() : $this->departmentOptions($departmentRows, $fashionDepartmentIds, $visibleDepartmentIds);
 
         $rows = $allRows->filter(function (array $row) use ($validated, $selectedDepartmentIds, $fashionDepartmentIds, $fashionRootDepartmentId): bool {
             $operator = trim((string) ($validated['operator'] ?? ''));
+            $operatorNames = collect($validated['operator_names'] ?? [])->map(fn ($name): string => mb_strtolower(trim((string) $name)))->filter()->values();
             $matchesDepartment = $selectedDepartmentIds === []
                 || (in_array($fashionRootDepartmentId, $selectedDepartmentIds, true) && $fashionDepartmentIds->contains((int) $row['department_id']))
                 || in_array((int) $row['department_id'], $selectedDepartmentIds, true);
 
             return $matchesDepartment
-                && ($operator === '' || str_contains(mb_strtolower($row['operator']), mb_strtolower($operator)));
+                && ($operator === '' || str_contains(mb_strtolower($row['operator']), mb_strtolower($operator)))
+                && ($operatorNames->isEmpty() || $operatorNames->contains(mb_strtolower((string) $row['operator'])));
         });
         $sortBy = (string) ($validated['sort_by'] ?? 'order_count');
         $sortOrder = (string) ($validated['sort_order'] ?? 'desc');
@@ -1069,6 +1116,7 @@ class FashionOperationReportController extends Controller
             'generalFormula' => $generalFormula,
             'departmentOptions' => $departmentOptions,
             'operatorOptions' => $operatorOptions,
+            'operatorOptionsDetailed' => $operatorOptionsDetailed,
             'filters' => [...$validated, 'date_range' => $dateRange, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'timezone' => $timezone,
                 'exclude_resigned' => $excludeResigned, 'personal_range' => $personalRangeMode, 'profit_coefficient' => $profitCoefficient,
                 'department_ids' => $selectedDepartmentIds, 'sort_by' => $sortBy, 'sort_order' => $sortOrder, 'display_mode' => $selectedDataMode],
