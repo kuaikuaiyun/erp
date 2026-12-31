@@ -488,6 +488,9 @@ class FashionOperationReportController extends Controller
                     ->unique()->map(fn (string $name): array => ['name' => $name, 'spend' => 0.0, 'roi' => null])->values();
                 $totalOrders = (int) $rows->sum('total_orders');
                 $totalRevenue = (float) $rows->sum('total_revenue');
+                $firstOrders = (int) $rows->sum('first_total_orders');
+                $renewalOrders = (int) $rows->sum('renewal_orders');
+                $firstRevenue = (float) $rows->sum('first_total_revenue');
                 if ($totalOrders === 0) {
                     $totalOrders = (int) $rows->sum('first_total_orders') + (int) $rows->sum('renewal_orders');
                 }
@@ -498,7 +501,11 @@ class FashionOperationReportController extends Controller
                     'department' => (string) ($items->first()->operation_department_name ?: '未分配部门'),
                     'department_id' => (int) $items->first()->operation_department_id,
                     'order_count' => $totalOrders,
+                    'first_order_count' => $firstOrders,
+                    'renewal_order_count' => $renewalOrders,
                     'revenue' => round($totalRevenue, 2),
+                    'first_revenue' => round($firstRevenue, 2),
+                    'first_ad_spend' => round((float) $items->sum('actual_ad_spend'), 2),
                     'ad_spend' => round((float) $items->sum('actual_ad_spend'), 2),
                     'service_fee' => 0.0, 'misc_fee_rmb' => 0.0, 'misc_fee_usd' => 0.0,
                     'other_cost_usd' => round((float) $rows->sum('first_purchase_cost') + (float) $rows->sum('first_shipping_cost') + (float) $rows->sum('first_return_fee') + (float) $rows->sum('renewal_cost'), 2),
