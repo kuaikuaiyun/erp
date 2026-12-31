@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\AssistantOperationMiscFee;
 use App\Models\AssistantDomainStoreOwnerHistory;
+use App\Models\AssistantDomainStoreOperationHistory;
 use App\Models\AssistantShopifyStoreOrder;
 use App\Models\FashionAdvertisingReport;
 use App\Models\FashionLogisticsOrder;
@@ -84,7 +85,10 @@ class PerformanceReportController extends Controller
         // orders with the operator who owned the store when the order was paid,
         // while preserving the current-owner fallback for stores without a
         // recorded timeline.
-        $resolvedOwnerSql = $this->historicalOwnerSql();
+        $usesOperationHistory = $this->project['code'] === 'danbao-general';
+        $resolvedOwnerSql = $usesOperationHistory
+            ? 'operation_history.operation_owner_id'
+            : $this->historicalOwnerSql();
         // Both platforms store their China-normalized payment time in this legacy
         // column. The selected report timezone is applied below for date grouping.
         $orderTimestampSql = 'orders.paid_at_utc';
@@ -158,15 +162,24 @@ class PerformanceReportController extends Controller
 
         $base = DB::connection($connection)->table($orderTable.' as orders')
             ->join($storeTable.' as stores', 'stores.id', '=', 'orders.assistant_domain_store_id');
-        $this->joinOwnerHistory($base, $connection, 'orders.paid_at_utc', legacyChinaWallTime: true);
+        if ($usesOperationHistory) {
+            $this->joinOperationHistory($base, $connection, 'orders.paid_at_utc');
+        } else {
+            $this->joinOwnerHistory($base, $connection, 'orders.paid_at_utc', legacyChinaWallTime: true);
+        }
         $base
             ->leftJoinSub($identityMap, 'owner_identity', fn ($join) => $join->on('owner_identity.identity', '=', DB::raw('LOWER(TRIM(stores.user_name))')))
             ->leftJoin($userTable.' as owners', 'owners.id', '=', DB::raw($resolvedOwnerSql))
             ->whereNotNull('orders.paid_at_utc')
             ->whereBetween(DB::raw($orderTimestampSql), [$storageFrom, $storageTo]);
 
-        $this->storeProjects->stores($base, $this->project, 'stores.', $storageFrom, $storageTo);
-        $this->storeProjects->payments($base, $this->project, $storageFrom, $storageTo, 'orders.');
+        if ($usesOperationHistory) {
+            $base->whereNotNull('operation_history.operation_history_id')
+                ->whereIn(DB::raw('TRIM(operation_history.operation_project)'), OperationProjectCatalog::storeProjectNames($this->project));
+        } else {
+            $this->storeProjects->stores($base, $this->project, 'stores.', $storageFrom, $storageTo);
+            $this->storeProjects->payments($base, $this->project, $storageFrom, $storageTo, 'orders.');
+        }
         $base->whereRaw("LOWER(TRIM(orders.source_platform)) = CASE WHEN LOWER(TRIM(stores.site_builder)) = 'xshopy' THEN 'xshoppy' ELSE LOWER(TRIM(stores.site_builder)) END");
         $base->where(function ($paid): void {
             $paid->whereNotIn(DB::raw('LOWER(TRIM(orders.source_platform))'), ['nbc', 'shopyy'])
@@ -587,6 +600,31 @@ class PerformanceReportController extends Controller
             ->groupBy('first_owner_history_ids.assistant_domain_store_id');
         $query->leftJoinSub($first, 'first_owner_history_ids', 'first_owner_history_ids.assistant_domain_store_id', '=', 'stores.id')
             ->leftJoin($historyTable.' as first_owner_history', 'first_owner_history.id', '=', 'first_owner_history_ids.first_id');
+    }
+
+    private function joinOperationHistory($query, string $connection, string $timestampSql): void
+    {
+        $historyTable = (new AssistantDomainStoreOperationHistory)->getTable();
+        $instantSql = "DATE_SUB({$timestampSql}, INTERVAL 8 HOUR)";
+        $matchingPeriod = DB::connection($connection)->getDriverName() === 'sqlite'
+            ? "datetime({$timestampSql}, '-8 hours')"
+            : $instantSql;
+        $period = DB::connection($connection)->table($historyTable.' as periods')
+            ->selectRaw('MAX(periods.id)')
+            ->whereColumn('periods.assistant_domain_store_id', 'orders.assistant_domain_store_id')
+            ->whereRaw('periods.effective_from <= '.$matchingPeriod)
+            ->where(fn ($end) => $end->whereNull('periods.effective_to')
+                ->orWhereRaw('periods.effective_to > '.$matchingPeriod))
+            ->havingRaw('COUNT(*) = 1');
+        $history = DB::connection($connection)->table($historyTable)->select([
+            'id as operation_history_id',
+            'owner_user_id as operation_owner_id',
+            'operation_department_name_snapshot as operation_department',
+            'project as operation_project',
+        ]);
+
+        $query->leftJoinSub($history, 'operation_history', fn ($join) => $join
+            ->where('operation_history.operation_history_id', '=', $period));
     }
 
     /** @return array{book_ad_spend:float,service_fee:float,actual_ad_spend:float,store_fee:float,misc_fee_rmb:float,misc_fee_usd:float,total_roi:?float,profit_rmb:?float} */
