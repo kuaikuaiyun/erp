@@ -174,13 +174,15 @@ Route::prefix('danbao-general/ai-product-reference')
         $defaults(Route::get('/placement-evaluations/{evaluation}/records/{record}/video', [OperationAiProductLibraryController::class, 'placementEvaluationVideo'])->whereNumber('evaluation')->whereNumber('record'))->name('placement-evaluations.video');
     });
 
+Route::get('/danbao-general/existing-product-link-submissions', [PlacementLinkReviewController::class, 'existingOperationIndex'])->name('danbao-general.existing-product-link-submissions.index');
+Route::post('/danbao-general/existing-product-link-submissions', [PlacementLinkReviewController::class, 'existingOperationStore'])->name('danbao-general.existing-product-link-submissions.store');
+
 Route::prefix('danbao-general/placement-link-submissions')
     ->name('danbao-general.placement-link-submissions.')
     ->group(function (): void {
         Route::get('/', [PlacementLinkReviewController::class, 'operationIndex'])->name('index');
         Route::post('/', [PlacementLinkReviewController::class, 'operationStore'])->name('store');
         Route::get('/product-skus', [PlacementLinkReviewController::class, 'productSkuIndex'])->name('product-skus.index');
-        Route::get('/duplicate-sku', [PlacementLinkReviewController::class, 'duplicateSku'])->name('duplicate-sku');
         Route::put('/{submission}', [PlacementLinkReviewController::class, 'operationUpdate'])->whereNumber('submission')->name('update');
         Route::delete('/{submission}', [PlacementLinkReviewController::class, 'operationDestroy'])->whereNumber('submission')->name('destroy');
         Route::get('/{submission}/review-image', [PlacementLinkReviewController::class, 'reviewImage'])->whereNumber('submission')->name('review-image');
